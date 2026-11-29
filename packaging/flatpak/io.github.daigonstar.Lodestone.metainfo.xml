@@ -72,6 +72,15 @@
     <display_length compare="ge">768</display_length>
   </requires>
   <releases>
+    <release version="0.2.3" date="2026-11-29" type="development">
+      <description>
+        <p>Lodestone self-updater and AUR GStreamer dependency updates.</p>
+        <ul>
+          <li>Built-in Lodestone self-updater (checks GitHub releases and updates AppImage / binary installs)</li>
+          <li>Updated AUR GStreamer dependencies for Beacon voice and screen sharing</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.2" date="2026-11-26" type="development">
       <description>
         <p>Hotfix: testers can now get test builds of plug-ins.</p>
