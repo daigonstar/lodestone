@@ -37,6 +37,8 @@ pub fn router(app: Shared) -> Router {
         .route("/v1/pairing/adopt", post(crate::pairing::adopt))
         .route("/v1/me", get(me))
         .route("/v1/me/status", axum::routing::put(crate::presence::set_status))
+        .route("/v1/server/giphy", get(giphy_status).put(set_giphy_key))
+        .route("/v1/giphy/search", get(giphy_search))
         .route("/v1/communities", post(create_community))
         .route("/v1/communities/{community}", get(get_community).patch(settings::update_community).delete(settings::delete_community))
         .route("/v1/communities/{community}/icon", get(settings::get_icon).put(settings::put_icon).delete(settings::delete_icon))
@@ -173,7 +175,8 @@ async fn me(State(app): State<Shared>, me: Auth) -> ApiResult<Json<Value>> {
         Ok((devices, communities))
     })?;
     let devices: Vec<Value> = devices.iter().map(|d| json!({ "key": d, "fingerprint": crate::pairing::fingerprint(d), "this": d == &me.device })).collect();
-    Ok(Json(json!({ "username": me.username, "device": me.device, "server_admin": me.server_admin, "devices": devices, "communities": communities, "status": status, "status_text": status_text, "identity": identity })))
+    let giphy_enabled = giphy_key(&app).is_some();
+    Ok(Json(json!({ "username": me.username, "device": me.device, "server_admin": me.server_admin, "giphy_enabled": giphy_enabled, "devices": devices, "communities": communities, "status": status, "status_text": status_text, "identity": identity })))
 }
 
 // ---------- communities and channels ----------
@@ -612,4 +615,128 @@ async fn join_page() -> axum::response::Html<&'static str> {
          <p>Open Lodestone, go to <b>Beacon</b>, choose <b>Join a community</b> and paste this page's address.</p>\
          <p>Lodestone is a free, open-source game launcher for Linux: <a href=\"https://github.com/daigonstar/lodestone\">github.com/daigonstar/lodestone</a>.</p>",
     )
+}
+
+// ---------- GIPHY (server-admin key, cached & rate-limited; clients encrypt chosen GIFs) ----------
+
+fn giphy_key(app: &Shared) -> Option<(String, &'static str)> {
+    if let Ok(Some(k)) = app.db.with(|c| c.query_row("SELECT v FROM server_settings WHERE k = 'giphy_key'", [], |r| r.get::<_, String>(0)).optional()) {
+        if !k.trim().is_empty() {
+            return Some((k, "db"));
+        }
+    }
+    if let Ok(k) = std::env::var("BEACON_GIPHY_KEY") {
+        let k = k.trim().to_string();
+        if !k.is_empty() {
+            return Some((k, "env"));
+        }
+    }
+    None
+}
+
+async fn giphy_status(State(app): State<Shared>, me: Auth) -> ApiResult<Json<Value>> {
+    if !me.server_admin {
+        return Err(ApiError::forbidden("Only server admins can manage the GIPHY key"));
+    }
+    match giphy_key(&app) {
+        Some((_, src)) => Ok(Json(json!({ "configured": true, "source": src }))),
+        None => Ok(Json(json!({ "configured": false, "source": "none" }))),
+    }
+}
+
+#[derive(Deserialize)]
+struct GiphyKeyReq {
+    key: String,
+}
+
+async fn set_giphy_key(State(app): State<Shared>, me: Auth, Json(r): Json<GiphyKeyReq>) -> ApiResult<Json<Value>> {
+    if !me.server_admin {
+        return Err(ApiError::forbidden("Only server admins can manage the GIPHY key"));
+    }
+    let key = r.key.trim();
+    if key.len() > 200 || key.chars().any(char::is_control) {
+        return Err(ApiError::bad("Invalid GIPHY API key"));
+    }
+    app.db.with(|c| {
+        if key.is_empty() {
+            c.execute("DELETE FROM server_settings WHERE k = 'giphy_key'", [])?;
+        } else {
+            c.execute("INSERT INTO server_settings (k, v) VALUES ('giphy_key', ?1) ON CONFLICT(k) DO UPDATE SET v = excluded.v", [key])?;
+        }
+        Ok(())
+    })?;
+    app.giphy_cache.lock().unwrap().clear();
+    Ok(Json(json!({ "ok": true, "configured": giphy_key(&app).is_some() })))
+}
+
+#[derive(Deserialize)]
+struct GiphySearchQuery {
+    #[serde(default)]
+    q: String,
+}
+
+fn pct_encode(s: &str) -> String {
+    s.bytes()
+        .flat_map(|b| {
+            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+                vec![b as char]
+            } else if b == b' ' {
+                vec!['+']
+            } else {
+                format!("%{b:02X}").chars().collect()
+            }
+        })
+        .collect()
+}
+
+async fn giphy_search(State(app): State<Shared>, me: Auth, Query(q): Query<GiphySearchQuery>) -> ApiResult<Json<Value>> {
+    let Some((key, _)) = giphy_key(&app) else {
+        return Err(ApiError::bad("A server admin hasn't added a GIPHY API key on this server yet"));
+    };
+    let norm = q.q.trim().to_ascii_lowercase();
+    {
+        let mut cache = app.giphy_cache.lock().unwrap();
+        cache.retain(|_, (at, _)| at.elapsed() < Duration::from_secs(300));
+        if let Some((_, cached)) = cache.get(&norm) {
+            return Ok(Json(cached.clone()));
+        }
+    }
+    if !app.limits.allow(&format!("giphy:{}", me.device), 20, Duration::from_secs(60)) {
+        return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "Too many GIF searches; wait a moment".into()));
+    }
+    let url = if norm.is_empty() {
+        format!("https://api.giphy.com/v1/gifs/trending?api_key={}&limit=24&rating=pg-13", pct_encode(&key))
+    } else {
+        format!("https://api.giphy.com/v1/gifs/search?api_key={}&q={}&limit=24&rating=pg-13&lang=en", pct_encode(&key), pct_encode(&norm))
+    };
+    let resp = reqwest::Client::new()
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| ApiError(StatusCode::BAD_GATEWAY, format!("Couldn't reach GIPHY: {e}")))?;
+    if !resp.status().is_success() {
+        return Err(ApiError(StatusCode::BAD_GATEWAY, format!("GIPHY returned {}", resp.status())));
+    }
+    let body: Value = resp.json().await.map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "Bad response from GIPHY".into()))?;
+    let gifs: Vec<Value> = body["data"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|g| {
+            let id = g["id"].as_str()?;
+            let title = g["title"].as_str().unwrap_or("GIF");
+            let imgs = &g["images"];
+            let preview = imgs["fixed_width_small"]["url"]
+                .as_str()
+                .or_else(|| imgs["fixed_width"]["url"].as_str())?;
+            let url = imgs["downsized"]["url"]
+                .as_str()
+                .or_else(|| imgs["fixed_width"]["url"].as_str())
+                .unwrap_or(preview);
+            Some(json!({ "id": id, "title": title, "preview": preview, "url": url }))
+        })
+        .collect();
+    let out = json!({ "gifs": gifs });
+    app.giphy_cache.lock().unwrap().insert(norm, (std::time::Instant::now(), out.clone()));
+    Ok(Json(out))
 }

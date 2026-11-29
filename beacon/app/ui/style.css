@@ -613,3 +613,8 @@ body.dragging-nav { user-select: none; cursor: grabbing; }
 .yt-q-item span { overflow: hidden; text-overflow: ellipsis; }
 .emu-guide { padding: 10px 12px; border-radius: 10px; background: var(--bg-3); border: 1px solid var(--line); font-size: 12px; line-height: 1.5; }
 .emu-guide code { padding: 1px 5px; border-radius: 4px; background: var(--bg); }
+.gif-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; max-height: 360px; overflow-y: auto; margin-top: 8px; }
+.gif-item { padding: 0; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); background: #000; cursor: pointer; aspect-ratio: 4 / 3; }
+.gif-item:hover { border-color: var(--accent); }
+.gif-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gif-btn { font-size: 11px; font-weight: 700; letter-spacing: .04em; padding: 4px 7px; }

@@ -53,13 +53,15 @@ pub struct App {
     /// When each account was last heard from (any signed-in request), for online/offline. Kept in
     /// memory only: after a restart everyone shows offline until their app next checks in.
     pub seen: std::sync::Mutex<std::collections::HashMap<i64, std::time::Instant>>,
+    /// Short-lived in-memory cache of GIPHY search results so repeated queries don't burn API quota.
+    pub giphy_cache: std::sync::Mutex<std::collections::HashMap<String, (std::time::Instant, serde_json::Value)>>,
 }
 
 pub type Shared = Arc<App>;
 
 pub fn app(cfg: Config, db: db::Db) -> Shared {
     let voice = voice::Voice::start(cfg.media_addr.clone(), &cfg.media_bind);
-    Arc::new(App { cfg, db, live: live::Hub::default(), limits: util::Limits::default(), seen: Default::default(), voice })
+    Arc::new(App { cfg, db, live: live::Hub::default(), limits: util::Limits::default(), seen: Default::default(), giphy_cache: Default::default(), voice })
 }
 
 /// Serve a server on an already-bound listener (used by the program and by tests).

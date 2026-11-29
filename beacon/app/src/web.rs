@@ -96,6 +96,9 @@ pub fn router(app: Shared) -> Router {
         .route("/api/youtube/stream", get(youtube_stream))
         .route("/api/emu/library", get(emu_library))
         .route("/api/emu/launch", post(emu_launch))
+        .route("/api/giphy/search", get(giphy_search))
+        .route("/api/giphy/send", post(giphy_send))
+        .route("/api/server/giphy", get(server_giphy_get).post(server_giphy_set))
         .route_layer(middleware::from_fn_with_state(app.clone(), guard));
     Router::new()
         .route("/", get(|| async { page(INDEX, "text/html; charset=utf-8") }))
@@ -178,7 +181,7 @@ async fn state(State(app): State<Shared>) -> R {
         let communities = async {
             ensure_signed_in(&c).await?;
             let me = c.server.get("/v1/me").await?;
-            let status = (me["status"].clone(), me["status_text"].clone());
+            let status = (me["status"].clone(), me["status_text"].clone(), me["server_admin"].clone(), me["giphy_enabled"].clone());
             let mut out = Vec::new();
             for s in me["communities"].as_array().into_iter().flatten() {
                 let id = s["id"].as_str().unwrap_or_default();
@@ -193,10 +196,12 @@ async fn state(State(app): State<Shared>) -> R {
         }
         .await;
         match communities {
-            Ok((s, (status, text))) => {
+            Ok((s, (status, text, server_admin, giphy_enabled))) => {
                 entry["communities"] = json!(s);
                 entry["status"] = status;
                 entry["status_text"] = text;
+                entry["server_admin"] = server_admin;
+                entry["giphy_enabled"] = giphy_enabled;
             }
             Err(e) => entry["error"] = json!(e.0),
         }
@@ -1683,6 +1688,84 @@ struct EmuLaunchReq {
 async fn emu_launch(State(app): State<Shared>, Json(r): Json<EmuLaunchReq>) -> R {
     app.bridge.request("launch_game", json!({ "id": r.id })).await.map_err(Fail)?;
     Ok(Json(json!({ "ok": true })))
+}
+
+// ---------- GIPHY (server searches with admin key; client downloads, encrypts & sends) ----------
+
+#[derive(Deserialize)]
+struct GiphySearchReq {
+    server: String,
+    #[serde(default)]
+    q: String,
+}
+
+async fn giphy_search(State(app): State<Shared>, Query(r): Query<GiphySearchReq>) -> R {
+    let c = client(&app, &r.server)?;
+    ensure_signed_in(&c).await?;
+    let v = c.server.get(&format!("/v1/giphy/search?q={}", percent_encode(r.q.trim()))).await?;
+    Ok(Json(v))
+}
+
+#[derive(Deserialize)]
+struct GiphySendReq {
+    server: String,
+    channel: String,
+    url: String,
+    #[serde(default)]
+    title: String,
+}
+
+fn valid_giphy_url(u: &str) -> bool {
+    let Some(rest) = u.strip_prefix("https://") else { return false };
+    let host = rest.split('/').next().unwrap_or("");
+    host == "i.giphy.com" || (host.starts_with("media") && host.ends_with(".giphy.com"))
+}
+
+async fn giphy_send(State(app): State<Shared>, Json(r): Json<GiphySendReq>) -> R {
+    if !valid_giphy_url(&r.url) {
+        return Err(Fail("Not a GIPHY media URL".into()));
+    }
+    let c = client(&app, &r.server)?;
+    ensure_signed_in(&c).await?;
+    let bytes = reqwest::Client::new()
+        .get(&r.url)
+        .send()
+        .await
+        .map_err(|e| Fail(format!("Couldn't download GIF: {e}")))?
+        .error_for_status()
+        .map_err(|e| Fail(format!("GIPHY download failed: {e}")))?
+        .bytes()
+        .await
+        .map_err(|e| Fail(e.to_string()))?;
+    if bytes.is_empty() || bytes.len() > lodestone_beacon_client::MAX_FILE {
+        return Err(Fail("That GIF is too large to send".into()));
+    }
+    let slug: String = r.title.chars().filter(|ch| ch.is_ascii_alphanumeric() || *ch == '-' || *ch == '_').take(40).collect();
+    let name = if slug.is_empty() { "giphy.gif".to_string() } else { format!("{slug}.gif") };
+    let m = c.send_file(&r.channel, &name, &bytes, "").await?;
+    let _ = app.events.send(json!({ "type": "messages", "server": r.server, "channels": [r.channel] }).to_string());
+    Ok(Json(json!(m)))
+}
+
+async fn server_giphy_get(State(app): State<Shared>, Query(q): Query<ServerQuery>) -> R {
+    let c = client(&app, &q.server)?;
+    ensure_signed_in(&c).await?;
+    let v = c.server.get("/v1/server/giphy").await?;
+    Ok(Json(v))
+}
+
+#[derive(Deserialize)]
+struct ServerGiphySet {
+    server: String,
+    key: String,
+}
+
+async fn server_giphy_set(State(app): State<Shared>, Json(r): Json<ServerGiphySet>) -> R {
+    let c = client(&app, &r.server)?;
+    ensure_signed_in(&c).await?;
+    let v = c.server.call("PUT", "/v1/server/giphy", Some(json!({ "key": r.key }))).await?;
+    let _ = app.events.send(json!({ "type": "state" }).to_string());
+    Ok(Json(v))
 }
 
 /// A share you're watching, as a stream of JPEG pictures, each preceded by its length (4 bytes, big

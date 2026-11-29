@@ -552,7 +552,8 @@ function render() {
   // The chat area is only rebuilt when you switch channel or it changes (name, topic, keys arriving).
   // Refreshes (every few seconds, and on live events) used to rebuild it, which jumped the message list
   // and threw away anything you were typing.
-  const chatKey = JSON.stringify([state.sel.server, ch.id, ch.name, ch.topic || "", !!ch.ready, ch.post_rule, canAnnounce, ch.kind]);
+  const srv = myServer();
+  const chatKey = JSON.stringify([state.sel.server, ch.id, ch.name, ch.topic || "", !!ch.ready, ch.post_rule, canAnnounce, ch.kind, !!srv.giphy_enabled]);
   if ($("#chat").dataset.key === chatKey && $("#msgs")) return;
   $("#chat").dataset.key = chatKey;
   $("#chat").innerHTML = `<header><h3>${kindMark(ch)} ${esc(ch.name)}${ch.topic ? `<span class="topic">${esc(ch.topic)}</span>` : ""}</h3><button class="gear" id="toggle-members" title="Show or hide members">${ic("users")}</button><span class="lock" title="Only members' devices can read this channel; the server stores ciphertext.">${ic("lock")} end-to-end encrypted</span></header>
@@ -562,7 +563,7 @@ function render() {
       : ch.ready && ch.kind === "forum"
       ? `<div id="forum-bar" class="forum-bar"></div>`
       : ch.ready
-      ? `<div id="pending" class="pending hidden"></div><div class="compose-row"><button type="button" class="emoji-btn" id="attach-btn" title="Attach a file or image (or paste / drop one)">${ic("attach")}</button><textarea id="text" placeholder="${ch.kind === "media" ? "Attach a picture or file, add a caption if you like, then press Enter" : "Message (Enter to send, Shift+Enter for a new line)"}" maxlength="8000"></textarea><button type="button" class="emoji-btn" id="emoji-btn" title="Emoji">${ic("smile")}</button></div>`
+      ? `<div id="pending" class="pending hidden"></div><div class="compose-row"><button type="button" class="emoji-btn" id="attach-btn" title="Attach a file or image (or paste / drop one)">${ic("attach")}</button><textarea id="text" placeholder="${ch.kind === "media" ? "Attach a picture or file, add a caption if you like, then press Enter" : "Message (Enter to send, Shift+Enter for a new line)"}" maxlength="8000"></textarea>${srv.giphy_enabled ? '<button type="button" class="emoji-btn gif-btn" id="gif-btn" title="Send an encrypted GIF from GIPHY">GIF</button>' : ""}<button type="button" class="emoji-btn" id="emoji-btn" title="Emoji">${ic("smile")}</button></div>`
       : '<p class="muted">You\'re a member, but no one in this channel has been online to give your device its keys yet. It happens automatically.</p>'}</div>`;
   // Stick to the newest message only while you're at the bottom; pictures that finish loading keep
   // you there. Scrolled up, you stay where you are.
@@ -579,6 +580,8 @@ function render() {
   const t = $("#text");
   if (t) {
     $("#emoji-btn").onclick = (e) => openPicker(e.currentTarget, (emo) => insertAtCursor(t, emo), false);
+    const gb = $("#gif-btn");
+    if (gb) gb.onclick = () => giphyPickerDialog(ch);
     $("#attach-btn").onclick = () => $("#attach-file").click();
     t.addEventListener("paste", (e) => {
       const f = [...(e.clipboardData?.files || [])][0];
@@ -939,6 +942,7 @@ document.addEventListener("click", (e) => {
   const menu = $("#status-menu");
   if (bar) {
     const r = bar.getBoundingClientRect();
+    $("#menu-giphy")?.classList.toggle("hidden", !myServer().server_admin);
     menu.classList.remove("hidden");
     menu.style.left = r.left + "px";
     menu.style.top = Math.max(8, r.top - menu.offsetHeight - 6) + "px";
@@ -960,8 +964,63 @@ $("#status-menu").onclick = (e) => {
   if (b.hasAttribute("data-appearance")) return appearanceDialog();
   if (b.hasAttribute("data-devices")) return devicesDialog();
   if (b.hasAttribute("data-sound")) return soundDialog();
+  if (b.hasAttribute("data-giphy")) return serverGiphyDialog();
   ask("Status message", `<label>What are you up to? <span class="muted">(up to 80 characters; empty to clear)</span><input name="text" maxlength="80" value="${esc(h.status_text || "")}"></label>`, "Save", (f) => setStatus(h.status || "online", String(f.get("text") || "")));
 };
+
+async function serverGiphyDialog() {
+  const srv = myServer();
+  if (!srv?.url) return;
+  let info = { configured: false, source: "none" };
+  try { info = await api(`/api/server/giphy?server=${encodeURIComponent(srv.url)}`); } catch (e) { return toast(e.message, true); }
+  ask("Server GIPHY API key", `
+    <p class="muted">As a server admin, you can set a GIPHY API key for <b>${esc(srv.url)}</b>. Beacon caches searches on the server to limit API calls, and encrypts chosen GIFs before sending.</p>
+    <p class="muted small">Current status: <b>${info.configured ? (info.source === "env" ? "Configured via BEACON_GIPHY_KEY" : "Configured in server database") : "Not set"}</b></p>
+    <label>GIPHY API key <small class="muted">(leave blank to clear the saved key)</small><input name="key" autocomplete="off" placeholder="Paste GIPHY API key"></label>
+  `, "Save", async (f) => {
+    await api("/api/server/giphy", { server: srv.url, key: String(f.get("key") || "") });
+    await loadState();
+    toast("GIPHY settings updated");
+  });
+}
+
+function giphyPickerDialog(ch) {
+  const srv = state.sel.server;
+  ask("Send GIF (encrypted)", `
+    <div class="row" style="margin-bottom:8px">
+      <input id="gif-q" class="grow" placeholder="Search GIPHY…">
+      <button type="button" class="primary" id="gif-go">Search</button>
+    </div>
+    <p class="muted small">Chosen GIFs are downloaded on your device and sent end-to-end encrypted.</p>
+    <div id="gif-grid" class="gif-grid"><p class="muted">Loading trending GIFs…</p></div>
+  `, null);
+  const run = async (q = "") => {
+    const grid = $("#gif-grid");
+    if (!grid) return;
+    grid.innerHTML = '<p class="muted">Loading…</p>';
+    try {
+      const { gifs } = await api(`/api/giphy/search?server=${encodeURIComponent(srv)}&q=${encodeURIComponent(q)}`);
+      if (!gifs.length) { grid.innerHTML = '<p class="muted">No GIFs found.</p>'; return; }
+      grid.innerHTML = gifs.map((g, i) => `<button type="button" class="gif-item" data-gif-i="${i}" title="${esc(g.title)}"><img src="${esc(g.preview)}" alt="${esc(g.title)}"></button>`).join("");
+      grid.onclick = async (e) => {
+        const b = e.target.closest("[data-gif-i]");
+        if (!b) return;
+        const g = gifs[Number(b.dataset.gifI)];
+        if (!g) return;
+        b.disabled = true;
+        toast("Encrypting and sending GIF…");
+        $("#dlg").close();
+        try {
+          await api("/api/giphy/send", { server: srv, channel: ch.id, url: g.url, title: g.title });
+          await loadMessages();
+        } catch (err) { toast(err.message, true); }
+      };
+    } catch (e) { grid.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  };
+  $("#gif-go").onclick = () => run($("#gif-q").value);
+  $("#gif-q").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); run($("#gif-q").value); } };
+  run("");
+}
 // Away by itself after 15 minutes without using Beacon, and back when you return (only from Online).
 let lastActive = Date.now(), autoAway = false;
 for (const ev of ["mousemove", "keydown", "mousedown", "wheel", "focus"]) addEventListener(ev, () => {

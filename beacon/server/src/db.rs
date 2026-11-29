@@ -138,6 +138,10 @@ CREATE TABLE IF NOT EXISTS welcomes (
     body BLOB NOT NULL,
     created INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS server_settings (
+    k TEXT PRIMARY KEY,
+    v TEXT NOT NULL
+);
 ";
 
 /// Columns added after the first release of the schema, added in place to existing databases.

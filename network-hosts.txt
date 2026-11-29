@@ -95,6 +95,7 @@ tauri.localhost                               # Lodestone's own window, named in
 www.youtube-nocookie.com                      # YouTube Watch Together in Beacon calls (privacy-enhanced embed, only when you open it in a call)
 www.youtube.com                               # YouTube Watch Together in Beacon calls (search & embed, only when you open it in a call)
 i.ytimg.com                                   # YouTube video thumbnails in Beacon's Watch Together picker
+api.giphy.com                                 # GIPHY GIF search (used only by Beacon server when a server admin sets a GIPHY key)
 # Lodestone Beacon talks only to the Beacon servers you choose (yours or your friends'), so their addresses
 # aren't in the code; you see each one when you set it up or join with an invite.
 
