@@ -2551,6 +2551,7 @@ function mountCallAppStage() {
   const me = myCallUsername();
   const isHost = callApp.host === me;
   if (callApp.kind === "youtube") {
+    const src = `/api/youtube/stream?id=${encodeURIComponent(callApp.id)}&t=${encodeURIComponent(TOKEN)}`;
     box.innerHTML = `
       <div class="app-bar">
         <b>📺 ${esc(callApp.title || "YouTube Watch Together")}</b> <small class="muted">hosted by ${esc(profileOf(callApp.host).name || callApp.host)}</small>
@@ -2558,28 +2559,50 @@ function mountCallAppStage() {
         <label class="app-vol" title="Your volume"><span>${ic("volume")}</span><input type="range" id="app-vol" min="0" max="100" value="${callApp.volume}"></label>
         <button type="button" class="ghost" id="yt-add-q">+ Queue video</button>
         ${isHost ? `
-          <button type="button" class="ghost" id="yt-toggle">${callApp.playing ? "Pause" : "Play"}</button>
           <button type="button" class="ghost" id="yt-change">Browse</button>
           <button type="button" class="danger" id="yt-stop">Stop</button>
         ` : `<button type="button" class="ghost" id="app-hide">Hide</button>`}
       </div>
-      <div class="app-video-wrap"><iframe id="yt-frame" src="https://www.youtube-nocookie.com/embed/${esc(callApp.id)}?enablejsapi=1&rel=0&playsinline=1&iv_load_policy=3&modestbranding=1&autoplay=${callApp.playing ? 1 : 0}&start=${Math.floor(callApp.time || 0)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
+      <div class="app-video-wrap"><video id="yt-video" src="${src}" playsinline ${callApp.playing ? "autoplay" : ""}></video></div>
+      <div class="jf-controls">
+        ${isHost ? `<button type="button" class="ghost" id="yt-toggle">${callApp.playing ? "Pause" : "Play"}</button>` : ""}
+        <span id="yt-time" class="muted">${fmtSec(callApp.time)}</span>
+        <input type="range" id="yt-seek" min="0" max="1" value="${Math.floor(callApp.time || 0)}" ${isHost ? "" : "disabled"}>
+        <span id="yt-dur" class="muted">0:00</span>
+      </div>
       <div id="yt-queue" class="yt-queue"></div>`;
     renderYtQueue(box, isHost);
+    const vid = $("#yt-video");
+    vid.volume = callApp.volume / 100;
+    if (callApp.time > 0) vid.currentTime = callApp.time;
     $("#yt-add-q").onclick = () => youtubePickerDialog(true);
     $("#app-vol").oninput = (e) => {
       callApp.volume = Number(e.target.value);
-      ytCmd("setVolume", [callApp.volume]);
+      vid.volume = callApp.volume / 100;
     };
     const hideBtn = $("#app-hide");
     if (hideBtn) hideBtn.onclick = () => { callApp.hidden = true; renderStage(); };
+    vid.ontimeupdate = () => {
+      const t = $("#yt-time"), s = $("#yt-seek");
+      if (t) t.textContent = fmtSec(vid.currentTime);
+      if (s && !s.matches(":active")) s.value = Math.floor(vid.currentTime);
+      if (vid.duration && isFinite(vid.duration)) {
+        if (s) s.max = Math.floor(vid.duration);
+        const d = $("#yt-dur");
+        if (d) d.textContent = fmtSec(vid.duration);
+      }
+    };
     if (isHost) {
+      vid.onended = () => { if (callApp.ytQueue.length) playNextYouTube(); };
       $("#yt-toggle").onclick = () => {
-        callApp.playing = !callApp.playing;
-        callApp.updatedAt = Date.now();
-        ytCmd(callApp.playing ? "playVideo" : "pauseVideo");
+        if (vid.paused) vid.play().catch(() => {}); else vid.pause();
+        callApp.playing = !vid.paused;
         $("#yt-toggle").textContent = callApp.playing ? "Pause" : "Play";
-        sendCallApp({ app: "youtube", action: "sync", host: me, id: callApp.id, playing: callApp.playing, time: callApp.time });
+        sendCallApp({ app: "youtube", action: "sync", host: me, id: callApp.id, playing: callApp.playing, time: vid.currentTime });
+      };
+      $("#yt-seek").onchange = (e) => {
+        vid.currentTime = Number(e.target.value);
+        sendCallApp({ app: "youtube", action: "sync", host: me, id: callApp.id, playing: !vid.paused, time: vid.currentTime });
       };
       $("#yt-change").onclick = () => youtubePickerDialog(false);
       $("#yt-stop").onclick = async () => {
@@ -2590,43 +2613,20 @@ function mountCallAppStage() {
       };
       clearInterval(ytTimer);
       ytTimer = setInterval(() => {
-        if (callApp.kind !== "youtube" || callApp.host !== me) return clearInterval(ytTimer);
-        if (callApp.playing) callApp.time += 2;
-        sendCallApp({ app: "youtube", action: "sync", host: me, id: callApp.id, playing: callApp.playing, time: callApp.time });
+        if (callApp.kind !== "youtube" || callApp.host !== me || !vid.isConnected) return clearInterval(ytTimer);
+        callApp.time = vid.currentTime;
+        callApp.playing = !vid.paused;
+        sendCallApp({ app: "youtube", action: "sync", host: me, id: callApp.id, playing: callApp.playing, time: vid.currentTime });
       }, 2000);
     } else {
       sendCallApp({ app: "youtube", action: "ask-sync" });
     }
-    setTimeout(() => { ytCmd("setVolume", [callApp.volume]); }, 1200);
   } else if (callApp.kind === "jellyfin") {
     mountJellyfinStage(box, isHost, me);
   } else if (callApp.kind === "emu") {
     mountEmuStage(box, isHost, me);
   }
 }
-
-window.addEventListener("message", (e) => {
-  if (!String(e.origin).includes("youtube")) return;
-  try {
-    const d = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
-    if (d?.event === "infoDelivery" && d.info && callApp.kind === "youtube" && callApp.host === myCallUsername()) {
-      if (typeof d.info.currentTime === "number") callApp.time = d.info.currentTime;
-      if (typeof d.info.playerState === "number") {
-        if (d.info.playerState === 0 && callApp.ytQueue.length) {
-          playNextYouTube();
-          return;
-        }
-        const playing = d.info.playerState === 1;
-        if (playing !== callApp.playing && (d.info.playerState === 1 || d.info.playerState === 2)) {
-          callApp.playing = playing;
-          const t = $("#yt-toggle");
-          if (t) t.textContent = playing ? "Pause" : "Play";
-          sendCallApp({ app: "youtube", action: "sync", host: callApp.host, id: callApp.id, playing, time: callApp.time });
-        }
-      }
-    }
-  } catch {}
-});
 
 function handleCallApp(d) {
   if (!voice.call || !d?.app) return;
@@ -2649,8 +2649,9 @@ function handleCallApp(d) {
       return;
     }
     if (d.action === "ask-sync") {
+      const vid = $("#yt-video");
       if (callApp.kind === "youtube" && callApp.host === me) {
-        sendCallApp({ app: "youtube", action: "start", host: me, id: callApp.id, title: callApp.title, playing: callApp.playing, time: callApp.time, queue: callApp.ytQueue });
+        sendCallApp({ app: "youtube", action: "start", host: me, id: callApp.id, title: callApp.title, playing: vid ? !vid.paused : callApp.playing, time: vid ? vid.currentTime : callApp.time, queue: callApp.ytQueue });
       }
       return;
     }
@@ -2666,12 +2667,11 @@ function handleCallApp(d) {
     callApp.updatedAt = Date.now();
     if (d.action === "start") { callApp.hidden = false; voice.view = true; }
     if (needMount) { renderStage(); renderVoice(); return; }
-    if (!callApp.hidden) {
-      ytCmd(callApp.playing ? "playVideo" : "pauseVideo");
-      if (typeof d.time === "number" && Math.abs((callApp._lastSeek || 0) - d.time) > 3) {
-        ytCmd("seekTo", [d.time, true]);
-        callApp._lastSeek = d.time;
-      }
+    const vid = $("#yt-video");
+    if (!callApp.hidden && vid) {
+      if (callApp.playing && vid.paused) vid.play().catch(() => {});
+      if (!callApp.playing && !vid.paused) vid.pause();
+      if (Math.abs(vid.currentTime - callApp.time) > 1.8) vid.currentTime = callApp.time;
     }
   } else if (d.app === "jellyfin") {
     handleJellyfinApp(d, me);
@@ -2863,7 +2863,18 @@ const emuKeysDown = new Set();
 async function emuPickerDialog() {
   if (!voice.call) return toast("Join a voice channel first", true);
   let data;
-  try { data = await api("/api/emu/library"); } catch (e) { return toast(e.message, true); }
+  try {
+    data = await api("/api/emu/library");
+  } catch (e) {
+    // Older Lodestone or standalone Beacon: let them share an already-running emulator window directly.
+    ask("Play Together (Emulator)", `
+      <p class="muted">Couldn't load Lodestone's emulator list (${esc(e.message)}).</p>
+      <p class="muted">If you're running an older Lodestone build, launch your emulator game from Lodestone's Library first, then click below to share that game window and enable remote controllers (P2–P4).</p>
+    `, "Share game window", async () => {
+      await startPlayTogether("Emulator");
+    });
+    return;
+  }
   const systems = data.systems || [];
   if (!systems.length) {
     return ask("Play Together (Emulator)", `<p class="muted">No emulator games were found in Lodestone. Add ROMs in Lodestone's Emulation settings first, or start a game directly from Lodestone.</p>`, null);

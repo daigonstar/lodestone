@@ -93,6 +93,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/jellyfin/stream", get(jellyfin_stream))
         .route("/api/jellyfin/subtitles", get(jellyfin_subtitles))
         .route("/api/youtube/search", get(youtube_search))
+        .route("/api/youtube/stream", get(youtube_stream))
         .route("/api/emu/library", get(emu_library))
         .route("/api/emu/launch", post(emu_launch))
         .route_layer(middleware::from_fn_with_state(app.clone(), guard));
@@ -128,7 +129,7 @@ async fn host_check(State(app): State<Shared>, req: Request, next: Next) -> Resp
 /// API calls need the per-launch secret.
 async fn guard(State(app): State<Shared>, req: Request, next: Next) -> Response {
     let header_ok = req.headers().get("x-beacon-token").and_then(|h| h.to_str().ok()) == Some(app.token.as_str());
-    let media_query_ok = (req.uri().path() == "/api/jellyfin/stream" || req.uri().path() == "/api/jellyfin/subtitles")
+    let media_query_ok = matches!(req.uri().path(), "/api/jellyfin/stream" | "/api/jellyfin/subtitles" | "/api/youtube/stream")
         && req.uri().query().is_some_and(|q| q.split('&').any(|kv| kv.strip_prefix("t=").is_some_and(|v| v == app.token)));
     if !header_ok && !media_query_ok {
         return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "not allowed" }))).into_response();
@@ -1219,16 +1220,24 @@ struct JellyfinLoginReq {
     api_key: String,
 }
 
+fn jf_auth_header(token: Option<&str>) -> String {
+    let base = format!(
+        "MediaBrowser Client=\"Lodestone Beacon\", Device=\"Desktop\", DeviceId=\"lodestone-beacon\", Version=\"{}\"",
+        env!("CARGO_PKG_VERSION")
+    );
+    match token {
+        Some(t) if !t.is_empty() => format!("{base}, Token=\"{t}\""),
+        _ => base,
+    }
+}
+
 async fn jellyfin_login(State(app): State<Shared>, Json(r): Json<JellyfinLoginReq>) -> R {
     let url = r.url.trim().trim_end_matches('/').to_string();
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return Err(Fail("Enter a full Jellyfin URL (http:// or https://)".into()));
     }
     let client = reqwest::Client::new();
-    let auth_hdr = format!(
-        "MediaBrowser Client=\"Lodestone Beacon\", Device=\"Desktop\", DeviceId=\"lodestone-beacon\", Version=\"{}\"",
-        env!("CARGO_PKG_VERSION")
-    );
+    let auth_hdr = jf_auth_header(None);
     let (token, user_id, uname) = if !r.api_key.trim().is_empty() {
         let key = r.api_key.trim().to_string();
         let resp = client
@@ -1318,6 +1327,7 @@ async fn jellyfin_items(State(app): State<Shared>, Query(q): Query<JellyfinItems
     }
     let resp = client
         .get(url)
+        .header("Authorization", jf_auth_header(Some(&cfg.token)))
         .header("X-Emby-Token", &cfg.token)
         .send()
         .await
@@ -1377,7 +1387,10 @@ async fn jellyfin_stream(Query(q): Query<JellyfinStreamQuery>, headers: axum::ht
     }
     let client = reqwest::Client::new();
     let target = format!("{base}/Videos/{}/stream?static=true&MediaSourceId={}&api_key={}", q.item, q.source, q.token);
-    let mut req = client.get(target);
+    let mut req = client
+        .get(target)
+        .header("Authorization", jf_auth_header(Some(&q.token)))
+        .header("X-Emby-Token", &q.token);
     if let Some(range) = headers.get(header::RANGE).and_then(|v| v.to_str().ok()) {
         req = req.header("Range", range);
     }
@@ -1427,7 +1440,12 @@ async fn jellyfin_subtitles(Query(q): Query<JellyfinSubQuery>) -> Response {
         return StatusCode::BAD_REQUEST.into_response();
     }
     let target = format!("{base}/Videos/{}/{}/Subtitles/{}/Stream.vtt?api_key={}", q.item, q.source, q.index, q.token);
-    let Ok(resp) = reqwest::Client::new().get(target).send().await else { return StatusCode::BAD_GATEWAY.into_response() };
+    let Ok(resp) = reqwest::Client::new()
+        .get(target)
+        .header("Authorization", jf_auth_header(Some(&q.token)))
+        .header("X-Emby-Token", &q.token)
+        .send()
+        .await else { return StatusCode::BAD_GATEWAY.into_response() };
     let Ok(bytes) = resp.bytes().await else { return StatusCode::BAD_GATEWAY.into_response() };
     let mut r = Response::new(Body::from(bytes));
     r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/vtt; charset=utf-8"));
@@ -1516,6 +1534,89 @@ async fn youtube_search(Query(q): Query<YtSearchQuery>) -> R {
         }
     }
     Ok(Json(json!({ "videos": videos })))
+}
+
+#[derive(Deserialize)]
+struct YtStreamQuery {
+    id: String,
+}
+
+async fn youtube_stream(Query(q): Query<YtStreamQuery>, headers: axum::http::HeaderMap) -> Response {
+    let id = q.id.trim();
+    if id.len() != 11 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let client = reqwest::Client::new();
+    let body = json!({
+        "context": {
+            "client": {
+                "clientName": "ANDROID_VR",
+                "clientVersion": "1.60.19",
+                "androidSdkVersion": 32,
+                "hl": "en",
+                "gl": "US"
+            }
+        },
+        "videoId": id
+    });
+    let Ok(resp) = client
+        .post("https://www.youtube.com/youtubei/v1/player")
+        .header("User-Agent", "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip")
+        .json(&body)
+        .send()
+        .await
+    else {
+        return StatusCode::BAD_GATEWAY.into_response();
+    };
+    let Ok(v) = resp.json::<Value>().await else {
+        return StatusCode::BAD_GATEWAY.into_response();
+    };
+    let formats = v["streamingData"]["formats"].as_array();
+    let stream_url = formats
+        .and_then(|arr| {
+            arr.iter()
+                .filter(|f| f["url"].as_str().is_some() && f["mimeType"].as_str().is_some_and(|m| m.starts_with("video/mp4")))
+                .max_by_key(|f| f["height"].as_u64().unwrap_or(0))
+                .or_else(|| arr.iter().find(|f| f["url"].as_str().is_some()))
+                .and_then(|f| f["url"].as_str())
+        })
+        .map(String::from);
+    let Some(stream_url) = stream_url else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let mut req = client.get(stream_url);
+    if let Some(range) = headers.get(header::RANGE).and_then(|v| v.to_str().ok()) {
+        req = req.header("Range", range);
+    }
+    let Ok(vid_resp) = req.send().await else { return StatusCode::BAD_GATEWAY.into_response() };
+    let status = StatusCode::from_u16(vid_resp.status().as_u16()).unwrap_or(StatusCode::OK);
+    let ct = vid_resp.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("video/mp4").to_string();
+    let cr = vid_resp.headers().get(reqwest::header::CONTENT_RANGE).and_then(|v| v.to_str().ok()).map(String::from);
+    let cl = vid_resp.headers().get(reqwest::header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).map(String::from);
+    let ar = vid_resp.headers().get(reqwest::header::ACCEPT_RANGES).and_then(|v| v.to_str().ok()).map(String::from);
+    let stream = futures_util::stream::unfold(vid_resp, |mut r| async move {
+        match r.chunk().await {
+            Ok(Some(b)) => Some((Ok::<_, std::io::Error>(b), r)),
+            _ => None,
+        }
+    });
+    let mut r = Response::new(Body::from_stream(stream));
+    *r.status_mut() = status;
+    let h = r.headers_mut();
+    if let Ok(v) = HeaderValue::from_str(&ct) {
+        h.insert(header::CONTENT_TYPE, v);
+    }
+    if let Some(v) = cr.and_then(|s| HeaderValue::from_str(&s).ok()) {
+        h.insert(header::CONTENT_RANGE, v);
+    }
+    if let Some(v) = cl.and_then(|s| HeaderValue::from_str(&s).ok()) {
+        h.insert(header::CONTENT_LENGTH, v);
+    }
+    if let Some(v) = ar.and_then(|s| HeaderValue::from_str(&s).ok()) {
+        h.insert(header::ACCEPT_RANGES, v);
+    }
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    r
 }
 
 // ---------- Emulator Play Together (via Lodestone bridge) ----------
