@@ -10,7 +10,7 @@ on:
   push:
     # Plug-in releases have their own workflows (kiln-release.yml) or are made by hand (scripts/release-beacon.sh);
     # this one builds Lodestone itself, so it skips their tags.
-    tags: ['*', '!kiln-v*', '!beacon-v*']
+    tags: ['*', '!kiln-v*', '!beacon-v*', '!beacon-server-v*']
   workflow_dispatch:
     inputs:
       tag:
