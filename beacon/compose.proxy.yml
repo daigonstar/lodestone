@@ -22,7 +22,7 @@
 services:
   beacon:
     # The official image on Docker Hub. To build from this folder instead, replace `image:` with `build: .`
-    image: docker.io/daigonstar/lodestonebeacon:${BEACON_VERSION:-0.2.0}
+    image: docker.io/daigonstar/lodestonebeacon:${BEACON_VERSION:-0.2.1}
     restart: unless-stopped
     environment:
       BEACON_PUBLIC_URL: https://${BEACON_DOMAIN:?set BEACON_DOMAIN in .env}
