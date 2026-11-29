@@ -9,7 +9,8 @@ COPY media ./media
 RUN cargo build --release --locked -p lodestone-beacon-server
 
 FROM docker.io/library/debian:bookworm-slim
-RUN useradd --system --uid 10001 --home /data beacon && mkdir -p /data && chown beacon /data
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --home /data beacon && mkdir -p /data && chown beacon /data
 COPY --from=build /src/target/release/lodestone-beacon-server /usr/local/bin/lodestone-beacon-server
 USER beacon
 ENV BEACON_DATA=/data BEACON_BIND=0.0.0.0:8080

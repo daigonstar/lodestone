@@ -709,7 +709,11 @@ async fn giphy_search(State(app): State<Shared>, me: Auth, Query(q): Query<Giphy
     } else {
         format!("https://api.giphy.com/v1/gifs/search?api_key={}&q={}&limit=24&rating=pg-13&lang=en", pct_encode(&key), pct_encode(&norm))
     };
-    let resp = reqwest::Client::new()
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|e| ApiError(StatusCode::BAD_GATEWAY, format!("HTTP client error: {e}")))?;
+    let resp = client
         .get(url)
         .send()
         .await
