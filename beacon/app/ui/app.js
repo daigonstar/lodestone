@@ -2005,6 +2005,22 @@ document.addEventListener("click", (e) => {
   if (v) return joinVoice(v.dataset.voice);
   const w = e.target.closest("[data-watch]");
   if (w) return watchShare(Number(w.dataset.watch), !voice.call?.watching.includes(Number(w.dataset.watch)));
+  if (e.target.closest("[data-join-app]")) {
+    if (!callApp.kind) return;
+    callApp.joined = true;
+    callApp.hidden = false;
+    voice.view = true;
+    renderStage();
+    renderVoice();
+    return;
+  }
+  if (e.target.closest("[data-leave-app]")) {
+    callApp.joined = false;
+    if (callApp.kind === "emu") stopEmuInput();
+    renderStage();
+    renderVoice();
+    return;
+  }
   const cb = e.target.closest("[data-call]");
   if (cb) return callAction(cb.dataset.call);
   const ls = e.target.closest("[data-listen]");
@@ -2087,8 +2103,11 @@ function renderVoice() {
   if (!call) { setHTML(bar, ""); return; }
   const ch = communities().find((x) => x.server === call.server)?.channels.find((c) => c.id === call.channel);
   const trouble = voice.audio?.error;
+  const joinAppPill = callApp.kind && !callApp.joined
+    ? ` · <button type="button" class="live" data-join-app="1" title="Join ${esc(callAppTitle())}">Join ${esc(callAppTitle())}</button>`
+    : "";
   setHTML(bar, `<div class="callbar">
-    <div class="call-info"><b class="${call.connected ? "ok" : "wait"}">${call.connected ? "Voice connected" : "Connecting…"}</b><small title="${esc(call.server)}">${ic("volume")} ${esc(ch?.name || "call")}${call.sharing ? ` · sharing ${call.sharing.width}×${call.sharing.height}${call.sharing.sound ? " with sound" : ""}` : ""}${trouble ? ` · <span class="bad">${esc(trouble)}</span>` : ""}</small></div>
+    <div class="call-info"><b class="${call.connected ? "ok" : "wait"}">${call.connected ? "Voice connected" : "Connecting…"}</b><small title="${esc(call.server)}">${ic("volume")} ${esc(ch?.name || "call")}${call.sharing ? ` · sharing ${call.sharing.width}×${call.sharing.height}${call.sharing.sound ? " with sound" : ""}` : ""}${trouble ? ` · <span class="bad">${esc(trouble)}</span>` : ""}${joinAppPill}</small></div>
     <div class="call-btns">
       <button type="button" data-call="mute" class="${call.muted ? "active" : ""}" title="${call.muted ? "Unmute" : "Mute"}">${ic(call.muted ? "mic-off" : "mic")}</button>
       <button type="button" data-call="deafen" class="${call.deafened ? "active" : ""}" title="${call.deafened ? "Undeafen" : "Deafen (hear no one, and mute)"}">${ic(call.deafened ? "headphones-off" : "headphones")}</button>
@@ -2321,12 +2340,35 @@ function stopStream(key) {
   streams.delete(key);
 }
 // Pictures come from the Beacon program as a stream of JPEGs, each preceded by its length; the newest
-// one is shown in every <img data-stream="key">.
+// one is decoded off-screen and swapped in on animation frame to keep playback smooth.
 async function readStream(key) {
   const abort = new AbortController();
   const entry = { abort, url: "" };
   streams.set(key, entry);
   const cam = key[0] === "c", slot = Number(key.slice(1));
+  let pending = null, decoding = false;
+  const flush = () => {
+    if (decoding || !pending || abort.signal.aborted) return;
+    const bytes = pending;
+    pending = null;
+    decoding = true;
+    const url = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" }));
+    const tmp = new Image();
+    tmp.src = url;
+    const done = () => {
+      if (abort.signal.aborted) { URL.revokeObjectURL(url); decoding = false; return; }
+      requestAnimationFrame(() => {
+        const old = entry.url;
+        entry.url = url;
+        for (const img of document.querySelectorAll(`img[data-stream="${key}"]`)) img.src = url;
+        if (old) setTimeout(() => URL.revokeObjectURL(old), 200);
+        decoding = false;
+        if (pending) flush();
+      });
+    };
+    if (tmp.decode) tmp.decode().then(done, () => { URL.revokeObjectURL(url); decoding = false; if (pending) flush(); });
+    else { tmp.onload = done; tmp.onerror = () => { URL.revokeObjectURL(url); decoding = false; if (pending) flush(); }; }
+  };
   try {
     const r = await fetch(`/api/voice/picture?slot=${slot}&cam=${cam}`, { headers: { "x-beacon-token": TOKEN }, signal: abort.signal });
     if (!r.ok) throw new Error();
@@ -2335,8 +2377,11 @@ async function readStream(key) {
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
-      const next = new Uint8Array(buf.length + value.length);
-      next.set(buf); next.set(value, buf.length); buf = next;
+      if (buf.length === 0) buf = value;
+      else {
+        const next = new Uint8Array(buf.length + value.length);
+        next.set(buf); next.set(value, buf.length); buf = next;
+      }
       let newest = null;
       while (buf.length >= 4) {
         const len = new DataView(buf.buffer, buf.byteOffset).getUint32(0);
@@ -2344,12 +2389,7 @@ async function readStream(key) {
         newest = buf.slice(4, 4 + len);
         buf = buf.slice(4 + len);
       }
-      if (!newest) continue;
-      const url = URL.createObjectURL(new Blob([newest], { type: "image/jpeg" }));
-      const old = entry.url;
-      entry.url = url;
-      for (const img of document.querySelectorAll(`img[data-stream="${key}"]`)) img.src = url;
-      if (old) setTimeout(() => URL.revokeObjectURL(old), 1000);
+      if (newest) { pending = newest; flush(); }
     }
   } catch {}
   if (streams.get(key) === entry) streams.delete(key);
@@ -2362,16 +2402,21 @@ async function seeCameras(on) {
 }
 // Around a tile while its person is talking: a thin violet and cyan light that travels slowly round the outside of the card.
 const SPEAK_RING = '<span class="speak-ring" aria-hidden="true"></span>';
-// A thin bar at the top of the call view while someone shares their screen and you aren't watching it.
+// A thin bar at the top of the call view while someone shares their screen or starts a call app you haven't joined yet.
 function updateShareBanner() {
   const el = $("#stage #share-banner");
   if (!el) return;
   const call = voice.call;
   const sharers = call ? call.participants.filter((p) => p.sharing && !p.me && !call.watching.includes(p.slot)) : [];
-  if (!sharers.length) { el.classList.add("hidden"); setHTML(el, ""); return; }
-  el.classList.remove("hidden");
   const name = (p) => esc(profileOf(p.username).name || p.username);
-  setHTML(el, sharers.map((p) => `<span class="sb-item">${ic("screen")}<span><b>${name(p)}</b> is sharing their screen</span><button type="button" class="primary" data-watch="${p.slot}">Watch</button></span>`).join(""));
+  const items = sharers.map((p) => `<span class="sb-item">${ic("screen")}<span><b>${name(p)}</b> is sharing their screen</span><button type="button" class="primary" data-watch="${p.slot}">Watch</button></span>`);
+  if (call && callApp.kind && !callApp.joined) {
+    const hostName = esc(profileOf(callApp.host).name || callApp.host);
+    items.push(`<span class="sb-item">${ic("tv")}<span><b>${hostName}</b> started ${esc(callAppTitle())}</span><button type="button" class="primary" data-join-app="1">Join</button></span>`);
+  }
+  if (!items.length) { el.classList.add("hidden"); setHTML(el, ""); return; }
+  el.classList.remove("hidden");
+  setHTML(el, items.join(""));
 }
 // ---------- Call Apps (YouTube, Jellyfin, Play Together) ----------
 const callApp = {
@@ -2383,6 +2428,7 @@ const callApp = {
   time: 0,
   updatedAt: 0,
   volume: 80,
+  joined: false,
   hidden: false,
   // YouTube queue
   ytQueue: [], // [{ id, title, addedBy }]
@@ -2399,7 +2445,7 @@ let ytTimer = null;
 function resetCallApp() {
   clearInterval(ytTimer);
   ytTimer = null;
-  Object.assign(callApp, { kind: "", host: "", id: "", title: "", playing: false, time: 0, updatedAt: 0, hidden: false, ytQueue: [], jfItem: null, jfSubIndex: -1, emuPlayers: {}, emuMySlot: 0, emuCaptureKeys: false });
+  Object.assign(callApp, { kind: "", host: "", id: "", title: "", playing: false, time: 0, updatedAt: 0, joined: false, hidden: false, ytQueue: [], jfItem: null, jfSubIndex: -1, emuPlayers: {}, emuMySlot: 0, emuCaptureKeys: false });
 }
 
 function callAppTitle() {
@@ -2469,7 +2515,7 @@ function youtubePickerDialog(queueOnly) {
       toast(`Queued: ${item.title}`);
       return;
     }
-    Object.assign(callApp, { kind: "youtube", host: me, id, title: title || "YouTube", playing: true, time: 0, updatedAt: Date.now(), hidden: false });
+    Object.assign(callApp, { kind: "youtube", host: me, id, title: title || "YouTube", playing: true, time: 0, updatedAt: Date.now(), joined: true, hidden: false });
     voice.view = true;
     await sendCallApp({ app: "youtube", action: "start", host: me, id, title: callApp.title, playing: true, time: 0, queue: callApp.ytQueue });
     renderStage();
@@ -2545,6 +2591,37 @@ function playNextYouTube() {
   renderStage();
 }
 
+function bindVideoPlayback(vid, toggleBtn) {
+  vid.volume = callApp.volume / 100;
+  const tryPlay = () => {
+    if (!callApp.playing) return;
+    vid.play().catch(() => {
+      toast("Click the video to start playback", false);
+      vid.controls = true;
+    });
+  };
+  vid.onloadedmetadata = () => {
+    if (callApp.time > 0) vid.currentTime = callApp.time;
+    tryPlay();
+  };
+  vid.onplay = () => {
+    vid.controls = false;
+    callApp.playing = true;
+    if (toggleBtn) toggleBtn.textContent = "Pause";
+  };
+  vid.onpause = () => {
+    callApp.playing = false;
+    if (toggleBtn) toggleBtn.textContent = "Play";
+  };
+  vid.onerror = () => {
+    toast("Couldn't play this video stream", true);
+  };
+  if (vid.readyState >= 1) {
+    if (callApp.time > 0) vid.currentTime = callApp.time;
+    tryPlay();
+  }
+}
+
 function mountCallAppStage() {
   const box = $("#call-app-stage");
   if (!box) return;
@@ -2561,7 +2638,7 @@ function mountCallAppStage() {
         ${isHost ? `
           <button type="button" class="ghost" id="yt-change">Browse</button>
           <button type="button" class="danger" id="yt-stop">Stop</button>
-        ` : `<button type="button" class="ghost" id="app-hide">Hide</button>`}
+        ` : `<button type="button" class="ghost" id="app-hide">Hide</button><button type="button" class="ghost" data-leave-app="1">Leave</button>`}
       </div>
       <div class="app-video-wrap"><video id="yt-video" src="${src}" playsinline ${callApp.playing ? "autoplay" : ""}></video></div>
       <div class="jf-controls">
@@ -2573,8 +2650,7 @@ function mountCallAppStage() {
       <div id="yt-queue" class="yt-queue"></div>`;
     renderYtQueue(box, isHost);
     const vid = $("#yt-video");
-    vid.volume = callApp.volume / 100;
-    if (callApp.time > 0) vid.currentTime = callApp.time;
+    bindVideoPlayback(vid, $("#yt-toggle"));
     $("#yt-add-q").onclick = () => youtubePickerDialog(true);
     $("#app-vol").oninput = (e) => {
       callApp.volume = Number(e.target.value);
@@ -2656,7 +2732,8 @@ function handleCallApp(d) {
       return;
     }
     if (d.host === me) return;
-    const needMount = callApp.kind !== "youtube" || callApp.id !== d.id || callApp.host !== d.host;
+    const isNewApp = callApp.kind !== "youtube" || callApp.host !== d.host;
+    const needMount = callApp.joined && (isNewApp || callApp.id !== d.id);
     callApp.kind = "youtube";
     callApp.host = d.host || "";
     callApp.id = d.id || "";
@@ -2665,7 +2742,7 @@ function handleCallApp(d) {
     callApp.playing = !!d.playing;
     callApp.time = Number(d.time || 0);
     callApp.updatedAt = Date.now();
-    if (d.action === "start") { callApp.hidden = false; voice.view = true; }
+    if (!callApp.joined) { updateShareBanner(); renderVoice(); return; }
     if (needMount) { renderStage(); renderVoice(); return; }
     const vid = $("#yt-video");
     if (!callApp.hidden && vid) {
@@ -2735,7 +2812,7 @@ async function jellyfinDialog() {
         const me = myCallUsername();
         const title = it.series ? `${it.series} — ${it.name}` : it.name;
         const jfItem = { url: r.url, token: r.token, id: it.id, source: it.source, title, duration: it.duration || 0, subtitles: it.subtitles || [] };
-        Object.assign(callApp, { kind: "jellyfin", host: me, id: it.id, title, playing: true, time: 0, updatedAt: Date.now(), hidden: false, jfItem, jfSubIndex: -1 });
+        Object.assign(callApp, { kind: "jellyfin", host: me, id: it.id, title, playing: true, time: 0, updatedAt: Date.now(), joined: true, hidden: false, jfItem, jfSubIndex: -1 });
         voice.view = true;
         await sendCallApp({ app: "jellyfin", action: "start", host: me, item: jfItem, playing: true, time: 0 });
         renderStage();
@@ -2759,9 +2836,9 @@ function mountJellyfinStage(box, isHost, me) {
       <span class="grow"></span>
       <select id="jf-sub" title="Your subtitles">${subOpts}</select>
       <label class="app-vol" title="Your volume"><span>${ic("volume")}</span><input type="range" id="app-vol" min="0" max="100" value="${callApp.volume}"></label>
-      ${isHost ? `<button type="button" class="ghost" id="jf-pick">Change</button><button type="button" class="danger" id="jf-stop">Stop</button>` : `<button type="button" class="ghost" id="app-hide">Hide</button>`}
+      ${isHost ? `<button type="button" class="ghost" id="jf-pick">Change</button><button type="button" class="danger" id="jf-stop">Stop</button>` : `<button type="button" class="ghost" id="app-hide">Hide</button><button type="button" class="ghost" data-leave-app="1">Leave</button>`}
     </div>
-    <div class="app-video-wrap"><video id="jf-video" src="/api/jellyfin/stream?${qs}" playsinline ${callApp.playing ? "autoplay" : ""} crossorigin="anonymous"></video></div>
+    <div class="app-video-wrap"><video id="jf-video" src="/api/jellyfin/stream?${qs}" playsinline ${callApp.playing ? "autoplay" : ""}></video></div>
     <div class="jf-controls">
       ${isHost ? `<button type="button" class="ghost" id="jf-play">${callApp.playing ? "Pause" : "Play"}</button>` : ""}
       <span id="jf-time" class="muted">${fmtSec(callApp.time)}</span>
@@ -2769,8 +2846,7 @@ function mountJellyfinStage(box, isHost, me) {
       <span id="jf-dur" class="muted">${fmtSec(it.duration)}</span>
     </div>`;
   const vid = $("#jf-video");
-  vid.volume = callApp.volume / 100;
-  if (callApp.time > 0) vid.currentTime = callApp.time;
+  bindVideoPlayback(vid, $("#jf-play"));
   const applySub = (idx) => {
     callApp.jfSubIndex = idx;
     vid.querySelectorAll("track").forEach((t) => t.remove());
@@ -2844,13 +2920,14 @@ function handleJellyfinApp(d, me) {
   if (d.host === me) return;
   if (d.action === "start" && d.item) {
     const changed = callApp.kind !== "jellyfin" || callApp.id !== d.item.id || callApp.host !== d.host;
-    Object.assign(callApp, { kind: "jellyfin", host: d.host || "", id: d.item.id, title: d.item.title || "Jellyfin", jfItem: d.item, playing: !!d.playing, time: Number(d.time || 0), hidden: false });
-    voice.view = true;
+    Object.assign(callApp, { kind: "jellyfin", host: d.host || "", id: d.item.id, title: d.item.title || "Jellyfin", jfItem: d.item, playing: !!d.playing, time: Number(d.time || 0) });
+    if (!callApp.joined) { updateShareBanner(); renderVoice(); return; }
     if (changed) { renderStage(); renderVoice(); return; }
   }
   if (callApp.kind !== "jellyfin") return;
   callApp.playing = !!d.playing;
   callApp.time = Number(d.time || 0);
+  if (!callApp.joined) return;
   const vid = $("#jf-video");
   if (!vid) return;
   if (callApp.playing && vid.paused) vid.play().catch(() => {});
@@ -2930,7 +3007,7 @@ async function startPlayTogether(title) {
       await api("/api/voice/share", { on: true, source: null });
     }
   }
-  Object.assign(callApp, { kind: "emu", host: me, id: gameTitle, title: gameTitle, emuPlayers: {}, emuMySlot: 0, emuCaptureKeys: false, emuGuide: true, hidden: false });
+  Object.assign(callApp, { kind: "emu", host: me, id: gameTitle, title: gameTitle, emuPlayers: {}, emuMySlot: 0, emuCaptureKeys: false, emuGuide: true, joined: true, hidden: false });
   voice.view = true;
   await sendCallApp({ app: "emu", action: "start", host: me, title: gameTitle, players: {} });
   renderStage();
@@ -3022,7 +3099,7 @@ function mountEmuStage(box, isHost, me) {
       ${!isHost && hostP?.sharing && !watchingHost ? `<button type="button" class="primary" data-watch="${hostP.slot}">Watch game</button>` : ""}
       ${!isHost && !callApp.emuMySlot && freeSlot ? `<button type="button" class="primary" id="emu-join">Join as P${freeSlot}</button>` : ""}
       ${!isHost && callApp.emuMySlot ? `<button type="button" class="ghost ${callApp.emuCaptureKeys ? "active" : ""}" id="emu-keys" title="WASD/Arrows = D-Pad, Z/X/C/V = A/B/X/Y, Enter = Start, Shift = Select">${callApp.emuCaptureKeys ? "Keyboard: ON" : "Keyboard → Pad"}</button><button type="button" class="danger" id="emu-leave">Leave P${callApp.emuMySlot}</button>` : ""}
-      ${isHost ? `<button type="button" class="danger" id="emu-stop">Stop Play Together</button>` : ""}
+      ${isHost ? `<button type="button" class="danger" id="emu-stop">Stop Play Together</button>` : `<button type="button" class="ghost" data-leave-app="1">Leave</button>`}
     </div>
     ${callApp.emuGuide ? `<div class="emu-guide">
       <b>How to set up remote controllers</b><br>
@@ -3085,8 +3162,8 @@ function handleEmuApp(d, me) {
   }
   if (d.host === me) return;
   const changed = callApp.kind !== "emu" || callApp.host !== d.host;
-  Object.assign(callApp, { kind: "emu", host: d.host || "", id: d.title || "Emulator", title: d.title || "Emulator", emuPlayers: d.players || callApp.emuPlayers, hidden: false });
-  if (d.action === "start") voice.view = true;
+  Object.assign(callApp, { kind: "emu", host: d.host || "", id: d.title || "Emulator", title: d.title || "Emulator", emuPlayers: d.players || callApp.emuPlayers });
+  if (!callApp.joined) { updateShareBanner(); renderVoice(); return; }
   if (changed) { renderStage(); renderVoice(); }
   else if (!callApp.hidden) mountEmuStage($("#call-app-stage"), false, me);
 }
@@ -3108,15 +3185,16 @@ function renderStage() {
   const who = (p) => esc(profileOf(p.username).name || p.username);
   const person = (slot) => call.participants.find((x) => x.slot === slot);
   // The screens area is rebuilt only when the set of screens or active call app changes (so pictures/players don't flicker).
-  const appKey = callApp.kind ? `${callApp.kind}:${callApp.id || ""}:${callApp.host || ""}:${callApp.hidden ? 1 : 0}` : "";
+  const appActive = !!(callApp.kind && callApp.joined && !callApp.hidden);
+  const appKey = callApp.kind ? `${callApp.kind}:${callApp.id || ""}:${callApp.host || ""}:${callApp.joined ? 1 : 0}:${callApp.hidden ? 1 : 0}` : "";
   const key = screens.join() + "|" + appKey;
   if (stage.dataset.videos !== key || !stage.querySelector(".stage-people")) {
     stage.dataset.videos = key;
     stage.innerHTML = `<header class="stage-head"><b>${ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock">${ic("lock")} end-to-end encrypted</span><span class="grow"></span>
-        ${callApp.kind && callApp.hidden ? '<button type="button" class="ghost" id="show-call-app">Show ' + esc(callAppTitle()) + '</button>' : ""}
+        ${callApp.kind && callApp.joined && callApp.hidden ? '<button type="button" class="ghost" id="show-call-app">Show ' + esc(callAppTitle()) + '</button>' : ""}
         <button type="button" class="ghost" data-stage="close" title="Back to the chat (you stay in the call)">Back to chat</button></header>
       <div class="share-banner hidden" id="share-banner" role="status"></div>
-      <div id="call-app-stage" class="${callApp.kind && !callApp.hidden ? "call-app-stage" : "hidden"}"></div>
+      <div id="call-app-stage" class="${appActive ? "call-app-stage" : "hidden"}"></div>
       ${screens.length ? `<div class="stage-grid n${Math.min(screens.length, 4)}">${screens.map((slot) => {
         const mine = slot === call.slot;
         const p = person(slot);
@@ -3126,9 +3204,9 @@ function renderStage() {
           <button type="button" class="ghost" data-stage="focus" title="Fill the Beacon window (double-click the picture for full screen)">${ic("expand")}</button>
           ${mine ? '<button type="button" class="ghost" data-call="share" title="Stop sharing">Stop sharing</button>' : `<button type="button" class="ghost" data-watch="${slot}" title="Stop watching">${ic("close")}</button>`}</figcaption></figure>`;
       }).join("")}</div>` : ""}
-      <div class="stage-people ${screens.length || (callApp.kind && !callApp.hidden) ? "strip" : ""}"></div>
+      <div class="stage-people ${screens.length || appActive ? "strip" : ""}"></div>
       <div class="stage-controls"></div>`;
-    if (callApp.kind && !callApp.hidden) mountCallAppStage();
+    if (appActive) mountCallAppStage();
     const showBtn = $("#show-call-app");
     if (showBtn) showBtn.onclick = () => { callApp.hidden = false; renderStage(); };
   }

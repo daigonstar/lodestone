@@ -74,5 +74,52 @@ jobs:
       - name: Attach to the release
         run: |
           # Make the release when the tag doesn't have one yet (notes from the commits since the last tag).
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "Lodestone $TAG" --generate-notes
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "Lodestone $TAG" --generate-notes || true
           gh release upload "$TAG" dist/*.tar.gz dist/*.AppImage dist/*.deb dist/SHA256SUMS-linux --clobber
+
+  windows:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Tauri CLI
+        shell: pwsh
+        run: cargo install tauri-cli --version '^2' --locked
+
+      - name: Build NSIS installer
+        working-directory: src-tauri
+        shell: pwsh
+        run: cargo tauri build --bundles nsis
+
+      - name: Package and checksum
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item src-tauri\target\release\bundle\nsis\*.exe dist\
+          $sums = Get-ChildItem dist\*.exe | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$h  $($_.Name)"
+          }
+          Set-Content -Path dist\SHA256SUMS-windows -Value $sums -Encoding ascii
+          Get-Content dist\SHA256SUMS-windows
+
+      - name: Attach to the release
+        shell: pwsh
+        run: |
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $env:TAG --verify-tag --title "Lodestone $env:TAG" --generate-notes
+            if ($LASTEXITCODE -ne 0) { gh release view $env:TAG *> $null }
+          }
+          gh release upload $env:TAG dist\*.exe dist\SHA256SUMS-windows --clobber

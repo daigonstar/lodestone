@@ -1386,7 +1386,12 @@ async fn jellyfin_stream(Query(q): Query<JellyfinStreamQuery>, headers: axum::ht
         return StatusCode::BAD_REQUEST.into_response();
     }
     let client = reqwest::Client::new();
-    let target = format!("{base}/Videos/{}/stream?static=true&MediaSourceId={}&api_key={}", q.item, q.source, q.token);
+    // Request H.264/AAC MP4 so browsers (WebKitGTK/WebView2) can decode MKV/HEVC/AC3 sources;
+    // AllowVideoStreamCopy/AllowAudioStreamCopy still direct-streams compatible MP4s without re-encoding.
+    let target = format!(
+        "{base}/Videos/{}/stream.mp4?MediaSourceId={}&VideoCodec=h264&AudioCodec=aac&MaxAudioChannels=2&VideoBitrate=10000000&AudioBitrate=320000&AllowVideoStreamCopy=true&AllowAudioStreamCopy=true&api_key={}",
+        q.item, q.source, q.token
+    );
     let mut req = client
         .get(target)
         .header("Authorization", jf_auth_header(Some(&q.token)))
@@ -1541,54 +1546,81 @@ struct YtStreamQuery {
     id: String,
 }
 
+static YT_STREAM_CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, (String, String, std::time::Instant)>>> = std::sync::OnceLock::new();
+
+async fn resolve_youtube_stream(client: &reqwest::Client, id: &str) -> Option<(String, String)> {
+    let cache = YT_STREAM_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    if let Some((url, ua, at)) = cache.lock().unwrap().get(id).cloned() {
+        if at.elapsed() < std::time::Duration::from_secs(600) {
+            return Some((url, ua));
+        }
+    }
+    let clients = [
+        (
+            "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            json!({
+                "context": { "client": { "clientName": "ANDROID_VR", "clientVersion": "1.60.19", "androidSdkVersion": 32, "hl": "en", "gl": "US" } },
+                "videoId": id
+            }),
+        ),
+        (
+            "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            json!({
+                "context": { "client": { "clientName": "IOS", "clientVersion": "20.10.4", "deviceMake": "Apple", "deviceModel": "iPhone16,2", "hl": "en", "gl": "US" } },
+                "videoId": id
+            }),
+        ),
+    ];
+    for (ua, body) in clients {
+        let Ok(resp) = client
+            .post("https://www.youtube.com/youtubei/v1/player")
+            .header("User-Agent", ua)
+            .json(&body)
+            .send()
+            .await
+        else {
+            continue;
+        };
+        let Ok(v) = resp.json::<Value>().await else { continue };
+        let formats = v["streamingData"]["formats"].as_array();
+        let stream_url = formats
+            .and_then(|arr| {
+                arr.iter()
+                    .filter(|f| f["url"].as_str().is_some() && f["mimeType"].as_str().is_some_and(|m| m.starts_with("video/mp4")))
+                    .max_by_key(|f| f["height"].as_u64().unwrap_or(0))
+                    .or_else(|| arr.iter().find(|f| f["url"].as_str().is_some()))
+                    .and_then(|f| f["url"].as_str())
+            })
+            .map(String::from);
+        if let Some(url) = stream_url {
+            let ua_s = ua.to_string();
+            cache.lock().unwrap().insert(id.to_string(), (url.clone(), ua_s.clone(), std::time::Instant::now()));
+            return Some((url, ua_s));
+        }
+    }
+    None
+}
+
 async fn youtube_stream(Query(q): Query<YtStreamQuery>, headers: axum::http::HeaderMap) -> Response {
     let id = q.id.trim();
     if id.len() != 11 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
         return StatusCode::BAD_REQUEST.into_response();
     }
     let client = reqwest::Client::new();
-    let body = json!({
-        "context": {
-            "client": {
-                "clientName": "ANDROID_VR",
-                "clientVersion": "1.60.19",
-                "androidSdkVersion": 32,
-                "hl": "en",
-                "gl": "US"
-            }
-        },
-        "videoId": id
-    });
-    let Ok(resp) = client
-        .post("https://www.youtube.com/youtubei/v1/player")
-        .header("User-Agent", "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip")
-        .json(&body)
-        .send()
-        .await
-    else {
-        return StatusCode::BAD_GATEWAY.into_response();
-    };
-    let Ok(v) = resp.json::<Value>().await else {
-        return StatusCode::BAD_GATEWAY.into_response();
-    };
-    let formats = v["streamingData"]["formats"].as_array();
-    let stream_url = formats
-        .and_then(|arr| {
-            arr.iter()
-                .filter(|f| f["url"].as_str().is_some() && f["mimeType"].as_str().is_some_and(|m| m.starts_with("video/mp4")))
-                .max_by_key(|f| f["height"].as_u64().unwrap_or(0))
-                .or_else(|| arr.iter().find(|f| f["url"].as_str().is_some()))
-                .and_then(|f| f["url"].as_str())
-        })
-        .map(String::from);
-    let Some(stream_url) = stream_url else {
+    let Some((stream_url, ua)) = resolve_youtube_stream(&client, id).await else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let mut req = client.get(stream_url);
+    let mut req = client.get(&stream_url).header("User-Agent", &ua);
     if let Some(range) = headers.get(header::RANGE).and_then(|v| v.to_str().ok()) {
         req = req.header("Range", range);
     }
     let Ok(vid_resp) = req.send().await else { return StatusCode::BAD_GATEWAY.into_response() };
+    // If a cached URL expired or returned 403, drop it from cache so the next request re-resolves.
+    if vid_resp.status() == reqwest::StatusCode::FORBIDDEN {
+        if let Some(c) = YT_STREAM_CACHE.get() {
+            c.lock().unwrap().remove(id);
+        }
+    }
     let status = StatusCode::from_u16(vid_resp.status().as_u16()).unwrap_or(StatusCode::OK);
     let ct = vid_resp.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("video/mp4").to_string();
     let cr = vid_resp.headers().get(reqwest::header::CONTENT_RANGE).and_then(|v| v.to_str().ok()).map(String::from);

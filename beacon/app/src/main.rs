@@ -80,7 +80,7 @@ fn main() {
     let Ok(ui) = rx.recv() else { return };
     let event_loop = EventLoop::new();
     let window = WindowBuilder::new()
-        .with_title("Lodestone Beacon (test build)")
+        .with_title("Lodestone Beacon")
         .with_inner_size(tao::dpi::LogicalSize::new(1280.0, 800.0))
         .with_min_inner_size(tao::dpi::LogicalSize::new(800.0, 500.0))
         .build(&event_loop)

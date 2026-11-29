@@ -147,10 +147,23 @@ jobs:
           $zip = "dist\beacon-artifacts\lodestone-beacon-$ver-windows-x86_64.zip"
           Compress-Archive -Path $out -DestinationPath $zip
 
+          $makensis = Get-Command makensis.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $makensis -and (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) {
+            $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          }
+          if (-not $makensis) { Write-Error "makensis.exe not found"; exit 1 }
+          $setup = (Resolve-Path "dist\beacon-artifacts").Path + "\lodestone-beacon-$ver-windows-x86_64-setup.exe"
+          $srcAbs = (Resolve-Path $out).Path
+          $icoAbs = (Resolve-Path "src-tauri\icons\icon.ico").Path
+          & $makensis "/DVERSION=$ver" "/DSRC_DIR=$srcAbs" "/DOUT_FILE=$setup" "/DICON_FILE=$icoAbs" "beacon\packaging\windows\beacon.nsi"
+          if ($LASTEXITCODE -ne 0) { Write-Error "makensis failed"; exit $LASTEXITCODE }
+
       - uses: actions/upload-artifact@v4
         with:
           name: beacon-windows-zip
-          path: dist/beacon-artifacts/*.zip
+          path: |
+            dist/beacon-artifacts/*.zip
+            dist/beacon-artifacts/*-setup.exe
 
   publish:
     needs: [linux-flatpak, windows-zip]
@@ -177,7 +190,7 @@ jobs:
           if ! gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release create "$TAG" --repo "${{ github.repository }}" --draft --prerelease --verify-tag \
               --title "Lodestone Beacon $ver" \
-              --notes "Lodestone Beacon $ver (draft pre-release). Install it from Lodestone's Plug-ins page once published, which checks every file against GitHub's published SHA-256. Linux: the Flatpak bundle. Windows: the zip." \
+              --notes "Lodestone Beacon $ver (draft pre-release). Install it from Lodestone's Plug-ins page once published, which checks every file against GitHub's published SHA-256. Linux: the Flatpak bundle. Windows: the installer (setup.exe) or the zip (used by Lodestone)." \
               lodestone-beacon-* SHA256SUMS
           else
             gh release upload "$TAG" --repo "${{ github.repository }}" lodestone-beacon-* SHA256SUMS --clobber

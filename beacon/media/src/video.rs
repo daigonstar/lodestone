@@ -154,13 +154,13 @@ impl Capture {
         // look smooth); a screen share half size at 10 a second (just to check what you're sharing).
         let ((pw, ph), pfps) = if camera { ((640, 360), 30) } else { (((w / 4 * 2).max(2), (h / 4 * 2).max(2)), 10) };
         let p = pipeline(&format!(
-            "{source} ! videoconvert ! videoscale add-borders=true ! \
+            "{source} ! videoconvert n-threads=4 ! videoscale n-threads=4 add-borders=true ! \
              video/x-raw,width={w},height={h},pixel-aspect-ratio=1/1 ! videorate drop-only=true ! video/x-raw,framerate=30/1 ! tee name=t \
              t. ! queue leaky=downstream max-size-buffers=1 ! videorate drop-only=true ! video/x-raw,framerate={pfps}/1 ! videoscale ! \
              video/x-raw,width={pw},height={ph} ! jpegenc quality=75 ! appsink name=preview sync=false max-buffers=1 drop=true \
              t. ! queue leaky=downstream max-size-buffers=2 ! \
-             vp8enc name=enc deadline=1 cpu-used=8 threads=4 end-usage=cbr target-bitrate={bitrate} keyframe-max-dist=300 lag-in-frames=0 error-resilient=default ! \
-             appsink name=out sync=false max-buffers=4 drop=true"
+             vp8enc name=enc deadline=1 cpu-used=8 threads=4 end-usage=cbr target-bitrate={bitrate} keyframe-max-dist=90 static-threshold=100 undershoot-pct=95 overshoot-pct=15 buffer-size=1000 buffer-initial-size=500 buffer-optimal-size=600 lag-in-frames=0 error-resilient=default ! \
+             appsink name=out sync=false max-buffers=2 drop=true"
         ))?;
         for (el, prop, value) in props {
             p.by_name(el).ok_or("video setup failed")?.set_property_from_str(prop, value);
@@ -432,8 +432,8 @@ impl Viewer {
     pub fn new() -> Result<Self, String> {
         gst::init().map_err(|e| format!("GStreamer didn't start: {e}"))?;
         let p = pipeline(
-            "appsrc name=src format=time is-live=true do-timestamp=true caps=video/x-vp8 ! vp8dec ! videoconvert ! \
-             queue leaky=downstream max-size-buffers=2 ! jpegenc quality=85 ! appsink name=out sync=false max-buffers=2 drop=true",
+            "appsrc name=src format=time is-live=true do-timestamp=true caps=video/x-vp8 ! vp8dec threads=4 ! videoconvert n-threads=4 ! \
+             queue leaky=downstream max-size-buffers=1 ! jpegenc quality=75 ! appsink name=out sync=false max-buffers=1 drop=true",
         )?;
         let src = p.by_name("src").and_then(|e| e.downcast::<AppSrc>().ok()).ok_or("video setup failed")?;
         let sink = p.by_name("out").and_then(|e| e.downcast::<AppSink>().ok()).ok_or("video setup failed")?;
