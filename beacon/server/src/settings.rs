@@ -672,6 +672,7 @@ pub async fn unban(State(app): State<Shared>, me: Auth, Path((community, usernam
 /// Active invites. The server keeps only a hash of each code, so links can't be shown again; each invite
 /// has a short ID to revoke it by. Admins (or roles with manage_invites) see all invites, members their own.
 pub async fn list_invites(State(app): State<Shared>, me: Auth, Path(community): Path<String>) -> ApiResult<Json<Value>> {
+    require_member(&app, &community, &me)?;
     let all = require_perm(&app, &community, &me, Perm::ManageInvites).is_ok();
     let list: Vec<Value> = app.db.with(|c| {
         c.execute("DELETE FROM invites WHERE expires <= ?1 OR uses >= max_uses", [now()])?;
@@ -688,6 +689,7 @@ pub async fn list_invites(State(app): State<Shared>, me: Auth, Path(community): 
 }
 
 pub async fn revoke_invite(State(app): State<Shared>, me: Auth, Path((community, id)): Path<(String, String)>) -> ApiResult<Json<Value>> {
+    require_member(&app, &community, &me)?;
     let all = require_perm(&app, &community, &me, Perm::ManageInvites).is_ok();
     if id.len() != 12 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(ApiError::bad("Not an invite ID"));
