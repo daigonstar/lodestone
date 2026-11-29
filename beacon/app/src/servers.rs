@@ -50,6 +50,11 @@ impl Servers {
         self.dir.join("jellyfin.json")
     }
 
+    /// Saved optional YouTube sign-in / browser cookie preference.
+    pub fn youtube_file(&self) -> PathBuf {
+        self.dir.join("youtube.json")
+    }
+
     pub fn all(&self) -> Vec<(String, Arc<Client>)> {
         let mut v: Vec<_> = self.clients.lock().unwrap().iter().map(|(u, c)| (u.clone(), c.clone())).collect();
         v.sort_by(|a, b| a.0.cmp(&b.0));

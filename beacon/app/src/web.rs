@@ -92,6 +92,8 @@ pub fn router(app: Shared) -> Router {
         .route("/api/jellyfin/items", get(jellyfin_items))
         .route("/api/jellyfin/stream", get(jellyfin_stream))
         .route("/api/jellyfin/subtitles", get(jellyfin_subtitles))
+        .route("/api/youtube/config", get(youtube_config).delete(youtube_logout))
+        .route("/api/youtube/login", post(youtube_login))
         .route("/api/youtube/search", get(youtube_search))
         .route("/api/youtube/stream", get(youtube_stream))
         .route("/api/emu/library", get(emu_library))
@@ -115,6 +117,7 @@ fn page(body: &'static str, kind: &'static str) -> Response {
     let h = r.headers_mut();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
     h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(CSP));
+    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("strict-origin-when-cross-origin"));
     h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     r
@@ -1563,6 +1566,163 @@ async fn youtube_search(Query(q): Query<YtSearchQuery>) -> R {
     Ok(Json(json!({ "videos": videos })))
 }
 
+#[derive(serde::Serialize, Deserialize, Clone, Default)]
+struct YoutubeCfg {
+    mode: String,
+    #[serde(default)]
+    browser: String,
+    #[serde(default)]
+    cookie: String,
+}
+
+fn load_youtube(app: &Shared) -> Option<YoutubeCfg> {
+    std::fs::read_to_string(app.servers.youtube_file())
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+}
+
+fn in_flatpak() -> bool {
+    std::path::Path::new("/.flatpak-info").exists()
+}
+
+fn has_yt_dlp() -> bool {
+    if in_flatpak() {
+        std::process::Command::new("flatpak-spawn")
+            .args(["--host", "sh", "-c", "command -v yt-dlp >/dev/null 2>&1"])
+            .status()
+            .is_ok_and(|s| s.success())
+    } else {
+        std::process::Command::new("sh")
+            .args(["-c", "command -v yt-dlp >/dev/null 2>&1"])
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+}
+
+async fn youtube_config(State(app): State<Shared>) -> R {
+    let has_dlp = tokio::task::spawn_blocking(has_yt_dlp).await.unwrap_or(false);
+    match load_youtube(&app) {
+        Some(cfg) if cfg.mode == "browser" || cfg.mode == "cookies" => Ok(Json(json!({
+            "signed_in": true,
+            "mode": cfg.mode,
+            "browser": cfg.browser,
+            "has_yt_dlp": has_dlp,
+        }))),
+        _ => Ok(Json(json!({
+            "signed_in": false,
+            "mode": "none",
+            "browser": "",
+            "has_yt_dlp": has_dlp,
+        }))),
+    }
+}
+
+#[derive(Deserialize)]
+struct YoutubeLoginReq {
+    mode: String,
+    #[serde(default)]
+    browser: String,
+    #[serde(default)]
+    cookie: String,
+}
+
+async fn youtube_login(State(app): State<Shared>, Json(r): Json<YoutubeLoginReq>) -> R {
+    let cfg = match r.mode.as_str() {
+        "browser" => {
+            let b = r.browser.trim().to_ascii_lowercase();
+            if !matches!(b.as_str(), "firefox" | "chrome" | "chromium" | "brave" | "edge" | "vivaldi" | "opera") {
+                return Err(Fail("Unsupported browser selected".into()));
+            }
+            if !tokio::task::spawn_blocking(has_yt_dlp).await.unwrap_or(false) {
+                return Err(Fail("Browser cookie sign-in requires yt-dlp to be installed on your system".into()));
+            }
+            YoutubeCfg { mode: "browser".into(), browser: b, cookie: String::new() }
+        }
+        "cookies" => {
+            let c = r.cookie.trim().to_string();
+            if c.is_empty() || c.contains('\n') || c.contains('\r') {
+                return Err(Fail("Paste a single-line Cookie header from youtube.com".into()));
+            }
+            YoutubeCfg { mode: "cookies".into(), browser: String::new(), cookie: c }
+        }
+        _ => return Err(Fail("Invalid YouTube sign-in mode".into())),
+    };
+    let path = app.servers.youtube_file();
+    if let Some(p) = path.parent() {
+        let _ = std::fs::create_dir_all(p);
+    }
+    let body = serde_json::to_string_pretty(&cfg).map_err(|e| Fail(e.to_string()))?;
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&path)
+            .map_err(|e| Fail(e.to_string()))?;
+        f.write_all(body.as_bytes()).map_err(|e| Fail(e.to_string()))?;
+    }
+    #[cfg(not(unix))]
+    std::fs::write(&path, body).map_err(|e| Fail(e.to_string()))?;
+    if let Some(c) = YT_STREAM_CACHE.get() {
+        c.lock().unwrap().clear();
+    }
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn youtube_logout(State(app): State<Shared>) -> R {
+    let _ = std::fs::remove_file(app.servers.youtube_file());
+    if let Some(c) = YT_STREAM_CACHE.get() {
+        c.lock().unwrap().clear();
+    }
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn resolve_with_yt_dlp(id: &str, cfg: Option<&YoutubeCfg>) -> Option<(String, String)> {
+    let url = format!("https://www.youtube.com/watch?v={id}");
+    let browser = cfg.filter(|c| c.mode == "browser" && !c.browser.is_empty()).map(|c| c.browser.clone());
+    let cookie = cfg.filter(|c| c.mode == "cookies" && !c.cookie.is_empty()).map(|c| c.cookie.clone());
+    tokio::task::spawn_blocking(move || {
+        let mut args: Vec<String> = Vec::new();
+        if in_flatpak() {
+            args.push("--host".into());
+            args.push("yt-dlp".into());
+        }
+        args.extend([
+            "--no-playlist".into(),
+            "--no-warnings".into(),
+            "-g".into(),
+            "-f".into(),
+            "best[ext=mp4]/best".into(),
+        ]);
+        if let Some(b) = browser {
+            args.push("--cookies-from-browser".into());
+            args.push(b);
+        } else if let Some(c) = cookie {
+            args.push("--add-header".into());
+            args.push(format!("Cookie:{c}"));
+        }
+        args.push(url);
+        let prog = if in_flatpak() { "flatpak-spawn" } else { "yt-dlp" };
+        let out = std::process::Command::new(prog).args(&args).output().ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let line = String::from_utf8_lossy(&out.stdout).lines().next()?.trim().to_string();
+        if line.starts_with("https://") || line.starts_with("http://") {
+            Some((line, "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36".into()))
+        } else {
+            None
+        }
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 #[derive(Deserialize)]
 struct YtStreamQuery {
     id: String,
@@ -1570,13 +1730,14 @@ struct YtStreamQuery {
 
 static YT_STREAM_CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, (String, String, std::time::Instant)>>> = std::sync::OnceLock::new();
 
-async fn resolve_youtube_stream(client: &reqwest::Client, id: &str) -> Option<(String, String)> {
+async fn resolve_youtube_stream(client: &reqwest::Client, id: &str, cfg: Option<&YoutubeCfg>) -> Option<(String, String)> {
     let cache = YT_STREAM_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
     if let Some((url, ua, at)) = cache.lock().unwrap().get(id).cloned() {
         if at.elapsed() < std::time::Duration::from_secs(600) {
             return Some((url, ua));
         }
     }
+    let cookie = cfg.filter(|c| c.mode == "cookies" && !c.cookie.is_empty()).map(|c| c.cookie.as_str());
     let clients = [
         (
             "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
@@ -1594,15 +1755,14 @@ async fn resolve_youtube_stream(client: &reqwest::Client, id: &str) -> Option<(S
         ),
     ];
     for (ua, body) in clients {
-        let Ok(resp) = client
+        let mut req = client
             .post("https://www.youtube.com/youtubei/v1/player")
             .header("User-Agent", ua)
-            .json(&body)
-            .send()
-            .await
-        else {
-            continue;
-        };
+            .json(&body);
+        if let Some(c) = cookie {
+            req = req.header("Cookie", c);
+        }
+        let Ok(resp) = req.send().await else { continue };
         let Ok(v) = resp.json::<Value>().await else { continue };
         let formats = v["streamingData"]["formats"].as_array();
         let stream_url = formats
@@ -1620,16 +1780,21 @@ async fn resolve_youtube_stream(client: &reqwest::Client, id: &str) -> Option<(S
             return Some((url, ua_s));
         }
     }
+    if let Some((url, ua)) = resolve_with_yt_dlp(id, cfg).await {
+        cache.lock().unwrap().insert(id.to_string(), (url.clone(), ua.clone(), std::time::Instant::now()));
+        return Some((url, ua));
+    }
     None
 }
 
-async fn youtube_stream(Query(q): Query<YtStreamQuery>, headers: axum::http::HeaderMap) -> Response {
+async fn youtube_stream(State(app): State<Shared>, Query(q): Query<YtStreamQuery>, headers: axum::http::HeaderMap) -> Response {
     let id = q.id.trim();
     if id.len() != 11 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
         return StatusCode::BAD_REQUEST.into_response();
     }
     let client = reqwest::Client::new();
-    let Some((stream_url, ua)) = resolve_youtube_stream(&client, id).await else {
+    let cfg = load_youtube(&app);
+    let Some((stream_url, ua)) = resolve_youtube_stream(&client, id, cfg.as_ref()).await else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let mut req = client.get(&stream_url).header("User-Agent", &ua);

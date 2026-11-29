@@ -2554,16 +2554,75 @@ function callAppsDialog() {
   $("#app-emu").onclick = () => { $("#dlg").close(); emuPickerDialog(); };
 }
 
+function youtubeSignInDialog(hasYtDlp, returnToPicker) {
+  const browsers = ["firefox", "chrome", "chromium", "brave", "edge", "vivaldi", "opera"];
+  ask("YouTube sign-in (optional)", `
+    <p class="muted" style="margin-top:0">Signing in helps when YouTube blocks unauthenticated streams or for age-restricted videos. Credentials stay on your device only.</p>
+    ${hasYtDlp ? `
+      <label>Use cookies from your browser (recommended)
+        <select id="yt-browser">${browsers.map((b) => `<option value="${b}">${b[0].toUpperCase() + b.slice(1)}</option>`).join("")}</select>
+      </label>
+      <div class="row" style="margin-bottom:12px"><button type="button" class="primary" id="yt-use-browser">Use browser cookies</button></div>
+    ` : '<p class="muted">Install <code>yt-dlp</code> to use browser cookies automatically, or paste a Cookie header below.</p>'}
+    <label>Or paste YouTube <code>Cookie</code> header
+      <input id="yt-cookie" type="password" placeholder="SAPISID=...; SID=...; ...">
+    </label>
+    <p id="yt-login-err" class="err"></p>
+  `, "Save cookies");
+  if (hasYtDlp) {
+    $("#yt-use-browser").onclick = async () => {
+      try {
+        await api("/api/youtube/login", { method: "POST", body: { mode: "browser", browser: $("#yt-browser").value } });
+        $("#dlg").close();
+        toast("YouTube browser cookies enabled");
+        if (returnToPicker) returnToPicker();
+      } catch (e) { $("#yt-login-err").textContent = e.message; }
+    };
+  }
+  return async () => {
+    const cookie = $("#yt-cookie").value.trim();
+    if (!cookie) { $("#yt-login-err").textContent = "Paste a Cookie header or use browser cookies"; return false; }
+    try {
+      await api("/api/youtube/login", { method: "POST", body: { mode: "cookies", cookie } });
+      toast("YouTube cookies saved");
+      if (returnToPicker) setTimeout(returnToPicker, 0);
+      return true;
+    } catch (e) { $("#yt-login-err").textContent = e.message; return false; }
+  };
+}
+
 function youtubePickerDialog(queueOnly) {
   const me = myCallUsername();
   const isHost = !callApp.kind || callApp.host === me;
   ask(queueOnly ? "Add YouTube video to queue" : "YouTube Watch Together", `
+    <div id="yt-auth-row" class="row" style="margin-bottom:8px;justify-content:space-between;align-items:center">
+      <small id="yt-auth-status" class="muted">Checking YouTube account…</small>
+      <button type="button" class="ghost" id="yt-auth-btn" style="display:none">Sign in</button>
+    </div>
     <div class="row" style="margin-bottom:8px">
       <input id="yt-q" class="grow" placeholder="Search YouTube or paste a video link…">
       <button type="button" class="primary" id="yt-go">Search</button>
     </div>
     <div id="yt-results" class="yt-grid"><p class="muted">Loading videos…</p></div>
   `, null);
+  api("/api/youtube/config").then((cfg) => {
+    const st = $("#yt-auth-status"), btn = $("#yt-auth-btn");
+    if (!st || !btn) return;
+    btn.style.display = "";
+    if (cfg.signed_in) {
+      st.textContent = cfg.mode === "browser" ? `Using ${cfg.browser} YouTube cookies` : "Signed in to YouTube";
+      btn.textContent = "Sign out";
+      btn.onclick = async () => {
+        await api("/api/youtube/config", { method: "DELETE" });
+        toast("Signed out of YouTube");
+        youtubePickerDialog(queueOnly);
+      };
+    } else {
+      st.textContent = "Not signed in to YouTube (optional)";
+      btn.textContent = "Sign in";
+      btn.onclick = () => youtubeSignInDialog(cfg.has_yt_dlp, () => youtubePickerDialog(queueOnly));
+    }
+  }).catch(() => {});
   const pickVideo = async (id, title, asQueue) => {
     $("#dlg").close();
     if (asQueue || (queueOnly && !isHost) || (callApp.kind === "youtube" && asQueue)) {
@@ -2715,7 +2774,8 @@ function mountCallAppStage() {
       const ctrls = box.querySelector(".jf-controls");
       if (wrap) {
         const start = Math.floor(callApp.time || 0);
-        wrap.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(callApp.id)}?autoplay=${callApp.playing ? 1 : 0}&start=${start}&rel=0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`;
+        const origin = encodeURIComponent(location.origin);
+        wrap.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(callApp.id)}?autoplay=${callApp.playing ? 1 : 0}&start=${start}&rel=0&origin=${origin}" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`;
       }
       if (ctrls) ctrls.classList.add("hidden");
     });
