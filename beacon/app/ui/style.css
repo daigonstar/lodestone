@@ -398,12 +398,12 @@ button .i { width: 20px; height: 20px; }
 .av-letter { background: linear-gradient(135deg, #b8a6ff, #7c5cff); color: #0d0f14; }
 .icon-preview { clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); border-radius: 0; }
 .vc-person.speaking .av, .tile.speaking .av { box-shadow: none; filter: drop-shadow(0 0 5px #3ddc97); }
-/* chat in a centred column */
-.chat header { padding-left: max(20px, calc((100% - 780px) / 2)); padding-right: max(20px, calc((100% - 780px) / 2)); }
-.msgs { padding-left: max(20px, calc((100% - 780px) / 2)); padding-right: max(20px, calc((100% - 780px) / 2)); }
-.composer { padding-left: max(20px, calc((100% - 780px) / 2)); padding-right: max(20px, calc((100% - 780px) / 2)); border-top: 0; }
+/* full-width chat with comfortable padding */
+.chat header { padding-left: 24px; padding-right: 24px; }
+.msgs { padding-left: 24px; padding-right: 24px; }
+.composer { padding-left: 24px; padding-right: 24px; border-top: 0; }
 .composer textarea, .compose-row textarea { border-radius: 14px; background: var(--bg-2); }
-.mention-pick { left: max(20px, calc((100% - 780px) / 2)); right: max(20px, calc((100% - 780px) / 2)); }
+.mention-pick { left: 24px; right: 24px; }
 /* members: a pull-out, opened from the people button */
 .members { position: fixed; right: 0; top: 58px; bottom: 0; z-index: 8; width: 260px; box-shadow: -14px 0 40px #0009; }
 /* the call: a pill that floats above the message box */
