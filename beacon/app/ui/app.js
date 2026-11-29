@@ -931,12 +931,131 @@ function renderMembers(sp) {
   const on = sorted.filter((m) => m.presence !== "offline"), off = sorted.filter((m) => m.presence === "offline");
   const row = (m) => {
     const prof = profileOf(m.username);
-    return `<div class="member ${m.presence}" title="${esc(STATUS_WORDS[m.presence] || m.presence)}${m.status_text ? " · " + esc(m.status_text) : ""}">
+    return `<div class="member ${m.presence}" data-member="${esc(m.username)}" title="Click or right-click for options · ${esc(STATUS_WORDS[m.presence] || m.presence)}${m.status_text ? " · " + esc(m.status_text) : ""}">
       <span class="av-wrap" data-avatar-user="${esc(m.username)}">${avatarHTML(m.username)}<span class="dot ${esc(m.presence)}"></span></span><span class="grow"><span class="mline"><span class="mname" ${prof.color ? `style="color:${esc(prof.color)}"` : ""}>${esc(prof.name || m.username)}</span>${m.role === "owner" ? '<span class="badge" title="Owner">' + ic("crown") + '</span>' : m.role === "admin" ? '<span class="badge" title="Admin">' + ic("shield") + '</span>' : ""}</span>
       <small>${prof.name && prof.name !== m.username ? "@" + esc(m.username) + (m.status_text ? " · " : "") : ""}${esc(m.status_text || "")}</small>${prof.playing && m.presence !== "offline" ? `<small class="playing" title="Playing ${esc(prof.playing)}">${ic("gamepad")} ${esc(prof.playing)}</small>` : ""}${m.presence !== "offline" ? spotifyHTML(prof.spotify) : ""}</span></div>`;
   };
-  el.innerHTML = `<h4>Online — ${on.length}</h4>${on.map(row).join("")}<h4>Offline — ${off.length}</h4>${off.map(row).join("")}`;
+  el.innerHTML = `<div class="members-head"><span>Members (${sp.members.length})</span><button type="button" class="ghost" id="close-members" title="Close members list">×</button></div><h4>Online — ${on.length}</h4>${on.map(row).join("")}<h4>Offline — ${off.length}</h4>${off.map(row).join("")}`;
+  $("#close-members").onclick = () => { state.showMembers = false; renderMembers(current().sp); };
 }
+
+function viewMemberProfile(sp, m) {
+  const prof = profileOf(m.username);
+  const name = prof.name || m.username;
+  const st = STATUS_WORDS[m.presence] || m.presence || "offline";
+  ask(name, `
+    <div class="row" style="gap:14px;align-items:center;margin-bottom:12px">
+      <span class="av-wrap" style="transform:scale(1.3);transform-origin:left center;margin-right:10px">${avatarHTML(m.username)}<span class="dot ${esc(m.presence)}"></span></span>
+      <div>
+        <b style="${prof.color ? `color:${esc(prof.color)}` : ""}">${esc(name)}</b>
+        <div class="muted small">@${esc(m.username)} · ${esc(m.role)}</div>
+        <div class="muted small">${esc(st)}${m.status_text ? " — " + esc(m.status_text) : ""}</div>
+      </div>
+    </div>
+    ${prof.playing && m.presence !== "offline" ? `<p class="playing">${ic("gamepad")} Playing <b>${esc(prof.playing)}</b></p>` : ""}
+    ${prof.spotify?.title && m.presence !== "offline" ? `<p>${spotifyHTML(prof.spotify)}</p>` : ""}
+    <p class="muted small">${m.devices.length} device${m.devices.length === 1 ? "" : "s"} registered</p>
+  `, null);
+}
+
+async function openDmWith(sp, targetUser) {
+  const dmName = "dm-" + [sp.me, targetUser].sort().join("-");
+  const existing = (sp.channels || []).find((c) => c.private && c.kind === "text" && c.name === dmName);
+  if (existing) {
+    state.sel.channel = existing.id;
+    render();
+    return;
+  }
+  const r = await api("/api/channels", {
+    server: sp.server,
+    community: sp.id,
+    name: dmName,
+    kind: "text",
+    private: true,
+    access: [targetUser],
+  });
+  state.sel.channel = r.channel;
+  await loadState();
+}
+
+function openMemberMenu(e, username) {
+  const { sp } = current();
+  if (!sp) return;
+  const m = sp.members.find((x) => x.username === username);
+  if (!m) return;
+  const menu = $("#member-menu");
+  const prof = profileOf(m.username);
+  const owner = sp.your_role === "owner";
+  const me = m.username === sp.me;
+  const canRoles = hasPerm(sp, "manage_roles") && !me && m.role !== "owner" && (m.role !== "admin" || owner);
+  const canMod = !me && (owner || (m.role !== "owner" && m.role !== "admin"));
+  const canKick = canMod && hasPerm(sp, "kick_members");
+  const canBan = canMod && hasPerm(sp, "ban_members");
+  const roles = (sp.roles || [{ name: "owner" }, { name: "admin" }, { name: "member" }]).filter((r) => r.name !== "owner" && (r.name !== "admin" || owner));
+
+  menu.innerHTML = `
+    <div class="menu-title">${esc(prof.name || m.username)}<small>@${esc(m.username)} · ${esc(m.role)}</small></div>
+    <button type="button" data-mm="profile">View profile</button>
+    ${!me ? `<button type="button" data-mm="dm">Direct message</button>` : ""}
+    ${(canRoles || canKick || canBan) ? "<hr>" : ""}
+    ${canRoles && m.role === "member" && roles.some((r) => r.name === "admin") ? `<button type="button" data-mm="promote">Promote to Admin</button>` : ""}
+    ${canRoles ? `<button type="button" data-mm="role">Change role…</button>` : ""}
+    ${canKick ? `<button type="button" data-mm="kick">Kick from community</button>` : ""}
+    ${canBan ? `<button type="button" class="danger-text" data-mm="ban">Block / Ban user</button>` : ""}
+  `;
+  menu.classList.remove("hidden");
+  const x = Math.min(e.clientX || 0, window.innerWidth - menu.offsetWidth - 10);
+  const y = Math.min(e.clientY || 0, window.innerHeight - menu.offsetHeight - 10);
+  menu.style.left = Math.max(8, x) + "px";
+  menu.style.top = Math.max(8, y) + "px";
+
+  menu.onclick = async (ev) => {
+    const b = ev.target.closest("[data-mm]");
+    if (!b) return;
+    menu.classList.add("hidden");
+    const act = b.dataset.mm;
+    const u = m.username;
+    try {
+      if (act === "profile") viewMemberProfile(sp, m);
+      else if (act === "dm") await openDmWith(sp, u);
+      else if (act === "promote") {
+        await api("/api/manage", { server: sp.server, method: "PUT", path: `/v1/communities/${sp.id}/members/${encodeURIComponent(u)}/role`, body: { role: "admin" } });
+        toast(`Promoted ${u} to admin`);
+        await loadState();
+      } else if (act === "role") {
+        ask(`Role for ${prof.name || u}`, `<label>Role<select name="role">${roles.map((r) => `<option value="${esc(r.name)}" ${m.role === r.name ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>`, "Save", async (f) => {
+          await api("/api/manage", { server: sp.server, method: "PUT", path: `/v1/communities/${sp.id}/members/${encodeURIComponent(u)}/role`, body: { role: f.get("role") } });
+          await loadState();
+        });
+      } else if (act === "kick") {
+        if (await confirmBox(`Kick ${u} from the community? They can rejoin with an invite.`, "Kick")) {
+          await api("/api/manage", { server: sp.server, method: "DELETE", path: `/v1/communities/${sp.id}/members/${encodeURIComponent(u)}` });
+          toast(`Kicked ${u}`);
+          await loadState();
+        }
+      } else if (act === "ban") {
+        if (await confirmBox(`Block / ban ${u}? They will be removed and blocked from rejoining.`, "Block / Ban")) {
+          await api("/api/manage", { server: sp.server, method: "DELETE", path: `/v1/communities/${sp.id}/members/${encodeURIComponent(u)}?ban=true` });
+          toast(`Blocked ${u}`);
+          await loadState();
+        }
+      }
+    } catch (err) { toast(err.message, true); }
+  };
+}
+
+$("#members").addEventListener("click", (e) => {
+  if (e.target.closest("#close-members") || e.target.closest("[data-listen]")) return;
+  const row = e.target.closest(".member[data-member]");
+  if (row) { e.stopPropagation(); openMemberMenu(e, row.dataset.member); }
+});
+$("#members").addEventListener("contextmenu", (e) => {
+  const row = e.target.closest(".member[data-member]");
+  if (row) { e.preventDefault(); e.stopPropagation(); openMemberMenu(e, row.dataset.member); }
+});
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#member-menu")) $("#member-menu")?.classList.add("hidden");
+});
 document.addEventListener("click", (e) => {
   const bar = e.target.closest("#me-bar");
   const menu = $("#status-menu");

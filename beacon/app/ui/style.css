@@ -398,16 +398,21 @@ button .i { width: 20px; height: 20px; }
 .av-letter { background: linear-gradient(135deg, #b8a6ff, #7c5cff); color: #0d0f14; }
 .icon-preview { clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); border-radius: 0; }
 .vc-person.speaking .av, .tile.speaking .av { box-shadow: none; filter: drop-shadow(0 0 5px #3ddc97); }
-/* full-width chat with comfortable padding */
+/* full-width chat with centered composer */
 .chat header { padding-left: 24px; padding-right: 24px; }
 .msgs { padding-left: 24px; padding-right: 24px; }
-.composer { padding-left: 24px; padding-right: 24px; border-top: 0; }
+.composer { width: 100%; max-width: 820px; margin: 0 auto; padding: 12px 24px; border-top: 0; }
 .composer textarea, .compose-row textarea { border-radius: 14px; background: var(--bg-2); }
-.mention-pick { left: 24px; right: 24px; }
-/* members: a pull-out, opened from the people button */
-.members { position: fixed; right: 0; top: 58px; bottom: 0; z-index: 8; width: 260px; box-shadow: -14px 0 40px #0009; }
+.mention-pick { left: 24px; right: 24px; max-width: 772px; margin: 0 auto; }
+/* members: docked right column so chat reacts cleanly when opened */
+.members { position: static; width: 250px; box-shadow: none; }
+.members-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 8px; border-bottom: 1px solid var(--line); margin-bottom: 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.members-head button { padding: 2px 8px; font-size: 16px; line-height: 1; }
+.member { cursor: pointer; }
+.member:hover { background: var(--bg-3); }
 /* the call: a pill that floats above the message box */
 .callbar { position: fixed; left: calc(232px + (100vw - 232px) / 2); bottom: 96px; transform: translateX(-50%); z-index: 9; margin: 0; display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: color-mix(in srgb, var(--bg-2) 92%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 60%, var(--line)); border-radius: 20px; box-shadow: 0 10px 40px rgba(124, 92, 255, .3); }
+.layout:has(.members:not(.hidden)) .callbar { left: calc(232px + (100vw - 232px - 250px) / 2); }
 .callbar .call-info { padding-right: 12px; border-right: 1px solid var(--line); max-width: 220px; }
 .callbar .call-btns button { flex: none; width: 42px; height: 42px; padding: 0; border-radius: 12px; border: 1px solid var(--line); display: grid; place-items: center; }
 .callbar .call-btns button.active:not(.share-on) { background: color-mix(in srgb, var(--danger) 25%, var(--bg-3)); }
