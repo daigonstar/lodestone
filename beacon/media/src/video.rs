@@ -21,6 +21,8 @@ use std::sync::{Arc, Mutex};
 /// Share quality.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Quality {
+    /// 1920x1080 at 60 frames a second, about 7.5 Mbps.
+    Full60,
     /// 1920x1080 at 30 frames a second, about 5 Mbps (the default).
     Full,
     /// 1280x720 at 30 frames a second, about 2.5 Mbps.
@@ -30,22 +32,24 @@ pub enum Quality {
 impl Quality {
     pub fn parse(s: &str) -> Option<Self> {
         match s {
+            "1080p60" => Some(Self::Full60),
             "1080p" => Some(Self::Full),
             "720p" => Some(Self::Light),
             _ => None,
         }
     }
-    fn bounds(self) -> (i32, i32, u32) {
+    fn bounds(self) -> (i32, i32, u32, u32) {
         match self {
-            Self::Full => (1920, 1080, 5_000_000),
-            Self::Light => (1280, 720, 2_500_000),
+            Self::Full60 => (1920, 1080, 7_500_000, 60),
+            Self::Full => (1920, 1080, 5_000_000, 30),
+            Self::Light => (1280, 720, 2_500_000, 30),
         }
     }
 }
 
 /// Fit a picture into the quality's bounds, keeping its shape, never enlarging it, even sizes.
 fn fit(size: Option<(i32, i32)>, q: Quality) -> (i32, i32) {
-    let (mw, mh, _) = q.bounds();
+    let (mw, mh, _, _) = q.bounds();
     let (w, h) = size.filter(|(w, h)| *w > 0 && *h > 0).unwrap_or((mw, mh));
     let scale = (mw as f64 / w as f64).min(mh as f64 / h as f64).min(1.0);
     let even = |x: f64| ((x as i32) / 2 * 2).max(2);
@@ -78,10 +82,15 @@ impl Capture {
     /// Ask the desktop which screen or window to share, then start encoding. Each encoded frame goes
     /// to `out` (for the call engine). Fails if you cancel the desktop's dialog. (`_source` is for
     /// Windows, where Beacon does the picking.)
-    pub async fn start(quality: Quality, _source: Option<&str>, out: impl Fn(Vec<u8>) + Send + Sync + 'static) -> Result<Self, String> {
+    pub async fn start(quality: Quality, source: Option<&str>, out: impl Fn(Vec<u8>) + Send + Sync + 'static) -> Result<Self, String> {
         use ashpd::desktop::screencast::{CursorMode, Screencast, SelectSourcesOptions, SourceType};
         use ashpd::desktop::PersistMode;
         gst::init().map_err(|e| format!("GStreamer didn't start: {e}"))?;
+        let sources = match source {
+            Some("portal:monitor") => SourceType::MONITOR.into(),
+            Some("portal:window") => SourceType::WINDOW.into(),
+            _ => SourceType::MONITOR | SourceType::WINDOW,
+        };
         let proxy = Screencast::new().await.map_err(|e| format!("The desktop's screen-sharing portal isn't available: {e}"))?;
         let session = proxy.create_session(Default::default()).await.map_err(|e| e.to_string())?;
         proxy
@@ -89,7 +98,7 @@ impl Capture {
                 &session,
                 SelectSourcesOptions::default()
                     .set_cursor_mode(CursorMode::EMBEDDED)
-                    .set_sources(SourceType::MONITOR | SourceType::WINDOW)
+                    .set_sources(sources)
                     .set_multiple(false)
                     .set_persist_mode(PersistMode::DoNot),
             )
@@ -108,8 +117,9 @@ impl Capture {
         });
 
         let (w, h) = fit(stream.size(), quality);
+        let (_, _, bitrate, fps) = quality.bounds();
         let source = format!("pipewiresrc fd={fd} path={} do-timestamp=true keepalive-time=1000 always-copy=true", stream.pipe_wire_node_id());
-        Self::encode(&source, &[], (w, h), quality.bounds().2, out, Some(close), false)
+        Self::encode(&source, &[], (w, h), bitrate, fps, out, Some(close), false)
     }
 
     /// Your camera, through the desktop's camera portal (it may ask you to allow it): 1280x720, 30
@@ -123,7 +133,7 @@ impl Capture {
         for caps in ["image/jpeg,width=1280,height=720 ! jpegdec", "image/jpeg,width=640,height=480 ! jpegdec", "video/x-raw,width=640,height=480", "video/x-raw"] {
             let fd = remote.try_clone().map_err(|e| e.to_string())?.into_raw_fd();
             let source = format!("pipewiresrc fd={fd}{target} do-timestamp=true ! {caps}");
-            match Self::encode(&source, &[], CAMERA_SIZE, CAMERA_BITRATE, out.clone(), None, true) {
+            match Self::encode(&source, &[], CAMERA_SIZE, CAMERA_BITRATE, 30, out.clone(), None, true) {
                 Ok(c) => {
                     // Some formats are refused only once the camera starts: give it a moment.
                     tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
@@ -144,18 +154,19 @@ impl Capture {
     pub fn test_pattern(quality: Quality, out: impl Fn(Vec<u8>) + Send + Sync + 'static) -> Result<Self, String> {
         gst::init().map_err(|e| format!("GStreamer didn't start: {e}"))?;
         let (w, h) = fit(None, quality);
-        Self::encode("videotestsrc is-live=true pattern=ball", &[], (w, h), quality.bounds().2, out, None, false)
+        let (_, _, bitrate, fps) = quality.bounds();
+        Self::encode("videotestsrc is-live=true pattern=ball", &[], (w, h), bitrate, fps, out, None, false)
     }
 
     /// Start the encoder on `source` (a pipeline description), after setting `props` (element name,
     /// property, value) on its elements: device ids are set this way, never written into the text.
-    fn encode(source: &str, props: &[(&str, &str, String)], (w, h): (i32, i32), bitrate: u32, out: impl Fn(Vec<u8>) + Send + Sync + 'static, close: Option<tokio::sync::oneshot::Sender<()>>, camera: bool) -> Result<Self, String> {
+    fn encode(source: &str, props: &[(&str, &str, String)], (w, h): (i32, i32), bitrate: u32, fps: u32, out: impl Fn(Vec<u8>) + Send + Sync + 'static, close: Option<tokio::sync::oneshot::Sender<()>>, camera: bool) -> Result<Self, String> {
         // Your own preview: a camera at 640x360 and 30 pictures a second (it's your own face: it should
         // look smooth); a screen share half size at 10 a second (just to check what you're sharing).
         let ((pw, ph), pfps) = if camera { ((640, 360), 30) } else { (((w / 4 * 2).max(2), (h / 4 * 2).max(2)), 10) };
         let p = pipeline(&format!(
             "{source} ! videoconvert n-threads=4 ! videoscale n-threads=4 add-borders=true ! \
-             video/x-raw,width={w},height={h},pixel-aspect-ratio=1/1 ! videorate drop-only=true ! video/x-raw,framerate=30/1 ! tee name=t \
+             video/x-raw,width={w},height={h},pixel-aspect-ratio=1/1 ! videorate drop-only=true ! video/x-raw,framerate={fps}/1 ! tee name=t \
              t. ! queue leaky=downstream max-size-buffers=1 ! videorate drop-only=true ! video/x-raw,framerate={pfps}/1 ! videoscale ! \
              video/x-raw,width={pw},height={ph} ! jpegenc quality=75 ! appsink name=preview sync=false max-buffers=1 drop=true \
              t. ! queue leaky=downstream max-size-buffers=2 ! \
@@ -385,7 +396,8 @@ mod win {
             let prop = if kind == "w" { "window-handle" } else { "monitor-handle" };
             let props = [("cap", prop, handle.to_string()), ("cap", "capture-api", "wgc".to_string())];
             let (w, h) = fit(None, quality);
-            Self::encode("d3d11screencapturesrc name=cap show-cursor=true ! d3d11download", &props, (w, h), quality.bounds().2, out, None, false)
+            let (_, _, bitrate, fps) = quality.bounds();
+            Self::encode("d3d11screencapturesrc name=cap show-cursor=true ! d3d11download", &props, (w, h), bitrate, fps, out, None, false)
         }
 
         /// Your camera, through Media Foundation: 1280x720, 30 frames a second, about 1.5 Mbps.
@@ -395,7 +407,7 @@ mod win {
             let mut last = String::from("No camera found");
             for caps in ["image/jpeg,width=1280,height=720 ! jpegdec", "video/x-raw,width=1280,height=720", "video/x-raw,width=640,height=480", "video/x-raw"] {
                 let props = [("cam", "device-path", id.clone())];
-                match Self::encode(&format!("mfvideosrc name=cam ! {caps}"), &props, CAMERA_SIZE, CAMERA_BITRATE, out.clone(), None, true) {
+                match Self::encode(&format!("mfvideosrc name=cam ! {caps}"), &props, CAMERA_SIZE, CAMERA_BITRATE, 30, out.clone(), None, true) {
                     Ok(c) => {
                         tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
                         if !c.ended.load(Ordering::Relaxed) {

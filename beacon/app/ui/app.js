@@ -2209,14 +2209,12 @@ async function callAction(act) {
     if (act === "share") {
       if (c.sharing) await api("/api/voice/share", { on: false });
       else {
-        // Windows: Beacon lists your screens and windows. Linux: the desktop's own dialog asks.
         const { sources } = await api("/api/voice/screens");
-        const source = sources.length ? await pickScreen(sources, voice.preferWindow) : null;
+        const picked = await pickScreen(sources, voice.preferWindow);
         voice.preferWindow = null;
-        if (sources.length && !source) return;
-        if (!sources.length) toast("Your desktop will ask which screen or window to share…");
-        await api("/api/voice/share", { on: true, source });
-        toast("You're sharing. People in the call can choose to watch.");
+        if (!picked) return;
+        await api("/api/voice/share", { on: true, source: picked.source });
+        toast("You're live. People in the call can choose to watch.");
       }
     }
     if (act === "camera") {
@@ -2259,17 +2257,138 @@ function gameStarted(title, emulated) {
 // Choose a screen or window to share (Windows).
 function pickScreen(sources, prefer) {
   return new Promise((done) => {
-    let chosen = null;
-    const group = (kind, title) => {
-      const list = sources.filter((x) => x.kind === kind);
-      return list.length ? `<h4 class="chhead">${title}</h4><div class="pick-list">${list.map((x) => `<label class="pick"><input type="radio" name="src" value="${esc(x.id)}">${esc(x.label)}</label>`).join("")}</div>` : "";
+    let result = null;
+    const s = voice.audio?.settings || {};
+    const hasNativeSources = sources.length > 0;
+    const matchWin = prefer && sources.find((x) => x.kind === "window" && x.label.toLowerCase().includes(prefer.toLowerCase()));
+    let tab = matchWin || prefer ? "window" : "monitor";
+    let selectedSource = matchWin ? matchWin.id : (hasNativeSources ? (sources.find((x) => x.kind === tab)?.id || sources[0]?.id || null) : (tab === "window" ? "portal:window" : "portal:monitor"));
+    let selectedSound = s.share_sound || "default";
+    let selectedQuality = s.share_quality || "1080p";
+    let apps = [];
+
+    ask("Share your screen", `
+      <div class="share-tabs">
+        <button type="button" data-stab="monitor" class="${tab === "monitor" ? "on" : ""}">🖥️ Screens</button>
+        <button type="button" data-stab="window" class="${tab === "window" ? "on" : ""}">🪟 Applications</button>
+      </div>
+      <div id="share-grid" class="share-grid"></div>
+      <div class="share-opts">
+        <label>Audio source
+          <select id="share-audio">
+            <option value="off">🔇 No audio</option>
+            <option value="default">🔊 System audio (everything except Beacon)</option>
+          </select>
+        </label>
+        <div>
+          <label style="margin:0">Stream quality</label>
+          <div class="share-pills" id="share-qual">
+            <button type="button" data-q="720p" class="${selectedQuality === "720p" ? "on" : ""}">720p 30</button>
+            <button type="button" data-q="1080p" class="${selectedQuality === "1080p" ? "on" : ""}">1080p 30</button>
+            <button type="button" data-q="1080p60" class="${selectedQuality === "1080p60" ? "on" : ""}">1080p 60</button>
+          </div>
+        </div>
+      </div>
+    `, "Go Live", async () => {
+      if (!selectedSource) throw new Error("Pick a screen or application to share");
+      await api("/api/voice/settings", { share_sound: selectedSound, share_quality: selectedQuality });
+      result = { source: selectedSource, share_sound: selectedSound, share_quality: selectedQuality };
+    });
+
+    const renderCards = () => {
+      const grid = $("#share-grid");
+      if (!grid) return;
+      if (hasNativeSources) {
+        const list = sources.filter((x) => x.kind === tab);
+        grid.innerHTML = list.length ? list.map((x) => `
+          <button type="button" class="share-card ${selectedSource === x.id ? "on" : ""}" data-src="${esc(x.id)}">
+            <span class="share-card-ic">${tab === "monitor" ? "🖥️" : "🪟"}</span>
+            <span class="share-card-b"><b>${esc(x.label)}</b><small>${tab === "monitor" ? "Display" : "Application window"}</small></span>
+          </button>`).join("") : `<p class="muted">No ${tab === "monitor" ? "screens" : "windows"} found.</p>`;
+      } else if (tab === "monitor") {
+        grid.innerHTML = `
+          <button type="button" class="share-card ${selectedSource === "portal:monitor" ? "on" : ""}" data-src="portal:monitor">
+            <span class="share-card-ic">🖥️</span>
+            <span class="share-card-b"><b>Entire Screen</b><small>Share a full display</small></span>
+          </button>`;
+      } else {
+        const appCards = apps.map((a) => `
+          <button type="button" class="share-card ${selectedSource === "portal:window" && selectedSound === `app:${a}` ? "on" : ""}" data-src="portal:window" data-app="${esc(a)}">
+            <span class="share-card-ic">🎵</span>
+            <span class="share-card-b"><b>${esc(a)}</b><small>Share window + app audio</small></span>
+          </button>`).join("");
+        grid.innerHTML = `
+          <button type="button" class="share-card ${selectedSource === "portal:window" && !selectedSound.startsWith("app:") ? "on" : ""}" data-src="portal:window">
+            <span class="share-card-ic">🪟</span>
+            <span class="share-card-b"><b>Application Window</b><small>Pick any open window</small></span>
+          </button>${appCards}`;
+      }
     };
-    ask("Share your screen", `${group("monitor", "Screens")}${group("window", "Windows")}<p class="muted small">Windows shows a yellow border around what's being shared.</p>`, "Share", (f) => { chosen = f.get("src"); if (!chosen) throw new Error("Pick a screen or window"); });
-    // A game you just started: its window is chosen for you if Beacon finds one with its name.
-    const match = prefer && sources.find((x) => x.kind === "window" && x.label.toLowerCase().includes(prefer.toLowerCase()));
-    const first = match ? $(`#dlg-body input[name=src][value="${CSS.escape(match.id)}"]`) : $("#dlg-body input[name=src]");
-    if (first) first.checked = true;
-    $("#dlg").addEventListener("close", () => done(chosen), { once: true });
+
+    const renderAudioSelect = (devices = []) => {
+      const sel = $("#share-audio");
+      if (!sel) return;
+      const opts = [
+        `<option value="off">🔇 No audio</option>`,
+        `<option value="default">🔊 System audio (everything except Beacon)</option>`,
+      ];
+      for (const a of apps) {
+        opts.push(`<option value="app:${esc(a)}">🎵 App: ${esc(a)}</option>`);
+      }
+      for (const d of devices.filter((x) => x.kind === "speakers")) {
+        opts.push(`<option value="${esc(d.name)}">🔈 Output: ${esc(d.label)}</option>`);
+      }
+      sel.innerHTML = opts.join("");
+      sel.value = selectedSound;
+      if (sel.value !== selectedSound) sel.value = "default";
+      selectedSound = sel.value;
+    };
+
+    const dlgBody = $("#dlg-body");
+    dlgBody.addEventListener("click", (e) => {
+      const tb = e.target.closest("[data-stab]");
+      if (tb) {
+        tab = tb.dataset.stab;
+        dlgBody.querySelectorAll("[data-stab]").forEach((b) => b.classList.toggle("on", b === tb));
+        if (hasNativeSources) {
+          selectedSource = sources.find((x) => x.kind === tab)?.id || null;
+        } else {
+          selectedSource = tab === "window" ? "portal:window" : "portal:monitor";
+        }
+        renderCards();
+        return;
+      }
+      const card = e.target.closest("[data-src]");
+      if (card) {
+        selectedSource = card.dataset.src;
+        if (card.dataset.app) {
+          selectedSound = `app:${card.dataset.app}`;
+          const sel = $("#share-audio");
+          if (sel) sel.value = selectedSound;
+        }
+        renderCards();
+        return;
+      }
+      const qb = e.target.closest("[data-q]");
+      if (qb) {
+        selectedQuality = qb.dataset.q;
+        $("#share-qual")?.querySelectorAll("[data-q]").forEach((b) => b.classList.toggle("on", b === qb));
+      }
+    });
+    $("#share-audio").onchange = (e) => { selectedSound = e.target.value; renderCards(); };
+
+    renderCards();
+    renderAudioSelect([]);
+    Promise.all([
+      api("/api/voice/sound-apps").catch(() => ({ apps: [] })),
+      api("/api/voice/devices").catch(() => ({ devices: [] })),
+    ]).then(([aRes, dRes]) => {
+      apps = aRes.apps || [];
+      renderAudioSelect(dRes.devices || []);
+      renderCards();
+    });
+
+    $("#dlg").addEventListener("close", () => done(result), { once: true });
   });
 }
 
@@ -2312,7 +2431,8 @@ async function soundDialog() {
       <option value="auto" ${s.game_share === "auto" ? "selected" : ""}>Share it right away</option>
       <option value="off" ${s.game_share === "off" ? "selected" : ""}>Do nothing</option></select></label>
     <label>Screen share quality<select name="share_quality">
-      <option value="1080p" ${s.share_quality !== "720p" ? "selected" : ""}>1080p, 30 frames a second (about 5 Mbps per viewer)</option>
+      <option value="1080p60" ${s.share_quality === "1080p60" ? "selected" : ""}>1080p, 60 frames a second (about 7.5 Mbps per viewer)</option>
+      <option value="1080p" ${!s.share_quality || s.share_quality === "1080p" ? "selected" : ""}>1080p, 30 frames a second (about 5 Mbps per viewer)</option>
       <option value="720p" ${s.share_quality === "720p" ? "selected" : ""}>720p, 30 frames a second (about 2.5 Mbps per viewer)</option></select></label>
     <label>Sensitivity: send when louder than <b id="thr-val">${Math.round(s.threshold)} dB</b><input type="range" name="threshold" min="-80" max="-10" step="1" value="${s.threshold}"></label>
     <div class="meter" title="Your microphone's level after noise suppression"><div class="meter-fill" id="meter-fill"></div><div class="meter-mark" id="meter-mark"></div></div>
@@ -3140,9 +3260,9 @@ async function startPlayTogether(title) {
     if (sources.length) {
       // Windows: auto-pick the game window so only the game is shared (no desktop).
       const match = sources.find((x) => x.kind === "window" && x.label.toLowerCase().includes(gameTitle.toLowerCase()));
-      const source = match ? match.id : await pickScreen(sources.filter((x) => x.kind === "window").length ? sources.filter((x) => x.kind === "window") : sources, gameTitle);
-      if (!source) return;
-      await api("/api/voice/share", { on: true, source });
+      const picked = await pickScreen(sources, gameTitle);
+      if (!picked) return;
+      await api("/api/voice/share", { on: true, source: picked.source });
     } else {
       toast(`Select ONLY the "${gameTitle}" window in your desktop's share dialog.`);
       await api("/api/voice/share", { on: true, source: null });

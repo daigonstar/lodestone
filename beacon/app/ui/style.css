@@ -283,10 +283,25 @@ button.live.on { background: var(--accent); }
 .tip p .i { width: 13px; height: 13px; vertical-align: -2px; }
 @media (prefers-reduced-motion: reduce) { .hero-rings { animation: none; } }
 
-/* screen picker (Windows) */
+/* screen picker */
 .pick-list { display: grid; gap: 4px; max-height: 260px; overflow-y: auto; }
 .pick { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 8px; background: var(--bg-3); color: var(--text); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pick input { width: auto; }
+.share-tabs { display: flex; gap: 6px; padding: 4px; border-radius: 10px; background: var(--bg-3); border: 1px solid var(--line); margin-bottom: 10px; }
+.share-tabs button { flex: 1; padding: 7px 10px; border-radius: 7px; border: 0; background: transparent; color: var(--muted); font-weight: 600; cursor: pointer; }
+.share-tabs button.on { background: var(--accent); color: #fff; }
+.share-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; max-height: 230px; overflow-y: auto; margin-bottom: 12px; }
+.share-card { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--bg-3); border: 1.5px solid var(--line); color: var(--text); text-align: left; cursor: pointer; }
+.share-card:hover { border-color: var(--accent); }
+.share-card.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--bg-3)); }
+.share-card-ic { font-size: 20px; line-height: 1; flex-shrink: 0; }
+.share-card-b { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.share-card-b b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.share-card-b small { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.share-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.share-pills { display: flex; gap: 6px; margin-top: 4px; }
+.share-pills button { flex: 1; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-3); color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; }
+.share-pills button.on { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 16%, var(--bg-3)); }
 
 /* call view: big tiles in a grid that fills the community; compact under a screen share */
 .stage-people:not(.strip) { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 640px)); justify-content: center; align-content: center; gap: 12px; }
