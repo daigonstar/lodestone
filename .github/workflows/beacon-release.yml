@@ -151,7 +151,11 @@ jobs:
           if (-not $makensis -and (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) {
             $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
           }
-          if (-not $makensis) { Write-Error "makensis.exe not found"; exit 1 }
+          if (-not $makensis) {
+            choco install nsis -y --no-progress
+            $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          }
+          if (-not (Test-Path $makensis)) { Write-Error "makensis.exe not found"; exit 1 }
           $setup = (Resolve-Path "dist\beacon-artifacts").Path + "\lodestone-beacon-$ver-windows-x86_64-setup.exe"
           $srcAbs = (Resolve-Path $out).Path
           $icoAbs = (Resolve-Path "src-tauri\icons\icon.ico").Path
