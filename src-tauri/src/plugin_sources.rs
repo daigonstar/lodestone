@@ -114,13 +114,15 @@ fn download_prefix(repo: &str) -> String {
 }
 
 /// A version Lodestone will put in a file name: letters, digits, dots and dashes.
-fn clean_version(v: &str) -> Option<String> {
+pub(crate) fn clean_version(v: &str) -> Option<String> {
     (!v.is_empty() && v.len() <= 40 && v.chars().all(|c| c.is_ascii_alphanumeric() || ".-".contains(c))).then(|| v.to_string())
 }
 
-/// Pick the newest usable release from GitHub's list (newest first): not a draft, and not a pre-release unless
-/// `test_releases` (an opt-in on the Plug-ins page), with the tag prefix and a file for this system.
+/// Pick the newest usable release from GitHub's list (by version, since GitHub sorts stable releases
+/// before pre-releases): not a draft, and not a pre-release unless `test_releases` (an opt-in on the
+/// Plug-ins page), with the tag prefix and a file for this system.
 pub fn pick(list: &Value, tag_prefix: &str, suffix: &str, test_releases: bool) -> Option<(String, Value, Value)> {
+    let mut best: Option<(String, Value, Value)> = None;
     for rel in list.as_array()?.iter().filter(|r| r["draft"] != json!(true) && (test_releases || r["prerelease"] != json!(true))) {
         let tag = rel["tag_name"].as_str().unwrap_or_default();
         let Some(rest) = tag.strip_prefix(tag_prefix) else { continue };
@@ -128,10 +130,12 @@ pub fn pick(list: &Value, tag_prefix: &str, suffix: &str, test_releases: bool) -
         let Some(version) = clean_version(rest) else { continue };
         let assets = rel["assets"].as_array().cloned().unwrap_or_default();
         if let Some(a) = assets.iter().find(|a| a["name"].as_str().is_some_and(|n| n.ends_with(suffix))) {
-            return Some((version, a.clone(), json!(assets)));
+            if best.as_ref().is_none_or(|b| newer(&version, &b.0)) {
+                best = Some((version, a.clone(), json!(assets)));
+            }
         }
     }
-    None
+    best
 }
 
 pub async fn latest(src: &Source) -> Result<Release, String> {

@@ -1804,6 +1804,21 @@ $("#plugins-list").addEventListener("click", async (e) => {
   refreshPlugins();
 });
 $("#open-plugins").onclick = () => { $("#dlg-settings").close(); state.view = "plugins"; ls.set("view", "plugins"); render(); refreshPlugins(); };
+$("#btn-plugins-check").onclick = async () => {
+  const b = $("#btn-plugins-check");
+  b.disabled = true;
+  b.textContent = "Checking…";
+  try {
+    await Promise.all([checkBeaconRelease(), checkPluginReleases()]);
+    const hasBeacon = !!(state.beaconRelease && state.beaconRelease.update);
+    const hasOther = Object.values(state.pluginReleases || {}).some((r) => r && r.update);
+    toast(hasBeacon || hasOther ? "Plug-in updates are available." : "All plug-ins are up to date.");
+  } catch (e) {
+    toast(String(e), true);
+  }
+  b.disabled = false;
+  b.textContent = "Check for updates";
+};
 
 // Beacon releases: looked up when you open Plug-ins (or Beacon while it isn't installed), never in the
 // background. Installing or updating only happens when you press the button.
@@ -2213,14 +2228,80 @@ function announceUpdates() {
 setInterval(() => load(true), 5 * 60 * 1000);
 setInterval(() => { invoke("store_refresh").catch(() => {}).finally(() => load(true)); }, 30 * 60 * 1000);
 
-// Version in the sidebar and Settings; clicking it opens that release's notes on GitHub.
+// Version in the sidebar and Settings; turns green when up to date or red when an update is out.
+function renderAppUpdateUI(info) {
+  state.appUpdate = info;
+  const a = $("#app-version");
+  const updBtn = $("#btn-app-update");
+  if (!a || !info) return;
+  a.classList.toggle("update-available", !!info.update);
+  a.classList.toggle("up-to-date", !info.update);
+  if (info.update) {
+    a.title = `Update available: v${info.latest} — click to update`;
+    a.textContent = `v${info.current} → ${info.latest}`;
+    if (updBtn) {
+      updBtn.classList.remove("hidden");
+      updBtn.textContent = info.can_update ? `Update to ${info.latest}` : `Get ${info.latest}`;
+    }
+  } else {
+    a.title = `Up to date (v${info.current}) — click for release notes`;
+    a.textContent = `v${info.current}`;
+    if (updBtn) updBtn.classList.add("hidden");
+  }
+}
+
+async function checkAppUpdate(manual = false) {
+  const b = $("#btn-app-check");
+  if (b) { b.disabled = true; b.textContent = "Checking…"; }
+  try {
+    const info = await invoke("app_update_check");
+    renderAppUpdateUI(info);
+    if (manual) {
+      toast(info.update ? `Lodestone ${info.latest} is available.` : `Lodestone ${info.current} is up to date.`);
+    }
+  } catch (e) {
+    if (manual) toast(String(e), true);
+  }
+  if (b) { b.disabled = false; b.textContent = "Check for updates"; }
+}
+
+async function installAppUpdate() {
+  const info = state.appUpdate;
+  if (!info || !info.update) return;
+  if (!info.can_update) {
+    if (info.kind === "aur") toast("Update AUR installs with: yay -Syu lodestone");
+    if (info.release_url) invoke("open_url", { url: info.release_url }).catch(() => {});
+    return;
+  }
+  const b = $("#btn-app-update");
+  if (b) { b.disabled = true; b.textContent = "Downloading…"; }
+  try {
+    const msg = await invoke("app_update_install");
+    toast(msg);
+  } catch (e) {
+    toast(String(e), true);
+  }
+  if (b) { b.disabled = false; b.textContent = `Update to ${info.latest}`; }
+}
+
 invoke("app_version").then((v) => {
   const rel = `https://github.com/daigonstar/lodestone/releases/tag/${encodeURIComponent(v)}`;
   const a = $("#app-version");
   a.textContent = `v${v}`;
   a.dataset.href = rel;
+  a.onclick = (e) => {
+    if (state.appUpdate?.update) {
+      e.preventDefault();
+      e.stopPropagation();
+      installAppUpdate();
+    }
+  };
   $("#settings-version").innerHTML = `Lodestone ${esc(v)} · <a href="#" data-href="${esc(rel)}">release notes</a> · <a href="#" data-href="https://github.com/daigonstar/lodestone">source</a>`;
+  checkAppUpdate(false);
 }).catch(() => {});
+
+$("#btn-app-check").onclick = () => checkAppUpdate(true);
+$("#btn-app-update").onclick = () => installAppUpdate();
 
 invoke("startup_view")
   .then((v) => { if (v) { state.view = v; ls.set("view", v); } })

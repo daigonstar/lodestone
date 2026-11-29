@@ -114,7 +114,10 @@
     </div>
 
     <section id="plugins" class="plugins-page hidden">
-      <h1>Plug-ins</h1>
+      <div class="plugins-head">
+        <h1>Plug-ins</h1>
+        <button type="button" class="ghost" id="btn-plugins-check">Check for updates</button>
+      </div>
       <p class="muted">Plug-ins are separate programs that show inside Lodestone. Each runs in its own sandbox: it can't see your store sign-ins, keys or files, and it only gets what you allow here.</p>
       <div id="plugins-list"></div>
     </section>
@@ -482,6 +485,8 @@
       <div class="dlg-actions">
         <button type="button" class="ghost" id="btn-rerun-setup">Run setup guide again</button>
         <small class="muted settings-version" id="settings-version" style="margin-right:auto"></small>
+        <button type="button" class="ghost" id="btn-app-check">Check for updates</button>
+        <button type="button" class="play hidden" id="btn-app-update"></button>
         <button type="button" class="ghost" data-close-dialog>Cancel</button>
         <button type="submit" class="play">Save</button>
       </div>

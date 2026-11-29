@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod achievements;
+mod app_update;
 mod beacon_install;
 mod plugin_sources;
 mod plugins;
@@ -1604,6 +1605,16 @@ fn app_version() -> &'static str {
 }
 
 #[tauri::command]
+async fn app_update_check() -> Result<serde_json::Value, String> {
+    app_update::check().await
+}
+
+#[tauri::command]
+async fn app_update_install(app: tauri::AppHandle) -> Result<String, String> {
+    app_update::install(app).await
+}
+
+#[tauri::command]
 fn get_settings() -> settings::Settings {
     settings::load()
 }
@@ -1725,6 +1736,8 @@ fn main() {
             #[cfg(not(windows))]
             proton_info,
             app_version,
+            app_update_check,
+            app_update_install,
             emu_systems,
             emu_set_choice,
             emu_install,

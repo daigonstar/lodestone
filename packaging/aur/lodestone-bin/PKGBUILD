@@ -7,7 +7,7 @@ pkgdesc='One library for every game on Linux: Steam, Epic, GOG, Battle.net, EA, 
 arch=('x86_64')
 url='https://github.com/daigonstar/lodestone'
 license=('GPL-3.0-or-later')
-depends=('webkit2gtk-4.1' 'gtk3' 'glib2' 'cairo' 'pango' 'gdk-pixbuf2' 'libsoup3' 'hicolor-icon-theme' 'xdg-utils')
+depends=('webkit2gtk-4.1' 'gtk3' 'glib2' 'cairo' 'pango' 'gdk-pixbuf2' 'libsoup3' 'hicolor-icon-theme' 'xdg-utils' 'gst-plugins-base' 'gst-plugins-good' 'gst-libav')
 optdepends=(
   'steam: Steam games'
   'lutris: games installed with Lutris'

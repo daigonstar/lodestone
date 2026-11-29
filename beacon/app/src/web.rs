@@ -1356,6 +1356,20 @@ async fn jellyfin_items(State(app): State<Shared>, Query(q): Query<JellyfinItems
                     })
                 })
                 .collect();
+            let audio_tracks: Vec<Value> = ms
+                .and_then(|m| m["MediaStreams"].as_array())
+                .into_iter()
+                .flatten()
+                .filter(|s| s["Type"] == "Audio")
+                .map(|s| {
+                    json!({
+                        "index": s["Index"],
+                        "title": s["DisplayTitle"].as_str().or_else(|| s["Language"].as_str()).unwrap_or("Audio"),
+                        "language": s["Language"].as_str().unwrap_or(""),
+                        "default": s["IsDefault"].as_bool().unwrap_or(false),
+                    })
+                })
+                .collect();
             let duration = it["RunTimeTicks"].as_u64().map(|t| t / 10_000_000).unwrap_or(0);
             json!({
                 "id": it["Id"],
@@ -1366,6 +1380,7 @@ async fn jellyfin_items(State(app): State<Shared>, Query(q): Query<JellyfinItems
                 "duration": duration,
                 "source": source_id,
                 "subtitles": subs,
+                "audio_tracks": audio_tracks,
             })
         })
         .collect();
@@ -1378,6 +1393,7 @@ struct JellyfinStreamQuery {
     item: String,
     source: String,
     token: String,
+    audio: Option<i64>,
 }
 
 async fn jellyfin_stream(Query(q): Query<JellyfinStreamQuery>, headers: axum::http::HeaderMap) -> Response {
@@ -1388,8 +1404,9 @@ async fn jellyfin_stream(Query(q): Query<JellyfinStreamQuery>, headers: axum::ht
     let client = reqwest::Client::new();
     // Request H.264/AAC MP4 so browsers (WebKitGTK/WebView2) can decode MKV/HEVC/AC3 sources;
     // AllowVideoStreamCopy/AllowAudioStreamCopy still direct-streams compatible MP4s without re-encoding.
+    let audio_q = q.audio.filter(|&i| i >= 0).map(|i| format!("&AudioStreamIndex={i}")).unwrap_or_default();
     let target = format!(
-        "{base}/Videos/{}/stream.mp4?MediaSourceId={}&VideoCodec=h264&AudioCodec=aac&MaxAudioChannels=2&VideoBitrate=10000000&AudioBitrate=320000&AllowVideoStreamCopy=true&AllowAudioStreamCopy=true&api_key={}",
+        "{base}/Videos/{}/stream.mp4?MediaSourceId={}&VideoCodec=h264&AudioCodec=aac&MaxAudioChannels=2&VideoBitrate=10000000&AudioBitrate=320000&AllowVideoStreamCopy=true&AllowAudioStreamCopy=true{audio_q}&api_key={}",
         q.item, q.source, q.token
     );
     let mut req = client

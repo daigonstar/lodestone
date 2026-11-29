@@ -2591,7 +2591,7 @@ function playNextYouTube() {
   renderStage();
 }
 
-function bindVideoPlayback(vid, toggleBtn) {
+function bindVideoPlayback(vid, toggleBtn, onFail) {
   vid.volume = callApp.volume / 100;
   const tryPlay = () => {
     if (!callApp.playing) return;
@@ -2614,7 +2614,8 @@ function bindVideoPlayback(vid, toggleBtn) {
     if (toggleBtn) toggleBtn.textContent = "Play";
   };
   vid.onerror = () => {
-    toast("Couldn't play this video stream", true);
+    if (onFail) onFail();
+    else toast("Couldn't play this video stream", true);
   };
   if (vid.readyState >= 1) {
     if (callApp.time > 0) vid.currentTime = callApp.time;
@@ -2650,7 +2651,15 @@ function mountCallAppStage() {
       <div id="yt-queue" class="yt-queue"></div>`;
     renderYtQueue(box, isHost);
     const vid = $("#yt-video");
-    bindVideoPlayback(vid, $("#yt-toggle"));
+    bindVideoPlayback(vid, $("#yt-toggle"), () => {
+      const wrap = box.querySelector(".app-video-wrap");
+      const ctrls = box.querySelector(".jf-controls");
+      if (wrap) {
+        const start = Math.floor(callApp.time || 0);
+        wrap.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(callApp.id)}?autoplay=${callApp.playing ? 1 : 0}&start=${start}&rel=0" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`;
+      }
+      if (ctrls) ctrls.classList.add("hidden");
+    });
     $("#yt-add-q").onclick = () => youtubePickerDialog(true);
     $("#app-vol").oninput = (e) => {
       callApp.volume = Number(e.target.value);
@@ -2811,7 +2820,9 @@ async function jellyfinDialog() {
         $("#dlg").close();
         const me = myCallUsername();
         const title = it.series ? `${it.series} — ${it.name}` : it.name;
-        const jfItem = { url: r.url, token: r.token, id: it.id, source: it.source, title, duration: it.duration || 0, subtitles: it.subtitles || [] };
+        const tracks = it.audio_tracks || [];
+        const defAudio = tracks.find((t) => t.default)?.index ?? tracks[0]?.index ?? -1;
+        const jfItem = { url: r.url, token: r.token, id: it.id, source: it.source, title, duration: it.duration || 0, subtitles: it.subtitles || [], audio_tracks: tracks, audioIndex: defAudio };
         Object.assign(callApp, { kind: "jellyfin", host: me, id: it.id, title, playing: true, time: 0, updatedAt: Date.now(), joined: true, hidden: false, jfItem, jfSubIndex: -1 });
         voice.view = true;
         await sendCallApp({ app: "jellyfin", action: "start", host: me, item: jfItem, playing: true, time: 0 });
@@ -2828,12 +2839,15 @@ async function jellyfinDialog() {
 function mountJellyfinStage(box, isHost, me) {
   const it = callApp.jfItem;
   if (!it) return;
-  const qs = `url=${encodeURIComponent(it.url)}&item=${encodeURIComponent(it.id)}&source=${encodeURIComponent(it.source)}&token=${encodeURIComponent(it.token)}&t=${encodeURIComponent(TOKEN)}`;
+  const audioIdx = it.audioIndex ?? -1;
+  const qs = `url=${encodeURIComponent(it.url)}&item=${encodeURIComponent(it.id)}&source=${encodeURIComponent(it.source)}&token=${encodeURIComponent(it.token)}&audio=${encodeURIComponent(audioIdx)}&t=${encodeURIComponent(TOKEN)}`;
+  const audioOpts = (it.audio_tracks || []).map((a) => `<option value="${a.index}" ${audioIdx === a.index ? "selected" : ""}>Audio: ${esc(a.title)}</option>`).join("");
   const subOpts = `<option value="-1">Subtitles: Off</option>` + (it.subtitles || []).map((s) => `<option value="${s.index}" ${callApp.jfSubIndex === s.index ? "selected" : ""}>${esc(s.title)}</option>`).join("");
   box.innerHTML = `
     <div class="app-bar">
       <b>🎬 ${esc(it.title)}</b> <small class="muted">hosted by ${esc(profileOf(callApp.host).name || callApp.host)}</small>
       <span class="grow"></span>
+      ${isHost && audioOpts ? `<select id="jf-audio" title="Audio track (for everyone)">${audioOpts}</select>` : ""}
       <select id="jf-sub" title="Your subtitles">${subOpts}</select>
       <label class="app-vol" title="Your volume"><span>${ic("volume")}</span><input type="range" id="app-vol" min="0" max="100" value="${callApp.volume}"></label>
       ${isHost ? `<button type="button" class="ghost" id="jf-pick">Change</button><button type="button" class="danger" id="jf-stop">Stop</button>` : `<button type="button" class="ghost" id="app-hide">Hide</button><button type="button" class="ghost" data-leave-app="1">Leave</button>`}
@@ -2862,6 +2876,14 @@ function mountJellyfinStage(box, isHost, me) {
   };
   if (callApp.jfSubIndex >= 0) applySub(callApp.jfSubIndex);
   $("#jf-sub").onchange = (e) => applySub(Number(e.target.value));
+  const audioSel = $("#jf-audio");
+  if (audioSel) audioSel.onchange = (e) => {
+    it.audioIndex = Number(e.target.value);
+    callApp.time = vid.currentTime || callApp.time;
+    callApp.playing = !vid.paused;
+    sendCallApp({ app: "jellyfin", action: "start", host: me, item: it, playing: callApp.playing, time: callApp.time });
+    mountJellyfinStage(box, true, me);
+  };
   $("#app-vol").oninput = (e) => { callApp.volume = Number(e.target.value); vid.volume = callApp.volume / 100; };
   const hideBtn = $("#app-hide");
   if (hideBtn) hideBtn.onclick = () => { callApp.hidden = true; renderStage(); };
@@ -2919,7 +2941,7 @@ function handleJellyfinApp(d, me) {
   }
   if (d.host === me) return;
   if (d.action === "start" && d.item) {
-    const changed = callApp.kind !== "jellyfin" || callApp.id !== d.item.id || callApp.host !== d.host;
+    const changed = callApp.kind !== "jellyfin" || callApp.id !== d.item.id || callApp.host !== d.host || (callApp.jfItem?.audioIndex ?? -1) !== (d.item.audioIndex ?? -1);
     Object.assign(callApp, { kind: "jellyfin", host: d.host || "", id: d.item.id, title: d.item.title || "Jellyfin", jfItem: d.item, playing: !!d.playing, time: Number(d.time || 0) });
     if (!callApp.joined) { updateShareBanner(); renderVoice(); return; }
     if (changed) { renderStage(); renderVoice(); return; }
