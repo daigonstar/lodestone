@@ -177,6 +177,8 @@ pub struct ChannelPatch {
     post_rule: Option<String>,
     /// Make the channel private (only `access` can read it) or public again.
     private: Option<bool>,
+    /// Whether online members automatically share past message history with new members.
+    share_history: Option<bool>,
     /// Usernames who can read a private channel.
     access: Option<Vec<String>>,
 }
@@ -245,6 +247,9 @@ pub async fn update_channel(State(app): State<Shared>, me: Auth, Path(channel): 
         }
         if let Some(rule) = &r.post_rule {
             c.execute("UPDATE channels SET post_rule = ?2 WHERE id = ?1", params![channel, rule])?;
+        }
+        if let Some(sh) = r.share_history {
+            c.execute("UPDATE channels SET share_history = ?2 WHERE id = ?1", params![channel, sh])?;
         }
         if let Some(cat) = &r.category {
             c.execute("UPDATE channels SET category = ?2 WHERE id = ?1", params![channel, cat])?;

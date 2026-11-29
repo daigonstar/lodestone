@@ -118,6 +118,9 @@ struct Payload {
     /// Spotify now-playing metadata `{ title, artist, track_id }`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     spotify: Option<Value>,
+    /// Encrypted channel message history batch (for channels with `share_history` enabled).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    history: Option<Value>,
 }
 
 /// Largest profile picture.
@@ -1008,7 +1011,29 @@ impl Client {
                     Some(_) => {}
                 }
                 self.store.add_channel(channel, community_id, ch["name"].as_str().unwrap_or_default(), 0)?;
-                new.extend(self.catch_up(channel, &devices, &perms).await?);
+                let share_history = ch["share_history"].as_bool().unwrap_or(false);
+                let (want_hist, send_hist) = self.catch_up_with_history(channel, &devices, &perms, share_history).await?;
+                new.extend(want_hist);
+                if share_history {
+                    let joined_epoch = self.store.channels()?.into_iter().find(|c| c.0 == channel).map(|c| c.3).unwrap_or(0);
+                    let req_key = format!("hist_req:{channel}");
+                    if joined_epoch > 0 && self.store.get(&req_key).is_none() {
+                        let _ = self.store.set(&req_key, "1");
+                        let _ = self.send_payload(channel, Payload { t: "history_req".into(), ..Default::default() }).await;
+                    }
+                    if send_hist {
+                        let sent_key = format!("hist_sent:{channel}");
+                        let last = self.store.get(&sent_key).and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
+                        if now() - last >= 10 {
+                            let _ = self.store.set(&sent_key, &now().to_string());
+                            if let Ok(hist) = self.store.export_channel_history(channel, 42 * 1024) {
+                                if hist["messages"].as_array().is_some_and(|a| !a.is_empty()) {
+                                    let _ = self.send_payload(channel, Payload { t: "history_batch".into(), history: Some(hist), ..Default::default() }).await;
+                                }
+                            }
+                        }
+                    }
+                }
                 self.reconcile(channel, &devices).await?;
             }
         }
@@ -1071,11 +1096,16 @@ impl Client {
         Err(Error::Local("Channel not found in your communities".into()))
     }
 
-    /// Fetch and process a channel's new messages, in the server's order.
     async fn catch_up(&self, channel: &str, devices: &HashMap<String, String>, perms: &RolePerms) -> Result<Vec<Message>> {
-        let Some(mut group) = self.group(channel)? else { return Ok(vec![]) };
+        self.catch_up_with_history(channel, devices, perms, false).await.map(|(m, _)| m)
+    }
+
+    /// Fetch and process a channel's new messages, in the server's order.
+    async fn catch_up_with_history(&self, channel: &str, devices: &HashMap<String, String>, perms: &RolePerms, share_history: bool) -> Result<(Vec<Message>, bool)> {
+        let Some(mut group) = self.group(channel)? else { return Ok((vec![], false)) };
         let joined_epoch = self.store.channels()?.into_iter().find(|c| c.0 == channel).map(|c| c.3).unwrap_or(0);
         let mut out = Vec::new();
+        let mut send_hist = false;
         loop {
             let after = self.store.last_seq(channel);
             let page = self.server.get(&format!("/v1/channels/{channel}/messages?after={after}&limit=200")).await?;
@@ -1088,8 +1118,12 @@ impl Client {
                 let epoch = m["epoch"].as_u64().unwrap_or(0);
                 // Our own messages were handled when we sent them; messages from before we joined can't be read.
                 if m["sender"] != self.device.as_str() && epoch >= joined_epoch {
-                    if let Some(msg) = self.process(&mut group, channel, m, devices, perms)? {
+                    let (msg, req) = self.process(&mut group, channel, m, devices, perms, share_history)?;
+                    if let Some(msg) = msg {
                         out.push(msg);
+                    }
+                    if req {
+                        send_hist = true;
                     }
                 }
                 self.store.set_last_seq(channel, seq)?;
@@ -1098,16 +1132,16 @@ impl Client {
                 break;
             }
         }
-        Ok(out)
+        Ok((out, send_hist))
     }
 
-    /// Process one message from the server. Returns it if it's a readable chat message.
-    fn process(&self, group: &mut MlsGroup, channel: &str, m: &Value, devices: &HashMap<String, String>, perms: &RolePerms) -> Result<Option<Message>> {
-        let Some(bytes) = m["body"].as_str().and_then(unb64) else { return Ok(None) };
-        let Ok(msg) = MlsMessageIn::tls_deserialize_exact(&bytes) else { return Ok(None) };
-        let Ok(protocol) = msg.try_into_protocol_message() else { return Ok(None) };
+    /// Process one message from the server. Returns `(chat_message, should_send_history)`.
+    fn process(&self, group: &mut MlsGroup, channel: &str, m: &Value, devices: &HashMap<String, String>, perms: &RolePerms, share_history: bool) -> Result<(Option<Message>, bool)> {
+        let Some(bytes) = m["body"].as_str().and_then(unb64) else { return Ok((None, false)) };
+        let Ok(msg) = MlsMessageIn::tls_deserialize_exact(&bytes) else { return Ok((None, false)) };
+        let Ok(protocol) = msg.try_into_protocol_message() else { return Ok((None, false)) };
         if protocol.group_id().as_slice() != channel.as_bytes() {
-            return Ok(None);
+            return Ok((None, false));
         }
         let processed = match group.process_message(&self.provider, protocol) {
             Ok(p) => p,
@@ -1115,13 +1149,14 @@ impl Client {
                 // Usually an epoch we no longer (or never) had keys for; nothing else to do with it.
                 eprintln!("beacon: skipped a message in a channel: {e:?}");
                 self.persist()?;
-                return Ok(None);
+                return Ok((None, false));
             }
         };
         let sender = match processed.sender() {
             Sender::Member(leaf) => group.member_at(*leaf),
             _ => None,
         };
+        let mut send_hist = false;
         let out = match processed.into_content() {
             ProcessedMessageContent::ApplicationMessage(app) => {
                 let payload: Option<Payload> = serde_json::from_slice(&app.into_bytes()).ok();
@@ -1238,6 +1273,25 @@ impl Client {
                         }
                         None
                     }
+                    Some(p) if p.t == "history_req" => {
+                        if share_history && !name.starts_with('⚠') && device != self.device {
+                            send_hist = true;
+                        }
+                        None
+                    }
+                    Some(p) if p.t == "history_batch" => {
+                        if share_history && !name.starts_with('⚠') && device != self.device {
+                            if let Some(hist) = &p.history {
+                                if self.store.import_channel_history(channel, hist).unwrap_or(0) > 0 {
+                                    let mut t = self.touched.lock().unwrap();
+                                    if !t.iter().any(|c| c == channel) {
+                                        t.push(channel.to_string());
+                                    }
+                                }
+                            }
+                        }
+                        None
+                    }
                     _ => None,
                 }
             }
@@ -1265,7 +1319,7 @@ impl Client {
         if let Some(msg) = &out {
             self.store.add_message(msg)?;
         }
-        Ok(out)
+        Ok((out, send_hist))
     }
 
     /// Make the channel's group match the server's member list: add devices that are missing, remove ones

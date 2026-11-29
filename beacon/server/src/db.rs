@@ -161,6 +161,7 @@ const ADDED: &[(&str, &str, &str)] = &[
     ("channels", "parent", "TEXT"),
     ("channels", "post_rule", "TEXT NOT NULL DEFAULT 'everyone'"),
     ("channels", "private", "INTEGER NOT NULL DEFAULT 0"),
+    ("channels", "share_history", "INTEGER NOT NULL DEFAULT 0"),
 ];
 
 fn migrate(c: &Connection) -> rusqlite::Result<()> {

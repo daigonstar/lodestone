@@ -294,6 +294,8 @@ struct ChannelReq {
     #[serde(default)]
     private: bool,
     #[serde(default)]
+    share_history: bool,
+    #[serde(default)]
     access: Vec<String>,
 }
 
@@ -305,6 +307,9 @@ async fn create_channel(State(app): State<Shared>, Json(r): Json<ChannelReq>) ->
         _ => "text",
     };
     let id = if r.private { c.create_private_channel(&r.community, &r.name, kind, &r.access).await? } else { c.create_channel_kind(&r.community, &r.name, kind).await? };
+    if r.share_history {
+        let _ = c.server.call("PATCH", &format!("/v1/channels/{id}"), Some(json!({ "share_history": true }))).await;
+    }
     let _ = app.events.send(json!({ "type": "state" }).to_string());
     Ok(Json(json!({ "channel": id })))
 }

@@ -287,14 +287,16 @@ function readFields(sp, c) {
   return `<label>Who can read
       <select name="read" data-read><option value="all" ${priv ? "" : "selected"}>Everyone in the community</option><option value="some" ${priv ? "selected" : ""}>Only chosen people (private)</option></select></label>
     <fieldset class="access" data-access ${priv ? "" : "hidden"}><legend>Chosen people</legend>${boxes}</fieldset>
-    <p class="muted">A private channel is hidden from everyone else, and its messages and files are encrypted for the chosen people's devices only. Owners and admins can change the list, but can't read it unless they're on it. People taken off the list keep what they already read.</p>`;
+    <p class="muted">A private channel is hidden from everyone else, and its messages and files are encrypted for the chosen people's devices only. Owners and admins can change the list, but can't read it unless they're on it. People taken off the list keep what they already read.</p>
+    <label class="check"><input type="checkbox" name="share_history" ${c?.share_history ? "checked" : ""}> Share message history with new members</label>
+    <p class="muted">When on, online members' devices automatically send past messages (end-to-end encrypted) to new members who join this channel.</p>`;
 }
 document.addEventListener("change", (e) => {
   const sel = e.target.closest("[data-read]");
   const fs = sel && sel.closest("form")?.querySelector("[data-access]");
   if (fs) fs.hidden = sel.value !== "some";
 });
-const readBody = (f) => f.get("read") === "some" ? { private: true, access: f.getAll("who") } : { private: false };
+const readBody = (f) => ({ ...(f.get("read") === "some" ? { private: true, access: f.getAll("who") } : { private: false }), share_history: f.get("share_history") === "on" });
 
 function permissionsDialog(id) {
   const { sp } = current();
@@ -2165,7 +2167,7 @@ function channelDialog(opts = {}) {
     ${readFields(sp, null)}`, "Create", async (f) => {
     const kind = f.get("kind");
     const priv = f.get("read") === "some";
-    const r = await api("/api/channels", { server: sp.server, community: sp.id, name: f.get("name"), kind, private: priv, access: priv ? f.getAll("who") : [] });
+    const r = await api("/api/channels", { server: sp.server, community: sp.id, name: f.get("name"), kind, private: priv, share_history: f.get("share_history") === "on", access: priv ? f.getAll("who") : [] });
     const place = under ? { parent: under.id } : f.get("category") ? { category: f.get("category") } : null;
     if (place) await manage("PATCH", `/v1/channels/${r.channel}`, place);
     if (kind !== "voice") state.sel.channel = r.channel;

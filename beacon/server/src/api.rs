@@ -197,6 +197,8 @@ struct NameReq {
     #[serde(default)]
     private: bool,
     #[serde(default)]
+    share_history: bool,
+    #[serde(default)]
     access: Vec<String>,
 }
 
@@ -224,12 +226,12 @@ async fn get_community(State(app): State<Shared>, me: Auth, Path(community): Pat
         let roles = settings::list_community_roles(c, &community)?;
         let your_permissions = settings::perms_for_role(c, &community, &role)?;
         let is_admin = role == "owner" || your_permissions.manage_channels;
-        let rows: Vec<(String, String, i64, String, String, Option<String>, Option<String>, String, bool)> = c
-            .prepare("SELECT id, name, epoch, topic, kind, category, parent, post_rule, private FROM channels WHERE community = ?1 ORDER BY position, created, name")?
-            .query_map([&community], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?)))?
+        let rows: Vec<(String, String, i64, String, String, Option<String>, Option<String>, String, bool, bool)> = c
+            .prepare("SELECT id, name, epoch, topic, kind, category, parent, post_rule, private, share_history FROM channels WHERE community = ?1 ORDER BY position, created, name")?
+            .query_map([&community], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?)))?
             .collect::<Result<_, _>>()?;
         let mut channels: Vec<Value> = Vec::new();
-        for (id, name, epoch, topic, kind, category, parent, post_rule, private) in rows {
+        for (id, name, epoch, topic, kind, category, parent, post_rule, private, share_history) in rows {
             let readable = can_read(c, &id, me.account)?;
             // A private channel is hidden from members who aren't on its list (admins still see it, to manage it).
             if !readable && !is_admin {
@@ -237,7 +239,7 @@ async fn get_community(State(app): State<Shared>, me: Auth, Path(community): Pat
             }
             // Who's in a voice channel right now (usernames), for the channel list.
             let in_call = if kind == "voice" && readable { app.voice.usernames(&id) } else { Vec::new() };
-            let mut ch = json!({ "id": id, "name": name, "epoch": epoch, "topic": topic, "kind": kind, "in_call": in_call, "category": category, "parent": parent, "post_rule": post_rule, "private": private, "can_read": readable });
+            let mut ch = json!({ "id": id, "name": name, "epoch": epoch, "topic": topic, "kind": kind, "in_call": in_call, "category": category, "parent": parent, "post_rule": post_rule, "private": private, "share_history": share_history, "can_read": readable });
             if private {
                 let access: Vec<String> = c.prepare("SELECT a.username FROM channel_access x JOIN accounts a ON a.id = x.account WHERE x.channel = ?1 ORDER BY a.username")?.query_map([&id], |r| r.get(0))?.collect::<Result<_, _>>()?;
                 ch["access"] = json!(access);
@@ -281,12 +283,13 @@ async fn create_channel(State(app): State<Shared>, me: Auth, Path(community): Pa
     let (category, parent) = (r.category.clone().map(Some), r.parent.clone().map(Some));
     crate::settings::check_placement(&app, &community, &id, category.as_ref(), parent.as_ref())?;
     let private = r.private;
+    let share_history = r.share_history;
     let access = if private { Some(crate::settings::resolve_access(&app, &community, &r.access, Some(me.account))?) } else { None };
     app.db.with(|c| {
         let tx = c.transaction()?;
         tx.execute(
-            "INSERT INTO channels (id, community, name, created, position, kind, category, parent, private, post_rule) VALUES (?1, ?2, ?3, ?4, (SELECT COALESCE(MAX(position), -1) + 1 FROM channels WHERE community = ?2), ?5, ?6, ?7, ?8, ?9)",
-            params![id, community, name, now(), kind, if r.parent.is_some() { None } else { r.category.clone() }, r.parent.clone(), private, post_rule],
+            "INSERT INTO channels (id, community, name, created, position, kind, category, parent, private, share_history, post_rule) VALUES (?1, ?2, ?3, ?4, (SELECT COALESCE(MAX(position), -1) + 1 FROM channels WHERE community = ?2), ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![id, community, name, now(), kind, if r.parent.is_some() { None } else { r.category.clone() }, r.parent.clone(), private, share_history, post_rule],
         )?;
         for a in access.iter().flatten() {
             tx.execute("INSERT OR IGNORE INTO channel_access (channel, account) VALUES (?1, ?2)", params![id, a])?;
@@ -298,7 +301,7 @@ async fn create_channel(State(app): State<Shared>, me: Auth, Path(community): Pa
         // Admins who aren't on the list still see that it exists.
         app.live.to_community(&app, &community, json!({ "type": "community_updated", "community": community }));
     }
-    Ok(Json(json!({ "id": id, "name": name, "epoch": 0, "kind": kind, "private": private, "post_rule": post_rule })))
+    Ok(Json(json!({ "id": id, "name": name, "epoch": 0, "kind": kind, "private": private, "share_history": share_history, "post_rule": post_rule })))
 }
 
 // ---------- invites and members ----------

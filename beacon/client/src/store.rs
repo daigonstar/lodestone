@@ -273,6 +273,71 @@ impl Store {
         Ok(serde_json::json!({ "v": 1, "messages": messages, "reactions": reactions }))
     }
 
+    /// Export a single channel's decrypted messages and reactions (up to `max_bytes`) for sharing with a new member.
+    pub fn export_channel_history(&self, channel: &str, max_bytes: usize) -> rusqlite::Result<serde_json::Value> {
+        let mut messages = Vec::new();
+        let mut reactions = Vec::new();
+        let mut size = 0usize;
+        self.with(|c| {
+            let rows: Vec<(i64, String, String, String, i64, Option<String>, Option<i64>, Option<String>)> = c
+                .prepare("SELECT seq, sender, sender_device, body, sent_at, attachment, thread, title FROM messages WHERE channel = ?1 ORDER BY seq DESC LIMIT 200")?
+                .query_map([channel], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)))?
+                .collect::<Result<_, _>>()?;
+            let mut oldest = i64::MAX;
+            for (seq, sender, device, body, sent_at, att, thread, title) in rows {
+                size += body.len() + att.as_ref().map_or(0, |a| a.len()) + 160;
+                if size > max_bytes {
+                    break;
+                }
+                oldest = oldest.min(seq);
+                messages.push(serde_json::json!({ "s": seq, "u": sender, "d": device, "b": body, "t": sent_at, "a": att.and_then(|a| serde_json::from_str::<serde_json::Value>(&a).ok()), "th": thread, "ti": title }));
+            }
+            if oldest < i64::MAX {
+                let rs: Vec<(i64, String, String)> = c
+                    .prepare("SELECT target, emoji, user FROM reactions WHERE channel = ?1 AND target >= ?2")?
+                    .query_map(params![channel, oldest], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                    .collect::<Result<_, _>>()?;
+                for (t, e, u) in rs {
+                    size += e.len() + u.len() + 60;
+                    if size > max_bytes {
+                        break;
+                    }
+                    reactions.push(serde_json::json!({ "t": t, "e": e, "u": u }));
+                }
+            }
+            Ok(())
+        })?;
+        Ok(serde_json::json!({ "v": 1, "messages": messages, "reactions": reactions }))
+    }
+
+    /// Import a single channel's history from `export_channel_history`. Existing messages are kept.
+    pub fn import_channel_history(&self, channel: &str, h: &serde_json::Value) -> rusqlite::Result<usize> {
+        if h["v"] != 1 {
+            return Ok(0);
+        }
+        self.with(|c| {
+            let tx = c.transaction()?;
+            let mut added = 0;
+            for m in h["messages"].as_array().into_iter().flatten() {
+                let (Some(seq), Some(u), Some(d), Some(b), Some(t)) = (m["s"].as_i64(), m["u"].as_str(), m["d"].as_str(), m["b"].as_str(), m["t"].as_i64()) else { continue };
+                if seq <= 0 || u.is_empty() {
+                    continue;
+                }
+                let att = if m["a"].is_null() { None } else { Some(m["a"].to_string()) };
+                added += tx.execute(
+                    "INSERT OR IGNORE INTO messages (channel, seq, sender, sender_device, body, sent_at, attachment, thread, title) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                    params![channel, seq, u, d, b, t, att, m["th"].as_i64(), m["ti"].as_str()],
+                )?;
+            }
+            for r in h["reactions"].as_array().into_iter().flatten() {
+                let (Some(t), Some(e), Some(u)) = (r["t"].as_i64(), r["e"].as_str(), r["u"].as_str()) else { continue };
+                tx.execute("INSERT OR IGNORE INTO reactions (channel, target, emoji, user) VALUES (?1, ?2, ?3, ?4)", params![channel, t, e, u])?;
+            }
+            tx.commit()?;
+            Ok(added)
+        })
+    }
+
     /// Add history from `export_history`. Messages you already have are left alone. Returns how many were added.
     pub fn import_history(&self, h: &serde_json::Value) -> rusqlite::Result<usize> {
         if h["v"] != 1 {
