@@ -40,11 +40,11 @@ fn asset_suffix(kind: &str) -> Option<&'static str> {
     }
 }
 
-/// Pick the newest non-draft, non-prerelease Lodestone release (ignoring plugin tags like
-/// `beacon-v*` / `kiln-v*`).
-fn pick_app_release(list: &Value) -> Option<(String, Value)> {
+/// Pick the newest non-draft Lodestone release (ignoring plugin tags like `beacon-v*` / `kiln-v*`).
+/// Includes pre-releases only when `test_releases` is enabled.
+fn pick_app_release(list: &Value, test_releases: bool) -> Option<(String, Value)> {
     let mut best: Option<(String, Value)> = None;
-    for rel in list.as_array()?.iter().filter(|r| r["draft"] != json!(true) && r["prerelease"] != json!(true)) {
+    for rel in list.as_array()?.iter().filter(|r| r["draft"] != json!(true) && (test_releases || r["prerelease"] != json!(true))) {
         let tag = rel["tag_name"].as_str().unwrap_or_default();
         let rest = tag.strip_prefix('v').unwrap_or(tag);
         if !rest.as_bytes().first().is_some_and(|b| b.is_ascii_digit()) {
@@ -70,7 +70,8 @@ fn find_asset<'a>(rel: &'a Value, suffix: &str) -> Option<&'a Value> {
 pub async fn check() -> Result<Value, String> {
     let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=30");
     let list = net::get_json(&url, &[("accept", "application/vnd.github+json")]).await?;
-    let (latest, rel) = pick_app_release(&list).ok_or("No Lodestone release found on GitHub")?;
+    let test_releases = crate::settings::load().plugin_test_releases;
+    let (latest, rel) = pick_app_release(&list, test_releases).ok_or("No Lodestone release found on GitHub")?;
     let current = current_version();
     let update = newer(&latest, current);
     let kind = install_kind();
@@ -95,7 +96,8 @@ pub async fn install(app: tauri::AppHandle) -> Result<String, String> {
 
     let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=30");
     let list = net::get_json(&url, &[("accept", "application/vnd.github+json")]).await?;
-    let (version, rel) = pick_app_release(&list).ok_or("No Lodestone release found on GitHub")?;
+    let test_releases = crate::settings::load().plugin_test_releases;
+    let (version, rel) = pick_app_release(&list, test_releases).ok_or("No Lodestone release found on GitHub")?;
     if !newer(&version, current_version()) {
         return Ok(format!("Lodestone {version} is already up to date."));
     }
@@ -167,7 +169,9 @@ mod tests {
             { "tag_name": "0.2.2", "draft": false, "prerelease": false, "assets": [] },
             { "tag_name": "0.2.1", "draft": false, "prerelease": false, "assets": [] }
         ]);
-        let (v, _) = pick_app_release(&list).unwrap();
+        let (v, _) = pick_app_release(&list, false).unwrap();
         assert_eq!(v, "0.2.2");
+        let (v_rc, _) = pick_app_release(&list, true).unwrap();
+        assert_eq!(v_rc, "0.2.3-rc.1");
     }
 }

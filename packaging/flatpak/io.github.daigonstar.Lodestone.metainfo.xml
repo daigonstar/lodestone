@@ -72,6 +72,15 @@
     <display_length compare="ge">768</display_length>
   </requires>
   <releases>
+    <release version="0.2.4-rc.1" date="2026-11-29" type="development">
+      <description>
+        <p>YouTube sign-in window for Beacon and pre-release self-update support.</p>
+        <ul>
+          <li>Added YouTube sign-in window bridge method for Lodestone Beacon</li>
+          <li>Lodestone self-updater now supports opt-in test builds (pre-releases)</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.3" date="2026-11-29" type="development">
       <description>
         <p>Lodestone self-updater and AUR GStreamer dependency updates.</p>

@@ -1765,6 +1765,7 @@ $("#plugins-list").addEventListener("click", async (e) => {
       state.pluginTest = b.checked;
       toast(b.checked ? "Test builds are on. Looking for them…" : "Test builds are off.");
       checkBeaconRelease();
+      checkAppUpdate(false);
       return checkPluginReleases();
     }
     if (b.dataset.pluginAct === "add-repo") {
@@ -1854,7 +1855,7 @@ function installBtn(id, p) {
 }
 function testReleasesHTML() {
   return `<h2 class="plugins-sub">Test builds</h2>
-    <label class="check-row"><input type="checkbox" data-plugin-act="test-releases" ${state.pluginTest ? "checked" : ""} /> Also offer test builds (pre-releases) of plug-ins</label>
+    <label class="check-row"><input type="checkbox" data-plugin-act="test-releases" ${state.pluginTest ? "checked" : ""} /> Also offer test builds (pre-releases) of Lodestone and plug-ins</label>
     <p class="muted small">Test builds are for people helping to test. They may be unfinished or broken, and nobody has checked them for you. Off by default; they are still downloaded only from the plug-in's own GitHub releases and checked against GitHub's checksum.</p>`;
 }
 function thirdPartyHTML() {
