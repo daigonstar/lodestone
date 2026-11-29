@@ -72,6 +72,16 @@
     <display_length compare="ge">768</display_length>
   </requires>
   <releases>
+    <release version="0.3.0" date="2026-11-29">
+      <description>
+        <p>Lodestone 0.3.0: Plug-in platform, Lodestone Beacon, Kiln, self-updater, and Windows support.</p>
+        <ul>
+          <li>Plug-in system with one-click install and updates for Lodestone Beacon and Kiln</li>
+          <li>Built-in Lodestone self-updater (AppImage, Flatpak, Windows installer)</li>
+          <li>Optional test builds (pre-releases) toggle for Lodestone and plug-ins</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.4-rc.1" date="2026-11-29" type="development">
       <description>
         <p>YouTube sign-in window for Beacon and pre-release self-update support.</p>
