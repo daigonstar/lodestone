@@ -17,6 +17,7 @@ permissions:
 jobs:
   linux-flatpak:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     env:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
@@ -61,9 +62,10 @@ jobs:
 
   windows-zip:
     runs-on: windows-latest
+    timeout-minutes: 25
     env:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
-      GST_VER: "1.29.2"
+      GST_VER: "1.26.10"
     steps:
       - uses: actions/checkout@v5
         with:
@@ -73,9 +75,12 @@ jobs:
         shell: pwsh
         run: |
           $ver = $env:GST_VER
-          $url = "https://gstreamer.freedesktop.org/data/pkg/windows/$ver/msvc/gstreamer-1.0-msvc-x86_64-$ver.exe"
-          Invoke-WebRequest -Uri $url -OutFile "$env:TEMP\gst.exe"
-          Start-Process -Wait -FilePath "$env:TEMP\gst.exe" -ArgumentList "/install", "/quiet", "/norestart"
+          $rtUrl = "https://gstreamer.freedesktop.org/data/pkg/windows/$ver/msvc/gstreamer-1.0-msvc-x86_64-$ver.msi"
+          $devUrl = "https://gstreamer.freedesktop.org/data/pkg/windows/$ver/msvc/gstreamer-1.0-devel-msvc-x86_64-$ver.msi"
+          Invoke-WebRequest -Uri $rtUrl -OutFile "$env:TEMP\gst-rt.msi"
+          Invoke-WebRequest -Uri $devUrl -OutFile "$env:TEMP\gst-dev.msi"
+          Start-Process msiexec.exe -Wait -ArgumentList "/i `"$env:TEMP\gst-rt.msi`" /qn ADDLOCAL=ALL"
+          Start-Process msiexec.exe -Wait -ArgumentList "/i `"$env:TEMP\gst-dev.msi`" /qn ADDLOCAL=ALL"
 
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
