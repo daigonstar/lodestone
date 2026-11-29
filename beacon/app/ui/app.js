@@ -2384,6 +2384,8 @@ const callApp = {
   updatedAt: 0,
   volume: 80,
   hidden: false,
+  // YouTube queue
+  ytQueue: [], // [{ id, title, addedBy }]
   // Jellyfin-specific
   jfItem: null,
   jfSubIndex: -1,
@@ -2397,7 +2399,7 @@ let ytTimer = null;
 function resetCallApp() {
   clearInterval(ytTimer);
   ytTimer = null;
-  Object.assign(callApp, { kind: "", host: "", id: "", title: "", playing: false, time: 0, updatedAt: 0, hidden: false, jfItem: null, jfSubIndex: -1, emuPlayers: {}, emuMySlot: 0, emuCaptureKeys: false });
+  Object.assign(callApp, { kind: "", host: "", id: "", title: "", playing: false, time: 0, updatedAt: 0, hidden: false, ytQueue: [], jfItem: null, jfSubIndex: -1, emuPlayers: {}, emuMySlot: 0, emuCaptureKeys: false });
 }
 
 function callAppTitle() {
@@ -2436,33 +2438,111 @@ function callAppsDialog() {
   if (!voice.call) return toast("Join a voice channel first", true);
   ask("Call apps", `
     <p class="muted">Watch or play together in this call, end-to-end encrypted.</p>
-    <div class="pick-list">
-      <button type="button" class="pick" id="app-yt"><span><b>📺 YouTube Watch Together</b><br><small class="muted">Watch a YouTube video in sync with everyone in the call</small></span></button>
-      <button type="button" class="pick" id="app-jf"><span><b>🎬 Jellyfin Watch Together</b><br><small class="muted">Stream from your Jellyfin server with per-user volume and subtitles</small></span></button>
-      <button type="button" class="pick" id="app-emu"><span><b>🎮 Play Together (Emulator)</b><br><small class="muted">Share your emulator game and let friends send controller/keyboard input as P2–P4</small></span></button>
+    <div class="app-cards">
+      <button type="button" class="app-card" id="app-yt"><span class="app-card-ic">📺</span><span class="app-card-body"><b>YouTube Watch Together</b><small>Browse &amp; search YouTube ad-free; anyone in the call can queue videos</small></span></button>
+      <button type="button" class="app-card" id="app-jf"><span class="app-card-ic">🎬</span><span class="app-card-body"><b>Jellyfin Watch Together</b><small>Stream from your Jellyfin server with per-user volume and subtitles</small></span></button>
+      <button type="button" class="app-card" id="app-emu"><span class="app-card-ic">🎮</span><span class="app-card-body"><b>Play Together (Emulator)</b><small>Pick an emulator system &amp; game from Lodestone and play with friends (P2–P4)</small></span></button>
     </div>
   `, null);
-  $("#app-yt").onclick = () => {
-    $("#dlg").close();
-    ask("YouTube Watch Together", `<label>YouTube link or video ID<input name="url" required placeholder="https://www.youtube.com/watch?v=..."></label>`, "Start", async (f) => {
-      const id = parseYouTubeId(f.get("url"));
-      if (!id) throw new Error("Paste a valid YouTube link or 11-character video ID");
-      const me = myCallUsername();
-      Object.assign(callApp, { kind: "youtube", host: me, id, playing: true, time: 0, updatedAt: Date.now(), hidden: false });
-      voice.view = true;
-      await sendCallApp({ app: "youtube", action: "start", host: me, id, playing: true, time: 0 });
-      renderStage();
-      renderVoice();
-    });
-  };
+  $("#app-yt").onclick = () => { $("#dlg").close(); youtubePickerDialog(false); };
   $("#app-jf").onclick = () => { $("#dlg").close(); jellyfinDialog(); };
-  $("#app-emu").onclick = () => { $("#dlg").close(); startPlayTogether(); };
+  $("#app-emu").onclick = () => { $("#dlg").close(); emuPickerDialog(); };
+}
+
+function youtubePickerDialog(queueOnly) {
+  const me = myCallUsername();
+  const isHost = !callApp.kind || callApp.host === me;
+  ask(queueOnly ? "Add YouTube video to queue" : "YouTube Watch Together", `
+    <div class="row" style="margin-bottom:8px">
+      <input id="yt-q" class="grow" placeholder="Search YouTube or paste a video link…">
+      <button type="button" class="primary" id="yt-go">Search</button>
+    </div>
+    <div id="yt-results" class="yt-grid"><p class="muted">Loading videos…</p></div>
+  `, null);
+  const pickVideo = async (id, title, asQueue) => {
+    $("#dlg").close();
+    if (asQueue || (queueOnly && !isHost) || (callApp.kind === "youtube" && asQueue)) {
+      const item = { id, title: title || id, addedBy: me };
+      callApp.ytQueue.push(item);
+      await sendCallApp({ app: "youtube", action: "queue", item });
+      if (callApp.kind === "youtube" && !callApp.hidden) renderStage();
+      toast(`Queued: ${item.title}`);
+      return;
+    }
+    Object.assign(callApp, { kind: "youtube", host: me, id, title: title || "YouTube", playing: true, time: 0, updatedAt: Date.now(), hidden: false });
+    voice.view = true;
+    await sendCallApp({ app: "youtube", action: "start", host: me, id, title: callApp.title, playing: true, time: 0, queue: callApp.ytQueue });
+    renderStage();
+    renderVoice();
+  };
+  const runSearch = async (q = "") => {
+    const direct = parseYouTubeId(q);
+    if (direct) return pickVideo(direct, "YouTube video", queueOnly && !isHost);
+    const box = $("#yt-results");
+    if (!box) return;
+    box.innerHTML = '<p class="muted">Searching…</p>';
+    try {
+      const { videos } = await api(`/api/youtube/search?q=${encodeURIComponent(q)}`);
+      if (!videos.length) { box.innerHTML = '<p class="muted">No videos found. Try another search or paste a YouTube link.</p>'; return; }
+      box.innerHTML = videos.map((v, i) => `
+        <div class="yt-card" data-yt-i="${i}">
+          <img src="${esc(v.thumb)}" alt="">
+          <b>${esc(v.title)}</b>
+          <small>${esc(v.channel)}${v.duration ? " · " + esc(v.duration) : ""}</small>
+          <div class="row">
+            ${!queueOnly && isHost ? `<button type="button" class="primary" data-yt-play="${i}">Play</button>` : ""}
+            <button type="button" class="${queueOnly || !isHost ? "primary" : "ghost"}" data-yt-q="${i}">+ Queue</button>
+          </div>
+        </div>`).join("");
+      box.onclick = (e) => {
+        const p = e.target.closest("[data-yt-play]");
+        const qb = e.target.closest("[data-yt-q]");
+        const idx = p ? Number(p.dataset.ytPlay) : qb ? Number(qb.dataset.ytQ) : -1;
+        if (idx < 0 || !videos[idx]) return;
+        pickVideo(videos[idx].id, videos[idx].title, !!qb);
+      };
+    } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  };
+  $("#yt-go").onclick = () => runSearch($("#yt-q").value);
+  $("#yt-q").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); runSearch($("#yt-q").value); } };
+  runSearch("");
 }
 
 function ytCmd(func, args = []) {
   const f = $("#yt-frame");
   if (!f?.contentWindow) return;
   f.contentWindow.postMessage(JSON.stringify({ event: "command", func, args }), "*");
+}
+
+function renderYtQueue(box, isHost) {
+  const qEl = box.querySelector("#yt-queue");
+  if (!qEl) return;
+  const q = callApp.ytQueue || [];
+  qEl.innerHTML = (q.length ? `<small class="muted">Up next (${q.length}):</small>` + q.map((it, i) => `
+    <span class="yt-q-item" title="${esc(it.title)} (added by ${esc(it.addedBy)})">
+      <span>${esc(it.title)}</span>
+      ${isHost ? `<button type="button" class="ghost" data-yt-rm="${i}" title="Remove">×</button>` : ""}
+    </span>`).join("") : '<small class="muted">Queue is empty — anyone in the call can add videos.</small>')
+    + (isHost && q.length ? `<button type="button" class="ghost" id="yt-next">Next ▶</button>` : "");
+  qEl.onclick = (e) => {
+    const rm = e.target.closest("[data-yt-rm]");
+    if (rm && isHost) {
+      const idx = Number(rm.dataset.ytRm);
+      callApp.ytQueue.splice(idx, 1);
+      sendCallApp({ app: "youtube", action: "set-queue", host: callApp.host, queue: callApp.ytQueue });
+      renderYtQueue(box, isHost);
+    }
+    if (e.target.closest("#yt-next") && isHost) playNextYouTube();
+  };
+}
+
+function playNextYouTube() {
+  const me = myCallUsername();
+  if (callApp.host !== me || !callApp.ytQueue.length) return;
+  const next = callApp.ytQueue.shift();
+  Object.assign(callApp, { id: next.id, title: next.title, playing: true, time: 0, updatedAt: Date.now() });
+  sendCallApp({ app: "youtube", action: "start", host: me, id: next.id, title: next.title, playing: true, time: 0, queue: callApp.ytQueue });
+  renderStage();
 }
 
 function mountCallAppStage() {
@@ -2473,16 +2553,20 @@ function mountCallAppStage() {
   if (callApp.kind === "youtube") {
     box.innerHTML = `
       <div class="app-bar">
-        <b>📺 YouTube Watch Together</b> <small class="muted">hosted by ${esc(profileOf(callApp.host).name || callApp.host)}</small>
+        <b>📺 ${esc(callApp.title || "YouTube Watch Together")}</b> <small class="muted">hosted by ${esc(profileOf(callApp.host).name || callApp.host)}</small>
         <span class="grow"></span>
         <label class="app-vol" title="Your volume"><span>${ic("volume")}</span><input type="range" id="app-vol" min="0" max="100" value="${callApp.volume}"></label>
+        <button type="button" class="ghost" id="yt-add-q">+ Queue video</button>
         ${isHost ? `
           <button type="button" class="ghost" id="yt-toggle">${callApp.playing ? "Pause" : "Play"}</button>
-          <button type="button" class="ghost" id="yt-change">Change video</button>
+          <button type="button" class="ghost" id="yt-change">Browse</button>
           <button type="button" class="danger" id="yt-stop">Stop</button>
         ` : `<button type="button" class="ghost" id="app-hide">Hide</button>`}
       </div>
-      <div class="app-video-wrap"><iframe id="yt-frame" src="https://www.youtube-nocookie.com/embed/${esc(callApp.id)}?enablejsapi=1&rel=0&playsinline=1&autoplay=${callApp.playing ? 1 : 0}&start=${Math.floor(callApp.time || 0)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>`;
+      <div class="app-video-wrap"><iframe id="yt-frame" src="https://www.youtube-nocookie.com/embed/${esc(callApp.id)}?enablejsapi=1&rel=0&playsinline=1&iv_load_policy=3&modestbranding=1&autoplay=${callApp.playing ? 1 : 0}&start=${Math.floor(callApp.time || 0)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
+      <div id="yt-queue" class="yt-queue"></div>`;
+    renderYtQueue(box, isHost);
+    $("#yt-add-q").onclick = () => youtubePickerDialog(true);
     $("#app-vol").oninput = (e) => {
       callApp.volume = Number(e.target.value);
       ytCmd("setVolume", [callApp.volume]);
@@ -2497,15 +2581,7 @@ function mountCallAppStage() {
         $("#yt-toggle").textContent = callApp.playing ? "Pause" : "Play";
         sendCallApp({ app: "youtube", action: "sync", host: me, id: callApp.id, playing: callApp.playing, time: callApp.time });
       };
-      $("#yt-change").onclick = () => {
-        ask("Change YouTube video", `<label>YouTube link or video ID<input name="url" required placeholder="https://www.youtube.com/watch?v=..."></label>`, "Play", async (f) => {
-          const id = parseYouTubeId(f.get("url"));
-          if (!id) throw new Error("Paste a valid YouTube link or video ID");
-          Object.assign(callApp, { id, playing: true, time: 0, updatedAt: Date.now() });
-          await sendCallApp({ app: "youtube", action: "start", host: me, id, playing: true, time: 0 });
-          renderStage();
-        });
-      };
+      $("#yt-change").onclick = () => youtubePickerDialog(false);
       $("#yt-stop").onclick = async () => {
         await sendCallApp({ app: "youtube", action: "stop", host: me });
         resetCallApp();
@@ -2536,6 +2612,10 @@ window.addEventListener("message", (e) => {
     if (d?.event === "infoDelivery" && d.info && callApp.kind === "youtube" && callApp.host === myCallUsername()) {
       if (typeof d.info.currentTime === "number") callApp.time = d.info.currentTime;
       if (typeof d.info.playerState === "number") {
+        if (d.info.playerState === 0 && callApp.ytQueue.length) {
+          playNextYouTube();
+          return;
+        }
         const playing = d.info.playerState === 1;
         if (playing !== callApp.playing && (d.info.playerState === 1 || d.info.playerState === 2)) {
           callApp.playing = playing;
@@ -2556,9 +2636,21 @@ function handleCallApp(d) {
       if (callApp.kind === "youtube") { resetCallApp(); renderStage(); renderVoice(); }
       return;
     }
+    if (d.action === "queue" && d.item) {
+      callApp.ytQueue.push(d.item);
+      const box = $("#call-app-stage");
+      if (callApp.kind === "youtube" && !callApp.hidden && box) renderYtQueue(box, callApp.host === me);
+      return;
+    }
+    if (d.action === "set-queue" && Array.isArray(d.queue)) {
+      callApp.ytQueue = d.queue;
+      const box = $("#call-app-stage");
+      if (callApp.kind === "youtube" && !callApp.hidden && box) renderYtQueue(box, callApp.host === me);
+      return;
+    }
     if (d.action === "ask-sync") {
       if (callApp.kind === "youtube" && callApp.host === me) {
-        sendCallApp({ app: "youtube", action: "sync", host: me, id: callApp.id, playing: callApp.playing, time: callApp.time });
+        sendCallApp({ app: "youtube", action: "start", host: me, id: callApp.id, title: callApp.title, playing: callApp.playing, time: callApp.time, queue: callApp.ytQueue });
       }
       return;
     }
@@ -2567,6 +2659,8 @@ function handleCallApp(d) {
     callApp.kind = "youtube";
     callApp.host = d.host || "";
     callApp.id = d.id || "";
+    if (d.title) callApp.title = d.title;
+    if (Array.isArray(d.queue)) callApp.ytQueue = d.queue;
     callApp.playing = !!d.playing;
     callApp.time = Number(d.time || 0);
     callApp.updatedAt = Date.now();
@@ -2599,10 +2693,11 @@ async function jellyfinDialog() {
     ask("Sign in to Jellyfin", `
       <p class="muted">Connect to your Jellyfin server to watch movies and shows together in this call.</p>
       <label>Server URL<input name="url" required placeholder="https://jellyfin.example"></label>
-      <label>Username<input name="username" required autocomplete="username"></label>
+      <label>Username<input name="username" autocomplete="username"></label>
       <label>Password<input name="password" type="password" autocomplete="current-password"></label>
+      <label>Or API key <small class="muted">(optional, from Jellyfin Dashboard → API Keys)</small><input name="api_key" autocomplete="off" placeholder="Leave blank if using password"></label>
     `, "Connect", async (f) => {
-      await api("/api/jellyfin/login", { url: f.get("url"), username: f.get("username"), password: f.get("password") });
+      await api("/api/jellyfin/login", { url: f.get("url"), username: f.get("username"), password: f.get("password"), api_key: f.get("api_key") });
       setTimeout(jellyfinDialog, 50);
     });
     return;
@@ -2765,12 +2860,66 @@ function handleJellyfinApp(d, me) {
 let emuTimer = null;
 const emuKeysDown = new Set();
 
+async function emuPickerDialog() {
+  if (!voice.call) return toast("Join a voice channel first", true);
+  let data;
+  try { data = await api("/api/emu/library"); } catch (e) { return toast(e.message, true); }
+  const systems = data.systems || [];
+  if (!systems.length) {
+    return ask("Play Together (Emulator)", `<p class="muted">No emulator games were found in Lodestone. Add ROMs in Lodestone's Emulation settings first, or start a game directly from Lodestone.</p>`, null);
+  }
+  ask("Play Together — pick a system", `
+    <label>System<select id="emu-sys">${systems.map((s, i) => `<option value="${i}">${esc(s.name)} (${s.games.length})</option>`).join("")}</select></label>
+    <div id="emu-games" class="app-cards" style="max-height:300px;overflow-y:auto"></div>
+  `, null);
+  const renderGames = (idx) => {
+    const sys = systems[idx] || systems[0];
+    const box = $("#emu-games");
+    box.innerHTML = sys.games.map((g) => `
+      <button type="button" class="app-card" data-emu-id="${esc(g.id)}" data-emu-title="${esc(g.title)}">
+        <span class="app-card-ic">🎮</span>
+        <span class="app-card-body"><b>${esc(g.title)}</b><small>${esc(g.via || sys.name)}</small></span>
+      </button>`).join("");
+    box.onclick = async (e) => {
+      const b = e.target.closest("[data-emu-id]");
+      if (!b) return;
+      const id = b.dataset.emuId, title = b.dataset.emuTitle;
+      b.disabled = true;
+      try {
+        await api("/api/emu/launch", { id });
+        $("#dlg").close();
+        toast(`Launching ${title}… Pick only the ${title} window when prompted to share.`);
+        voice.preferWindow = title;
+        setTimeout(() => startPlayTogether(title), 1800);
+      } catch (err) {
+        b.disabled = false;
+        toast(err.message, true);
+      }
+    };
+  };
+  $("#emu-sys").onchange = (e) => renderGames(Number(e.target.value));
+  renderGames(0);
+}
+
 async function startPlayTogether(title) {
   if (!voice.call) return toast("Join a voice channel first", true);
   const me = myCallUsername();
   const gameTitle = title || voice.preferWindow || "Emulator";
-  if (!voice.call.sharing) await callAction("share");
-  Object.assign(callApp, { kind: "emu", host: me, id: gameTitle, title: gameTitle, emuPlayers: {}, emuMySlot: 0, emuCaptureKeys: false, hidden: false });
+  voice.preferWindow = gameTitle;
+  if (!voice.call.sharing) {
+    const { sources } = await api("/api/voice/screens");
+    if (sources.length) {
+      // Windows: auto-pick the game window so only the game is shared (no desktop).
+      const match = sources.find((x) => x.kind === "window" && x.label.toLowerCase().includes(gameTitle.toLowerCase()));
+      const source = match ? match.id : await pickScreen(sources.filter((x) => x.kind === "window").length ? sources.filter((x) => x.kind === "window") : sources, gameTitle);
+      if (!source) return;
+      await api("/api/voice/share", { on: true, source });
+    } else {
+      toast(`Select ONLY the "${gameTitle}" window in your desktop's share dialog.`);
+      await api("/api/voice/share", { on: true, source: null });
+    }
+  }
+  Object.assign(callApp, { kind: "emu", host: me, id: gameTitle, title: gameTitle, emuPlayers: {}, emuMySlot: 0, emuCaptureKeys: false, emuGuide: true, hidden: false });
   voice.view = true;
   await sendCallApp({ app: "emu", action: "start", host: me, title: gameTitle, players: {} });
   renderStage();
@@ -2858,12 +3007,19 @@ function mountEmuStage(box, isHost, me) {
       <b>🎮 Play Together: ${esc(callApp.title || "Emulator")}</b>
       <div class="emu-players">${badges}</div>
       <span class="grow"></span>
-      ${!isHost && hostP?.sharing && !watchingHost ? `<button type="button" class="primary" data-watch="${hostP.slot}">Watch screen</button>` : ""}
+      <button type="button" class="ghost" id="emu-guide-btn">${callApp.emuGuide ? "Hide guide" : "Controller setup"}</button>
+      ${!isHost && hostP?.sharing && !watchingHost ? `<button type="button" class="primary" data-watch="${hostP.slot}">Watch game</button>` : ""}
       ${!isHost && !callApp.emuMySlot && freeSlot ? `<button type="button" class="primary" id="emu-join">Join as P${freeSlot}</button>` : ""}
       ${!isHost && callApp.emuMySlot ? `<button type="button" class="ghost ${callApp.emuCaptureKeys ? "active" : ""}" id="emu-keys" title="WASD/Arrows = D-Pad, Z/X/C/V = A/B/X/Y, Enter = Start, Shift = Select">${callApp.emuCaptureKeys ? "Keyboard: ON" : "Keyboard → Pad"}</button><button type="button" class="danger" id="emu-leave">Leave P${callApp.emuMySlot}</button>` : ""}
       ${isHost ? `<button type="button" class="danger" id="emu-stop">Stop Play Together</button>` : ""}
     </div>
-    ${!isHost && callApp.emuMySlot ? '<p class="muted small">Your connected gamepad is sent automatically as Player ' + callApp.emuMySlot + ' (end-to-end encrypted). Or toggle "Keyboard → Pad" to use WASD/Arrows + Z/X/C/V.</p>' : ""}`;
+    ${callApp.emuGuide ? `<div class="emu-guide">
+      <b>How to set up remote controllers</b><br>
+      • <b>Friends (P2–P4):</b> Plug in a USB/Bluetooth controller (or click <b>Keyboard → Pad</b> to use <code>WASD</code>/Arrows + <code>Z/X/C/V</code> + <code>Enter</code>/<code>Shift</code>), then click <b>Join as P2</b> (or P3/P4).<br>
+      • <b>Host (RetroArch / Dolphin / PCSX2 / DuckStation):</b> Once a friend joins a slot, open your emulator's <b>Input / Controller Settings → Port 2</b> and choose <b><code>Lodestone Virtual Pad P2</code></b> (and P3/P4). On Linux, if virtual controllers don't appear, run <code>sudo usermod -aG input $USER</code> once and log back in.
+    </div>` : ""}`;
+
+  $("#emu-guide-btn").onclick = () => { callApp.emuGuide = !callApp.emuGuide; mountEmuStage(box, isHost, me); };
 
   const joinBtn = $("#emu-join");
   if (joinBtn) joinBtn.onclick = async () => {

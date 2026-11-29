@@ -173,11 +173,15 @@ async fn refresh_series(app: AppHandle, inner: State<'_, Shared>) -> Result<usiz
 
 #[tauri::command]
 fn launch_game(id: String, mode: Option<String>, inner: State<'_, Shared>, app: AppHandle) -> Result<(), String> {
-    let game = inner.games.lock().unwrap().get(&id).cloned().ok_or("Unknown game")?;
+    launch_game_inner(&id, mode, &inner, &app)
+}
+
+pub(crate) fn launch_game_inner(id: &str, mode: Option<String>, inner: &Inner, app: &AppHandle) -> Result<(), String> {
+    let game = inner.games.lock().unwrap().get(id).cloned().ok_or("Unknown game")?;
     if !game.installed {
         return Err(format!("{} isn't installed", game.title));
     }
-    if inner.sessions.lock().unwrap().contains_key(&id) {
+    if inner.sessions.lock().unwrap().contains_key(id) {
         return Err(format!("{} is already running", game.title));
     }
     if game.needs_emulator {
@@ -203,22 +207,22 @@ fn launch_game(id: String, mode: Option<String>, inner: State<'_, Shared>, app: 
     #[cfg(not(windows))]
     let with_hud;
     #[cfg(not(windows))]
-    let spec = if inner.store.lock().unwrap().games.get(&id).and_then(|e| e.mangohud).unwrap_or_else(|| settings::load().mangohud) {
+    let spec = if inner.store.lock().unwrap().games.get(id).and_then(|e| e.mangohud).unwrap_or_else(|| settings::load().mangohud) {
         with_hud = mangohud::apply(spec.clone());
         &with_hud
     } else {
         spec
     };
-    let child = launcher::spawn(spec, launcher::log_path(&id)).map_err(|e| format!("Couldn't start {}: {e}", spec.program))?;
+    let child = launcher::spawn(spec, launcher::log_path(id)).map_err(|e| format!("Couldn't start {}: {e}", spec.program))?;
     // Kiln's window can stay open after the game closes, so track the game by its own process only.
     let child = if kiln_spec.is_some() { None } else { Some(child) };
     {
         let mut s = inner.store.lock().unwrap();
-        s.entry(&id).last_played = state::now();
+        s.entry(id).last_played = state::now();
         s.save();
     }
-    inner.sessions.lock().unwrap().insert(id.clone(), Session::new(&game, child));
-    let _ = app.emit("running", running_now(&inner));
+    inner.sessions.lock().unwrap().insert(id.to_string(), Session::new(&game, child));
+    let _ = app.emit("running", running_now(inner));
     Ok(())
 }
 

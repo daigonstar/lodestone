@@ -597,3 +597,19 @@ body.dragging-nav { user-select: none; cursor: grabbing; }
 .emu-players { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .emu-badge { padding: 2px 8px; border-radius: 999px; background: var(--bg-3); border: 1px solid var(--line); font-size: 12px; }
 .emu-badge.on { border-color: var(--accent); color: var(--spark); }
+.app-cards { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.app-card { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; border-radius: 10px; background: var(--bg-3); border: 1px solid var(--line); color: var(--text); cursor: pointer; }
+.app-card:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--bg-3)); }
+.app-card-ic { font-size: 22px; line-height: 1; flex-shrink: 0; }
+.app-card-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.app-card-body small { color: var(--muted); white-space: normal; }
+.yt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; max-height: 360px; overflow-y: auto; margin-top: 8px; }
+.yt-card { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 10px; background: var(--bg-3); border: 1px solid var(--line); text-align: left; }
+.yt-card img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: #000; }
+.yt-card b { font-size: 12px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.yt-card small { font-size: 11px; color: var(--muted); }
+.yt-queue { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0; align-items: center; }
+.yt-q-item { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 8px; background: var(--bg-3); border: 1px solid var(--line); font-size: 12px; white-space: nowrap; max-width: 240px; }
+.yt-q-item span { overflow: hidden; text-overflow: ellipsis; }
+.emu-guide { padding: 10px 12px; border-radius: 10px; background: var(--bg-3); border: 1px solid var(--line); font-size: 12px; line-height: 1.5; }
+.emu-guide code { padding: 1px 5px; border-radius: 4px; background: var(--bg); }

@@ -92,6 +92,9 @@ pub fn router(app: Shared) -> Router {
         .route("/api/jellyfin/items", get(jellyfin_items))
         .route("/api/jellyfin/stream", get(jellyfin_stream))
         .route("/api/jellyfin/subtitles", get(jellyfin_subtitles))
+        .route("/api/youtube/search", get(youtube_search))
+        .route("/api/emu/library", get(emu_library))
+        .route("/api/emu/launch", post(emu_launch))
         .route_layer(middleware::from_fn_with_state(app.clone(), guard));
     Router::new()
         .route("/", get(|| async { page(INDEX, "text/html; charset=utf-8") }))
@@ -1208,8 +1211,12 @@ async fn jellyfin_logout(State(app): State<Shared>) -> R {
 #[derive(Deserialize)]
 struct JellyfinLoginReq {
     url: String,
+    #[serde(default)]
     username: String,
+    #[serde(default)]
     password: String,
+    #[serde(default)]
+    api_key: String,
 }
 
 async fn jellyfin_login(State(app): State<Shared>, Json(r): Json<JellyfinLoginReq>) -> R {
@@ -1218,23 +1225,63 @@ async fn jellyfin_login(State(app): State<Shared>, Json(r): Json<JellyfinLoginRe
         return Err(Fail("Enter a full Jellyfin URL (http:// or https://)".into()));
     }
     let client = reqwest::Client::new();
-    let resp = client
-        .post(format!("{url}/Users/AuthenticateByName"))
-        .header(
-            "X-Emby-Authorization",
-            format!("MediaBrowser Client=\"Lodestone Beacon\", Device=\"Desktop\", DeviceId=\"lodestone-beacon\", Version=\"{}\"", env!("CARGO_PKG_VERSION")),
-        )
-        .json(&json!({ "Username": r.username.trim(), "Pw": r.password }))
-        .send()
-        .await
-        .map_err(|e| Fail(format!("Couldn't reach Jellyfin: {e}")))?;
-    if !resp.status().is_success() {
-        return Err(Fail(format!("Jellyfin sign-in failed ({})", resp.status())));
-    }
-    let body: Value = resp.json().await.map_err(|e| Fail(e.to_string()))?;
-    let token = body["AccessToken"].as_str().ok_or_else(|| Fail("Missing AccessToken".into()))?.to_string();
-    let user_id = body["User"]["Id"].as_str().ok_or_else(|| Fail("Missing User.Id".into()))?.to_string();
-    let cfg = JellyfinCfg { url: url.clone(), token, user_id, username: r.username.trim().to_string() };
+    let auth_hdr = format!(
+        "MediaBrowser Client=\"Lodestone Beacon\", Device=\"Desktop\", DeviceId=\"lodestone-beacon\", Version=\"{}\"",
+        env!("CARGO_PKG_VERSION")
+    );
+    let (token, user_id, uname) = if !r.api_key.trim().is_empty() {
+        let key = r.api_key.trim().to_string();
+        let resp = client
+            .get(format!("{url}/Users"))
+            .header("Authorization", format!("{auth_hdr}, Token=\"{key}\""))
+            .header("X-Emby-Token", &key)
+            .send()
+            .await
+            .map_err(|e| Fail(format!("Couldn't reach Jellyfin: {e}")))?;
+        if !resp.status().is_success() {
+            return Err(Fail(format!("Jellyfin API key failed ({})", resp.status())));
+        }
+        let users: Value = resp.json().await.map_err(|e| Fail(e.to_string()))?;
+        let want = r.username.trim();
+        let u = users
+            .as_array()
+            .and_then(|arr| {
+                if want.is_empty() {
+                    arr.first()
+                } else {
+                    arr.iter().find(|u| u["Name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(want)))
+                }
+            })
+            .ok_or_else(|| Fail("No matching Jellyfin user found for that API key".into()))?;
+        let id = u["Id"].as_str().ok_or_else(|| Fail("Missing User Id".into()))?.to_string();
+        let name = u["Name"].as_str().unwrap_or(want).to_string();
+        (key, id, name)
+    } else {
+        let resp = client
+            .post(format!("{url}/Users/AuthenticateByName"))
+            .header("Authorization", &auth_hdr)
+            .header("X-Emby-Authorization", &auth_hdr)
+            .json(&json!({ "Username": r.username.trim(), "Pw": r.password }))
+            .send()
+            .await
+            .map_err(|e| Fail(format!("Couldn't reach Jellyfin: {e}")))?;
+        if !resp.status().is_success() {
+            let st = resp.status();
+            let txt = resp.text().await.unwrap_or_default();
+            let detail = txt.trim().chars().take(120).collect::<String>();
+            return Err(Fail(if detail.is_empty() {
+                format!("Jellyfin sign-in failed ({st})")
+            } else {
+                format!("Jellyfin sign-in failed ({st}): {detail}")
+            }));
+        }
+        let body: Value = resp.json().await.map_err(|e| Fail(e.to_string()))?;
+        let token = body["AccessToken"].as_str().ok_or_else(|| Fail("Missing AccessToken".into()))?.to_string();
+        let user_id = body["User"]["Id"].as_str().ok_or_else(|| Fail("Missing User.Id".into()))?.to_string();
+        let name = body["User"]["Name"].as_str().unwrap_or(r.username.trim()).to_string();
+        (token, user_id, name)
+    };
+    let cfg = JellyfinCfg { url: url.clone(), token, user_id, username: uname };
     let path = app.servers.jellyfin_file();
     std::fs::write(&path, serde_json::to_string(&cfg).unwrap_or_default()).map_err(|e| Fail(e.to_string()))?;
     #[cfg(unix)]
@@ -1386,6 +1433,106 @@ async fn jellyfin_subtitles(Query(q): Query<JellyfinSubQuery>) -> Response {
     r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/vtt; charset=utf-8"));
     r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     r
+}
+
+// ---------- YouTube search (for Watch Together) ----------
+
+#[derive(Deserialize)]
+struct YtSearchQuery {
+    #[serde(default)]
+    q: String,
+}
+
+fn percent_encode(s: &str) -> String {
+    s.bytes()
+        .flat_map(|b| {
+            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+                vec![b as char]
+            } else if b == b' ' {
+                vec!['+']
+            } else {
+                format!("%{b:02X}").chars().collect()
+            }
+        })
+        .collect()
+}
+
+fn collect_yt_videos(v: &Value, out: &mut Vec<Value>) {
+    if out.len() >= 24 {
+        return;
+    }
+    match v {
+        Value::Object(map) => {
+            if let Some(vr) = map.get("videoRenderer") {
+                if let Some(id) = vr["videoId"].as_str() {
+                    if !out.iter().any(|x| x["id"] == id) {
+                        let title = vr["title"]["runs"].as_array().and_then(|a| a.first()).and_then(|r| r["text"].as_str()).unwrap_or("Video");
+                        let channel = vr["ownerText"]["runs"].as_array().and_then(|a| a.first()).and_then(|r| r["text"].as_str()).unwrap_or("");
+                        let duration = vr["lengthText"]["simpleText"].as_str().unwrap_or("");
+                        out.push(json!({
+                            "id": id,
+                            "title": title,
+                            "channel": channel,
+                            "duration": duration,
+                            "thumb": format!("https://i.ytimg.com/vi/{id}/mqdefault.jpg"),
+                        }));
+                    }
+                }
+            }
+            for val in map.values() {
+                collect_yt_videos(val, out);
+            }
+        }
+        Value::Array(arr) => {
+            for val in arr {
+                collect_yt_videos(val, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+async fn youtube_search(Query(q): Query<YtSearchQuery>) -> R {
+    let query = if q.q.trim().is_empty() { "gaming" } else { q.q.trim() };
+    let url = format!("https://www.youtube.com/results?search_query={}", percent_encode(query));
+    let html = reqwest::Client::new()
+        .get(url)
+        .header("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36")
+        .header("Accept-Language", "en-US,en;q=0.9")
+        .send()
+        .await
+        .map_err(|e| Fail(format!("Couldn't reach YouTube: {e}")))?
+        .text()
+        .await
+        .map_err(|e| Fail(e.to_string()))?;
+    let marker = "var ytInitialData = ";
+    let mut videos = Vec::new();
+    if let Some(start) = html.find(marker) {
+        let rest = &html[start + marker.len()..];
+        if let Some(end) = rest.find(";</script>") {
+            if let Ok(data) = serde_json::from_str::<Value>(&rest[..end]) {
+                collect_yt_videos(&data, &mut videos);
+            }
+        }
+    }
+    Ok(Json(json!({ "videos": videos })))
+}
+
+// ---------- Emulator Play Together (via Lodestone bridge) ----------
+
+async fn emu_library(State(app): State<Shared>) -> R {
+    let v = app.bridge.request("emu_library", json!({})).await.map_err(Fail)?;
+    Ok(Json(v))
+}
+
+#[derive(Deserialize)]
+struct EmuLaunchReq {
+    id: String,
+}
+
+async fn emu_launch(State(app): State<Shared>, Json(r): Json<EmuLaunchReq>) -> R {
+    app.bridge.request("launch_game", json!({ "id": r.id })).await.map_err(Fail)?;
+    Ok(Json(json!({ "ok": true })))
 }
 
 /// A share you're watching, as a stream of JPEG pictures, each preceded by its length (4 bytes, big

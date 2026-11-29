@@ -31,6 +31,7 @@ pub fn describe(p: &str) -> Option<&'static str> {
         "friends:read" => Some("See your Steam and Epic friends list: names, avatars and whether they're online"),
         "chat:open" => Some("Open a friend's Steam chat with an invite ready to paste (it never sends anything itself)"),
         "game:read" => Some("See the name of the game you're playing from Lodestone, to show your friends in Beacon (end-to-end encrypted)"),
+        "game:launch" => Some("Launch an emulator game from Lodestone when you start Play Together in Beacon"),
         "spotify:read" => Some("See what song you're playing in Spotify on this PC, to show your friends in Beacon (end-to-end encrypted)"),
         "spotify:open" => Some("Open a Spotify track when you click Listen along in Beacon"),
         "input:inject" => Some("Send a friend's Play Together controller/keyboard input to your emulator on this PC (only when you enable Play Together in a call)"),
@@ -194,6 +195,8 @@ fn handle(app: &AppHandle, method: &str, params: &Value) -> Result<Value, String
         "friends" => "friends:read",
         "open_chat" => "chat:open",
         "playing" => "game:read",
+        "emu_library" => "game:read",
+        "launch_game" => "game:launch",
         "spotify" => "spotify:read",
         "open_spotify" => "spotify:open",
         "emu_input" => "input:inject",
@@ -234,6 +237,42 @@ fn handle(app: &AppHandle, method: &str, params: &Value) -> Result<Value, String
         }
         "emu_input" => {
             crate::virtual_pad::handle_input(params)?;
+            Ok(json!(true))
+        }
+        "emu_library" => {
+            use tauri::Manager;
+            let inner = app.state::<crate::Shared>();
+            let systems = crate::stores::emulation::systems();
+            let games = inner.games.lock().unwrap();
+            let out: Vec<Value> = systems
+                .into_iter()
+                .filter_map(|sys| {
+                    let mut list: Vec<Value> = games
+                        .values()
+                        .filter(|g| g.system.as_deref() == Some(sys.id.as_str()) && !g.needs_emulator)
+                        .map(|g| json!({ "id": g.id, "title": g.title, "via": g.via }))
+                        .collect();
+                    if list.is_empty() {
+                        return None;
+                    }
+                    list.sort_by(|a, b| a["title"].as_str().cmp(&b["title"].as_str()));
+                    Some(json!({ "id": sys.id, "name": sys.name, "games": list }))
+                })
+                .collect();
+            Ok(json!({ "systems": out }))
+        }
+        "launch_game" => {
+            use tauri::Manager;
+            let id = params["id"].as_str().ok_or("missing game id")?;
+            let inner = app.state::<crate::Shared>();
+            {
+                let games = inner.games.lock().unwrap();
+                let g = games.get(id).ok_or("Unknown game")?;
+                if g.system.is_none() {
+                    return Err("Only emulator games can be launched from Play Together".into());
+                }
+            }
+            crate::launch_game_inner(id, None, &inner, app)?;
             Ok(json!(true))
         }
         "open_chat" => {

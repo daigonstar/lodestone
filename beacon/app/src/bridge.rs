@@ -10,7 +10,7 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{oneshot, Notify};
 
-pub const PERMISSIONS: &[&str] = &["friends:read", "chat:open", "game:read", "spotify:read", "spotify:open", "input:inject"];
+pub const PERMISSIONS: &[&str] = &["friends:read", "chat:open", "game:read", "game:launch", "spotify:read", "spotify:open", "input:inject"];
 
 #[derive(Default)]
 pub struct Bridge {
