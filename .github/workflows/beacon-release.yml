@@ -159,6 +159,10 @@ jobs:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
@@ -170,7 +174,11 @@ jobs:
           cd artifacts
           sha256sum lodestone-beacon-* > SHA256SUMS
           cat SHA256SUMS
-          gh release create "$TAG" --draft --prerelease --verify-tag \
-            --title "Lodestone Beacon $ver" \
-            --notes "Lodestone Beacon $ver (draft pre-release). Install it from Lodestone's Plug-ins page once published, which checks every file against GitHub's published SHA-256. Linux: the Flatpak bundle. Windows: the zip." \
-            lodestone-beacon-* SHA256SUMS
+          if ! gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "${{ github.repository }}" --draft --prerelease --verify-tag \
+              --title "Lodestone Beacon $ver" \
+              --notes "Lodestone Beacon $ver (draft pre-release). Install it from Lodestone's Plug-ins page once published, which checks every file against GitHub's published SHA-256. Linux: the Flatpak bundle. Windows: the zip." \
+              lodestone-beacon-* SHA256SUMS
+          else
+            gh release upload "$TAG" --repo "${{ github.repository }}" lodestone-beacon-* SHA256SUMS --clobber
+          fi
