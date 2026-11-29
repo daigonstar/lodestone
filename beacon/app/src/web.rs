@@ -1254,21 +1254,27 @@ struct JellyfinItemsQuery {
 async fn jellyfin_items(State(app): State<Shared>, Query(q): Query<JellyfinItemsQuery>) -> R {
     let cfg = load_jellyfin(&app).ok_or_else(|| Fail("Sign in to Jellyfin first".into()))?;
     let client = reqwest::Client::new();
-    let mut req = client
-        .get(format!("{}/Users/{}/Items", cfg.url, cfg.user_id))
-        .header("X-Emby-Token", &cfg.token)
-        .query(&[
-            ("Recursive", "true"),
-            ("IncludeItemTypes", "Movie,Episode"),
-            ("Fields", "MediaSources"),
-            ("Limit", "40"),
-            ("SortBy", "DateCreated"),
-            ("SortOrder", "Descending"),
-        ]);
+    let mut url = format!(
+        "{}/Users/{}/Items?Recursive=true&IncludeItemTypes=Movie,Episode&Fields=MediaSources&Limit=40&SortBy=DateCreated&SortOrder=Descending",
+        cfg.url, cfg.user_id
+    );
     if !q.q.trim().is_empty() {
-        req = req.query(&[("SearchTerm", q.q.trim())]);
+        let encoded: String = q.q.trim().bytes().flat_map(|b| {
+            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+                vec![b as char]
+            } else {
+                format!("%{b:02X}").chars().collect()
+            }
+        }).collect();
+        url.push_str("&SearchTerm=");
+        url.push_str(&encoded);
     }
-    let resp = req.send().await.map_err(|e| Fail(format!("Jellyfin error: {e}")))?;
+    let resp = client
+        .get(url)
+        .header("X-Emby-Token", &cfg.token)
+        .send()
+        .await
+        .map_err(|e| Fail(format!("Jellyfin error: {e}")))?;
     if !resp.status().is_success() {
         return Err(Fail(format!("Jellyfin returned {}", resp.status())));
     }
