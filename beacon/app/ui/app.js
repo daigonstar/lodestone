@@ -3060,7 +3060,8 @@ async function jellyfinDialog() {
         const me = myCallUsername();
         const title = it.series ? `${it.series} — ${it.name}` : it.name;
         const tracks = it.audio_tracks || [];
-        const defAudio = tracks.find((t) => t.default)?.index ?? tracks[0]?.index ?? -1;
+        const isEnglish = (t) => /^(eng|en|english)$/i.test(t.language || "") || /\benglish\b/i.test(t.title || "");
+        const defAudio = tracks.find(isEnglish)?.index ?? tracks.find((t) => t.default)?.index ?? tracks[0]?.index ?? -1;
         const jfItem = { url: r.url, token: r.token, id: it.id, source: it.source, title, duration: it.duration || 0, subtitles: it.subtitles || [], audio_tracks: tracks, audioIndex: defAudio };
         Object.assign(callApp, { kind: "jellyfin", host: me, id: it.id, title, playing: true, time: 0, updatedAt: Date.now(), joined: true, hidden: false, jfItem, jfSubIndex: -1 });
         voice.view = true;

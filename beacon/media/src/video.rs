@@ -87,8 +87,8 @@ impl Capture {
         use ashpd::desktop::PersistMode;
         gst::init().map_err(|e| format!("GStreamer didn't start: {e}"))?;
         let sources = match source {
-            Some("portal:monitor") => SourceType::MONITOR.into(),
-            Some("portal:window") => SourceType::WINDOW.into(),
+            Some(s) if s == "portal:monitor" || s.starts_with("m:") => SourceType::MONITOR.into(),
+            Some(s) if s == "portal:window" || s.starts_with("w:") => SourceType::WINDOW.into(),
             _ => SourceType::MONITOR | SourceType::WINDOW,
         };
         let proxy = Screencast::new().await.map_err(|e| format!("The desktop's screen-sharing portal isn't available: {e}"))?;
@@ -170,7 +170,7 @@ impl Capture {
              t. ! queue leaky=downstream max-size-buffers=1 ! videorate drop-only=true ! video/x-raw,framerate={pfps}/1 ! videoscale ! \
              video/x-raw,width={pw},height={ph} ! jpegenc quality=75 ! appsink name=preview sync=false max-buffers=1 drop=true \
              t. ! queue leaky=downstream max-size-buffers=2 ! \
-             vp8enc name=enc deadline=1 cpu-used=8 threads=4 end-usage=cbr target-bitrate={bitrate} keyframe-max-dist=90 static-threshold=100 undershoot-pct=95 overshoot-pct=15 buffer-size=1000 buffer-initial-size=500 buffer-optimal-size=600 lag-in-frames=0 error-resilient=default ! \
+             vp8enc name=enc deadline=1 cpu-used=8 threads=4 end-usage=cbr target-bitrate={bitrate} keyframe-max-dist=90 static-threshold=100 undershoot=95 overshoot=15 buffer-size=1000 buffer-initial-size=500 buffer-optimal-size=600 lag-in-frames=0 error-resilient=default ! \
              appsink name=out sync=false max-buffers=2 drop=true"
         ))?;
         for (el, prop, value) in props {
@@ -301,8 +301,72 @@ pub struct ScreenSource {
 }
 
 #[cfg(not(windows))]
+fn run_host(bin: &str, args: &[&str]) -> Option<String> {
+    let in_fp = std::path::Path::new("/.flatpak-info").exists();
+    let out = if in_fp {
+        std::process::Command::new("flatpak-spawn").arg("--host").arg(bin).args(args).output().ok()?
+    } else {
+        std::process::Command::new(bin).args(args).output().ok()?
+    };
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+#[cfg(not(windows))]
 pub fn screen_sources() -> Vec<ScreenSource> {
-    Vec::new()
+    let mut out = Vec::new();
+    // Hyprland
+    if let Some(m_json) = run_host("hyprctl", &["-j", "monitors"]) {
+        if let Ok(arr) = serde_json::from_str::<Vec<serde_json::Value>>(&m_json) {
+            for m in arr {
+                let Some(name) = m["name"].as_str() else { continue };
+                let w = m["width"].as_u64().unwrap_or(0);
+                let h = m["height"].as_u64().unwrap_or(0);
+                let label = if w > 0 && h > 0 { format!("{name} ({w}x{h})") } else { name.to_string() };
+                out.push(ScreenSource { id: format!("m:{name}"), label, kind: "monitor" });
+            }
+        }
+    }
+    if let Some(c_json) = run_host("hyprctl", &["-j", "clients"]) {
+        if let Ok(arr) = serde_json::from_str::<Vec<serde_json::Value>>(&c_json) {
+            for c in arr {
+                if !c["mapped"].as_bool().unwrap_or(true) {
+                    continue;
+                }
+                let addr = c["address"].as_str().unwrap_or("");
+                let title = c["title"].as_str().unwrap_or("").trim();
+                let class = c["class"].as_str().unwrap_or("").trim();
+                let label = if !title.is_empty() { title } else { class };
+                if addr.is_empty() || label.is_empty() {
+                    continue;
+                }
+                out.push(ScreenSource { id: format!("w:{addr}"), label: label.to_string(), kind: "window" });
+            }
+        }
+    }
+    if !out.is_empty() {
+        return out;
+    }
+    // X11 fallback (xrandr + wmctrl)
+    if let Some(xr) = run_host("xrandr", &["--listmonitors"]) {
+        for line in xr.lines().skip(1) {
+            if let Some(name) = line.split_whitespace().last() {
+                out.push(ScreenSource { id: format!("m:{name}"), label: name.to_string(), kind: "monitor" });
+            }
+        }
+    }
+    if let Some(wm) = run_host("wmctrl", &["-l"]) {
+        for line in wm.lines() {
+            let mut parts = line.splitn(4, char::is_whitespace);
+            let id = parts.next().unwrap_or("");
+            let _ws = parts.next();
+            let _host = parts.next();
+            let title = parts.next().unwrap_or("").trim();
+            if !id.is_empty() && !title.is_empty() {
+                out.push(ScreenSource { id: format!("w:{id}"), label: title.to_string(), kind: "window" });
+            }
+        }
+    }
+    out
 }
 
 #[cfg(windows)]
