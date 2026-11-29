@@ -47,6 +47,8 @@ pub fn router(app: Shared) -> Router {
         .route("/v1/communities/{community}/invites/{id}", delete(settings::revoke_invite))
         .route("/v1/communities/{community}/members/{username}", delete(remove_member))
         .route("/v1/communities/{community}/members/{username}/role", axum::routing::put(settings::set_role))
+        .route("/v1/communities/{community}/roles", get(list_roles).post(settings::create_role))
+        .route("/v1/communities/{community}/roles/{name}", axum::routing::patch(settings::update_role).delete(settings::delete_role))
         .route("/v1/communities/{community}/transfer", post(settings::transfer))
         .route("/v1/communities/{community}/bans", get(settings::list_bans))
         .route("/v1/communities/{community}/bans/{username}", delete(settings::unban))
@@ -121,13 +123,20 @@ pub(crate) fn require_member(app: &Shared, community: &str, me: &Auth) -> ApiRes
     app.db.with(|c| role_of(c, community, me.account))?.ok_or_else(|| ApiError::not_found("No such community"))
 }
 
-pub(crate) fn require_admin(app: &Shared, community: &str, me: &Auth) -> ApiResult<String> {
+pub(crate) fn require_perm(app: &Shared, community: &str, me: &Auth, perm: settings::Perm) -> ApiResult<String> {
     let role = require_member(app, community, me)?;
-    if role == "owner" || role == "admin" {
+    let perms = app.db.with(|c| settings::perms_for_role(c, community, &role))?;
+    if perms.has(perm) {
         Ok(role)
     } else {
-        Err(ApiError::forbidden("Only the community's owner and admins can do that"))
+        Err(ApiError::forbidden("Your role doesn't allow that"))
     }
+}
+
+async fn list_roles(State(app): State<Shared>, me: Auth, Path(community): Path<String>) -> ApiResult<Json<Value>> {
+    require_member(&app, &community, &me)?;
+    let roles = app.db.with(|c| settings::list_community_roles(c, &community))?;
+    Ok(Json(json!({ "roles": roles })))
 }
 
 /// Whether an account may read a channel: any member for an ordinary channel, only the chosen people for a
@@ -209,7 +218,9 @@ async fn get_community(State(app): State<Shared>, me: Auth, Path(community): Pat
     let out = app.db.with(|c| {
         let (name, description, has_icon, has_banner): (String, String, bool, bool) =
             c.query_row("SELECT name, description, icon IS NOT NULL, banner IS NOT NULL FROM communities WHERE id = ?1", [&community], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
-        let is_admin = role == "owner" || role == "admin";
+        let roles = settings::list_community_roles(c, &community)?;
+        let your_permissions = settings::perms_for_role(c, &community, &role)?;
+        let is_admin = role == "owner" || your_permissions.manage_channels;
         let rows: Vec<(String, String, i64, String, String, Option<String>, Option<String>, String, bool)> = c
             .prepare("SELECT id, name, epoch, topic, kind, category, parent, post_rule, private FROM channels WHERE community = ?1 ORDER BY position, created, name")?
             .query_map([&community], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?)))?
@@ -245,13 +256,13 @@ async fn get_community(State(app): State<Shared>, me: Auth, Path(community): Pat
             let text = if presence == "offline" { String::new() } else { status_text };
             members.push(json!({ "username": username, "role": role, "devices": devices, "presence": presence, "status_text": text, "identity": identity }));
         }
-        Ok(json!({ "id": community, "name": name, "description": description, "has_icon": has_icon, "has_banner": has_banner, "your_role": role, "channels": channels, "categories": categories, "members": members }))
+        Ok(json!({ "id": community, "name": name, "description": description, "has_icon": has_icon, "has_banner": has_banner, "your_role": role, "your_permissions": your_permissions, "roles": roles, "channels": channels, "categories": categories, "members": members }))
     })?;
     Ok(Json(out))
 }
 
 async fn create_channel(State(app): State<Shared>, me: Auth, Path(community): Path<String>, Json(r): Json<NameReq>) -> ApiResult<Json<Value>> {
-    require_admin(&app, &community, &me)?;
+    require_perm(&app, &community, &me, settings::Perm::ManageChannels)?;
     let name = clean_name(&r.name)?;
     let kind = r.kind.clone().unwrap_or_else(|| "text".into());
     if !["text", "voice", "forum", "announcement", "media"].contains(&kind.as_str()) {
@@ -367,11 +378,9 @@ async fn remove_member(State(app): State<Shared>, me: Auth, Path((community, use
         return Err(ApiError::bad("The owner can't leave their own community"));
     }
     if !leaving {
-        let allowed = match my_role.as_str() {
-            "owner" => true,
-            "admin" => target_role == "member",
-            _ => false,
-        };
+        let perm = if q.ban { settings::Perm::BanMembers } else { settings::Perm::KickMembers };
+        let allowed = require_perm(&app, &community, &me, perm).is_ok()
+            && (my_role == "owner" || (target_role != "owner" && target_role != "admin"));
         if !allowed {
             return Err(ApiError::forbidden("You can't remove this member"));
         }
@@ -473,7 +482,7 @@ async fn send_message(State(app): State<Shared>, me: Auth, Path(channel): Path<S
     // "Only admins can post" channels: members read, and their key-handling messages (commits, proposals) still go through.
     if r.kind == "application" {
         let rule: String = app.db.with(|c| c.query_row("SELECT post_rule FROM channels WHERE id = ?1", [&channel], |r| r.get(0)))?;
-        if rule == "admins" && require_admin(&app, &community, &me).is_err() {
+        if rule == "admins" && require_perm(&app, &community, &me, settings::Perm::PostAnnouncements).is_err() {
             return Err(ApiError::forbidden("Only admins can post in this channel"));
         }
     }

@@ -1,6 +1,6 @@
 [package]
 name = "lodestone-beacon"
-version = "0.2.2"
+version = "0.2.3"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "Lodestone Beacon: end-to-end encrypted chat as a Lodestone plug-in"
@@ -17,6 +17,7 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.2"
 base64 = "0.22"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 
 # Windows: Beacon' own window (there's no Lodestone there). The same window libraries Tauri uses.
 [target.'cfg(windows)'.dependencies]

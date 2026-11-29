@@ -22,7 +22,7 @@ const STYLE: &str = include_str!("../ui/style.css");
 const EMOJI: &str = include_str!("../ui/emoji.js");
 
 /// Only this page's own code runs, it only talks to its own plug-in, and only Lodestone may frame it.
-const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' https: data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors tauri://localhost http://tauri.localhost";
+const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' https: data: blob:; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://www.youtube.com; base-uri 'none'; form-action 'none'; frame-ancestors tauri://localhost http://tauri.localhost";
 
 pub fn router(app: Shared) -> Router {
     let api = Router::new()
@@ -34,6 +34,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/invites", post(create_invite))
         .route("/api/messages", get(messages))
         .route("/api/send", post(send))
+        .route("/api/edit", post(edit_msg))
         .route("/api/delete", post(delete_msg))
         .route("/api/react", post(react))
         .route("/api/status", post(set_status))
@@ -54,6 +55,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/friends", get(friends))
         .route("/api/invite-friend", post(invite_friend))
         .route("/api/open-chat", post(open_chat))
+        .route("/api/open-spotify", post(open_spotify))
         .route("/api/mentions", get(get_mentions))
         .route("/api/mentions/clear", post(clear_mentions))
         .route("/api/events", get(events))
@@ -84,6 +86,12 @@ pub fn router(app: Shared) -> Router {
         .route("/api/voice/camera", post(voice_camera))
         .route("/api/voice/see-cameras", post(voice_see_cameras))
         .route("/api/voice/cameras", get(voice_cameras))
+        .route("/api/voice/app", post(voice_app))
+        .route("/api/jellyfin/config", get(jellyfin_config).delete(jellyfin_logout))
+        .route("/api/jellyfin/login", post(jellyfin_login))
+        .route("/api/jellyfin/items", get(jellyfin_items))
+        .route("/api/jellyfin/stream", get(jellyfin_stream))
+        .route("/api/jellyfin/subtitles", get(jellyfin_subtitles))
         .route_layer(middleware::from_fn_with_state(app.clone(), guard));
     Router::new()
         .route("/", get(|| async { page(INDEX, "text/html; charset=utf-8") }))
@@ -116,8 +124,10 @@ async fn host_check(State(app): State<Shared>, req: Request, next: Next) -> Resp
 
 /// API calls need the per-launch secret.
 async fn guard(State(app): State<Shared>, req: Request, next: Next) -> Response {
-    let ok = req.headers().get("x-beacon-token").and_then(|h| h.to_str().ok()) == Some(app.token.as_str());
-    if !ok {
+    let header_ok = req.headers().get("x-beacon-token").and_then(|h| h.to_str().ok()) == Some(app.token.as_str());
+    let media_query_ok = (req.uri().path() == "/api/jellyfin/stream" || req.uri().path() == "/api/jellyfin/subtitles")
+        && req.uri().query().is_some_and(|q| q.split('&').any(|kv| kv.strip_prefix("t=").is_some_and(|v| v == app.token)));
+    if !header_ok && !media_query_ok {
         return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "not allowed" }))).into_response();
     }
     next.run(req).await
@@ -363,6 +373,22 @@ async fn react(State(app): State<Shared>, Json(r): Json<ReactReq>) -> R {
 }
 
 #[derive(Deserialize)]
+struct EditReq {
+    server: String,
+    channel: String,
+    seq: i64,
+    text: String,
+}
+
+async fn edit_msg(State(app): State<Shared>, Json(r): Json<EditReq>) -> R {
+    let c = client(&app, &r.server)?;
+    ensure_signed_in(&c).await?;
+    c.edit_message(&r.channel, r.seq, &r.text).await?;
+    let _ = app.events.send(json!({ "type": "messages", "server": r.server, "channels": [r.channel] }).to_string());
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
 struct DeleteReq {
     server: String,
     channel: String,
@@ -474,15 +500,25 @@ async fn profiles(State(app): State<Shared>, Query(q): Query<ServerQuery>) -> R 
     let c = client(&app, &q.server)?;
     let (name, color, has_avatar) = c.my_profile();
     let playing = c.activities();
-    let mut list: Vec<Value> = c.profiles()?.into_iter().map(|(user, name, color, has)| json!({ "user": user, "name": name, "color": color, "has_avatar": has, "playing": playing.get(&user) })).collect();
-    // People playing something who haven't set a profile.
+    let spotify = c.spotify_activities();
+    let mut list: Vec<Value> = c
+        .profiles()?
+        .into_iter()
+        .map(|(user, name, color, has)| json!({ "user": user, "name": name, "color": color, "has_avatar": has, "playing": playing.get(&user), "spotify": spotify.get(&user) }))
+        .collect();
+    // People playing or listening who haven't set a profile.
     for (user, game) in &playing {
         if !list.iter().any(|p| p["user"] == json!(user)) {
-            list.push(json!({ "user": user, "name": "", "color": "", "has_avatar": false, "playing": game }));
+            list.push(json!({ "user": user, "name": "", "color": "", "has_avatar": false, "playing": game, "spotify": spotify.get(user) }));
+        }
+    }
+    for (user, track) in &spotify {
+        if !list.iter().any(|p| p["user"] == json!(user)) {
+            list.push(json!({ "user": user, "name": "", "color": "", "has_avatar": false, "playing": null, "spotify": track }));
         }
     }
     let me = c.username().unwrap_or_default();
-    Ok(Json(json!({ "me": { "user": c.username(), "name": name, "color": color, "has_avatar": has_avatar, "playing": playing.get(&me) }, "profiles": list })))
+    Ok(Json(json!({ "me": { "user": c.username(), "name": name, "color": color, "has_avatar": has_avatar, "playing": playing.get(&me), "spotify": spotify.get(&me) }, "profiles": list })))
 }
 
 #[derive(Deserialize)]
@@ -875,6 +911,16 @@ async fn open_chat(State(app): State<Shared>, Json(r): Json<OpenChatReq>) -> R {
 }
 
 #[derive(Deserialize)]
+struct OpenSpotifyReq {
+    track_id: String,
+}
+
+async fn open_spotify(State(app): State<Shared>, Json(r): Json<OpenSpotifyReq>) -> R {
+    app.bridge.request("open_spotify", json!({ "track_id": r.track_id })).await.map_err(Fail)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
 struct ManageReq {
     server: String,
     method: String,
@@ -1123,6 +1169,217 @@ async fn voice_see_cameras(State(app): State<Shared>, Json(r): Json<OnOff>) -> R
 
 async fn voice_cameras(State(_app): State<Shared>) -> R {
     Ok(Json(json!({ "cameras": crate::voice::cameras().await.map_err(Fail)? })))
+}
+
+async fn voice_app(State(app): State<Shared>, Json(body): Json<Value>) -> R {
+    crate::voice::send_data(&app, body).await.map_err(Fail)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+// ---------- Jellyfin ----------
+
+#[derive(serde::Serialize, Deserialize, Clone, Default)]
+struct JellyfinCfg {
+    url: String,
+    token: String,
+    user_id: String,
+    username: String,
+}
+
+fn load_jellyfin(app: &Shared) -> Option<JellyfinCfg> {
+    std::fs::read_to_string(app.servers.jellyfin_file())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .filter(|c: &JellyfinCfg| !c.url.is_empty() && !c.token.is_empty() && !c.user_id.is_empty())
+}
+
+async fn jellyfin_config(State(app): State<Shared>) -> R {
+    match load_jellyfin(&app) {
+        Some(c) => Ok(Json(json!({ "connected": true, "url": c.url, "username": c.username }))),
+        None => Ok(Json(json!({ "connected": false }))),
+    }
+}
+
+async fn jellyfin_logout(State(app): State<Shared>) -> R {
+    let _ = std::fs::remove_file(app.servers.jellyfin_file());
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct JellyfinLoginReq {
+    url: String,
+    username: String,
+    password: String,
+}
+
+async fn jellyfin_login(State(app): State<Shared>, Json(r): Json<JellyfinLoginReq>) -> R {
+    let url = r.url.trim().trim_end_matches('/').to_string();
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Err(Fail("Enter a full Jellyfin URL (http:// or https://)".into()));
+    }
+    let client = reqwest::Client::new();
+    let resp = client
+        .post(format!("{url}/Users/AuthenticateByName"))
+        .header(
+            "X-Emby-Authorization",
+            format!("MediaBrowser Client=\"Lodestone Beacon\", Device=\"Desktop\", DeviceId=\"lodestone-beacon\", Version=\"{}\"", env!("CARGO_PKG_VERSION")),
+        )
+        .json(&json!({ "Username": r.username.trim(), "Pw": r.password }))
+        .send()
+        .await
+        .map_err(|e| Fail(format!("Couldn't reach Jellyfin: {e}")))?;
+    if !resp.status().is_success() {
+        return Err(Fail(format!("Jellyfin sign-in failed ({})", resp.status())));
+    }
+    let body: Value = resp.json().await.map_err(|e| Fail(e.to_string()))?;
+    let token = body["AccessToken"].as_str().ok_or_else(|| Fail("Missing AccessToken".into()))?.to_string();
+    let user_id = body["User"]["Id"].as_str().ok_or_else(|| Fail("Missing User.Id".into()))?.to_string();
+    let cfg = JellyfinCfg { url: url.clone(), token, user_id, username: r.username.trim().to_string() };
+    let path = app.servers.jellyfin_file();
+    std::fs::write(&path, serde_json::to_string(&cfg).unwrap_or_default()).map_err(|e| Fail(e.to_string()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
+    Ok(Json(json!({ "ok": true, "url": url, "username": cfg.username })))
+}
+
+#[derive(Deserialize)]
+struct JellyfinItemsQuery {
+    #[serde(default)]
+    q: String,
+}
+
+async fn jellyfin_items(State(app): State<Shared>, Query(q): Query<JellyfinItemsQuery>) -> R {
+    let cfg = load_jellyfin(&app).ok_or_else(|| Fail("Sign in to Jellyfin first".into()))?;
+    let client = reqwest::Client::new();
+    let mut req = client
+        .get(format!("{}/Users/{}/Items", cfg.url, cfg.user_id))
+        .header("X-Emby-Token", &cfg.token)
+        .query(&[
+            ("Recursive", "true"),
+            ("IncludeItemTypes", "Movie,Episode"),
+            ("Fields", "MediaSources"),
+            ("Limit", "40"),
+            ("SortBy", "DateCreated"),
+            ("SortOrder", "Descending"),
+        ]);
+    if !q.q.trim().is_empty() {
+        req = req.query(&[("SearchTerm", q.q.trim())]);
+    }
+    let resp = req.send().await.map_err(|e| Fail(format!("Jellyfin error: {e}")))?;
+    if !resp.status().is_success() {
+        return Err(Fail(format!("Jellyfin returned {}", resp.status())));
+    }
+    let v: Value = resp.json().await.map_err(|e| Fail(e.to_string()))?;
+    let items: Vec<Value> = v["Items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|it| {
+            let ms = it["MediaSources"].as_array().and_then(|a| a.first());
+            let source_id = ms.and_then(|m| m["Id"].as_str()).or_else(|| it["Id"].as_str()).unwrap_or_default();
+            let subs: Vec<Value> = ms
+                .and_then(|m| m["MediaStreams"].as_array())
+                .into_iter()
+                .flatten()
+                .filter(|s| s["Type"] == "Subtitle")
+                .map(|s| {
+                    json!({
+                        "index": s["Index"],
+                        "title": s["DisplayTitle"].as_str().or_else(|| s["Language"].as_str()).unwrap_or("Subtitles"),
+                        "language": s["Language"].as_str().unwrap_or("")
+                    })
+                })
+                .collect();
+            let duration = it["RunTimeTicks"].as_u64().map(|t| t / 10_000_000).unwrap_or(0);
+            json!({
+                "id": it["Id"],
+                "name": it["Name"],
+                "series": it["SeriesName"],
+                "season": it["ParentIndexNumber"],
+                "episode": it["IndexNumber"],
+                "duration": duration,
+                "source": source_id,
+                "subtitles": subs,
+            })
+        })
+        .collect();
+    Ok(Json(json!({ "items": items, "url": cfg.url, "token": cfg.token })))
+}
+
+#[derive(Deserialize)]
+struct JellyfinStreamQuery {
+    url: String,
+    item: String,
+    source: String,
+    token: String,
+}
+
+async fn jellyfin_stream(Query(q): Query<JellyfinStreamQuery>, headers: axum::http::HeaderMap) -> Response {
+    let base = q.url.trim_end_matches('/');
+    if !(base.starts_with("http://") || base.starts_with("https://")) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let client = reqwest::Client::new();
+    let target = format!("{base}/Videos/{}/stream?static=true&MediaSourceId={}&api_key={}", q.item, q.source, q.token);
+    let mut req = client.get(target);
+    if let Some(range) = headers.get(header::RANGE).and_then(|v| v.to_str().ok()) {
+        req = req.header("Range", range);
+    }
+    let Ok(resp) = req.send().await else { return StatusCode::BAD_GATEWAY.into_response() };
+    let status = StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::OK);
+    let ct = resp.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("video/mp4").to_string();
+    let cr = resp.headers().get(reqwest::header::CONTENT_RANGE).and_then(|v| v.to_str().ok()).map(String::from);
+    let cl = resp.headers().get(reqwest::header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).map(String::from);
+    let ar = resp.headers().get(reqwest::header::ACCEPT_RANGES).and_then(|v| v.to_str().ok()).map(String::from);
+    let stream = futures_util::stream::unfold(resp, |mut resp| async move {
+        match resp.chunk().await {
+            Ok(Some(b)) => Some((Ok::<_, std::io::Error>(b), resp)),
+            _ => None,
+        }
+    });
+    let mut r = Response::new(Body::from_stream(stream));
+    *r.status_mut() = status;
+    let h = r.headers_mut();
+    if let Ok(v) = HeaderValue::from_str(&ct) {
+        h.insert(header::CONTENT_TYPE, v);
+    }
+    if let Some(v) = cr.and_then(|s| HeaderValue::from_str(&s).ok()) {
+        h.insert(header::CONTENT_RANGE, v);
+    }
+    if let Some(v) = cl.and_then(|s| HeaderValue::from_str(&s).ok()) {
+        h.insert(header::CONTENT_LENGTH, v);
+    }
+    if let Some(v) = ar.and_then(|s| HeaderValue::from_str(&s).ok()) {
+        h.insert(header::ACCEPT_RANGES, v);
+    }
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    r
+}
+
+#[derive(Deserialize)]
+struct JellyfinSubQuery {
+    url: String,
+    item: String,
+    source: String,
+    index: i64,
+    token: String,
+}
+
+async fn jellyfin_subtitles(Query(q): Query<JellyfinSubQuery>) -> Response {
+    let base = q.url.trim_end_matches('/');
+    if !(base.starts_with("http://") || base.starts_with("https://")) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let target = format!("{base}/Videos/{}/{}/Subtitles/{}/Stream.vtt?api_key={}", q.item, q.source, q.index, q.token);
+    let Ok(resp) = reqwest::Client::new().get(target).send().await else { return StatusCode::BAD_GATEWAY.into_response() };
+    let Ok(bytes) = resp.bytes().await else { return StatusCode::BAD_GATEWAY.into_response() };
+    let mut r = Response::new(Body::from(bytes));
+    r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/vtt; charset=utf-8"));
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    r
 }
 
 /// A share you're watching, as a stream of JPEG pictures, each preceded by its length (4 bytes, big

@@ -1,0 +1,35 @@
+# Runs on every push and pull request that touches Beacon:
+#   - test: builds and tests all Beacon crates (server, client, app, media)
+name: Beacon checks
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'beacon/**'
+      - '.github/workflows/beacon-checks.yml'
+  pull_request:
+    paths:
+      - 'beacon/**'
+      - '.github/workflows/beacon-checks.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: beacon
+      - name: Build and test Beacon
+        working-directory: beacon
+        run: cargo test --locked

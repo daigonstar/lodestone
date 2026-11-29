@@ -2,7 +2,7 @@
 //! Owners and admins manage most of it; only the owner changes roles, transfers ownership or deletes
 //! the community. Everything here is metadata the server already sees (names, topics, who's a member).
 
-use crate::api::{require_admin, require_member};
+use crate::api::{require_member, require_perm};
 use crate::auth::Auth;
 use crate::util::{clean_name, now, ApiError, ApiResult};
 use crate::Shared;
@@ -11,8 +11,8 @@ use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, HeaderValue};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use rusqlite::{params, OptionalExtension};
-use serde::{Deserialize, Deserializer};
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Value};
 
 const MAX_ICON: usize = 256 * 1024;
@@ -39,7 +39,7 @@ pub struct CommunityPatch {
 }
 
 pub async fn update_community(State(app): State<Shared>, me: Auth, Path(community): Path<String>, Json(r): Json<CommunityPatch>) -> ApiResult<Json<Value>> {
-    require_admin(&app, &community, &me)?;
+    require_perm(&app, &community, &me, Perm::ManageCommunity)?;
     let name = r.name.as_deref().map(clean_name).transpose()?;
     let description = r.description.as_deref().map(|d| clean_text(d, 500, "The description")).transpose()?;
     app.db.with(|c| {
@@ -72,7 +72,7 @@ fn image_type(b: &[u8]) -> Option<&'static str> {
 
 /// `PUT /v1/communities/{community}/icon` with the image as the body (PNG, JPEG, GIF or WebP, up to 256 KiB).
 pub async fn put_icon(State(app): State<Shared>, me: Auth, Path(community): Path<String>, body: Bytes) -> ApiResult<Json<Value>> {
-    require_admin(&app, &community, &me)?;
+    require_perm(&app, &community, &me, Perm::ManageCommunity)?;
     if body.len() > MAX_ICON {
         return Err(ApiError::bad("Community icons can be at most 256 KiB"));
     }
@@ -83,7 +83,7 @@ pub async fn put_icon(State(app): State<Shared>, me: Auth, Path(community): Path
 }
 
 pub async fn delete_icon(State(app): State<Shared>, me: Auth, Path(community): Path<String>) -> ApiResult<Json<Value>> {
-    require_admin(&app, &community, &me)?;
+    require_perm(&app, &community, &me, Perm::ManageCommunity)?;
     app.db.with(|c| c.execute("UPDATE communities SET icon = NULL, icon_type = NULL WHERE id = ?1", [&community]))?;
     updated(&app, &community);
     Ok(Json(json!({ "ok": true })))
@@ -105,7 +105,7 @@ pub async fn get_icon(State(app): State<Shared>, me: Auth, Path(community): Path
 
 /// `PUT /v1/communities/{community}/banner` with the image as the body (PNG, JPEG, GIF or WebP, up to 512 KiB).
 pub async fn put_banner(State(app): State<Shared>, me: Auth, Path(community): Path<String>, body: Bytes) -> ApiResult<Json<Value>> {
-    require_admin(&app, &community, &me)?;
+    require_perm(&app, &community, &me, Perm::ManageCommunity)?;
     if body.len() > MAX_BANNER {
         return Err(ApiError::bad("Community banners can be at most 512 KiB"));
     }
@@ -116,7 +116,7 @@ pub async fn put_banner(State(app): State<Shared>, me: Auth, Path(community): Pa
 }
 
 pub async fn delete_banner(State(app): State<Shared>, me: Auth, Path(community): Path<String>) -> ApiResult<Json<Value>> {
-    require_admin(&app, &community, &me)?;
+    require_perm(&app, &community, &me, Perm::ManageCommunity)?;
     app.db.with(|c| c.execute("UPDATE communities SET banner = NULL, banner_type = NULL WHERE id = ?1", [&community]))?;
     updated(&app, &community);
     Ok(Json(json!({ "ok": true })))
@@ -154,7 +154,7 @@ fn channel_admin(app: &Shared, channel: &str, me: &Auth) -> ApiResult<String> {
     let community: Option<String> = app.db.with(|c| c.query_row("SELECT community FROM channels WHERE id = ?1", [channel], |r| r.get(0)).optional())?;
     let community = community.ok_or_else(|| ApiError::not_found("No such channel"))?;
     require_member(app, &community, me).map_err(|_| ApiError::not_found("No such channel"))?;
-    require_admin(app, &community, me)?;
+    require_perm(app, &community, me, Perm::ManageChannels)?;
     Ok(community)
 }
 
@@ -316,7 +316,7 @@ pub struct Order {
 
 /// Set the channel order: the list must name every channel of the community exactly once.
 pub async fn reorder_channels(State(app): State<Shared>, me: Auth, Path(community): Path<String>, Json(r): Json<Order>) -> ApiResult<Json<Value>> {
-    require_admin(&app, &community, &me)?;
+    require_perm(&app, &community, &me, Perm::ManageChannels)?;
     app.db.with(|c| {
         let mut current: Vec<String> = c.prepare("SELECT id FROM channels WHERE community = ?1")?.query_map([&community], |r| r.get(0))?.collect::<Result<_, _>>()?;
         let mut wanted = r.channels.clone();
@@ -338,6 +338,243 @@ pub async fn reorder_channels(State(app): State<Shared>, me: Auth, Path(communit
 
 // ---------- roles and ownership ----------
 
+#[derive(Clone, Copy)]
+pub enum Perm {
+    ManageCommunity,
+    ManageChannels,
+    ManageRoles,
+    KickMembers,
+    BanMembers,
+    ManageInvites,
+    PostAnnouncements,
+    EditAnyMessage,
+    DeleteAnyMessage,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct RolePerms {
+    pub manage_community: bool,
+    pub manage_channels: bool,
+    pub manage_roles: bool,
+    pub kick_members: bool,
+    pub ban_members: bool,
+    pub manage_invites: bool,
+    pub post_announcements: bool,
+    pub edit_any_message: bool,
+    pub delete_any_message: bool,
+}
+
+impl RolePerms {
+    pub fn all() -> Self {
+        Self {
+            manage_community: true,
+            manage_channels: true,
+            manage_roles: true,
+            kick_members: true,
+            ban_members: true,
+            manage_invites: true,
+            post_announcements: true,
+            edit_any_message: true,
+            delete_any_message: true,
+        }
+    }
+
+    pub fn has(&self, p: Perm) -> bool {
+        match p {
+            Perm::ManageCommunity => self.manage_community,
+            Perm::ManageChannels => self.manage_channels,
+            Perm::ManageRoles => self.manage_roles,
+            Perm::KickMembers => self.kick_members,
+            Perm::BanMembers => self.ban_members,
+            Perm::ManageInvites => self.manage_invites,
+            Perm::PostAnnouncements => self.post_announcements,
+            Perm::EditAnyMessage => self.edit_any_message,
+            Perm::DeleteAnyMessage => self.delete_any_message,
+        }
+    }
+}
+
+pub fn perms_for_role(c: &Connection, community: &str, role: &str) -> rusqlite::Result<RolePerms> {
+    if role == "owner" {
+        return Ok(RolePerms::all());
+    }
+    let raw: Option<String> = c
+        .query_row("SELECT permissions FROM roles WHERE community = ?1 AND name = ?2", params![community, role], |r| r.get(0))
+        .optional()?;
+    match raw {
+        Some(s) => Ok(serde_json::from_str(&s).unwrap_or_default()),
+        None if role == "admin" => Ok(RolePerms::all()),
+        None => Ok(RolePerms::default()),
+    }
+}
+
+pub fn list_community_roles(c: &Connection, community: &str) -> rusqlite::Result<Vec<Value>> {
+    let rows: Vec<(String, String, i64, String)> = c
+        .prepare("SELECT name, color, position, permissions FROM roles WHERE community = ?1 ORDER BY position, name")?
+        .query_map([community], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        .collect::<Result<_, _>>()?;
+    let mut out = vec![json!({ "name": "owner", "color": "", "position": 0, "builtin": true, "permissions": RolePerms::all() })];
+    let has_admin = rows.iter().any(|r| r.0 == "admin");
+    let has_member = rows.iter().any(|r| r.0 == "member");
+    if !has_admin {
+        out.push(json!({ "name": "admin", "color": "", "position": 1, "builtin": true, "permissions": RolePerms::all() }));
+    }
+    for (name, color, pos, raw) in &rows {
+        let perms: RolePerms = serde_json::from_str(raw).unwrap_or_else(|_| if name == "admin" { RolePerms::all() } else { RolePerms::default() });
+        let builtin = name == "admin" || name == "member";
+        out.push(json!({ "name": name, "color": color, "position": pos, "builtin": builtin, "permissions": perms }));
+    }
+    if !has_member {
+        out.push(json!({ "name": "member", "color": "", "position": 100, "builtin": true, "permissions": RolePerms::default() }));
+    }
+    out.sort_by_key(|r| r["position"].as_i64().unwrap_or(50));
+    Ok(out)
+}
+
+fn clean_role_name(raw: &str) -> ApiResult<String> {
+    let s = raw.trim().to_ascii_lowercase();
+    if s.is_empty() || s.chars().count() > 32 || s.chars().any(|c| c.is_control()) {
+        return Err(ApiError::bad("Role names need 1 to 32 characters"));
+    }
+    if s == "owner" {
+        return Err(ApiError::bad("owner is a reserved role"));
+    }
+    Ok(s)
+}
+
+fn clean_role_color(raw: &str) -> ApiResult<String> {
+    let s = raw.trim();
+    if !s.is_empty() && !(s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())) {
+        return Err(ApiError::bad("Colours look like #7c5cff"));
+    }
+    Ok(s.to_string())
+}
+
+#[derive(Deserialize)]
+pub struct CreateRoleReq {
+    name: String,
+    #[serde(default)]
+    color: String,
+    #[serde(default)]
+    permissions: RolePerms,
+}
+
+pub async fn create_role(State(app): State<Shared>, me: Auth, Path(community): Path<String>, Json(r): Json<CreateRoleReq>) -> ApiResult<Json<Value>> {
+    let my_role = require_perm(&app, &community, &me, Perm::ManageRoles)?;
+    let name = clean_role_name(&r.name)?;
+    if matches!(name.as_str(), "admin" | "member") {
+        return Err(ApiError::bad("That role already exists"));
+    }
+    let color = clean_role_color(&r.color)?;
+    let mut perms = r.permissions;
+    if my_role != "owner" {
+        perms.manage_roles = false;
+    }
+    app.db.with(|c| {
+        let count: i64 = c.query_row("SELECT COUNT(*) FROM roles WHERE community = ?1", [&community], |r| r.get(0))?;
+        if count >= 30 {
+            return Ok(Err(ApiError::bad("A community can have at most 30 roles")));
+        }
+        let exists: bool = c.query_row("SELECT EXISTS(SELECT 1 FROM roles WHERE community = ?1 AND name = ?2)", params![community, name], |r| r.get(0))?;
+        if exists {
+            return Ok(Err(ApiError::bad("That role already exists")));
+        }
+        c.execute(
+            "INSERT INTO roles (community, name, color, position, permissions) VALUES (?1, ?2, ?3, 50, ?4)",
+            params![community, name, color, serde_json::to_string(&perms).unwrap_or_default()],
+        )?;
+        Ok(Ok(()))
+    })??;
+    updated(&app, &community);
+    Ok(Json(json!({ "name": name, "color": color, "permissions": perms })))
+}
+
+#[derive(Deserialize)]
+pub struct UpdateRoleReq {
+    new_name: Option<String>,
+    color: Option<String>,
+    permissions: Option<RolePerms>,
+}
+
+pub async fn update_role(State(app): State<Shared>, me: Auth, Path((community, role_name)): Path<(String, String)>, Json(r): Json<UpdateRoleReq>) -> ApiResult<Json<Value>> {
+    let my_role = require_perm(&app, &community, &me, Perm::ManageRoles)?;
+    let target = role_name.trim().to_ascii_lowercase();
+    if target == "owner" {
+        return Err(ApiError::bad("The owner role can't be edited"));
+    }
+    if target == "admin" && my_role != "owner" {
+        return Err(ApiError::forbidden("Only the owner can edit the admin role"));
+    }
+    let builtin = target == "admin" || target == "member";
+    let new_name = match &r.new_name {
+        Some(n) => {
+            let clean = clean_role_name(n)?;
+            if builtin && clean != target {
+                return Err(ApiError::bad("Built-in roles can't be renamed"));
+            }
+            Some(clean)
+        }
+        None => None,
+    };
+    let color = r.color.as_deref().map(clean_role_color).transpose()?;
+    app.db.with(|c| {
+        let existing: Option<(String, i64, String)> = c
+            .query_row("SELECT color, position, permissions FROM roles WHERE community = ?1 AND name = ?2", params![community, target], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .optional()?;
+        if existing.is_none() && !builtin {
+            return Ok(Err(ApiError::not_found("No such role")));
+        }
+        let (cur_color, pos, cur_raw) = existing.unwrap_or_else(|| (String::new(), if target == "admin" { 1 } else { 100 }, String::new()));
+        let mut perms = r.permissions.unwrap_or_else(|| serde_json::from_str(&cur_raw).unwrap_or_else(|_| if target == "admin" { RolePerms::all() } else { RolePerms::default() }));
+        if my_role != "owner" {
+            perms.manage_roles = false;
+        }
+        let final_color = color.unwrap_or(cur_color);
+        let perms_json = serde_json::to_string(&perms).unwrap_or_default();
+        let tx = c.transaction()?;
+        tx.execute(
+            "INSERT INTO roles (community, name, color, position, permissions) VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(community, name) DO UPDATE SET color = excluded.color, permissions = excluded.permissions",
+            params![community, target, final_color, pos, perms_json],
+        )?;
+        if let Some(nn) = new_name.filter(|n| n != &target) {
+            let clash: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM roles WHERE community = ?1 AND name = ?2)", params![community, nn], |r| r.get(0))?;
+            if clash || nn == "admin" || nn == "member" {
+                return Ok(Err(ApiError::bad("That role name is already taken")));
+            }
+            tx.execute("UPDATE roles SET name = ?3 WHERE community = ?1 AND name = ?2", params![community, target, nn])?;
+            tx.execute("UPDATE members SET role = ?3 WHERE community = ?1 AND role = ?2", params![community, target, nn])?;
+        }
+        tx.commit()?;
+        Ok(Ok(()))
+    })??;
+    updated(&app, &community);
+    Ok(Json(json!({ "ok": true })))
+}
+
+pub async fn delete_role(State(app): State<Shared>, me: Auth, Path((community, role_name)): Path<(String, String)>) -> ApiResult<Json<Value>> {
+    require_perm(&app, &community, &me, Perm::ManageRoles)?;
+    let target = role_name.trim().to_ascii_lowercase();
+    if matches!(target.as_str(), "owner" | "admin" | "member") {
+        return Err(ApiError::bad("Built-in roles can't be deleted"));
+    }
+    let deleted = app.db.with(|c| {
+        let tx = c.transaction()?;
+        let n = tx.execute("DELETE FROM roles WHERE community = ?1 AND name = ?2", params![community, target])?;
+        if n > 0 {
+            tx.execute("UPDATE members SET role = 'member' WHERE community = ?1 AND role = ?2", params![community, target])?;
+        }
+        tx.commit()?;
+        Ok::<_, rusqlite::Error>(n)
+    })?;
+    if deleted == 0 {
+        return Err(ApiError::not_found("No such role"));
+    }
+    updated(&app, &community);
+    Ok(Json(json!({ "ok": true })))
+}
+
 fn account_in(app: &Shared, community: &str, username: &str) -> ApiResult<(i64, String)> {
     app.db
         .with(|c| {
@@ -356,19 +593,30 @@ pub struct RoleReq {
     role: String,
 }
 
-/// Make someone an admin or a member again (owner only).
+/// Assign a member's role (owner, or someone with `manage_roles` for non-admin roles).
 pub async fn set_role(State(app): State<Shared>, me: Auth, Path((community, username)): Path<(String, String)>, Json(r): Json<RoleReq>) -> ApiResult<Json<Value>> {
-    if require_member(&app, &community, &me)? != "owner" {
-        return Err(ApiError::forbidden("Only the owner can change roles"));
+    let my_role = require_perm(&app, &community, &me, Perm::ManageRoles)?;
+    let wanted = r.role.trim().to_ascii_lowercase();
+    if wanted == "owner" {
+        return Err(ApiError::bad("role must be admin, member, or a custom role (use transfer to change the owner)"));
     }
-    if !["admin", "member"].contains(&r.role.as_str()) {
-        return Err(ApiError::bad("role must be admin or member (use transfer to change the owner)"));
+    if wanted == "admin" && my_role != "owner" {
+        return Err(ApiError::forbidden("Only the owner can make someone an admin"));
+    }
+    let valid = wanted == "admin"
+        || wanted == "member"
+        || app.db.with(|c| c.query_row("SELECT EXISTS(SELECT 1 FROM roles WHERE community = ?1 AND name = ?2)", params![community, wanted], |r| r.get::<_, bool>(0)))?;
+    if !valid {
+        return Err(ApiError::bad("No such role in this community"));
     }
     let (account, role) = account_in(&app, &community, &username)?;
     if role == "owner" {
         return Err(ApiError::bad("Transfer ownership instead"));
     }
-    app.db.with(|c| c.execute("UPDATE members SET role = ?3 WHERE community = ?1 AND account = ?2", params![community, account, r.role]))?;
+    if role == "admin" && my_role != "owner" {
+        return Err(ApiError::forbidden("Only the owner can change an admin's role"));
+    }
+    app.db.with(|c| c.execute("UPDATE members SET role = ?3 WHERE community = ?1 AND account = ?2", params![community, account, wanted]))?;
     updated(&app, &community);
     Ok(Json(json!({ "ok": true })))
 }
@@ -401,7 +649,7 @@ pub async fn transfer(State(app): State<Shared>, me: Auth, Path(community): Path
 // ---------- bans ----------
 
 pub async fn list_bans(State(app): State<Shared>, me: Auth, Path(community): Path<String>) -> ApiResult<Json<Value>> {
-    require_admin(&app, &community, &me)?;
+    require_perm(&app, &community, &me, Perm::BanMembers)?;
     let names: Vec<String> = app.db.with(|c| {
         c.prepare("SELECT a.username FROM bans b JOIN accounts a ON a.id = b.account WHERE b.community = ?1 ORDER BY a.username")?.query_map([&community], |r| r.get(0))?.collect()
     })?;
@@ -409,7 +657,7 @@ pub async fn list_bans(State(app): State<Shared>, me: Auth, Path(community): Pat
 }
 
 pub async fn unban(State(app): State<Shared>, me: Auth, Path((community, username)): Path<(String, String)>) -> ApiResult<Json<Value>> {
-    require_admin(&app, &community, &me)?;
+    require_perm(&app, &community, &me, Perm::BanMembers)?;
     let n = app.db.with(|c| {
         c.execute("DELETE FROM bans WHERE community = ?1 AND account = (SELECT id FROM accounts WHERE username = ?2)", params![community, username.to_ascii_lowercase()])
     })?;
@@ -422,10 +670,9 @@ pub async fn unban(State(app): State<Shared>, me: Auth, Path((community, usernam
 // ---------- invites ----------
 
 /// Active invites. The server keeps only a hash of each code, so links can't be shown again; each invite
-/// has a short ID to revoke it by. Admins see all invites, members their own.
+/// has a short ID to revoke it by. Admins (or roles with manage_invites) see all invites, members their own.
 pub async fn list_invites(State(app): State<Shared>, me: Auth, Path(community): Path<String>) -> ApiResult<Json<Value>> {
-    let role = require_member(&app, &community, &me)?;
-    let all = role == "owner" || role == "admin";
+    let all = require_perm(&app, &community, &me, Perm::ManageInvites).is_ok();
     let list: Vec<Value> = app.db.with(|c| {
         c.execute("DELETE FROM invites WHERE expires <= ?1 OR uses >= max_uses", [now()])?;
         c.prepare(
@@ -441,8 +688,7 @@ pub async fn list_invites(State(app): State<Shared>, me: Auth, Path(community): 
 }
 
 pub async fn revoke_invite(State(app): State<Shared>, me: Auth, Path((community, id)): Path<(String, String)>) -> ApiResult<Json<Value>> {
-    let role = require_member(&app, &community, &me)?;
-    let all = role == "owner" || role == "admin";
+    let all = require_perm(&app, &community, &me, Perm::ManageInvites).is_ok();
     if id.len() != 12 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(ApiError::bad("Not an invite ID"));
     }
@@ -468,7 +714,7 @@ pub struct CategoryReq {
 const MAX_CATEGORIES: i64 = 50;
 
 pub async fn create_category(State(app): State<Shared>, me: Auth, Path(community): Path<String>, Json(r): Json<CategoryReq>) -> ApiResult<Json<Value>> {
-    require_admin(&app, &community, &me)?;
+    require_perm(&app, &community, &me, Perm::ManageChannels)?;
     let name = clean_name(&r.name)?;
     let count: i64 = app.db.with(|c| c.query_row("SELECT COUNT(*) FROM categories WHERE community = ?1", [&community], |r| r.get(0)))?;
     if count >= MAX_CATEGORIES {
@@ -489,7 +735,7 @@ fn category_admin(app: &Shared, category: &str, me: &Auth) -> ApiResult<String> 
     let community: Option<String> = app.db.with(|c| c.query_row("SELECT community FROM categories WHERE id = ?1", [category], |r| r.get(0)).optional())?;
     let community = community.ok_or_else(|| ApiError::not_found("No such category"))?;
     require_member(app, &community, me).map_err(|_| ApiError::not_found("No such category"))?;
-    require_admin(app, &community, me)?;
+    require_perm(app, &community, me, Perm::ManageChannels)?;
     Ok(community)
 }
 
@@ -519,7 +765,7 @@ pub struct CategoryOrder {
 
 /// Set the category order: the list must name every category of the community exactly once.
 pub async fn reorder_categories(State(app): State<Shared>, me: Auth, Path(community): Path<String>, Json(r): Json<CategoryOrder>) -> ApiResult<Json<Value>> {
-    require_admin(&app, &community, &me)?;
+    require_perm(&app, &community, &me, Perm::ManageChannels)?;
     app.db.with(|c| {
         let mut current: Vec<String> = c.prepare("SELECT id FROM categories WHERE community = ?1")?.query_map([&community], |r| r.get(0))?.collect::<Result<_, _>>()?;
         let mut wanted = r.categories.clone();

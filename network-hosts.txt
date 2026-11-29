@@ -92,6 +92,8 @@ dl.flathub.org                                # Flathub's repository file, passe
 # --- Plug-ins (only when you open one, such as Lodestone Beacon) ---
 127.0.0.1                                     # a plug-in's own page on this PC, shown in Lodestone's window (never leaves the PC)
 tauri.localhost                               # Lodestone's own window, named in Beacon's page policy so only Lodestone may show it (never leaves the PC)
+www.youtube-nocookie.com                      # YouTube Watch Together in Beacon calls (privacy-enhanced embed, only when you open it in a call)
+www.youtube.com                               # YouTube Watch Together in Beacon calls (only when you open it in a call)
 # Lodestone Beacon talks only to the Beacon servers you choose (yours or your friends'), so their addresses
 # aren't in the code; you see each one when you set it up or join with an invite.
 

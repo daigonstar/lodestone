@@ -45,6 +45,11 @@ impl Servers {
         self.dir.join("prefs.json")
     }
 
+    /// Saved Jellyfin server connection (URL, user ID, access token).
+    pub fn jellyfin_file(&self) -> PathBuf {
+        self.dir.join("jellyfin.json")
+    }
+
     pub fn all(&self) -> Vec<(String, Arc<Client>)> {
         let mut v: Vec<_> = self.clients.lock().unwrap().iter().map(|(u, c)| (u.clone(), c.clone())).collect();
         v.sort_by(|a, b| a.0.cmp(&b.0));
@@ -209,13 +214,15 @@ pub fn start_playing(app: Shared) {
     tokio::spawn(async move {
         let mut current: Option<String> = None;
         let mut sent_at: Option<std::time::Instant> = None;
+        let mut cur_spotify: Option<serde_json::Value> = None;
+        let mut spot_sent_at: Option<std::time::Instant> = None;
         loop {
             tokio::time::sleep(Duration::from_secs(10)).await;
             if !app.bridge.connected() {
                 continue;
             }
-            let now = match app.bridge.request("playing", json!({})).await {
-                Ok(v) => v["title"].as_str().map(|t| t.chars().take(100).collect::<String>()),
+            let (now, emulated) = match app.bridge.request("playing", json!({})).await {
+                Ok(v) => (v["title"].as_str().map(|t| t.chars().take(100).collect::<String>()), v["emulated"] == true),
                 // Not allowed (or an older Lodestone): ask again later.
                 Err(_) => {
                     tokio::time::sleep(Duration::from_secs(60)).await;
@@ -227,27 +234,49 @@ pub fn start_playing(app: Shared) {
             // as you chose in settings).
             if changed {
                 if let Some(title) = &now {
-                    let _ = app.events.send(json!({ "type": "game-started", "title": title }).to_string());
+                    let _ = app.events.send(json!({ "type": "game-started", "title": title, "emulated": emulated }).to_string());
                 }
             }
             let renew = now.is_some() && sent_at.is_none_or(|t| t.elapsed() >= Duration::from_secs(5 * 60));
-            if !changed && !renew {
-                continue;
+            if changed || renew {
+                for (url, c) in app.servers.all() {
+                    if c.username().is_none() || !c.server.signed_in() {
+                        continue;
+                    }
+                    let invisible = c.server.get("/v1/me").await.ok().is_some_and(|me| me["status"] == "invisible");
+                    if invisible && now.is_some() {
+                        continue;
+                    }
+                    if c.set_playing(now.as_deref()).await.is_ok() {
+                        let _ = app.events.send(json!({ "type": "profiles", "server": url }).to_string());
+                    }
+                }
+                current = now;
+                sent_at = Some(std::time::Instant::now());
             }
-            for (url, c) in app.servers.all() {
-                if c.username().is_none() || !c.server.signed_in() {
-                    continue;
+
+            let spot = match app.bridge.request("spotify", json!({})).await {
+                Ok(v) if v["title"].as_str().is_some_and(|t| !t.trim().is_empty()) => Some(v),
+                _ => None,
+            };
+            let spot_changed = spot != cur_spotify;
+            let spot_renew = spot.is_some() && spot_sent_at.is_none_or(|t| t.elapsed() >= Duration::from_secs(5 * 60));
+            if spot_changed || spot_renew {
+                for (url, c) in app.servers.all() {
+                    if c.username().is_none() || !c.server.signed_in() {
+                        continue;
+                    }
+                    let invisible = c.server.get("/v1/me").await.ok().is_some_and(|me| me["status"] == "invisible");
+                    if invisible && spot.is_some() {
+                        continue;
+                    }
+                    if c.set_spotify(spot.clone()).await.is_ok() {
+                        let _ = app.events.send(json!({ "type": "profiles", "server": url }).to_string());
+                    }
                 }
-                let invisible = c.server.get("/v1/me").await.ok().is_some_and(|me| me["status"] == "invisible");
-                if invisible && now.is_some() {
-                    continue;
-                }
-                if c.set_playing(now.as_deref()).await.is_ok() {
-                    let _ = app.events.send(json!({ "type": "profiles", "server": url }).to_string());
-                }
+                cur_spotify = spot;
+                spot_sent_at = Some(std::time::Instant::now());
             }
-            current = now;
-            sent_at = Some(std::time::Instant::now());
         }
     });
 }

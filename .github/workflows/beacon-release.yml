@@ -1,0 +1,174 @@
+# Builds Lodestone Beacon for Linux (Flatpak bundle) and Windows (zip with GStreamer DLLs)
+# when a beacon-v<version> tag is pushed, and creates a draft pre-release for review.
+name: Beacon release
+
+on:
+  push:
+    tags: ['beacon-v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to build (e.g. beacon-v0.2.3)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  linux-flatpak:
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Verify version matches tag
+        run: |
+          ver="${TAG#beacon-v}"
+          have=$(sed -n 's/^version = "\(.*\)"/\1/p' beacon/app/Cargo.toml | head -1)
+          if [ "$have" != "$ver" ]; then
+            echo "beacon/app/Cargo.toml says $have, expected $ver" >&2
+            exit 1
+          fi
+
+      - name: Install Flatpak and Rust SDK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder python3
+          flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub \
+            org.freedesktop.Platform//26.08 \
+            org.freedesktop.Sdk//26.08 \
+            org.freedesktop.Sdk.Extension.rust-stable//26.08
+
+      - name: Build Flatpak bundle
+        working-directory: beacon/flatpak
+        run: |
+          ver="${TAG#beacon-v}"
+          python3 -I ../../packaging/flatpak/cargo-sources.py ../Cargo.lock cargo-sources.json
+          flatpak-builder --user --force-clean --repo=repo build-dir io.github.daigonstar.Lodestone.Beacon.yml
+          mkdir -p ../../dist/beacon-artifacts
+          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            repo "../../dist/beacon-artifacts/lodestone-beacon-${ver}-linux-x86_64.flatpak" \
+            io.github.daigonstar.Lodestone.Beacon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beacon-linux-flatpak
+          path: dist/beacon-artifacts/*.flatpak
+
+  windows-zip:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      GST_VER: "1.26.2"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Install GStreamer MSVC x86_64
+        shell: pwsh
+        run: |
+          $ver = $env:GST_VER
+          $rtUrl = "https://gstreamer.freedesktop.org/data/pkg/windows/$ver/msvc/gstreamer-1.0-msvc-x86_64-$ver.msi"
+          $devUrl = "https://gstreamer.freedesktop.org/data/pkg/windows/$ver/msvc/gstreamer-1.0-devel-msvc-x86_64-$ver.msi"
+          Invoke-WebRequest -Uri $rtUrl -OutFile "$env:TEMP\gst-rt.msi"
+          Invoke-WebRequest -Uri $devUrl -OutFile "$env:TEMP\gst-dev.msi"
+          Start-Process msiexec.exe -Wait -ArgumentList "/i `"$env:TEMP\gst-rt.msi`" /qn ADDLOCAL=ALL"
+          Start-Process msiexec.exe -Wait -ArgumentList "/i `"$env:TEMP\gst-dev.msi`" /qn ADDLOCAL=ALL"
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: beacon
+
+      - name: Build Beacon for Windows
+        working-directory: beacon
+        shell: pwsh
+        run: |
+          $gst = "C:\Program Files\gstreamer\1.0\msvc_x86_64"
+          $env:PATH = "$gst\bin;$env:PATH"
+          $env:PKG_CONFIG_PATH = "$gst\lib\pkgconfig"
+          cargo build --release --locked -p lodestone-beacon -p lodestone-beacon-media
+
+      - name: Package Windows zip
+        shell: pwsh
+        run: |
+          $ver = $env:TAG -replace '^beacon-v', ''
+          $gst = "C:\Program Files\gstreamer\1.0\msvc_x86_64"
+          $out = "dist\package\Lodestone Beacon"
+          $rel = "beacon\target\release"
+          New-Item -ItemType Directory -Force "$out\bin", "$out\lib\gstreamer-1.0" | Out-Null
+
+          $plugins = @("coreelements", "app", "audioconvert", "audioresample", "audiotestsrc", "audiomixer", "level",
+              "volume", "opus", "webrtcdsp", "wasapi2", "videoconvertscale", "videorate", "videotestsrc", "vpx", "jpeg",
+              "d3d11", "mediafoundation", "autodetect")
+          foreach ($p in $plugins) {
+              $dll = "$gst\lib\gstreamer-1.0\gst$p.dll"
+              if (Test-Path $dll) { Copy-Item $dll "$out\lib\gstreamer-1.0\" }
+          }
+          Copy-Item "$rel\lodestone-beacon.exe", "$rel\lodestone-beacon-mediacheck.exe" "$out\bin\"
+
+          $dumpbin = Get-ChildItem "C:\Program Files\Microsoft Visual Studio" -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match "Hostx64\\x64" } | Select-Object -First 1
+          if ($dumpbin) {
+              $queue = New-Object System.Collections.Queue
+              Get-ChildItem "$out\bin\*.exe", "$out\lib\gstreamer-1.0\*.dll" | ForEach-Object { $queue.Enqueue($_.FullName) }
+              $seen = @{}
+              while ($queue.Count -gt 0) {
+                  $f = $queue.Dequeue()
+                  $deps = & $dumpbin.FullName /dependents $f | Where-Object { $_ -match "^\s+\S+\.dll\s*$" } | ForEach-Object { $_.Trim() }
+                  foreach ($d in $deps) {
+                      $key = $d.ToLower()
+                      if ($seen.ContainsKey($key)) { continue }
+                      $seen[$key] = $true
+                      $src = Join-Path "$gst\bin" $d
+                      if (Test-Path $src) {
+                          Copy-Item $src "$out\bin\"
+                          $queue.Enqueue((Join-Path "$out\bin" $d))
+                      }
+                  }
+              }
+          }
+
+          Set-Content "$out\README.txt" @"
+          Lodestone Beacon ($ver) for Windows
+
+          Start bin\lodestone-beacon.exe. Your data is kept in %APPDATA%\Lodestone Beacon.
+          GStreamer (https://gstreamer.freedesktop.org) is included under the LGPL.
+          "@
+
+          New-Item -ItemType Directory -Force "dist\beacon-artifacts" | Out-Null
+          $zip = "dist\beacon-artifacts\lodestone-beacon-$ver-windows-x86_64.zip"
+          Compress-Archive -Path $out -DestinationPath $zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beacon-windows-zip
+          path: dist/beacon-artifacts/*.zip
+
+  publish:
+    needs: [linux-flatpak, windows-zip]
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Checksums and draft pre-release
+        run: |
+          ver="${TAG#beacon-v}"
+          cd artifacts
+          sha256sum lodestone-beacon-* > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "$TAG" --draft --prerelease --verify-tag \
+            --title "Lodestone Beacon $ver" \
+            --notes "Lodestone Beacon $ver (draft pre-release). Install it from Lodestone's Plug-ins page once published, which checks every file against GitHub's published SHA-256. Linux: the Flatpak bundle. Windows: the zip." \
+            lodestone-beacon-* SHA256SUMS

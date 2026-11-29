@@ -31,6 +31,9 @@ pub fn describe(p: &str) -> Option<&'static str> {
         "friends:read" => Some("See your Steam and Epic friends list: names, avatars and whether they're online"),
         "chat:open" => Some("Open a friend's Steam chat with an invite ready to paste (it never sends anything itself)"),
         "game:read" => Some("See the name of the game you're playing from Lodestone, to show your friends in Beacon (end-to-end encrypted)"),
+        "spotify:read" => Some("See what song you're playing in Spotify on this PC, to show your friends in Beacon (end-to-end encrypted)"),
+        "spotify:open" => Some("Open a Spotify track when you click Listen along in Beacon"),
+        "input:inject" => Some("Send a friend's Play Together controller/keyboard input to your emulator on this PC (only when you enable Play Together in a call)"),
         _ => None,
     }
 }
@@ -191,6 +194,9 @@ fn handle(app: &AppHandle, method: &str, params: &Value) -> Result<Value, String
         "friends" => "friends:read",
         "open_chat" => "chat:open",
         "playing" => "game:read",
+        "spotify" => "spotify:read",
+        "open_spotify" => "spotify:open",
+        "emu_input" => "input:inject",
         _ => return Err("unknown method".into()),
     };
     if !approved().iter().any(|p| p == needed) {
@@ -206,7 +212,29 @@ fn handle(app: &AppHandle, method: &str, params: &Value) -> Result<Value, String
             use tauri::Manager;
             let inner = app.state::<crate::Shared>();
             let now = crate::running_now(&inner);
-            Ok(now.iter().find(|r| r.state == "running").map(|r| json!({ "title": r.title })).unwrap_or(Value::Null))
+            let games = inner.games.lock().unwrap();
+            Ok(now
+                .iter()
+                .find(|r| r.state == "running")
+                .map(|r| {
+                    let emulated = games.get(&r.id).is_some_and(|g| g.system.is_some());
+                    json!({ "title": r.title, "emulated": emulated })
+                })
+                .unwrap_or(Value::Null))
+        }
+        "spotify" => Ok(read_spotify().unwrap_or(Value::Null)),
+        "open_spotify" => {
+            let track_id = params["track_id"].as_str().unwrap_or_default();
+            if track_id.is_empty() || track_id.len() > 64 || !track_id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+                return Err("bad track_id".into());
+            }
+            let url = format!("spotify:track:{track_id}");
+            let _ = crate::launcher::spawn(&crate::os::open_spec(&url), crate::launcher::log_path("xdg-open"));
+            Ok(json!(true))
+        }
+        "emu_input" => {
+            crate::virtual_pad::handle_input(params)?;
+            Ok(json!(true))
         }
         "open_chat" => {
             let store = params["store"].as_str().unwrap_or_default();
@@ -355,4 +383,76 @@ impl WaitOrKill for Child {
         }
         self.kill()
     }
+}
+
+/// Read what's playing in the local Spotify desktop app via MPRIS (Linux).
+#[cfg(target_os = "linux")]
+fn read_spotify() -> Option<Value> {
+    let status = Command::new("gdbus")
+        .args([
+            "call", "--session",
+            "--dest", "org.mpris.MediaPlayer2.spotify",
+            "--object-path", "/org/mpris/MediaPlayer2",
+            "--method", "org.freedesktop.DBus.Properties.Get",
+            "org.mpris.MediaPlayer2.Player", "PlaybackStatus",
+        ])
+        .output()
+        .ok()?;
+    if !status.status.success() || !String::from_utf8_lossy(&status.stdout).contains("'Playing'") {
+        return None;
+    }
+    let meta = Command::new("gdbus")
+        .args([
+            "call", "--session",
+            "--dest", "org.mpris.MediaPlayer2.spotify",
+            "--object-path", "/org/mpris/MediaPlayer2",
+            "--method", "org.freedesktop.DBus.Properties.Get",
+            "org.mpris.MediaPlayer2.Player", "Metadata",
+        ])
+        .output()
+        .ok()?;
+    if !meta.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&meta.stdout);
+    let title = gvariant_str(&text, "'xesam:title': <")?;
+    let artist = gvariant_str(&text, "'xesam:artist': <[").unwrap_or_default();
+    let track_raw = gvariant_str(&text, "'mpris:trackid': <").unwrap_or_default();
+    let track_id = track_raw
+        .rsplit(['/', ':'])
+        .next()
+        .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric()))
+        .unwrap_or("")
+        .to_string();
+    Some(json!({ "title": title, "artist": artist, "track_id": track_id }))
+}
+
+#[cfg(target_os = "linux")]
+fn gvariant_str(haystack: &str, prefix: &str) -> Option<String> {
+    let idx = haystack.find(prefix)?;
+    let rest = haystack[idx + prefix.len()..].trim_start();
+    let quote = rest.bytes().next()?;
+    if quote != b'\'' && quote != b'"' {
+        return None;
+    }
+    let mut out = String::new();
+    let mut esc = false;
+    for ch in rest[1..].chars() {
+        if esc {
+            out.push(ch);
+            esc = false;
+        } else if ch == '\\' {
+            esc = true;
+        } else if ch as u8 == quote {
+            return Some(out);
+        } else {
+            out.push(ch);
+        }
+    }
+    None
+}
+
+#[cfg(not(target_os = "linux"))]
+fn read_spotify() -> Option<Value> {
+    None
 }

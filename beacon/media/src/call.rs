@@ -20,6 +20,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use str0m::change::{SdpAnswer, SdpPendingOffer};
+use str0m::channel::ChannelId;
 use str0m::media::{Direction, Frequency, KeyframeRequestKind, MediaKind, MediaTime, Mid};
 use str0m::net::{Protocol, Receive};
 use str0m::{Candidate, Event, Input, Output, Rtc};
@@ -96,6 +97,10 @@ pub struct Controls {
     pub keyframe_from: Mutex<Vec<(usize, bool)>>,
     pub video_sent: AtomicU64,
     pub video_received: AtomicU64,
+    /// End-to-end encrypted data messages to send to everyone in the call (call apps, controller input).
+    pub data_out: Mutex<VecDeque<Vec<u8>>>,
+    /// Decrypted data messages received from another participant in the call.
+    pub data_in: Mutex<Option<Box<dyn FnMut(Vec<u8>) + Send>>>,
 }
 
 pub struct Pending {
@@ -131,6 +136,7 @@ pub fn prepare(relay: SocketAddr) -> std::io::Result<(Pending, serde_json::Value
     let recv_cam: Vec<Mid> = (0..SLOTS).map(|_| api.add_media(MediaKind::Video, Direction::RecvOnly, None, None, None)).collect();
     let send_share = api.add_media(MediaKind::Audio, Direction::SendOnly, None, None, None);
     let recv_share: Vec<Mid> = (0..SLOTS).map(|_| api.add_media(MediaKind::Audio, Direction::RecvOnly, None, None, None)).collect();
+    let _data = api.add_channel("beacon".into());
     let (offer, pending) = api.apply().ok_or_else(|| std::io::Error::other("no offer"))?;
     let json = serde_json::to_value(&offer).map_err(std::io::Error::other)?;
     Ok((Pending { rtc, socket, pending, send, recv, send_video, recv_video, send_cam, recv_cam, send_share, recv_share }, json))
@@ -188,6 +194,7 @@ fn run(mut rtc: Rtc, socket: UdpSocket, t: Tracks, mut audio: impl Audio, c: Arc
     // One counter for audio and video: both use this device's key, so nonces must never repeat.
     let mut counter = 0u64;
     let mut rtp_frames = 0u64;
+    let mut data_cid: Option<ChannelId> = None;
     let started = Instant::now();
     while !c.stop.load(Ordering::Relaxed) && rtc.is_alive() {
         let mut timeout = Instant::now() + Duration::from_millis(10);
@@ -201,6 +208,18 @@ fn run(mut rtc: Rtc, socket: UdpSocket, t: Tracks, mut audio: impl Audio, c: Arc
                     let _ = socket.send(&t.contents);
                 }
                 Ok(Output::Event(Event::Connected)) => c.connected.store(true, Ordering::Relaxed),
+                Ok(Output::Event(Event::ChannelOpen(cid, _))) => data_cid = Some(cid),
+                Ok(Output::Event(Event::ChannelData(d))) => {
+                    let opened = {
+                        let keys = c.keys.lock().unwrap();
+                        frames::open(|e| keys.base_for(e), &d.data)
+                    };
+                    if let Some((_, plain)) = opened {
+                        if let Some(sink) = c.data_in.lock().unwrap().as_mut() {
+                            sink(plain);
+                        }
+                    }
+                }
                 Ok(Output::Event(Event::KeyframeRequest(k))) if k.mid == send_video => c.keyframe_wanted.store(true, Ordering::Relaxed),
                 Ok(Output::Event(Event::KeyframeRequest(k))) if k.mid == send_cam => c.cam_keyframe_wanted.store(true, Ordering::Relaxed),
                 Ok(Output::Event(Event::MediaData(d))) if recv_video.contains(&d.mid) || recv_cam.contains(&d.mid) => {
@@ -304,6 +323,22 @@ fn run(mut rtc: Rtc, socket: UdpSocket, t: Tracks, mut audio: impl Audio, c: Arc
                     share_frames += 1;
                     if let Some(w) = rtc.writer(send_share) {
                         let _ = w.write(pt, Instant::now(), time, sealed);
+                    }
+                }
+            }
+        }
+
+        // Encrypted call-app / controller data messages.
+        if let Some(cid) = data_cid {
+            let msgs: Vec<Vec<u8>> = c.data_out.lock().unwrap().drain(..).collect();
+            if !msgs.is_empty() && rtc.is_connected() {
+                if let Some((epoch, leaf, base)) = c.keys.lock().unwrap().current {
+                    for msg in msgs {
+                        let sealed = frames::seal(&base, epoch, leaf, counter, &msg);
+                        counter += 1;
+                        if let Some(mut ch) = rtc.channel(cid) {
+                            let _ = ch.write(true, &sealed);
+                        }
                     }
                 }
             }

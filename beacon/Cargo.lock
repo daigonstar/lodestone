@@ -2807,7 +2807,7 @@ dependencies = [
 
 [[package]]
 name = "lodestone-beacon"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2817,6 +2817,7 @@ dependencies = [
  "lodestone-beacon-media",
  "lodestone-beacon-server",
  "qrcode",
+ "reqwest",
  "serde",
  "serde_json",
  "tao",

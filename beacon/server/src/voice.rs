@@ -36,6 +36,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use str0m::change::SdpOffer;
+use str0m::channel::ChannelId;
 use str0m::media::{Direction, KeyframeRequestKind, MediaKind, Mid};
 use str0m::net::{Protocol, Receive};
 use str0m::{Candidate, Event, Input, Output, Rtc};
@@ -93,6 +94,7 @@ struct Peer {
     /// The track their share's sound comes on, and the ones they receive shares' sound on.
     from_client_share: Option<Mid>,
     to_client_share: Vec<Mid>,
+    data_cid: Option<ChannelId>,
     deafened: bool,
 }
 
@@ -253,6 +255,7 @@ fn relay(socket: UdpSocket, rx: mpsc::Receiver<Cmd>, calls: Calls) {
         // Drive every connection until it only has a timeout left; collect audio to forward.
         let mut timeout = Instant::now() + Duration::from_millis(50);
         let mut forward = Vec::new();
+        let mut data_forward: Vec<(String, String, Vec<u8>)> = Vec::new();
         let mut keyframes: Vec<(String, usize, bool)> = Vec::new();
         for p in peers.iter_mut() {
             loop {
@@ -289,6 +292,8 @@ fn relay(socket: UdpSocket, rx: mpsc::Receiver<Cmd>, calls: Calls) {
                             keyframes.push((p.channel.clone(), slot, true));
                         }
                     }
+                    Ok(Output::Event(Event::ChannelOpen(cid, _))) => p.data_cid = Some(cid),
+                    Ok(Output::Event(Event::ChannelData(d))) => data_forward.push((p.channel.clone(), p.device.clone(), d.data)),
                     Ok(Output::Event(_)) => {}
                     Err(_) => {
                         p.rtc.disconnect();
@@ -323,7 +328,16 @@ fn relay(socket: UdpSocket, rx: mpsc::Receiver<Cmd>, calls: Calls) {
                 let _ = w.write(pt, d.network_time, d.time, d.data.clone());
             }
         }
-        if !forward.is_empty() {
+        for (channel, from, data) in &data_forward {
+            for p in peers.iter_mut().filter(|p| &p.channel == channel && &p.device != from) {
+                if let Some(cid) = p.data_cid {
+                    if let Some(mut ch) = p.rtc.channel(cid) {
+                        let _ = ch.write(true, data);
+                    }
+                }
+            }
+        }
+        if !forward.is_empty() || !data_forward.is_empty() {
             continue; // send what was just written before waiting for input
         }
 
@@ -446,7 +460,7 @@ pub async fn join(State(app): State<Shared>, me: Auth, Path(channel): Path<Strin
             return Err(ApiError::bad(format!("Couldn't set up the call: {e}")));
         }
     };
-    app.voice.send(Cmd::Add(Box::new(Peer { addr: public, channel: channel.clone(), device: me.device.clone(), slot, rtc, from_client: None, to_client: Vec::new(), from_client_video: None, to_client_video: Vec::new(), watching: Vec::new(), from_client_cam: None, to_client_cam: Vec::new(), cameras: false, from_client_share: None, to_client_share: Vec::new(), deafened: r.deafened })));
+    app.voice.send(Cmd::Add(Box::new(Peer { addr: public, channel: channel.clone(), device: me.device.clone(), slot, rtc, from_client: None, to_client: Vec::new(), from_client_video: None, to_client_video: Vec::new(), watching: Vec::new(), from_client_cam: None, to_client_cam: Vec::new(), cameras: false, from_client_share: None, to_client_share: Vec::new(), data_cid: None, deafened: r.deafened })));
     voice_changed(&app, &community, &channel);
     Ok(Json(json!({ "answer": answer, "slot": slot, "participants": app.voice.participants(&channel) })))
 }

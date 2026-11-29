@@ -328,6 +328,22 @@ pub async fn join(app: &Shared, c: Arc<Client>, server: &str, channel: &str, mut
         return Err(last_err);
     };
     let participants = Arc::new(Mutex::new(joined["participants"].clone()));
+    let (emu_tx, mut emu_rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let app_emu = app.clone();
+    tokio::spawn(async move {
+        while let Some(ev) = emu_rx.recv().await {
+            let _ = app_emu.bridge.request("emu_input", ev).await;
+        }
+    });
+    let app_data = app.clone();
+    *controls.data_in.lock().unwrap() = Some(Box::new(move |bytes| {
+        let Ok(v) = serde_json::from_slice::<Value>(&bytes) else { return };
+        if v["app"] == "emu_input" {
+            let _ = emu_tx.send(v);
+        } else {
+            let _ = app_data.events.send(json!({ "type": "call-app", "data": v }).to_string());
+        }
+    }));
     let video = Arc::new(Video::default());
     let v2 = video.clone();
     *controls.video_in.lock().unwrap() = Some(Box::new(move |slot, cam, frame| {
@@ -792,4 +808,16 @@ pub async fn cameras() -> Result<Vec<video::CameraInfo>, String> {
 /// Hold or release push to talk (from the page while it has focus; a desktop-wide key comes later).
 pub fn ptt(app: &Shared, down: bool) {
     app.voice.levels.ptt.store(down, Ordering::Relaxed);
+}
+
+/// Send an end-to-end encrypted JSON message to everyone else in the current call.
+pub async fn send_data(app: &Shared, data: Value) -> Result<(), String> {
+    let g = app.voice.session.lock().await;
+    let s = g.as_ref().ok_or("Join a voice channel first")?;
+    let mut q = s.call.controls.data_out.lock().unwrap();
+    if q.len() > 128 {
+        q.pop_front();
+    }
+    q.push_back(data.to_string().into_bytes());
+    Ok(())
 }

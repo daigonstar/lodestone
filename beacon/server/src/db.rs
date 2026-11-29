@@ -46,6 +46,14 @@ CREATE TABLE IF NOT EXISTS members (
     joined INTEGER NOT NULL,
     PRIMARY KEY (community, account)
 );
+CREATE TABLE IF NOT EXISTS roles (
+    community TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    color TEXT NOT NULL DEFAULT '',
+    position INTEGER NOT NULL DEFAULT 0,
+    permissions TEXT NOT NULL DEFAULT '{}',
+    PRIMARY KEY (community, name)
+);
 CREATE TABLE IF NOT EXISTS bans (
     community TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
     account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,

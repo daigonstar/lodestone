@@ -33,6 +33,7 @@ mod state;
 mod steam_appinfo;
 mod steam_bg;
 mod tools;
+mod virtual_pad;
 mod stores;
 mod vdf;
 mod winget;

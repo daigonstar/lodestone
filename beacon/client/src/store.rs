@@ -55,6 +55,10 @@ fn migrate(c: &Connection) -> rusqlite::Result<()> {
     if !has {
         c.execute_batch("ALTER TABLE messages ADD COLUMN thread INTEGER; ALTER TABLE messages ADD COLUMN title TEXT")?;
     }
+    let has: bool = c.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'edited_at'")?.exists([])?;
+    if !has {
+        c.execute_batch("ALTER TABLE messages ADD COLUMN edited_at INTEGER")?;
+    }
     Ok(())
 }
 
@@ -76,6 +80,9 @@ pub struct Message {
     /// In a forum: this message starts a post with this title.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// Unix timestamp if this message was edited.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub edited_at: Option<i64>,
 }
 
 impl Store {
@@ -302,6 +309,7 @@ impl Store {
             sent_at: r.get(5)?,
             thread: r.get(7)?,
             title: r.get(8)?,
+            edited_at: r.get(9)?,
             // Shown without its key.
             attachment: att.and_then(|a| serde_json::from_str::<serde_json::Value>(&a).ok()).map(|mut a| {
                 if let Some(o) = a.as_object_mut() {
@@ -316,11 +324,22 @@ impl Store {
     pub fn message(&self, channel: &str, seq: i64) -> rusqlite::Result<Option<Message>> {
         self.with(|c| {
             c.query_row(
-                "SELECT channel, seq, sender, sender_device, body, sent_at, attachment, thread, title FROM messages WHERE channel = ?1 AND seq = ?2",
+                "SELECT channel, seq, sender, sender_device, body, sent_at, attachment, thread, title, edited_at FROM messages WHERE channel = ?1 AND seq = ?2",
                 params![channel, seq],
                 Self::map_message_row,
             )
             .optional()
+        })
+    }
+
+    /// Update a message's body and mark it edited.
+    pub fn edit_message(&self, channel: &str, seq: i64, body: &str, edited_at: i64) -> rusqlite::Result<bool> {
+        self.with(|c| {
+            let n = c.execute(
+                "UPDATE messages SET body = ?3, edited_at = ?4 WHERE channel = ?1 AND seq = ?2",
+                params![channel, seq, body, edited_at],
+            )?;
+            Ok(n > 0)
         })
     }
 
@@ -345,7 +364,7 @@ impl Store {
     pub fn messages(&self, channel: &str, limit: i64) -> rusqlite::Result<Vec<Message>> {
         self.with(|c| {
             let mut v: Vec<Message> = c
-                .prepare("SELECT channel, seq, sender, sender_device, body, sent_at, attachment, thread, title FROM messages WHERE channel = ?1 ORDER BY seq DESC LIMIT ?2")?
+                .prepare("SELECT channel, seq, sender, sender_device, body, sent_at, attachment, thread, title, edited_at FROM messages WHERE channel = ?1 ORDER BY seq DESC LIMIT ?2")?
                 .query_map(params![channel, limit], Self::map_message_row)?
                 .collect::<Result<_, _>>()?;
             v.reverse();

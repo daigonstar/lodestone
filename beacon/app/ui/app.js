@@ -247,7 +247,13 @@ document.addEventListener("pointerdown", (e) => {
   window.addEventListener("pointercancel", onUp);
 });
 
-const isAdmin = (sp) => sp.your_role === "owner" || sp.your_role === "admin";
+const hasPerm = (sp, perm) => {
+  if (!sp) return false;
+  if (sp.your_role === "owner") return true;
+  if (sp.your_permissions && perm in sp.your_permissions) return !!sp.your_permissions[perm];
+  return sp.your_role === "admin";
+};
+const isAdmin = (sp) => hasPerm(sp, "manage_channels");
 const catOptions = (sp, sel) => `<option value="">No category</option>` + (sp.categories || []).map((c) => `<option value="${esc(c.id)}" ${c.id === sel ? "selected" : ""}>${esc(c.name)}</option>`).join("");
 const parentOptions = (sp, self, sel) => `<option value="">None (top level)</option>` + sp.channels.filter((c) => c.kind === "text" && !c.parent && c.id !== self).map((c) => `<option value="${esc(c.id)}" ${c.id === sel ? "selected" : ""}># ${esc(c.name)}</option>`).join("");
 const refreshAfter = async (fn) => { try { await fn(); await loadState(); } catch (err) { toast(err.message, true); } };
@@ -399,7 +405,7 @@ document.addEventListener("contextmenu", (e) => {
   });
 });
 
-// Right-click a message, forum post, or comment to delete it (author or admin).
+// Right-click a message, forum post, or comment to edit or delete it (author or role permission).
 document.addEventListener("contextmenu", (e) => {
   const target = e.target.closest("[data-ctx-msg]");
   if (!target) return;
@@ -407,20 +413,37 @@ document.addEventListener("contextmenu", (e) => {
   if (!sp || !ch) return;
   const seq = Number(target.dataset.seq);
   const sender = target.dataset.sender || "";
-  if (!seq || (sender !== sp.me && !isAdmin(sp))) return;
+  const canEdit = sender === sp.me || hasPerm(sp, "edit_any_message");
+  const canDelete = sender === sp.me || hasPerm(sp, "delete_any_message");
+  if (!seq || (!canEdit && !canDelete)) return;
   e.preventDefault();
   const isPost = !!(target.dataset.postCard || target.dataset.post);
-  const label = isPost ? "Delete post…" : target.dataset.reply ? "Delete comment…" : "Delete message…";
-  const prompt = isPost
-    ? "Delete this post and all its comments for everyone? This can't be undone."
-    : "Delete this message for everyone? This can't be undone.";
-  showCtxMenu(e, `<button type="button" class="danger-text" data-del-msg>${label}</button>`, async () => {
-    if (!(await confirmBox(prompt, isPost ? "Delete post" : "Delete"))) return;
-    try {
-      await api("/api/delete", { server: state.sel.server, channel: ch.id, seq });
-      if (forumView[ch.id] === seq) delete forumView[ch.id];
-      await loadMessages();
-    } catch (err) { toast(err.message, true); }
+  const delLabel = isPost ? "Delete post…" : target.dataset.reply ? "Delete comment…" : "Delete message…";
+  const editLabel = isPost ? "Edit post…" : target.dataset.reply ? "Edit comment…" : "Edit message…";
+  const items = `${canEdit ? `<button type="button" data-msg-act="edit">${editLabel}</button>` : ""}${canDelete ? `<button type="button" class="danger-text" data-msg-act="delete">${delLabel}</button>` : ""}`;
+  showCtxMenu(e, items, async (btn) => {
+    const act = btn.dataset.msgAct;
+    if (act === "edit") {
+      const cur = target.dataset.body ?? "";
+      ask("Edit message", `<label>Message<textarea name="text" rows="5" maxlength="8000" required>${esc(cur)}</textarea></label>`, "Save", async (f) => {
+        const text = String(f.get("text") || "").trim();
+        if (!text) throw new Error("Message can't be empty");
+        await api("/api/edit", { server: state.sel.server, channel: ch.id, seq, text });
+        await loadMessages();
+      });
+      return;
+    }
+    if (act === "delete") {
+      const prompt = isPost
+        ? "Delete this post and all its comments for everyone? This can't be undone."
+        : "Delete this message for everyone? This can't be undone.";
+      if (!(await confirmBox(prompt, isPost ? "Delete post" : "Delete"))) return;
+      try {
+        await api("/api/delete", { server: state.sel.server, channel: ch.id, seq });
+        if (forumView[ch.id] === seq) delete forumView[ch.id];
+        await loadMessages();
+      } catch (err) { toast(err.message, true); }
+    }
   });
 });
 
@@ -516,7 +539,8 @@ function render() {
     + `<button class="srv add" id="add-community" title="Join or create a community">${ic("plus")}</button>`;
   const { sp, ch } = current();
   if (!sp || state.home) return renderHome();
-  const admin = sp.your_role === "owner" || sp.your_role === "admin";
+  const admin = hasPerm(sp, "manage_channels");
+  const canAnnounce = hasPerm(sp, "post_announcements");
   $("#channels").innerHTML = `<h2><span>${esc(sp.name)}</span><button class="gear" data-act="settings" title="Community settings">${ic("settings")}</button></h2><div class="server" title="${esc(sp.server)}">${esc(sp.me)} · ${esc(sp.server.replace(/^https?:\/\//, ""))}</div>
     <div class="chlist" data-ctx-list>${channelListHTML(sp)}</div>
     <div class="side-actions"><button data-act="invite">Invite people</button>${admin ? '<button class="ghost" data-act="channel">New channel</button>' : ""}</div>
@@ -528,12 +552,12 @@ function render() {
   // The chat area is only rebuilt when you switch channel or it changes (name, topic, keys arriving).
   // Refreshes (every few seconds, and on live events) used to rebuild it, which jumped the message list
   // and threw away anything you were typing.
-  const chatKey = JSON.stringify([state.sel.server, ch.id, ch.name, ch.topic || "", !!ch.ready, ch.post_rule, admin, ch.kind]);
+  const chatKey = JSON.stringify([state.sel.server, ch.id, ch.name, ch.topic || "", !!ch.ready, ch.post_rule, canAnnounce, ch.kind]);
   if ($("#chat").dataset.key === chatKey && $("#msgs")) return;
   $("#chat").dataset.key = chatKey;
   $("#chat").innerHTML = `<header><h3>${kindMark(ch)} ${esc(ch.name)}${ch.topic ? `<span class="topic">${esc(ch.topic)}</span>` : ""}</h3><button class="gear" id="toggle-members" title="Show or hide members">${ic("users")}</button><span class="lock" title="Only members' devices can read this channel; the server stores ciphertext.">${ic("lock")} end-to-end encrypted</span></header>
     <div class="msgs ${ch.kind === "media" ? "gallery" : ""}" id="msgs"></div><button type="button" class="new-msgs hidden" id="new-msgs">New messages ↓</button>
-    <div class="composer">${ch.ready && ch.post_rule === "admins" && !admin
+    <div class="composer">${ch.ready && ch.post_rule === "admins" && !canAnnounce
       ? `<p class="muted read-only">${ic("lock")} Only admins can post in this channel.</p>`
       : ch.ready && ch.kind === "forum"
       ? `<div id="forum-bar" class="forum-bar"></div>`
@@ -689,9 +713,17 @@ async function loadMessages() {
       row.className = "msg" + (isOnlyEmoji(m.body) ? " big-emoji" : "");
       row.dataset.seq = m.seq;
       row.dataset.sender = m.sender;
+      row.dataset.body = m.body;
       row.dataset.ctxMsg = "1";
       const time = document.createElement("time");
       time.textContent = new Date(m.sent_at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      if (m.edited_at) {
+        const ed = document.createElement("small");
+        ed.className = "edited";
+        ed.textContent = " (edited)";
+        ed.title = "Edited " + new Date(m.edited_at * 1000).toLocaleString();
+        time.append(ed);
+      }
       const who = document.createElement("span");
       const prof = profileOf(m.sender);
       who.className = "who" + (m.sender === r.me ? " me" : "") + (m.sender.startsWith("⚠") ? " warn" : "");
@@ -743,7 +775,7 @@ async function loadMessages() {
     const existing = new Map([...box.querySelectorAll(":scope > .msg")].map((x) => [x.dataset.seq, x]));
     let prev = null, added = 0;
     for (const m of shown) {
-      const key = JSON.stringify(reacts.get(m.seq) || []);
+      const key = JSON.stringify([m.body, m.edited_at || 0, reacts.get(m.seq) || []]);
       let row = existing.get(String(m.seq));
       if (!row) added++;
       if (!row || row.dataset.key !== key) {
@@ -775,13 +807,13 @@ function renderForum(box, ch, r, makeRow, reacts) {
   for (const m of r.messages) if (m.thread) { if (!replies.has(m.thread)) replies.set(m.thread, []); replies.get(m.thread).push(m); }
   const open = posts.find((p) => p.seq === forumView[ch.id]);
   if (!open) delete forumView[ch.id];
-  const key = JSON.stringify([open ? open.seq : 0, r.messages.map((m) => [m.seq, reacts.get(m.seq) || null])]);
+  const key = JSON.stringify([open ? open.seq : 0, r.messages.map((m) => [m.seq, m.body, m.edited_at || 0, reacts.get(m.seq) || null])]);
   const bar = $("#forum-bar");
   const barKey = open ? `post:${open.seq}` : "list";
   if (bar && bar.dataset.view !== barKey) {
     bar.dataset.view = barKey;
     const { sp } = current();
-    const canPost = !(ch.post_rule === "admins" && !isAdmin(sp));
+    const canPost = !(ch.post_rule === "admins" && !hasPerm(sp, "post_announcements"));
     if (open) {
       bar.innerHTML = canPost ? `<div class="compose-row"><textarea id="forum-reply" placeholder="Reply (Enter to send, Shift+Enter for a new line)" maxlength="8000"></textarea></div>` : `<p class="muted read-only">${ic("lock")} Only admins can reply in this channel.</p>`;
       const t = $("#forum-reply");
@@ -847,6 +879,7 @@ function renderForum(box, ch, r, makeRow, reacts) {
     card.dataset.ctxMsg = "1";
     card.dataset.seq = p.seq;
     card.dataset.sender = p.sender;
+    card.dataset.body = p.body;
     card.dataset.postCard = "1";
     const prof = profileOf(p.sender);
     const t = document.createElement("b");
@@ -880,16 +913,25 @@ function meBar() {
   const dot = st === "invisible" ? "offline" : st;
   return `<button class="me-bar" id="me-bar" title="Set your status"><span class="dot ${dot}"></span><span class="grow"><b>${esc(h.username || "")}</b><small>${esc(h.status_text || STATUS_WORDS[st])}</small></span>▾</button>`;
 }
+function spotifyHTML(sp) {
+  if (!sp?.title) return "";
+  const label = sp.artist ? `${sp.title} — ${sp.artist}` : sp.title;
+  return `<span class="spotify-act" title="Listening on Spotify">${ic("music")} <span>${esc(label)}</span>${sp.track_id ? `<button type="button" class="ghost" data-listen="${esc(sp.track_id)}">Listen along</button>` : ""}</span>`;
+}
 function renderMembers(sp) {
   const el = $("#members");
   if (!sp || !state.showMembers) { el.classList.add("hidden"); return; }
   el.classList.remove("hidden");
-  const rank = { owner: 0, admin: 1, member: 2 };
-  const sorted = [...sp.members].sort((a, b) => rank[a.role] - rank[b.role] || a.username.localeCompare(b.username));
+  const roles = sp.roles || [{ name: "owner" }, { name: "admin" }, { name: "member" }];
+  const roleIdx = new Map(roles.map((r, i) => [r.name, i]));
+  const sorted = [...sp.members].sort((a, b) => (roleIdx.get(a.role) ?? 99) - (roleIdx.get(b.role) ?? 99) || a.username.localeCompare(b.username));
   const on = sorted.filter((m) => m.presence !== "offline"), off = sorted.filter((m) => m.presence === "offline");
-  const row = (m) => `<div class="member ${m.presence}" title="${esc(STATUS_WORDS[m.presence] || m.presence)}${m.status_text ? " · " + esc(m.status_text) : ""}">
-      <span class="av-wrap" data-avatar-user="${esc(m.username)}">${avatarHTML(m.username)}<span class="dot ${esc(m.presence)}"></span></span><span class="grow"><span class="mline"><span class="mname" ${profileOf(m.username).color ? `style="color:${esc(profileOf(m.username).color)}"` : ""}>${esc(profileOf(m.username).name || m.username)}</span>${m.role === "owner" ? '<span class="badge" title="Owner">' + ic("crown") + '</span>' : m.role === "admin" ? '<span class="badge" title="Admin">' + ic("shield") + '</span>' : ""}</span>
-      <small>${profileOf(m.username).name && profileOf(m.username).name !== m.username ? "@" + esc(m.username) + (m.status_text ? " · " : "") : ""}${esc(m.status_text || "")}</small>${profileOf(m.username).playing && m.presence !== "offline" ? `<small class="playing" title="Playing ${esc(profileOf(m.username).playing)}">${ic("gamepad")} ${esc(profileOf(m.username).playing)}</small>` : ""}</span></div>`;
+  const row = (m) => {
+    const prof = profileOf(m.username);
+    return `<div class="member ${m.presence}" title="${esc(STATUS_WORDS[m.presence] || m.presence)}${m.status_text ? " · " + esc(m.status_text) : ""}">
+      <span class="av-wrap" data-avatar-user="${esc(m.username)}">${avatarHTML(m.username)}<span class="dot ${esc(m.presence)}"></span></span><span class="grow"><span class="mline"><span class="mname" ${prof.color ? `style="color:${esc(prof.color)}"` : ""}>${esc(prof.name || m.username)}</span>${m.role === "owner" ? '<span class="badge" title="Owner">' + ic("crown") + '</span>' : m.role === "admin" ? '<span class="badge" title="Admin">' + ic("shield") + '</span>' : ""}</span>
+      <small>${prof.name && prof.name !== m.username ? "@" + esc(m.username) + (m.status_text ? " · " : "") : ""}${esc(m.status_text || "")}</small>${prof.playing && m.presence !== "offline" ? `<small class="playing" title="Playing ${esc(prof.playing)}">${ic("gamepad")} ${esc(prof.playing)}</small>` : ""}${m.presence !== "offline" ? spotifyHTML(prof.spotify) : ""}</span></div>`;
+  };
   el.innerHTML = `<h4>Online — ${on.length}</h4>${on.map(row).join("")}<h4>Offline — ${off.length}</h4>${off.map(row).join("")}`;
 }
 document.addEventListener("click", (e) => {
@@ -1391,15 +1433,35 @@ function confirmBox(text, okLabel, typed) {
 const manage = (method, path, body) => api("/api/manage", { server: state.sel.server, method, path, body });
 const fmtDate = (t) => new Date(t * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 
+const PERM_LABELS = [
+  ["manage_community", "Manage community", "Edit community name, description, icon and banner"],
+  ["manage_channels", "Manage channels", "Create, edit, reorder and delete channels and categories"],
+  ["manage_roles", "Manage roles", "Create, edit and delete custom roles, and assign them"],
+  ["kick_members", "Remove members", "Kick members from the community"],
+  ["ban_members", "Ban members", "Ban and unban members"],
+  ["manage_invites", "Manage invites", "View and revoke any member's invites"],
+  ["post_announcements", "Post in announcements", "Post in announcement and read-only channels"],
+  ["edit_any_message", "Edit any message", "Edit other people's messages (otherwise only your own)"],
+  ["delete_any_message", "Delete any message", "Delete other people's messages (otherwise only your own)"],
+];
+
 function openSettings(tab) {
   const { sp } = current();
   if (!sp) return;
-  const admin = sp.your_role === "owner" || sp.your_role === "admin";
-  const tabs = [["overview", "Overview"], ...(admin ? [["channels", "Channels"]] : []), ["members", "Members"], ...(admin ? [["bans", "Bans"]] : []), ["invites", "Invites"]];
+  const admin = hasPerm(sp, "manage_community") || hasPerm(sp, "manage_channels");
+  const tabs = [
+    ["overview", "Overview"],
+    ...(hasPerm(sp, "manage_channels") ? [["channels", "Channels"]] : []),
+    ["members", "Members"],
+    ...(hasPerm(sp, "manage_roles") ? [["roles", "Roles"]] : []),
+    ...(hasPerm(sp, "ban_members") ? [["bans", "Bans"]] : []),
+    ["invites", "Invites"],
+  ];
+  if (!tabs.some(([k]) => k === tab)) tab = "overview";
   $("#set-title").textContent = `${sp.name}: settings`;
   $("#set-tabs").innerHTML = tabs.map(([k, l]) => `<button type="button" data-tab="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("");
   if (!$("#settings").open) $("#settings").showModal();
-  ({ overview: tabOverview, channels: tabChannels, members: tabMembers, bans: tabBans, invites: tabInvites })[tab](sp, admin);
+  ({ overview: tabOverview, channels: tabChannels, members: tabMembers, roles: tabRoles, bans: tabBans, invites: tabInvites })[tab](sp, admin);
 }
 $("#set-close").onclick = () => $("#settings").close();
 $("#set-tabs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b) openSettings(b.dataset.tab); };
@@ -1408,23 +1470,24 @@ async function after(tab, fn) {
   catch (e) { toast(e.message, true); }
 }
 
-function tabOverview(sp, admin) {
+function tabOverview(sp) {
   const body = $("#set-body");
   const owner = sp.your_role === "owner";
+  const canEdit = hasPerm(sp, "manage_community");
   body.innerHTML = `<div class="row" style="align-items:flex-start;gap:16px">
       <div class="icon-preview">${iconHTML(sp)}</div>
       <div style="flex:1">
-        <label>Name<input id="s-name" maxlength="64" value="${esc(sp.name)}" ${admin ? "" : "disabled"}></label>
-        <label>Description<textarea id="s-desc" class="desc" maxlength="500" ${admin ? "" : "disabled"}>${esc(sp.description || "")}</textarea></label>
+        <label>Name<input id="s-name" maxlength="64" value="${esc(sp.name)}" ${canEdit ? "" : "disabled"}></label>
+        <label>Description<textarea id="s-desc" class="desc" maxlength="500" ${canEdit ? "" : "disabled"}>${esc(sp.description || "")}</textarea></label>
       </div></div>
-    ${admin ? `<div class="s-banner"><span class="cc-banner tone0">${bannerHTML(sp)}</span><div><b>Banner</b><p class="muted">Shown on your community's card on everyone's home page. A wide picture works best (up to 512 KiB).</p>
+    ${canEdit ? `<div class="s-banner"><span class="cc-banner tone0">${bannerHTML(sp)}</span><div><b>Banner</b><p class="muted">Shown on your community's card on everyone's home page. A wide picture works best (up to 512 KiB).</p>
       <div class="row"><button type="button" class="ghost" id="s-banner">Change banner…</button>${sp.has_banner ? '<button type="button" class="ghost" id="s-banner-rm">Remove banner</button>' : ""}</div></div></div>` : ""}
-    ${admin ? `<div class="row end"><button type="button" class="ghost" id="s-icon">Change icon…</button>${sp.has_icon ? '<button type="button" class="ghost" id="s-icon-rm">Remove icon</button>' : ""}<button type="button" class="primary" id="s-save">Save</button></div>` : ""}
+    ${canEdit ? `<div class="row end"><button type="button" class="ghost" id="s-icon">Change icon…</button>${sp.has_icon ? '<button type="button" class="ghost" id="s-icon-rm">Remove icon</button>' : ""}<button type="button" class="primary" id="s-save">Save</button></div>` : ""}
     <p class="muted" style="margin-top:18px">Community names, descriptions, icons, banners, channel names and topics are visible to the server. Messages are not.</p>
     <div class="row end" style="margin-top:18px">
       ${owner ? '<button type="button" class="danger" id="s-delete">Delete community…</button>' : '<button type="button" class="danger" id="s-leave">Leave community</button>'}
     </div>`;
-  if (admin) {
+  if (canEdit) {
     $("#s-save").onclick = () => after("overview", () => manage("PATCH", `/v1/communities/${sp.id}`, { name: $("#s-name").value, description: $("#s-desc").value }));
     $("#s-icon").onclick = () => $("#icon-file").click();
     $("#icon-file").onchange = async (e) => {
@@ -1559,16 +1622,81 @@ function tabChannels(sp) {
   };
 }
 
-function tabMembers(sp, admin) {
+function tabRoles(sp) {
   const owner = sp.your_role === "owner";
-  const rank = { owner: 0, admin: 1, member: 2 };
-  const list = [...sp.members].sort((a, b) => rank[a.role] - rank[b.role] || a.username.localeCompare(b.username));
+  const roles = sp.roles || [
+    { name: "owner", color: "", builtin: true, permissions: Object.fromEntries(PERM_LABELS.map(([k]) => [k, true])) },
+    { name: "admin", color: "", builtin: true, permissions: Object.fromEntries(PERM_LABELS.map(([k]) => [k, true])) },
+    { name: "member", color: "", builtin: true, permissions: {} },
+  ];
+  const editRoleDialog = (role) => {
+    const isNew = !role;
+    const r = role || { name: "", color: "", builtin: false, permissions: {} };
+    const canName = !r.builtin;
+    const checks = PERM_LABELS.map(([k, label, hint]) => {
+      const disabled = (!owner && k === "manage_roles") ? "disabled" : "";
+      return `<label class="pick" title="${esc(hint)}"><input type="checkbox" name="perm_${k}" ${r.permissions?.[k] ? "checked" : ""} ${disabled}><span><b>${esc(label)}</b><br><small class="muted">${esc(hint)}</small></span></label>`;
+    }).join("");
+    ask(isNew ? "New role" : `Edit role: ${r.name}`, `
+      <label>Role name<input name="name" maxlength="32" value="${esc(r.name)}" ${canName ? "required" : "disabled"} placeholder="e.g. moderator"></label>
+      <label>Colour (optional)<input name="color" type="text" maxlength="7" value="${esc(r.color || "")}" placeholder="#7c5cff"></label>
+      <h4>Permissions</h4><div class="pick-list">${checks}</div>
+    `, isNew ? "Create" : "Save", async (f) => {
+      const permissions = {};
+      for (const [k] of PERM_LABELS) permissions[k] = !!f.get("perm_" + k);
+      const color = String(f.get("color") || "").trim();
+      if (isNew) {
+        await after("roles", () => manage("POST", `/v1/communities/${sp.id}/roles`, { name: f.get("name"), color, permissions }));
+      } else {
+        const body = { color, permissions };
+        if (canName) body.new_name = f.get("name");
+        await after("roles", () => manage("PATCH", `/v1/communities/${sp.id}/roles/${encodeURIComponent(r.name)}`, body));
+      }
+    });
+  };
+  $("#set-body").innerHTML = `<p class="muted">Roles control what members can do. Users can only edit or delete their own messages unless their role allows otherwise.</p>`
+    + roles.map((r) => {
+      const enabledCount = PERM_LABELS.filter(([k]) => r.permissions?.[k]).length;
+      const canEdit = r.name !== "owner" && (r.name !== "admin" || owner);
+      return `<div class="set-row" data-role="${esc(r.name)}">
+        <div class="grow"><b ${r.color ? `style="color:${esc(r.color)}"` : ""}>${esc(r.name)}</b> ${r.builtin ? '<small class="muted">(built-in)</small>' : ""}<br><small class="muted">${r.name === "owner" ? "All permissions" : `${enabledCount} of ${PERM_LABELS.length} permissions`}</small></div>
+        ${canEdit ? '<button type="button" data-r-act="edit">Edit…</button>' : ""}
+        ${!r.builtin ? '<button type="button" class="danger" data-r-act="delete">Delete</button>' : ""}
+      </div>`;
+    }).join("")
+    + `<div class="row end"><button type="button" class="primary" id="new-role">New role</button></div>`;
+  $("#new-role").onclick = () => editRoleDialog(null);
+  $("#set-body").onclick = async (e) => {
+    const b = e.target.closest("[data-r-act]");
+    if (!b) return;
+    const name = b.closest("[data-role]").dataset.role;
+    const r = roles.find((x) => x.name === name);
+    if (b.dataset.rAct === "edit" && r) editRoleDialog(r);
+    if (b.dataset.rAct === "delete" && (await confirmBox(`Delete role "${name}"? Members with this role will become members.`, "Delete role"))) {
+      after("roles", () => manage("DELETE", `/v1/communities/${sp.id}/roles/${encodeURIComponent(name)}`));
+    }
+  };
+}
+
+function tabMembers(sp) {
+  const owner = sp.your_role === "owner";
+  const canRoles = hasPerm(sp, "manage_roles");
+  const canKick = hasPerm(sp, "kick_members");
+  const canBan = hasPerm(sp, "ban_members");
+  const roles = sp.roles || [{ name: "owner" }, { name: "admin" }, { name: "member" }];
+  const roleMap = new Map(roles.map((r, i) => [r.name, { ...r, idx: i }]));
+  const assignable = roles.filter((r) => r.name !== "owner" && (r.name !== "admin" || owner));
+  const list = [...sp.members].sort((a, b) => (roleMap.get(a.role)?.idx ?? 99) - (roleMap.get(b.role)?.idx ?? 99) || a.username.localeCompare(b.username));
   $("#set-body").innerHTML = list.map((m) => {
     const me = m.username === sp.me;
-    const canRemove = !me && (owner || (admin && m.role === "member"));
-    return `<div class="set-row" data-user="${esc(m.username)}"><div class="grow"><b>${esc(m.username)}</b> ${me ? "<small>(you)</small>" : ""}<br><small>${esc(m.role)} · ${m.devices.length} device${m.devices.length === 1 ? "" : "s"}</small></div>
-      ${owner && !me && m.role !== "owner" ? `<select data-m-act="role"><option value="member" ${m.role === "member" ? "selected" : ""}>Member</option><option value="admin" ${m.role === "admin" ? "selected" : ""}>Admin</option></select><button type="button" data-m-act="transfer">Make owner…</button>` : ""}
-      ${canRemove ? '<button type="button" data-m-act="kick">Remove</button><button type="button" class="danger" data-m-act="ban">Ban</button>' : ""}</div>`;
+    const canAssign = canRoles && !me && m.role !== "owner" && (m.role !== "admin" || owner);
+    const canMod = !me && (owner || (m.role !== "owner" && m.role !== "admin"));
+    const rc = roleMap.get(m.role)?.color;
+    return `<div class="set-row" data-user="${esc(m.username)}"><div class="grow"><b>${esc(m.username)}</b> ${me ? "<small>(you)</small>" : ""}<br><small><span ${rc ? `style="color:${esc(rc)}"` : ""}>${esc(m.role)}</span> · ${m.devices.length} device${m.devices.length === 1 ? "" : "s"}</small></div>
+      ${canAssign ? `<select data-m-act="role">${assignable.map((r) => `<option value="${esc(r.name)}" ${m.role === r.name ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select>` : ""}
+      ${owner && !me && m.role !== "owner" ? '<button type="button" data-m-act="transfer">Make owner…</button>' : ""}
+      ${canMod && canKick ? '<button type="button" data-m-act="kick">Remove</button>' : ""}
+      ${canMod && canBan ? '<button type="button" class="danger" data-m-act="ban">Ban</button>' : ""}</div>`;
   }).join("");
   $("#set-body").onchange = (e) => {
     const sel = e.target.closest('[data-m-act="role"]');
@@ -1879,6 +2007,8 @@ document.addEventListener("click", (e) => {
   if (w) return watchShare(Number(w.dataset.watch), !voice.call?.watching.includes(Number(w.dataset.watch)));
   const cb = e.target.closest("[data-call]");
   if (cb) return callAction(cb.dataset.call);
+  const ls = e.target.closest("[data-listen]");
+  if (ls) { api("/api/open-spotify", { track_id: ls.dataset.listen }).catch((err) => toast(err.message, true)); return; }
   if (e.target.closest("#add-community")) return addDialog();
   const a = e.target.closest("[data-act]");
   if (!a) return;
@@ -1905,13 +2035,14 @@ async function listen() {
           try { ev = JSON.parse(line); } catch { continue; }
           if (ev.type === "state") { clearTimeout(listen.reload); listen.reload = setTimeout(loadState, 150); }
           else if (ev.type === "voice") setTimeout(pollVoice, 300);
-          else if (ev.type === "game-started") gameStarted(ev.title);
+          else if (ev.type === "game-started") gameStarted(ev.title, ev.emulated);
           else if (ev.type === "mention") {
             const here = ev.server === state.sel.server && ev.channel === state.sel.channel && !voice.view && !state.home && document.visibilityState === "visible";
             if (here) clearMentions(ev.server, ev.channel);
             else { state.mentions[`${ev.server}|${ev.channel}`] = (state.mentions[`${ev.server}|${ev.channel}`] || 0) + 1; render(); toast(`${profileOf(ev.from, ev.server).name || ev.from} mentioned you`); }
           }
           else if (ev.type === "theme") applyTheme(ev.data);
+          else if (ev.type === "call-app") handleCallApp(ev.data);
           else if (ev.type === "profiles") { forgetAvatars(ev.server); loadProfiles(ev.server).then(render); }
           else if (ev.type === "messages" && ev.server === state.sel.server && ev.channels.includes(state.sel.channel)) loadMessages();
         }
@@ -1963,6 +2094,7 @@ function renderVoice() {
       <button type="button" data-call="deafen" class="${call.deafened ? "active" : ""}" title="${call.deafened ? "Undeafen" : "Deafen (hear no one, and mute)"}">${ic(call.deafened ? "headphones-off" : "headphones")}</button>
       <button type="button" data-call="camera" class="${call.camera ? "active share-on" : ""}" title="${call.camera ? "Turn your camera off" : "Turn your camera on"}">${ic(call.camera ? "camera" : "camera-off")}</button>
       <button type="button" data-call="share" class="${call.sharing ? "active share-on" : ""}" title="${call.sharing ? "Stop sharing your screen" : "Share your screen"}">${ic("screen")}</button>
+      <button type="button" data-call="apps" class="${callApp.kind ? "active share-on" : ""}" title="Call apps (YouTube, Jellyfin, Play Together)">${ic("tv")}</button>
       <button type="button" data-call="sound" title="Sound and sharing settings">${ic("settings")}</button>
       <button type="button" data-call="leave" class="leave" title="Leave the call">${ic("call-end")}</button>
     </div></div>`);
@@ -1993,6 +2125,7 @@ async function joinVoice(id) {
 async function callAction(act) {
   const c = voice.call;
   if (act === "sound") return soundDialog();
+  if (act === "apps") return callAppsDialog();
   if (!c) return;
   try {
     if (act === "share") {
@@ -2016,6 +2149,7 @@ async function callAction(act) {
     if (act === "leave") {
       // Gone from the screen at once; the call closes in the background.
       voice.call = null; voice.view = false; voice.camsOn = false;
+      resetCallApp();
       renderVoice(); renderStage();
       await api("/api/voice/leave", {});
     }
@@ -2026,7 +2160,7 @@ async function callAction(act) {
 }
 
 // A game started (Lodestone told Beacon): offer to share it if you're in a call, or share it at once.
-function gameStarted(title) {
+function gameStarted(title, emulated) {
   const c = voice.call;
   const mode = voice.audio?.settings?.game_share || "ask";
   if (!c || c.sharing || mode === "off") return;
@@ -2034,9 +2168,11 @@ function gameStarted(title) {
   if (mode === "auto") { toast(`Sharing ${title}…`); return callAction("share"); }
   const bar = document.createElement("div");
   bar.className = "game-offer";
-  bar.innerHTML = `<span>🎮 You started <b>${esc(title)}</b>. Share it with the call?</span><button type="button" class="primary" data-go>Share it</button><button type="button" class="ghost" data-no>Not now</button>`;
+  bar.innerHTML = `<span>🎮 You started <b>${esc(title)}</b>. Share it with the call?</span>${emulated ? '<button type="button" class="primary" data-play>Play together</button>' : ""}<button type="button" class="${emulated ? "ghost" : "primary"}" data-go>Share it</button><button type="button" class="ghost" data-no>Not now</button>`;
   document.body.appendChild(bar);
   const done = () => bar.remove();
+  const playBtn = bar.querySelector("[data-play]");
+  if (playBtn) playBtn.onclick = () => { done(); startPlayTogether(title); };
   bar.querySelector("[data-go]").onclick = () => { done(); callAction("share"); };
   bar.querySelector("[data-no]").onclick = () => { done(); voice.preferWindow = null; };
   setTimeout(done, 30000);
@@ -2237,6 +2373,557 @@ function updateShareBanner() {
   const name = (p) => esc(profileOf(p.username).name || p.username);
   setHTML(el, sharers.map((p) => `<span class="sb-item">${ic("screen")}<span><b>${name(p)}</b> is sharing their screen</span><button type="button" class="primary" data-watch="${p.slot}">Watch</button></span>`).join(""));
 }
+// ---------- Call Apps (YouTube, Jellyfin, Play Together) ----------
+const callApp = {
+  kind: "", // "", "youtube", "jellyfin", "emu"
+  host: "",
+  id: "",
+  title: "",
+  playing: false,
+  time: 0,
+  updatedAt: 0,
+  volume: 80,
+  hidden: false,
+  // Jellyfin-specific
+  jfItem: null,
+  jfSubIndex: -1,
+  // Emulator Play Together-specific
+  emuPlayers: {}, // username -> slot (2..4)
+  emuMySlot: 0,
+  emuCaptureKeys: false,
+};
+let ytTimer = null;
+
+function resetCallApp() {
+  clearInterval(ytTimer);
+  ytTimer = null;
+  Object.assign(callApp, { kind: "", host: "", id: "", title: "", playing: false, time: 0, updatedAt: 0, hidden: false, jfItem: null, jfSubIndex: -1, emuPlayers: {}, emuMySlot: 0, emuCaptureKeys: false });
+}
+
+function callAppTitle() {
+  if (callApp.kind === "youtube") return "YouTube";
+  if (callApp.kind === "jellyfin") return callApp.title || "Jellyfin";
+  if (callApp.kind === "emu") return callApp.title || "Play Together";
+  return "App";
+}
+
+function parseYouTubeId(raw) {
+  const s = String(raw || "").trim();
+  if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+  try {
+    const u = new URL(s);
+    if (u.hostname.includes("youtu.be")) {
+      const id = u.pathname.replace(/^\//, "").split("/")[0];
+      if (/^[A-Za-z0-9_-]{11}$/.test(id)) return id;
+    }
+    const v = u.searchParams.get("v");
+    if (v && /^[A-Za-z0-9_-]{11}$/.test(v)) return v;
+    const m = u.pathname.match(/\/(?:embed|shorts|live)\/([A-Za-z0-9_-]{11})/);
+    if (m) return m[1];
+  } catch {}
+  return null;
+}
+
+function sendCallApp(payload) {
+  return api("/api/voice/app", payload).catch(() => {});
+}
+
+function myCallUsername() {
+  return voice.call?.participants?.find((p) => p.me)?.username || current().sp?.me || "";
+}
+
+function callAppsDialog() {
+  if (!voice.call) return toast("Join a voice channel first", true);
+  ask("Call apps", `
+    <p class="muted">Watch or play together in this call, end-to-end encrypted.</p>
+    <div class="pick-list">
+      <button type="button" class="pick" id="app-yt"><span><b>📺 YouTube Watch Together</b><br><small class="muted">Watch a YouTube video in sync with everyone in the call</small></span></button>
+      <button type="button" class="pick" id="app-jf"><span><b>🎬 Jellyfin Watch Together</b><br><small class="muted">Stream from your Jellyfin server with per-user volume and subtitles</small></span></button>
+      <button type="button" class="pick" id="app-emu"><span><b>🎮 Play Together (Emulator)</b><br><small class="muted">Share your emulator game and let friends send controller/keyboard input as P2–P4</small></span></button>
+    </div>
+  `, null);
+  $("#app-yt").onclick = () => {
+    $("#dlg").close();
+    ask("YouTube Watch Together", `<label>YouTube link or video ID<input name="url" required placeholder="https://www.youtube.com/watch?v=..."></label>`, "Start", async (f) => {
+      const id = parseYouTubeId(f.get("url"));
+      if (!id) throw new Error("Paste a valid YouTube link or 11-character video ID");
+      const me = myCallUsername();
+      Object.assign(callApp, { kind: "youtube", host: me, id, playing: true, time: 0, updatedAt: Date.now(), hidden: false });
+      voice.view = true;
+      await sendCallApp({ app: "youtube", action: "start", host: me, id, playing: true, time: 0 });
+      renderStage();
+      renderVoice();
+    });
+  };
+  $("#app-jf").onclick = () => { $("#dlg").close(); jellyfinDialog(); };
+  $("#app-emu").onclick = () => { $("#dlg").close(); startPlayTogether(); };
+}
+
+function ytCmd(func, args = []) {
+  const f = $("#yt-frame");
+  if (!f?.contentWindow) return;
+  f.contentWindow.postMessage(JSON.stringify({ event: "command", func, args }), "*");
+}
+
+function mountCallAppStage() {
+  const box = $("#call-app-stage");
+  if (!box) return;
+  const me = myCallUsername();
+  const isHost = callApp.host === me;
+  if (callApp.kind === "youtube") {
+    box.innerHTML = `
+      <div class="app-bar">
+        <b>📺 YouTube Watch Together</b> <small class="muted">hosted by ${esc(profileOf(callApp.host).name || callApp.host)}</small>
+        <span class="grow"></span>
+        <label class="app-vol" title="Your volume"><span>${ic("volume")}</span><input type="range" id="app-vol" min="0" max="100" value="${callApp.volume}"></label>
+        ${isHost ? `
+          <button type="button" class="ghost" id="yt-toggle">${callApp.playing ? "Pause" : "Play"}</button>
+          <button type="button" class="ghost" id="yt-change">Change video</button>
+          <button type="button" class="danger" id="yt-stop">Stop</button>
+        ` : `<button type="button" class="ghost" id="app-hide">Hide</button>`}
+      </div>
+      <div class="app-video-wrap"><iframe id="yt-frame" src="https://www.youtube-nocookie.com/embed/${esc(callApp.id)}?enablejsapi=1&rel=0&playsinline=1&autoplay=${callApp.playing ? 1 : 0}&start=${Math.floor(callApp.time || 0)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>`;
+    $("#app-vol").oninput = (e) => {
+      callApp.volume = Number(e.target.value);
+      ytCmd("setVolume", [callApp.volume]);
+    };
+    const hideBtn = $("#app-hide");
+    if (hideBtn) hideBtn.onclick = () => { callApp.hidden = true; renderStage(); };
+    if (isHost) {
+      $("#yt-toggle").onclick = () => {
+        callApp.playing = !callApp.playing;
+        callApp.updatedAt = Date.now();
+        ytCmd(callApp.playing ? "playVideo" : "pauseVideo");
+        $("#yt-toggle").textContent = callApp.playing ? "Pause" : "Play";
+        sendCallApp({ app: "youtube", action: "sync", host: me, id: callApp.id, playing: callApp.playing, time: callApp.time });
+      };
+      $("#yt-change").onclick = () => {
+        ask("Change YouTube video", `<label>YouTube link or video ID<input name="url" required placeholder="https://www.youtube.com/watch?v=..."></label>`, "Play", async (f) => {
+          const id = parseYouTubeId(f.get("url"));
+          if (!id) throw new Error("Paste a valid YouTube link or video ID");
+          Object.assign(callApp, { id, playing: true, time: 0, updatedAt: Date.now() });
+          await sendCallApp({ app: "youtube", action: "start", host: me, id, playing: true, time: 0 });
+          renderStage();
+        });
+      };
+      $("#yt-stop").onclick = async () => {
+        await sendCallApp({ app: "youtube", action: "stop", host: me });
+        resetCallApp();
+        renderStage();
+        renderVoice();
+      };
+      clearInterval(ytTimer);
+      ytTimer = setInterval(() => {
+        if (callApp.kind !== "youtube" || callApp.host !== me) return clearInterval(ytTimer);
+        if (callApp.playing) callApp.time += 2;
+        sendCallApp({ app: "youtube", action: "sync", host: me, id: callApp.id, playing: callApp.playing, time: callApp.time });
+      }, 2000);
+    } else {
+      sendCallApp({ app: "youtube", action: "ask-sync" });
+    }
+    setTimeout(() => { ytCmd("setVolume", [callApp.volume]); }, 1200);
+  } else if (callApp.kind === "jellyfin") {
+    mountJellyfinStage(box, isHost, me);
+  } else if (callApp.kind === "emu") {
+    mountEmuStage(box, isHost, me);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (!String(e.origin).includes("youtube")) return;
+  try {
+    const d = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
+    if (d?.event === "infoDelivery" && d.info && callApp.kind === "youtube" && callApp.host === myCallUsername()) {
+      if (typeof d.info.currentTime === "number") callApp.time = d.info.currentTime;
+      if (typeof d.info.playerState === "number") {
+        const playing = d.info.playerState === 1;
+        if (playing !== callApp.playing && (d.info.playerState === 1 || d.info.playerState === 2)) {
+          callApp.playing = playing;
+          const t = $("#yt-toggle");
+          if (t) t.textContent = playing ? "Pause" : "Play";
+          sendCallApp({ app: "youtube", action: "sync", host: callApp.host, id: callApp.id, playing, time: callApp.time });
+        }
+      }
+    }
+  } catch {}
+});
+
+function handleCallApp(d) {
+  if (!voice.call || !d?.app) return;
+  const me = myCallUsername();
+  if (d.app === "youtube") {
+    if (d.action === "stop") {
+      if (callApp.kind === "youtube") { resetCallApp(); renderStage(); renderVoice(); }
+      return;
+    }
+    if (d.action === "ask-sync") {
+      if (callApp.kind === "youtube" && callApp.host === me) {
+        sendCallApp({ app: "youtube", action: "sync", host: me, id: callApp.id, playing: callApp.playing, time: callApp.time });
+      }
+      return;
+    }
+    if (d.host === me) return;
+    const needMount = callApp.kind !== "youtube" || callApp.id !== d.id || callApp.host !== d.host;
+    callApp.kind = "youtube";
+    callApp.host = d.host || "";
+    callApp.id = d.id || "";
+    callApp.playing = !!d.playing;
+    callApp.time = Number(d.time || 0);
+    callApp.updatedAt = Date.now();
+    if (d.action === "start") { callApp.hidden = false; voice.view = true; }
+    if (needMount) { renderStage(); renderVoice(); return; }
+    if (!callApp.hidden) {
+      ytCmd(callApp.playing ? "playVideo" : "pauseVideo");
+      if (typeof d.time === "number" && Math.abs((callApp._lastSeek || 0) - d.time) > 3) {
+        ytCmd("seekTo", [d.time, true]);
+        callApp._lastSeek = d.time;
+      }
+    }
+  } else if (d.app === "jellyfin") {
+    handleJellyfinApp(d, me);
+  } else if (d.app === "emu") {
+    handleEmuApp(d, me);
+  }
+}
+
+function fmtSec(s) {
+  s = Math.max(0, Math.floor(s || 0));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return (h ? `${h}:${String(m).padStart(2, "0")}:` : `${m}:`) + String(sec).padStart(2, "0");
+}
+
+async function jellyfinDialog() {
+  let cfg;
+  try { cfg = await api("/api/jellyfin/config"); } catch (e) { return toast(e.message, true); }
+  if (!cfg.connected) {
+    ask("Sign in to Jellyfin", `
+      <p class="muted">Connect to your Jellyfin server to watch movies and shows together in this call.</p>
+      <label>Server URL<input name="url" required placeholder="https://jellyfin.example"></label>
+      <label>Username<input name="username" required autocomplete="username"></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password"></label>
+    `, "Connect", async (f) => {
+      await api("/api/jellyfin/login", { url: f.get("url"), username: f.get("username"), password: f.get("password") });
+      setTimeout(jellyfinDialog, 50);
+    });
+    return;
+  }
+  ask("Jellyfin Watch Together", `
+    <div class="row" style="margin-bottom:8px">
+      <span class="grow muted">Signed in as <b>${esc(cfg.username)}</b> on ${esc(cfg.url)}</span>
+      <button type="button" class="ghost" id="jf-logout">Sign out</button>
+    </div>
+    <div class="row" style="margin-bottom:8px"><input id="jf-search" placeholder="Search movies & episodes…" class="grow"><button type="button" class="ghost" id="jf-go">Search</button></div>
+    <div id="jf-list" class="pick-list"><p class="muted">Loading library…</p></div>
+  `, null);
+  $("#jf-logout").onclick = async () => {
+    await fetch("/api/jellyfin/config", { method: "DELETE", headers: { "x-beacon-token": TOKEN } });
+    $("#dlg").close();
+    jellyfinDialog();
+  };
+  const loadItems = async (q = "") => {
+    const list = $("#jf-list");
+    if (!list) return;
+    list.innerHTML = '<p class="muted">Loading…</p>';
+    try {
+      const r = await api(`/api/jellyfin/items?q=${encodeURIComponent(q)}`);
+      if (!r.items.length) { list.innerHTML = '<p class="muted">No items found.</p>'; return; }
+      list.innerHTML = r.items.map((it, i) => {
+        const sub = it.series ? `${it.series}${it.season != null ? ` S${it.season}E${it.episode ?? ""}` : ""} · ` : "";
+        return `<button type="button" class="pick" data-jf-idx="${i}"><span><b>${esc(it.name)}</b><br><small class="muted">${esc(sub)}${fmtSec(it.duration)}</small></span></button>`;
+      }).join("");
+      list.onclick = async (e) => {
+        const b = e.target.closest("[data-jf-idx]");
+        if (!b) return;
+        const it = r.items[Number(b.dataset.jfIdx)];
+        if (!it) return;
+        $("#dlg").close();
+        const me = myCallUsername();
+        const title = it.series ? `${it.series} — ${it.name}` : it.name;
+        const jfItem = { url: r.url, token: r.token, id: it.id, source: it.source, title, duration: it.duration || 0, subtitles: it.subtitles || [] };
+        Object.assign(callApp, { kind: "jellyfin", host: me, id: it.id, title, playing: true, time: 0, updatedAt: Date.now(), hidden: false, jfItem, jfSubIndex: -1 });
+        voice.view = true;
+        await sendCallApp({ app: "jellyfin", action: "start", host: me, item: jfItem, playing: true, time: 0 });
+        renderStage();
+        renderVoice();
+      };
+    } catch (e) { list.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  };
+  $("#jf-go").onclick = () => loadItems($("#jf-search").value);
+  $("#jf-search").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); loadItems($("#jf-search").value); } };
+  loadItems();
+}
+
+function mountJellyfinStage(box, isHost, me) {
+  const it = callApp.jfItem;
+  if (!it) return;
+  const qs = `url=${encodeURIComponent(it.url)}&item=${encodeURIComponent(it.id)}&source=${encodeURIComponent(it.source)}&token=${encodeURIComponent(it.token)}&t=${encodeURIComponent(TOKEN)}`;
+  const subOpts = `<option value="-1">Subtitles: Off</option>` + (it.subtitles || []).map((s) => `<option value="${s.index}" ${callApp.jfSubIndex === s.index ? "selected" : ""}>${esc(s.title)}</option>`).join("");
+  box.innerHTML = `
+    <div class="app-bar">
+      <b>🎬 ${esc(it.title)}</b> <small class="muted">hosted by ${esc(profileOf(callApp.host).name || callApp.host)}</small>
+      <span class="grow"></span>
+      <select id="jf-sub" title="Your subtitles">${subOpts}</select>
+      <label class="app-vol" title="Your volume"><span>${ic("volume")}</span><input type="range" id="app-vol" min="0" max="100" value="${callApp.volume}"></label>
+      ${isHost ? `<button type="button" class="ghost" id="jf-pick">Change</button><button type="button" class="danger" id="jf-stop">Stop</button>` : `<button type="button" class="ghost" id="app-hide">Hide</button>`}
+    </div>
+    <div class="app-video-wrap"><video id="jf-video" src="/api/jellyfin/stream?${qs}" playsinline ${callApp.playing ? "autoplay" : ""} crossorigin="anonymous"></video></div>
+    <div class="jf-controls">
+      ${isHost ? `<button type="button" class="ghost" id="jf-play">${callApp.playing ? "Pause" : "Play"}</button>` : ""}
+      <span id="jf-time" class="muted">${fmtSec(callApp.time)}</span>
+      <input type="range" id="jf-seek" min="0" max="${Math.max(1, it.duration || 1)}" value="${Math.floor(callApp.time || 0)}" ${isHost ? "" : "disabled"}>
+      <span id="jf-dur" class="muted">${fmtSec(it.duration)}</span>
+    </div>`;
+  const vid = $("#jf-video");
+  vid.volume = callApp.volume / 100;
+  if (callApp.time > 0) vid.currentTime = callApp.time;
+  const applySub = (idx) => {
+    callApp.jfSubIndex = idx;
+    vid.querySelectorAll("track").forEach((t) => t.remove());
+    if (idx >= 0) {
+      const tr = document.createElement("track");
+      tr.kind = "subtitles";
+      tr.label = "Subtitles";
+      tr.default = true;
+      tr.src = `/api/jellyfin/subtitles?${qs}&index=${idx}`;
+      vid.append(tr);
+      if (vid.textTracks[0]) vid.textTracks[0].mode = "showing";
+    }
+  };
+  if (callApp.jfSubIndex >= 0) applySub(callApp.jfSubIndex);
+  $("#jf-sub").onchange = (e) => applySub(Number(e.target.value));
+  $("#app-vol").oninput = (e) => { callApp.volume = Number(e.target.value); vid.volume = callApp.volume / 100; };
+  const hideBtn = $("#app-hide");
+  if (hideBtn) hideBtn.onclick = () => { callApp.hidden = true; renderStage(); };
+
+  vid.ontimeupdate = () => {
+    const t = $("#jf-time"), s = $("#jf-seek");
+    if (t) t.textContent = fmtSec(vid.currentTime);
+    if (s && !s.matches(":active")) s.value = Math.floor(vid.currentTime);
+    if (vid.duration && isFinite(vid.duration)) {
+      if (s) s.max = Math.floor(vid.duration);
+      const d = $("#jf-dur");
+      if (d) d.textContent = fmtSec(vid.duration);
+    }
+  };
+
+  if (isHost) {
+    $("#jf-play").onclick = () => {
+      if (vid.paused) vid.play().catch(() => {}); else vid.pause();
+      callApp.playing = !vid.paused;
+      $("#jf-play").textContent = callApp.playing ? "Pause" : "Play";
+      sendCallApp({ app: "jellyfin", action: "sync", host: me, playing: callApp.playing, time: vid.currentTime });
+    };
+    $("#jf-seek").onchange = (e) => {
+      vid.currentTime = Number(e.target.value);
+      sendCallApp({ app: "jellyfin", action: "sync", host: me, playing: !vid.paused, time: vid.currentTime });
+    };
+    $("#jf-pick").onclick = jellyfinDialog;
+    $("#jf-stop").onclick = async () => {
+      await sendCallApp({ app: "jellyfin", action: "stop", host: me });
+      resetCallApp();
+      renderStage();
+      renderVoice();
+    };
+    clearInterval(ytTimer);
+    ytTimer = setInterval(() => {
+      if (callApp.kind !== "jellyfin" || callApp.host !== me || !vid.isConnected) return clearInterval(ytTimer);
+      sendCallApp({ app: "jellyfin", action: "sync", host: me, playing: !vid.paused, time: vid.currentTime });
+    }, 2000);
+  } else {
+    sendCallApp({ app: "jellyfin", action: "ask-sync" });
+  }
+}
+
+function handleJellyfinApp(d, me) {
+  if (d.action === "stop") {
+    if (callApp.kind === "jellyfin") { resetCallApp(); renderStage(); renderVoice(); }
+    return;
+  }
+  if (d.action === "ask-sync") {
+    const vid = $("#jf-video");
+    if (callApp.kind === "jellyfin" && callApp.host === me) {
+      sendCallApp({ app: "jellyfin", action: "start", host: me, item: callApp.jfItem, playing: vid ? !vid.paused : callApp.playing, time: vid ? vid.currentTime : callApp.time });
+    }
+    return;
+  }
+  if (d.host === me) return;
+  if (d.action === "start" && d.item) {
+    const changed = callApp.kind !== "jellyfin" || callApp.id !== d.item.id || callApp.host !== d.host;
+    Object.assign(callApp, { kind: "jellyfin", host: d.host || "", id: d.item.id, title: d.item.title || "Jellyfin", jfItem: d.item, playing: !!d.playing, time: Number(d.time || 0), hidden: false });
+    voice.view = true;
+    if (changed) { renderStage(); renderVoice(); return; }
+  }
+  if (callApp.kind !== "jellyfin") return;
+  callApp.playing = !!d.playing;
+  callApp.time = Number(d.time || 0);
+  const vid = $("#jf-video");
+  if (!vid) return;
+  if (callApp.playing && vid.paused) vid.play().catch(() => {});
+  if (!callApp.playing && !vid.paused) vid.pause();
+  if (Math.abs(vid.currentTime - callApp.time) > 1.8) vid.currentTime = callApp.time;
+}
+let emuTimer = null;
+const emuKeysDown = new Set();
+
+async function startPlayTogether(title) {
+  if (!voice.call) return toast("Join a voice channel first", true);
+  const me = myCallUsername();
+  const gameTitle = title || voice.preferWindow || "Emulator";
+  if (!voice.call.sharing) await callAction("share");
+  Object.assign(callApp, { kind: "emu", host: me, id: gameTitle, title: gameTitle, emuPlayers: {}, emuMySlot: 0, emuCaptureKeys: false, hidden: false });
+  voice.view = true;
+  await sendCallApp({ app: "emu", action: "start", host: me, title: gameTitle, players: {} });
+  renderStage();
+  renderVoice();
+}
+
+function stopEmuInput() {
+  clearInterval(emuTimer);
+  emuTimer = null;
+  if (callApp.emuMySlot) {
+    sendCallApp({ app: "emu_input", slot: callApp.emuMySlot, close: true });
+  }
+  callApp.emuMySlot = 0;
+  callApp.emuCaptureKeys = false;
+  emuKeysDown.clear();
+}
+
+function startEmuInputLoop() {
+  clearInterval(emuTimer);
+  let lastSig = "";
+  let lastSent = 0;
+  emuTimer = setInterval(() => {
+    if (callApp.kind !== "emu" || !callApp.emuMySlot || !voice.call) return stopEmuInput();
+    const gp = navigator.getGamepads?.().find((g) => g && g.connected);
+    const buttons = Array(17).fill(false);
+    const axes = [0, 0, 0, 0];
+    let lt = 0, rt = 0;
+    if (gp) {
+      for (let i = 0; i < 17; i++) buttons[i] = !!gp.buttons[i]?.pressed;
+      axes[0] = gp.axes[0] || 0;
+      axes[1] = gp.axes[1] || 0;
+      axes[2] = gp.axes[2] || 0;
+      axes[3] = gp.axes[3] || 0;
+      lt = gp.buttons[6]?.value || 0;
+      rt = gp.buttons[7]?.value || 0;
+    }
+    if (callApp.emuCaptureKeys) {
+      const k = (code) => emuKeysDown.has(code);
+      if (k("ArrowUp") || k("KeyW")) buttons[13] = true;
+      if (k("ArrowDown") || k("KeyS")) buttons[14] = true;
+      if (k("ArrowLeft") || k("KeyA")) buttons[15] = true;
+      if (k("ArrowRight") || k("KeyD")) buttons[16] = true;
+      if (k("KeyZ") || k("Space")) buttons[0] = true; // A
+      if (k("KeyX")) buttons[1] = true; // B
+      if (k("KeyC")) buttons[2] = true; // X
+      if (k("KeyV")) buttons[3] = true; // Y
+      if (k("KeyQ")) buttons[4] = true; // LB
+      if (k("KeyE")) buttons[5] = true; // RB
+      if (k("ShiftLeft") || k("ShiftRight")) buttons[8] = true; // Back
+      if (k("Enter")) buttons[9] = true; // Start
+    }
+    const sig = JSON.stringify([buttons, axes.map((a) => Math.round(a * 100)), Math.round(lt * 20), Math.round(rt * 20)]);
+    const now = Date.now();
+    if (sig !== lastSig || now - lastSent > 500) {
+      lastSig = sig;
+      lastSent = now;
+      sendCallApp({ app: "emu_input", slot: callApp.emuMySlot, buttons, axes, lt, rt });
+    }
+  }, 16);
+}
+
+addEventListener("keydown", (e) => {
+  if (callApp.kind === "emu" && callApp.emuMySlot && callApp.emuCaptureKeys && !e.target.closest("input, textarea")) {
+    emuKeysDown.add(e.code);
+    e.preventDefault();
+  }
+});
+addEventListener("keyup", (e) => { emuKeysDown.delete(e.code); });
+
+function mountEmuStage(box, isHost, me) {
+  const players = callApp.emuPlayers || {};
+  const taken = new Set(Object.values(players));
+  const freeSlot = [2, 3, 4].find((s) => !taken.has(s));
+  const hostP = voice.call?.participants?.find((p) => p.username === callApp.host);
+  const watchingHost = hostP && voice.call?.watching?.includes(hostP.slot);
+  const badges = [
+    `<span class="emu-badge on">P1: ${esc(profileOf(callApp.host).name || callApp.host)} (host)</span>`,
+    ...[2, 3, 4].map((s) => {
+      const u = Object.entries(players).find(([, v]) => v === s)?.[0];
+      return `<span class="emu-badge ${u ? "on" : ""}">P${s}: ${u ? esc(profileOf(u).name || u) : "open"}</span>`;
+    }),
+  ].join("");
+  box.innerHTML = `
+    <div class="app-bar">
+      <b>🎮 Play Together: ${esc(callApp.title || "Emulator")}</b>
+      <div class="emu-players">${badges}</div>
+      <span class="grow"></span>
+      ${!isHost && hostP?.sharing && !watchingHost ? `<button type="button" class="primary" data-watch="${hostP.slot}">Watch screen</button>` : ""}
+      ${!isHost && !callApp.emuMySlot && freeSlot ? `<button type="button" class="primary" id="emu-join">Join as P${freeSlot}</button>` : ""}
+      ${!isHost && callApp.emuMySlot ? `<button type="button" class="ghost ${callApp.emuCaptureKeys ? "active" : ""}" id="emu-keys" title="WASD/Arrows = D-Pad, Z/X/C/V = A/B/X/Y, Enter = Start, Shift = Select">${callApp.emuCaptureKeys ? "Keyboard: ON" : "Keyboard → Pad"}</button><button type="button" class="danger" id="emu-leave">Leave P${callApp.emuMySlot}</button>` : ""}
+      ${isHost ? `<button type="button" class="danger" id="emu-stop">Stop Play Together</button>` : ""}
+    </div>
+    ${!isHost && callApp.emuMySlot ? '<p class="muted small">Your connected gamepad is sent automatically as Player ' + callApp.emuMySlot + ' (end-to-end encrypted). Or toggle "Keyboard → Pad" to use WASD/Arrows + Z/X/C/V.</p>' : ""}`;
+
+  const joinBtn = $("#emu-join");
+  if (joinBtn) joinBtn.onclick = async () => {
+    callApp.emuMySlot = freeSlot;
+    callApp.emuPlayers[me] = freeSlot;
+    startEmuInputLoop();
+    await sendCallApp({ app: "emu", action: "claim", host: callApp.host, user: me, slot: freeSlot });
+    if (hostP?.sharing && !watchingHost) watchShare(hostP.slot, true);
+    mountEmuStage(box, isHost, me);
+  };
+  const keysBtn = $("#emu-keys");
+  if (keysBtn) keysBtn.onclick = () => { callApp.emuCaptureKeys = !callApp.emuCaptureKeys; mountEmuStage(box, isHost, me); };
+  const leaveBtn = $("#emu-leave");
+  if (leaveBtn) leaveBtn.onclick = async () => {
+    stopEmuInput();
+    delete callApp.emuPlayers[me];
+    await sendCallApp({ app: "emu", action: "release", host: callApp.host, user: me });
+    mountEmuStage(box, isHost, me);
+  };
+  const stopBtn = $("#emu-stop");
+  if (stopBtn) stopBtn.onclick = async () => {
+    for (const s of [2, 3, 4]) sendCallApp({ app: "emu_input", slot: s, close: true });
+    await sendCallApp({ app: "emu", action: "stop", host: me });
+    resetCallApp();
+    renderStage();
+    renderVoice();
+  };
+  if (isHost) {
+    // Keep late joiners aware of the session.
+    clearInterval(ytTimer);
+    ytTimer = setInterval(() => {
+      if (callApp.kind !== "emu" || callApp.host !== me) return clearInterval(ytTimer);
+      sendCallApp({ app: "emu", action: "sync", host: me, title: callApp.title, players: callApp.emuPlayers });
+    }, 3000);
+  }
+}
+
+function handleEmuApp(d, me) {
+  if (d.action === "stop") {
+    if (callApp.kind === "emu") { stopEmuInput(); resetCallApp(); renderStage(); renderVoice(); }
+    return;
+  }
+  if (d.action === "claim" && d.user && d.slot) {
+    callApp.emuPlayers[d.user] = d.slot;
+    if (callApp.kind === "emu" && !callApp.hidden) mountEmuStage($("#call-app-stage"), callApp.host === me, me);
+    return;
+  }
+  if (d.action === "release" && d.user) {
+    delete callApp.emuPlayers[d.user];
+    if (callApp.kind === "emu" && !callApp.hidden) mountEmuStage($("#call-app-stage"), callApp.host === me, me);
+    return;
+  }
+  if (d.host === me) return;
+  const changed = callApp.kind !== "emu" || callApp.host !== d.host;
+  Object.assign(callApp, { kind: "emu", host: d.host || "", id: d.title || "Emulator", title: d.title || "Emulator", emuPlayers: d.players || callApp.emuPlayers, hidden: false });
+  if (d.action === "start") voice.view = true;
+  if (changed) { renderStage(); renderVoice(); }
+  else if (!callApp.hidden) mountEmuStage($("#call-app-stage"), false, me);
+}
+
 function renderStage() {
   const stage = $("#stage");
   const call = voice.call;
@@ -2253,13 +2940,16 @@ function renderStage() {
   const ch = communities().find((x) => x.server === call.server)?.channels.find((c) => c.id === call.channel);
   const who = (p) => esc(profileOf(p.username).name || p.username);
   const person = (slot) => call.participants.find((x) => x.slot === slot);
-  // The screens area is rebuilt only when the set of screens changes (so pictures don't flicker).
-  const key = screens.join();
+  // The screens area is rebuilt only when the set of screens or active call app changes (so pictures/players don't flicker).
+  const appKey = callApp.kind ? `${callApp.kind}:${callApp.id || ""}:${callApp.host || ""}:${callApp.hidden ? 1 : 0}` : "";
+  const key = screens.join() + "|" + appKey;
   if (stage.dataset.videos !== key || !stage.querySelector(".stage-people")) {
     stage.dataset.videos = key;
     stage.innerHTML = `<header class="stage-head"><b>${ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock">${ic("lock")} end-to-end encrypted</span><span class="grow"></span>
+        ${callApp.kind && callApp.hidden ? '<button type="button" class="ghost" id="show-call-app">Show ' + esc(callAppTitle()) + '</button>' : ""}
         <button type="button" class="ghost" data-stage="close" title="Back to the chat (you stay in the call)">Back to chat</button></header>
       <div class="share-banner hidden" id="share-banner" role="status"></div>
+      <div id="call-app-stage" class="${callApp.kind && !callApp.hidden ? "call-app-stage" : "hidden"}"></div>
       ${screens.length ? `<div class="stage-grid n${Math.min(screens.length, 4)}">${screens.map((slot) => {
         const mine = slot === call.slot;
         const p = person(slot);
@@ -2269,8 +2959,11 @@ function renderStage() {
           <button type="button" class="ghost" data-stage="focus" title="Fill the Beacon window (double-click the picture for full screen)">${ic("expand")}</button>
           ${mine ? '<button type="button" class="ghost" data-call="share" title="Stop sharing">Stop sharing</button>' : `<button type="button" class="ghost" data-watch="${slot}" title="Stop watching">${ic("close")}</button>`}</figcaption></figure>`;
       }).join("")}</div>` : ""}
-      <div class="stage-people ${screens.length ? "strip" : ""}"></div>
+      <div class="stage-people ${screens.length || (callApp.kind && !callApp.hidden) ? "strip" : ""}"></div>
       <div class="stage-controls"></div>`;
+    if (callApp.kind && !callApp.hidden) mountCallAppStage();
+    const showBtn = $("#show-call-app");
+    if (showBtn) showBtn.onclick = () => { callApp.hidden = false; renderStage(); };
   }
   // Tiles are kept and updated in place, so camera pictures don't flicker when someone talks.
   const people = stage.querySelector(".stage-people");
@@ -2293,7 +2986,7 @@ function renderStage() {
     t.classList.toggle("speaking", !!p.speaking);
     t.classList.toggle("has-cam", camOn);
     setHTML(t.querySelector(".tile-media"), camOn ? `<img data-stream="c${p.slot}" alt="${who(p)}'s camera">` : avatarHTML(p.username));
-    setHTML(t.querySelector("b"), `${who(p)}${p.me ? " (you)" : ""}${profileOf(p.username).playing ? `<small class="playing">${ic("gamepad")} ${esc(profileOf(p.username).playing)}</small>` : ""}`);
+    setHTML(t.querySelector("b"), `${who(p)}${p.me ? " (you)" : ""}${profileOf(p.username).playing ? `<small class="playing">${ic("gamepad")} ${esc(profileOf(p.username).playing)}</small>` : ""}${spotifyHTML(profileOf(p.username).spotify)}`);
     const watching = call.watching.includes(p.slot);
     const live = p.sharing && !p.me ? `<button type="button" class="live ${watching ? "on" : ""}" data-watch="${p.slot}">${watching ? "Watching" : "Watch"}</button>` : p.sharing ? '<span class="live">LIVE</span>' : "";
     setHTML(t.querySelector(".tile-state"), `${p.deafened ? '<span title="Deafened">' + ic("headphones-off") + '</span>' : p.muted ? '<span title="Muted">' + ic("mic-off") + '</span>' : ""}${live}`);
@@ -2305,6 +2998,7 @@ function renderStage() {
     <button type="button" data-call="deafen" class="${call.deafened ? "active" : ""}" title="${call.deafened ? "Undeafen" : "Deafen"}">${ic(call.deafened ? "headphones-off" : "headphones")}<small>${call.deafened ? "Undeafen" : "Deafen"}</small></button>
     <button type="button" data-call="camera" class="${call.camera ? "active share-on" : ""}">${ic(call.camera ? "camera" : "camera-off")}<small>${call.camera ? "Camera off" : "Camera"}</small></button>
     <button type="button" data-call="share" class="${call.sharing ? "active share-on" : ""}">${ic("screen")}<small>${call.sharing ? "Stop sharing" : "Share"}</small></button>
+    <button type="button" data-call="apps" class="${callApp.kind ? "active share-on" : ""}">${ic("tv")}<small>Apps</small></button>
     <button type="button" data-call="sound">${ic("settings")}<small>Settings</small></button>
     <button type="button" data-call="leave" class="leave">${ic("call-end")}<small>Leave</small></button>`);
   for (const k of keys) {

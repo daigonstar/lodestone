@@ -115,6 +115,9 @@ struct Payload {
     /// A forum post's title (a post has a title and no `thread`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     title: Option<String>,
+    /// Spotify now-playing metadata `{ title, artist, track_id }`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    spotify: Option<Value>,
 }
 
 /// Largest profile picture.
@@ -187,6 +190,8 @@ pub struct Client {
     /// What people are playing: username -> (game, when we heard it). Kept in memory only, and
     /// forgotten when it isn't renewed (people's clients repeat it every few minutes while playing).
     activities: std::sync::Mutex<std::collections::HashMap<String, (String, std::time::Instant)>>,
+    /// What people are listening to on Spotify: username -> ({ title, artist, track_id }, when heard).
+    spotify: std::sync::Mutex<std::collections::HashMap<String, (Value, std::time::Instant)>>,
     /// Channels where our profile should be (re-)sent: new members can't read anything older.
     announce: std::sync::Mutex<std::collections::BTreeSet<String>>,
 }
@@ -213,7 +218,7 @@ impl Client {
         let signer = SignatureKeyPair::from_raw(SignatureScheme::ED25519, key.to_bytes().to_vec(), public.clone());
         let storage = MemoryStorage::default();
         *storage.values.write().unwrap() = store.load_mls()?;
-        Ok(Self { store, provider: Provider { crypto: RustCrypto::default(), storage }, server: Server::new(server_url), key, signer, device: b64(&public), dir: dir.to_path_buf(), op: Default::default(), touched: Default::default(), activities: Default::default(), announce: Default::default() })
+        Ok(Self { store, provider: Provider { crypto: RustCrypto::default(), storage }, server: Server::new(server_url), key, signer, device: b64(&public), dir: dir.to_path_buf(), op: Default::default(), touched: Default::default(), activities: Default::default(), spotify: Default::default(), announce: Default::default() })
     }
 
     pub fn device_key(&self) -> &str {
@@ -628,7 +633,7 @@ impl Client {
         self.persist()?;
         let epoch = group.epoch().as_u64();
         let seq = self.server.send(channel, "application", epoch, &out.tls_serialize_detached().map_err(local)?).await?.ok_or_else(|| Error::Local("The server refused the message".into()))?;
-        let m = Message { channel: channel.into(), seq, sender: self.username().unwrap_or_default(), sender_device: self.device.clone(), body: p.body, sent_at: now(), attachment: None, thread: p.thread, title: p.title };
+        let m = Message { channel: channel.into(), seq, sender: self.username().unwrap_or_default(), sender_device: self.device.clone(), body: p.body, sent_at: now(), attachment: None, thread: p.thread, title: p.title, edited_at: None };
         // The read position isn't moved here: catching up skips our own messages, and moving it could
         // jump over someone else's message that arrived just before ours.
         self.store.add_message(&m)?;
@@ -662,7 +667,7 @@ impl Client {
         let out = group.create_message(&self.provider, &self.signer, &payload).map_err(local)?;
         self.persist()?;
         let seq = self.server.send(channel, "application", group.epoch().as_u64(), &out.tls_serialize_detached().map_err(local)?).await?.ok_or_else(|| Error::Local("The server refused the message".into()))?;
-        let m = Message { channel: channel.into(), seq, sender: self.username().unwrap_or_default(), sender_device: self.device.clone(), body: caption.into(), sent_at: now(), attachment: Some(file), thread: None, title: None };
+        let m = Message { channel: channel.into(), seq, sender: self.username().unwrap_or_default(), sender_device: self.device.clone(), body: caption.into(), sent_at: now(), attachment: Some(file), thread: None, title: None, edited_at: None };
         // The read position isn't moved here: catching up skips our own messages, and moving it could
         // jump over someone else's message that arrived just before ours.
         self.store.add_message(&m)?;
@@ -803,6 +808,35 @@ impl Client {
         a.iter().map(|(u, (g, _))| (u.clone(), g.clone())).collect()
     }
 
+    /// Tell everyone in your communities what you're listening to on Spotify (None: nothing).
+    pub async fn set_spotify(&self, track: Option<Value>) -> Result<()> {
+        let _g = self.op.lock().await;
+        let me = self.username().unwrap_or_default();
+        {
+            let mut s = self.spotify.lock().unwrap();
+            match &track {
+                Some(t) => s.insert(me.clone(), (t.clone(), std::time::Instant::now())),
+                None => s.remove(&me),
+            };
+        }
+        let payload = Payload { t: "spotify".into(), spotify: track, ..Default::default() };
+        let bytes = serde_json::to_vec(&payload).map_err(local)?;
+        for (channel, ..) in self.store.channels()? {
+            let Some(mut group) = self.group(&channel)? else { continue };
+            let out = group.create_message(&self.provider, &self.signer, &bytes).map_err(local)?;
+            self.persist()?;
+            let _ = self.server.send(&channel, "application", group.epoch().as_u64(), &out.tls_serialize_detached().map_err(local)?).await;
+        }
+        Ok(())
+    }
+
+    /// What people are listening to on Spotify (heard in the last 12 minutes).
+    pub fn spotify_activities(&self) -> std::collections::HashMap<String, Value> {
+        let mut s = self.spotify.lock().unwrap();
+        s.retain(|_, (_, at)| at.elapsed() < std::time::Duration::from_secs(12 * 60));
+        s.iter().map(|(u, (t, _))| (u.clone(), t.clone())).collect()
+    }
+
     /// Our encrypted picture for a community, uploaded once per community (files belong to a community).
     async fn avatar_ref(&self, community: &str, channel: &str) -> Result<Option<Value>> {
         use aes_gcm::aead::{Aead, KeyInit};
@@ -873,18 +907,44 @@ impl Client {
         Ok(())
     }
 
-    /// Delete a message or forum post (author, or community owner/admin), end-to-end encrypted.
+    /// Edit a message or forum post (author, or a role with `edit_any_message`), end-to-end encrypted.
+    pub async fn edit_message(&self, channel: &str, seq: i64, text: &str) -> Result<()> {
+        if seq <= 0 {
+            return Err(Error::Local("Pick a message to edit".into()));
+        }
+        let text = text.trim();
+        if text.is_empty() || text.len() > 8000 {
+            return Err(Error::Local("Messages need 1 to 8000 characters".into()));
+        }
+        let _g = self.op.lock().await;
+        let (devices, perms) = self.community_context_for(channel).await?;
+        self.catch_up(channel, &devices, &perms).await?;
+        let msg = self.store.message(channel, seq)?.ok_or_else(|| Error::Local("Message not found".into()))?;
+        let me = self.username().unwrap_or_default();
+        if msg.sender != me && !perms.edit_any.contains(&me) {
+            return Err(Error::Local("Your role only lets you edit your own messages".into()));
+        }
+        let mut group = self.group(channel)?.ok_or_else(|| Error::Local("You aren't in this channel's encrypted group yet".into()))?;
+        let payload = serde_json::to_vec(&Payload { t: "edit".into(), target: Some(seq), body: text.to_string(), ..Default::default() }).map_err(local)?;
+        let out = group.create_message(&self.provider, &self.signer, &payload).map_err(local)?;
+        self.persist()?;
+        self.server.send(channel, "application", group.epoch().as_u64(), &out.tls_serialize_detached().map_err(local)?).await?.ok_or_else(|| Error::Local("The server refused it".into()))?;
+        self.store.edit_message(channel, seq, text, now())?;
+        Ok(())
+    }
+
+    /// Delete a message or forum post (author, or a role with `delete_any_message`), end-to-end encrypted.
     pub async fn delete_message(&self, channel: &str, seq: i64) -> Result<()> {
         if seq <= 0 {
             return Err(Error::Local("Pick a message to delete".into()));
         }
         let _g = self.op.lock().await;
-        let (devices, admins) = self.community_context_for(channel).await?;
-        self.catch_up(channel, &devices, &admins).await?;
+        let (devices, perms) = self.community_context_for(channel).await?;
+        self.catch_up(channel, &devices, &perms).await?;
         let msg = self.store.message(channel, seq)?.ok_or_else(|| Error::Local("Message not found".into()))?;
         let me = self.username().unwrap_or_default();
-        if msg.sender != me && !admins.contains(&me) {
-            return Err(Error::Local("Only the author or an admin can delete that".into()));
+        if msg.sender != me && !perms.delete_any.contains(&me) {
+            return Err(Error::Local("Your role only lets you delete your own messages".into()));
         }
         let mut group = self.group(channel)?.ok_or_else(|| Error::Local("You aren't in this channel's encrypted group yet".into()))?;
         let payload = serde_json::to_vec(&Payload { t: "delete".into(), target: Some(seq), ..Default::default() }).map_err(local)?;
@@ -928,7 +988,7 @@ impl Client {
                     }
                 }
             }
-            let admins = admins_of(&community);
+            let perms = role_perms_of(&community);
             for ch in community["channels"].as_array().into_iter().flatten() {
                 let channel = ch["id"].as_str().unwrap_or_default();
                 // Private channels you can't read (admins see them in the list) have no group for you.
@@ -948,7 +1008,7 @@ impl Client {
                     Some(_) => {}
                 }
                 self.store.add_channel(channel, community_id, ch["name"].as_str().unwrap_or_default(), 0)?;
-                new.extend(self.catch_up(channel, &devices, &admins).await?);
+                new.extend(self.catch_up(channel, &devices, &perms).await?);
                 self.reconcile(channel, &devices).await?;
             }
         }
@@ -957,12 +1017,12 @@ impl Client {
         Ok(new)
     }
 
-    /// (device key -> username, admin/owner usernames) for a channel's community, from the server.
-    async fn community_context_for(&self, channel: &str) -> Result<(HashMap<String, String>, HashSet<String>)> {
+    /// (device key -> username, role permissions) for a channel's community, from the server.
+    async fn community_context_for(&self, channel: &str) -> Result<(HashMap<String, String>, RolePerms)> {
         let community = self.store.channels()?.into_iter().find(|c| c.0 == channel).map(|c| c.1).ok_or_else(|| Error::Local("Unknown channel".into()))?;
         let c = self.server.get(&format!("/v1/communities/{community}")).await?;
         let ch = c["channels"].as_array().into_iter().flatten().find(|x| x["id"] == channel).cloned();
-        Ok((devices_of(&c, ch.as_ref()), admins_of(&c)))
+        Ok((devices_of(&c, ch.as_ref()), role_perms_of(&c)))
     }
 
     async fn take_welcomes(&self) -> Result<()> {
@@ -1012,7 +1072,7 @@ impl Client {
     }
 
     /// Fetch and process a channel's new messages, in the server's order.
-    async fn catch_up(&self, channel: &str, devices: &HashMap<String, String>, admins: &HashSet<String>) -> Result<Vec<Message>> {
+    async fn catch_up(&self, channel: &str, devices: &HashMap<String, String>, perms: &RolePerms) -> Result<Vec<Message>> {
         let Some(mut group) = self.group(channel)? else { return Ok(vec![]) };
         let joined_epoch = self.store.channels()?.into_iter().find(|c| c.0 == channel).map(|c| c.3).unwrap_or(0);
         let mut out = Vec::new();
@@ -1028,7 +1088,7 @@ impl Client {
                 let epoch = m["epoch"].as_u64().unwrap_or(0);
                 // Our own messages were handled when we sent them; messages from before we joined can't be read.
                 if m["sender"] != self.device.as_str() && epoch >= joined_epoch {
-                    if let Some(msg) = self.process(&mut group, channel, m, devices, admins)? {
+                    if let Some(msg) = self.process(&mut group, channel, m, devices, perms)? {
                         out.push(msg);
                     }
                 }
@@ -1042,7 +1102,7 @@ impl Client {
     }
 
     /// Process one message from the server. Returns it if it's a readable chat message.
-    fn process(&self, group: &mut MlsGroup, channel: &str, m: &Value, devices: &HashMap<String, String>, admins: &HashSet<String>) -> Result<Option<Message>> {
+    fn process(&self, group: &mut MlsGroup, channel: &str, m: &Value, devices: &HashMap<String, String>, perms: &RolePerms) -> Result<Option<Message>> {
         let Some(bytes) = m["body"].as_str().and_then(unb64) else { return Ok(None) };
         let Ok(msg) = MlsMessageIn::tls_deserialize_exact(&bytes) else { return Ok(None) };
         let Ok(protocol) = msg.try_into_protocol_message() else { return Ok(None) };
@@ -1084,6 +1144,7 @@ impl Client {
                         // A reply names its post; a post has a title. Anything odd is shown as a plain message.
                         thread: p.thread.filter(|t| *t > 0),
                         title: if p.thread.is_none() { p.title.as_deref().and_then(clean_title) } else { None },
+                        edited_at: None,
                     }),
                     Some(p) if p.t == "profile" => {
                                         // Only a verified sender's own profile is kept (names marked ⚠ don't count).
@@ -1116,6 +1177,28 @@ impl Client {
                         }
                         None
                     }
+                    // What someone is listening to on Spotify: only from a verified sender.
+                    Some(p) if p.t == "spotify" => {
+                        if !name.starts_with('⚠') {
+                            let mut s = self.spotify.lock().unwrap();
+                            match p.spotify.filter(|v| v["title"].as_str().is_some_and(|t| !t.trim().is_empty())) {
+                                Some(v) => {
+                                    let title: String = v["title"].as_str().unwrap_or_default().chars().filter(|c| !c.is_control()).take(100).collect();
+                                    let artist: String = v["artist"].as_str().unwrap_or_default().chars().filter(|c| !c.is_control()).take(100).collect();
+                                    let track_id: String = v["track_id"].as_str().unwrap_or_default().chars().filter(|c| c.is_ascii_alphanumeric()).take(64).collect();
+                                    s.insert(name.clone(), (json!({ "title": title, "artist": artist, "track_id": track_id }), std::time::Instant::now()));
+                                }
+                                None => {
+                                    s.remove(&name);
+                                }
+                            }
+                            let mut t = self.touched.lock().unwrap();
+                            if !t.iter().any(|c| c == "profiles") {
+                                t.push("profiles".to_string());
+                            }
+                        }
+                        None
+                    }
                     Some(p) if p.t == "react" && valid_reaction(&p.body) => {
                         if let Some(target) = p.target {
                             self.store.set_reaction(channel, target, &p.body, &name, p.on.unwrap_or(true))?;
@@ -1126,10 +1209,26 @@ impl Client {
                         }
                         None
                     }
+                    Some(p) if p.t == "edit" => {
+                        if let Some(target) = p.target.filter(|t| *t > 0) {
+                            let body = p.body.trim();
+                            let allowed = !name.starts_with('⚠')
+                                && !body.is_empty()
+                                && body.len() <= 8000
+                                && self.store.message(channel, target)?.is_some_and(|orig| orig.sender == name || perms.edit_any.contains(&name));
+                            if allowed && self.store.edit_message(channel, target, body, m["sent_at"].as_i64().unwrap_or_else(now))? {
+                                let mut t = self.touched.lock().unwrap();
+                                if !t.iter().any(|c| c == channel) {
+                                    t.push(channel.to_string());
+                                }
+                            }
+                        }
+                        None
+                    }
                     Some(p) if p.t == "delete" => {
                         if let Some(target) = p.target.filter(|t| *t > 0) {
                             let allowed = !name.starts_with('⚠')
-                                && self.store.message(channel, target)?.is_some_and(|orig| orig.sender == name || admins.contains(&name));
+                                && self.store.message(channel, target)?.is_some_and(|orig| orig.sender == name || perms.delete_any.contains(&name));
                             if allowed && self.store.delete_message(channel, target)? {
                                 let mut t = self.touched.lock().unwrap();
                                 if !t.iter().any(|c| c == channel) {
@@ -1259,14 +1358,35 @@ fn devices_of(community: &Value, channel: Option<&Value>) -> HashMap<String, Str
     out
 }
 
-fn admins_of(community: &Value) -> HashSet<String> {
-    community["members"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|m| matches!(m["role"].as_str(), Some("owner" | "admin")))
-        .filter_map(|m| m["username"].as_str().map(String::from))
-        .collect()
+struct RolePerms {
+    delete_any: HashSet<String>,
+    edit_any: HashSet<String>,
+}
+
+fn role_perms_of(community: &Value) -> RolePerms {
+    let mut role_del: HashMap<&str, bool> = HashMap::new();
+    let mut role_edit: HashMap<&str, bool> = HashMap::new();
+    for r in community["roles"].as_array().into_iter().flatten() {
+        if let Some(name) = r["name"].as_str() {
+            role_del.insert(name, r["permissions"]["delete_any_message"].as_bool().unwrap_or(false));
+            role_edit.insert(name, r["permissions"]["edit_any_message"].as_bool().unwrap_or(false));
+        }
+    }
+    let mut delete_any = HashSet::new();
+    let mut edit_any = HashSet::new();
+    for m in community["members"].as_array().into_iter().flatten() {
+        let Some(user) = m["username"].as_str() else { continue };
+        let role = m["role"].as_str().unwrap_or("member");
+        let can_del = role == "owner" || role_del.get(role).copied().unwrap_or(role == "admin");
+        let can_edit = role == "owner" || role_edit.get(role).copied().unwrap_or(role == "admin");
+        if can_del {
+            delete_any.insert(user.to_string());
+        }
+        if can_edit {
+            edit_any.insert(user.to_string());
+        }
+    }
+    RolePerms { delete_any, edit_any }
 }
 
 /// A credential says `<user>:<device>`, its signature key is that device key, and the server lists that
