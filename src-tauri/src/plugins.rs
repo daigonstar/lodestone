@@ -189,8 +189,49 @@ fn read_loop(app: AppHandle, stdout: std::process::ChildStdout, stdin: Input) {
     let _ = app.emit("beacon-stopped", ());
 }
 
+/// Open a YouTube sign-in window and return the resulting youtube.com Cookie header once signed in.
+fn youtube_login_window(app: &AppHandle) -> Result<Value, String> {
+    use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+    const LABEL: &str = "youtube-login";
+    if let Some(w) = app.get_webview_window(LABEL) {
+        let _ = w.close();
+    }
+    let login_url: tauri::Url = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https://www.youtube.com/".parse().map_err(|_| "bad url")?;
+    let yt_url: tauri::Url = "https://www.youtube.com/".parse().map_err(|_| "bad url")?;
+    let w = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(login_url))
+        .title("Sign in to YouTube")
+        .inner_size(520.0, 680.0)
+        .build()
+        .map_err(|e| format!("Couldn't open sign-in window: {e}"))?;
+
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(180) {
+        if app.get_webview_window(LABEL).is_none() {
+            return Err("YouTube sign-in was cancelled".into());
+        }
+        let on_yt = w.url().ok().and_then(|u| u.host_str().map(|h| h == "www.youtube.com" || h == "m.youtube.com")).unwrap_or(false);
+        if on_yt {
+            if let Ok(cookies) = w.cookies_for_url(yt_url.clone()) {
+                let has_sid = cookies.iter().any(|c| c.name() == "SID");
+                let has_sapi = cookies.iter().any(|c| c.name() == "SAPISID" || c.name() == "__Secure-3PSID");
+                if has_sid && has_sapi {
+                    let header = cookies.iter().map(|c| format!("{}={}", c.name(), c.value())).collect::<Vec<_>>().join("; ");
+                    let _ = w.close();
+                    return Ok(json!({ "cookie": header }));
+                }
+            }
+        }
+        std::thread::sleep(Duration::from_millis(400));
+    }
+    let _ = w.close();
+    Err("YouTube sign-in timed out".into())
+}
+
 /// Answer one bridge request, only if you approved its permission.
 fn handle(app: &AppHandle, method: &str, params: &Value) -> Result<Value, String> {
+    if method == "youtube_login" {
+        return youtube_login_window(app);
+    }
     let needed = match method {
         "friends" => "friends:read",
         "open_chat" => "chat:open",

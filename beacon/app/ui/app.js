@@ -2793,25 +2793,51 @@ function callAppsDialog() {
   $("#app-emu").onclick = () => { $("#dlg").close(); emuPickerDialog(); };
 }
 
-function youtubeSignInDialog(hasYtDlp, returnToPicker) {
+function youtubeSignInDialog(cfg, returnToPicker) {
+  const hasYtDlp = !!cfg?.has_yt_dlp;
+  const hasBridge = !!cfg?.has_bridge;
   const browsers = ["firefox", "chrome", "chromium", "brave", "edge", "vivaldi", "opera"];
   ask("YouTube sign-in (optional)", `
     <p class="muted" style="margin-top:0">Signing in helps when YouTube blocks unauthenticated streams or for age-restricted videos. Credentials stay on your device only.</p>
+    ${hasBridge ? `
+      <div class="row" style="margin-bottom:12px">
+        <button type="button" class="primary" id="yt-use-window">Sign in with YouTube</button>
+        <small class="muted">Opens YouTube's sign-in page</small>
+      </div>
+    ` : ""}
     ${hasYtDlp ? `
-      <label>Use cookies from your browser (recommended)
+      <label>Or use cookies from your browser
         <select id="yt-browser">${browsers.map((b) => `<option value="${b}">${b[0].toUpperCase() + b.slice(1)}</option>`).join("")}</select>
       </label>
-      <div class="row" style="margin-bottom:12px"><button type="button" class="primary" id="yt-use-browser">Use browser cookies</button></div>
-    ` : '<p class="muted">Install <code>yt-dlp</code> to use browser cookies automatically, or paste a Cookie header below.</p>'}
+      <div class="row" style="margin-bottom:12px"><button type="button" class="ghost" id="yt-use-browser">Use browser cookies</button></div>
+    ` : (!hasBridge ? '<p class="muted">Install <code>yt-dlp</code> to use browser cookies automatically, or paste a Cookie header below.</p>' : "")}
     <label>Or paste YouTube <code>Cookie</code> header
       <input id="yt-cookie" type="password" placeholder="SAPISID=...; SID=...; ...">
     </label>
     <p id="yt-login-err" class="err"></p>
   `, "Save cookies");
+  if (hasBridge) {
+    $("#yt-use-window").onclick = async () => {
+      const btn = $("#yt-use-window");
+      btn.disabled = true;
+      btn.textContent = "Waiting for sign-in…";
+      $("#yt-login-err").textContent = "";
+      try {
+        await api("/api/youtube/login", { mode: "window" });
+        $("#dlg").close();
+        toast("Signed in to YouTube");
+        if (returnToPicker) returnToPicker();
+      } catch (e) {
+        $("#yt-login-err").textContent = e.message;
+        btn.disabled = false;
+        btn.textContent = "Sign in with YouTube";
+      }
+    };
+  }
   if (hasYtDlp) {
     $("#yt-use-browser").onclick = async () => {
       try {
-        await api("/api/youtube/login", { method: "POST", body: { mode: "browser", browser: $("#yt-browser").value } });
+        await api("/api/youtube/login", { mode: "browser", browser: $("#yt-browser").value });
         $("#dlg").close();
         toast("YouTube browser cookies enabled");
         if (returnToPicker) returnToPicker();
@@ -2820,9 +2846,9 @@ function youtubeSignInDialog(hasYtDlp, returnToPicker) {
   }
   return async () => {
     const cookie = $("#yt-cookie").value.trim();
-    if (!cookie) { $("#yt-login-err").textContent = "Paste a Cookie header or use browser cookies"; return false; }
+    if (!cookie) { $("#yt-login-err").textContent = "Paste a Cookie header or sign in above"; return false; }
     try {
-      await api("/api/youtube/login", { method: "POST", body: { mode: "cookies", cookie } });
+      await api("/api/youtube/login", { mode: "cookies", cookie });
       toast("YouTube cookies saved");
       if (returnToPicker) setTimeout(returnToPicker, 0);
       return true;
@@ -2852,14 +2878,14 @@ function youtubePickerDialog(queueOnly) {
       st.textContent = cfg.mode === "browser" ? `Using ${cfg.browser} YouTube cookies` : "Signed in to YouTube";
       btn.textContent = "Sign out";
       btn.onclick = async () => {
-        await api("/api/youtube/config", { method: "DELETE" });
+        await fetch("/api/youtube/config", { method: "DELETE", headers: { "x-beacon-token": TOKEN } });
         toast("Signed out of YouTube");
         youtubePickerDialog(queueOnly);
       };
     } else {
       st.textContent = "Not signed in to YouTube (optional)";
       btn.textContent = "Sign in";
-      btn.onclick = () => youtubeSignInDialog(cfg.has_yt_dlp, () => youtubePickerDialog(queueOnly));
+      btn.onclick = () => youtubeSignInDialog(cfg, () => youtubePickerDialog(queueOnly));
     }
   }).catch(() => {});
   const pickVideo = async (id, title, asQueue) => {
@@ -3013,8 +3039,7 @@ function mountCallAppStage() {
       const ctrls = box.querySelector(".jf-controls");
       if (wrap) {
         const start = Math.floor(callApp.time || 0);
-        const origin = encodeURIComponent(location.origin);
-        wrap.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(callApp.id)}?autoplay=${callApp.playing ? 1 : 0}&start=${start}&rel=0&origin=${origin}" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`;
+        wrap.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(callApp.id)}?autoplay=${callApp.playing ? 1 : 0}&start=${start}&rel=0" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`;
       }
       if (ctrls) ctrls.classList.add("hidden");
     });
@@ -3151,30 +3176,68 @@ async function jellyfinDialog() {
       <span class="grow muted">Signed in as <b>${esc(cfg.username)}</b> on ${esc(cfg.url)}</span>
       <button type="button" class="ghost" id="jf-logout">Sign out</button>
     </div>
-    <div class="row" style="margin-bottom:8px"><input id="jf-search" placeholder="Search movies & episodes…" class="grow"><button type="button" class="ghost" id="jf-go">Search</button></div>
-    <div id="jf-list" class="pick-list"><p class="muted">Loading library…</p></div>
+    <div id="jf-tabs" class="jf-tabs"></div>
+    <div class="row" style="margin-bottom:8px"><input id="jf-search" placeholder="Search movies, shows & episodes…" class="grow"><button type="button" class="ghost" id="jf-go">Search</button></div>
+    <div id="jf-crumbs" class="jf-crumbs hidden"></div>
+    <div id="jf-list" class="jf-grid"><p class="muted">Loading library…</p></div>
   `, null);
   $("#jf-logout").onclick = async () => {
     await fetch("/api/jellyfin/config", { method: "DELETE", headers: { "x-beacon-token": TOKEN } });
     $("#dlg").close();
     jellyfinDialog();
   };
-  const loadItems = async (q = "") => {
+  let activeView = "", stack = [];
+  const renderCrumbs = () => {
+    const cr = $("#jf-crumbs");
+    if (!cr) return;
+    if (!stack.length) { cr.classList.add("hidden"); cr.innerHTML = ""; return; }
+    cr.classList.remove("hidden");
+    cr.innerHTML = `<button type="button" class="ghost" id="jf-back">← Back</button><span>${stack.map((s) => esc(s.name)).join(" › ")}</span>`;
+    $("#jf-back").onclick = () => {
+      stack.pop();
+      const parent = stack.length ? stack[stack.length - 1].id : activeView;
+      loadItems("", parent);
+    };
+  };
+  const loadItems = async (q = "", parentId = "") => {
+    renderCrumbs();
     const list = $("#jf-list");
     if (!list) return;
     list.innerHTML = '<p class="muted">Loading…</p>';
     try {
-      const r = await api(`/api/jellyfin/items?q=${encodeURIComponent(q)}`);
+      const qs = new URLSearchParams();
+      if (q) qs.set("q", q);
+      else if (parentId) qs.set("parent_id", parentId);
+      const r = await api(`/api/jellyfin/items?${qs}`);
       if (!r.items.length) { list.innerHTML = '<p class="muted">No items found.</p>'; return; }
       list.innerHTML = r.items.map((it, i) => {
-        const sub = it.series ? `${it.series}${it.season != null ? ` S${it.season}E${it.episode ?? ""}` : ""} · ` : "";
-        return `<button type="button" class="pick" data-jf-idx="${i}"><span><b>${esc(it.name)}</b><br><small class="muted">${esc(sub)}${fmtSec(it.duration)}</small></span></button>`;
+        const isContainer = it.type === "Series" || it.type === "Season" || it.type === "BoxSet" || it.type === "Folder";
+        const isEp = it.type === "Episode";
+        const epTag = isEp && it.season != null ? `S${it.season}E${it.episode ?? ""}` : "";
+        const sub = isEp ? `${it.series || ""}${epTag ? " · " + epTag : ""}${it.duration ? " · " + fmtSec(it.duration) : ""}`
+          : isContainer ? (it.year ? String(it.year) : it.type)
+          : `${it.year ? it.year + " · " : ""}${fmtSec(it.duration)}`;
+        const badge = isContainer ? it.type : epTag || (it.type === "Movie" ? "Movie" : "");
+        const thumb = it.has_image
+          ? `<img class="jf-thumb" src="/api/jellyfin/image?item=${encodeURIComponent(it.id)}&t=${encodeURIComponent(TOKEN)}" alt="" loading="lazy">`
+          : `<div class="jf-thumb">${isContainer ? "📁" : "🎬"}</div>`;
+        return `<button type="button" class="jf-card ${isEp ? "ep" : ""}" data-jf-idx="${i}">
+          ${thumb}
+          ${badge ? `<span class="jf-badge">${esc(badge)}</span>` : ""}
+          <b>${esc(it.name)}</b>
+          <small>${esc(sub)}</small>
+        </button>`;
       }).join("");
       list.onclick = async (e) => {
         const b = e.target.closest("[data-jf-idx]");
         if (!b) return;
         const it = r.items[Number(b.dataset.jfIdx)];
         if (!it) return;
+        if (it.type === "Series" || it.type === "Season" || it.type === "BoxSet" || it.type === "Folder") {
+          stack.push({ id: it.id, name: it.name });
+          $("#jf-search").value = "";
+          return loadItems("", it.id);
+        }
         $("#dlg").close();
         const me = myCallUsername();
         const title = it.series ? `${it.series} — ${it.name}` : it.name;
@@ -3190,8 +3253,23 @@ async function jellyfinDialog() {
       };
     } catch (e) { list.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
   };
-  $("#jf-go").onclick = () => loadItems($("#jf-search").value);
-  $("#jf-search").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); loadItems($("#jf-search").value); } };
+  api("/api/jellyfin/views").then((v) => {
+    const tabs = $("#jf-tabs");
+    if (!tabs) return;
+    const all = [{ id: "", name: "Recent" }, ...(v.views || [])];
+    tabs.innerHTML = all.map((c) => `<button type="button" class="jf-tab ${c.id === activeView ? "on" : ""}" data-jf-view="${esc(c.id)}">${esc(c.name)}</button>`).join("");
+    tabs.onclick = (e) => {
+      const tb = e.target.closest("[data-jf-view]");
+      if (!tb) return;
+      activeView = tb.dataset.jfView;
+      stack = [];
+      $("#jf-search").value = "";
+      for (const el of tabs.querySelectorAll(".jf-tab")) el.classList.toggle("on", el === tb);
+      loadItems("", activeView);
+    };
+  }).catch(() => {});
+  $("#jf-go").onclick = () => { stack = []; loadItems($("#jf-search").value); };
+  $("#jf-search").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); stack = []; loadItems($("#jf-search").value); } };
   loadItems();
 }
 

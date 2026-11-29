@@ -89,7 +89,9 @@ pub fn router(app: Shared) -> Router {
         .route("/api/voice/app", post(voice_app))
         .route("/api/jellyfin/config", get(jellyfin_config).delete(jellyfin_logout))
         .route("/api/jellyfin/login", post(jellyfin_login))
+        .route("/api/jellyfin/views", get(jellyfin_views))
         .route("/api/jellyfin/items", get(jellyfin_items))
+        .route("/api/jellyfin/image", get(jellyfin_image))
         .route("/api/jellyfin/stream", get(jellyfin_stream))
         .route("/api/jellyfin/subtitles", get(jellyfin_subtitles))
         .route("/api/youtube/config", get(youtube_config).delete(youtube_logout))
@@ -135,7 +137,7 @@ async fn host_check(State(app): State<Shared>, req: Request, next: Next) -> Resp
 /// API calls need the per-launch secret.
 async fn guard(State(app): State<Shared>, req: Request, next: Next) -> Response {
     let header_ok = req.headers().get("x-beacon-token").and_then(|h| h.to_str().ok()) == Some(app.token.as_str());
-    let media_query_ok = matches!(req.uri().path(), "/api/jellyfin/stream" | "/api/jellyfin/subtitles" | "/api/youtube/stream")
+    let media_query_ok = matches!(req.uri().path(), "/api/jellyfin/stream" | "/api/jellyfin/subtitles" | "/api/jellyfin/image" | "/api/youtube/stream")
         && req.uri().query().is_some_and(|q| q.split('&').any(|kv| kv.strip_prefix("t=").is_some_and(|v| v == app.token)));
     if !header_ok && !media_query_ok {
         return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "not allowed" }))).into_response();
@@ -1313,25 +1315,95 @@ async fn jellyfin_login(State(app): State<Shared>, Json(r): Json<JellyfinLoginRe
 struct JellyfinItemsQuery {
     #[serde(default)]
     q: String,
+    #[serde(default)]
+    parent_id: String,
+}
+
+async fn jellyfin_views(State(app): State<Shared>) -> R {
+    let cfg = load_jellyfin(&app).ok_or_else(|| Fail("Sign in to Jellyfin first".into()))?;
+    let url = format!("{}/Users/{}/Views", cfg.url, cfg.user_id);
+    let resp = reqwest::Client::new()
+        .get(url)
+        .header("Authorization", jf_auth_header(Some(&cfg.token)))
+        .header("X-Emby-Token", &cfg.token)
+        .send()
+        .await
+        .map_err(|e| Fail(format!("Jellyfin error: {e}")))?;
+    if !resp.status().is_success() {
+        return Err(Fail(format!("Jellyfin returned {}", resp.status())));
+    }
+    let v: Value = resp.json().await.map_err(|e| Fail(e.to_string()))?;
+    let views: Vec<Value> = v["Items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|it| !matches!(it["CollectionType"].as_str(), Some("music" | "books" | "playlists")))
+        .map(|it| json!({
+            "id": it["Id"],
+            "name": it["Name"],
+            "kind": it["CollectionType"].as_str().unwrap_or(""),
+        }))
+        .collect();
+    Ok(Json(json!({ "views": views })))
+}
+
+#[derive(Deserialize)]
+struct JellyfinImageQuery {
+    item: String,
+}
+
+async fn jellyfin_image(State(app): State<Shared>, Query(q): Query<JellyfinImageQuery>) -> Response {
+    let Some(cfg) = load_jellyfin(&app) else { return StatusCode::UNAUTHORIZED.into_response() };
+    let item = q.item.trim();
+    if item.is_empty() || !item.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let url = format!("{}/Items/{item}/Images/Primary?maxWidth=360&quality=85", cfg.url);
+    let Ok(resp) = reqwest::Client::new()
+        .get(url)
+        .header("Authorization", jf_auth_header(Some(&cfg.token)))
+        .header("X-Emby-Token", &cfg.token)
+        .send()
+        .await
+    else {
+        return StatusCode::BAD_GATEWAY.into_response();
+    };
+    if !resp.status().is_success() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let ct = resp.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("image/jpeg").to_string();
+    let Ok(bytes) = resp.bytes().await else { return StatusCode::BAD_GATEWAY.into_response() };
+    let mut r = Response::new(Body::from(bytes));
+    if let Ok(v) = HeaderValue::from_str(&ct) {
+        r.headers_mut().insert(header::CONTENT_TYPE, v);
+    }
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=3600"));
+    r
 }
 
 async fn jellyfin_items(State(app): State<Shared>, Query(q): Query<JellyfinItemsQuery>) -> R {
     let cfg = load_jellyfin(&app).ok_or_else(|| Fail("Sign in to Jellyfin first".into()))?;
     let client = reqwest::Client::new();
-    let mut url = format!(
-        "{}/Users/{}/Items?Recursive=true&IncludeItemTypes=Movie,Episode&Fields=MediaSources&Limit=40&SortBy=DateCreated&SortOrder=Descending",
-        cfg.url, cfg.user_id
-    );
+    let mut url = if !q.q.trim().is_empty() {
+        format!(
+            "{}/Users/{}/Items?Recursive=true&IncludeItemTypes=Movie,Series,Episode&Fields=MediaSources,Overview&Limit=60&SortBy=SortName&SortOrder=Ascending",
+            cfg.url, cfg.user_id
+        )
+    } else if !q.parent_id.trim().is_empty() {
+        let pid = percent_encode(q.parent_id.trim());
+        format!(
+            "{}/Users/{}/Items?ParentId={pid}&Fields=MediaSources,Overview&Limit=100&SortBy=SortName&SortOrder=Ascending",
+            cfg.url, cfg.user_id
+        )
+    } else {
+        format!(
+            "{}/Users/{}/Items?Recursive=true&IncludeItemTypes=Movie,Series,Episode&Fields=MediaSources,Overview&Limit=48&SortBy=DateCreated&SortOrder=Descending",
+            cfg.url, cfg.user_id
+        )
+    };
     if !q.q.trim().is_empty() {
-        let encoded: String = q.q.trim().bytes().flat_map(|b| {
-            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
-                vec![b as char]
-            } else {
-                format!("%{b:02X}").chars().collect()
-            }
-        }).collect();
         url.push_str("&SearchTerm=");
-        url.push_str(&encoded);
+        url.push_str(&percent_encode(q.q.trim()));
     }
     let resp = client
         .get(url)
@@ -1379,13 +1451,17 @@ async fn jellyfin_items(State(app): State<Shared>, Query(q): Query<JellyfinItems
                 })
                 .collect();
             let duration = it["RunTimeTicks"].as_u64().map(|t| t / 10_000_000).unwrap_or(0);
+            let has_image = it["ImageTags"]["Primary"].as_str().is_some();
             json!({
                 "id": it["Id"],
                 "name": it["Name"],
+                "type": it["Type"].as_str().unwrap_or(""),
+                "year": it["ProductionYear"],
                 "series": it["SeriesName"],
                 "season": it["ParentIndexNumber"],
                 "episode": it["IndexNumber"],
                 "duration": duration,
+                "has_image": has_image,
                 "source": source_id,
                 "subtitles": subs,
                 "audio_tracks": audio_tracks,
@@ -1604,18 +1680,21 @@ fn has_yt_dlp() -> bool {
 
 async fn youtube_config(State(app): State<Shared>) -> R {
     let has_dlp = tokio::task::spawn_blocking(has_yt_dlp).await.unwrap_or(false);
+    let has_bridge = app.bridge.connected();
     match load_youtube(&app) {
         Some(cfg) if cfg.mode == "browser" || cfg.mode == "cookies" => Ok(Json(json!({
             "signed_in": true,
             "mode": cfg.mode,
             "browser": cfg.browser,
             "has_yt_dlp": has_dlp,
+            "has_bridge": has_bridge,
         }))),
         _ => Ok(Json(json!({
             "signed_in": false,
             "mode": "none",
             "browser": "",
             "has_yt_dlp": has_dlp,
+            "has_bridge": has_bridge,
         }))),
     }
 }
@@ -1631,6 +1710,17 @@ struct YoutubeLoginReq {
 
 async fn youtube_login(State(app): State<Shared>, Json(r): Json<YoutubeLoginReq>) -> R {
     let cfg = match r.mode.as_str() {
+        "window" => {
+            if !app.bridge.connected() {
+                return Err(Fail("YouTube sign-in window requires running inside Lodestone".into()));
+            }
+            let v = app.bridge.request("youtube_login", json!({})).await.map_err(Fail)?;
+            let c = v["cookie"].as_str().unwrap_or_default().trim().to_string();
+            if c.is_empty() {
+                return Err(Fail("No YouTube session cookies were returned".into()));
+            }
+            YoutubeCfg { mode: "cookies".into(), browser: String::new(), cookie: c }
+        }
         "browser" => {
             let b = r.browser.trim().to_ascii_lowercase();
             if !matches!(b.as_str(), "firefox" | "chrome" | "chromium" | "brave" | "edge" | "vivaldi" | "opera") {

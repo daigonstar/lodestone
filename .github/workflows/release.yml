@@ -1,9 +1,8 @@
-# Builds the release files that have to come from an older system to run on most distributions,
-# and attaches them to the GitHub release for the tag:
-#   Lodestone_<v>_amd64.AppImage, Lodestone_<v>_amd64.deb, and lodestone-<v>-x86_64.tar.gz (the
-#   prebuilt binary the lodestone-bin AUR package installs).
+# Builds the release files and attaches them to the GitHub release for the tag:
+#   Lodestone_<v>_amd64.AppImage, Lodestone_<v>_amd64.deb, lodestone-<v>-x86_64.tar.gz,
+#   lodestone-<v>.flatpak, and Lodestone_<v>_x64-setup.exe.
 # Runs when a tag is pushed, or by hand (Actions → Release builds → Run workflow) for an existing tag.
-# The Flatpak bundle and the AUR files are made locally with scripts/release.sh.
+# The AUR files are made locally with scripts/release.sh.
 name: Release builds
 
 on:
@@ -123,3 +122,56 @@ jobs:
             if ($LASTEXITCODE -ne 0) { gh release view $env:TAG *> $null }
           }
           gh release upload $env:TAG dist\*.exe dist\SHA256SUMS-windows --clobber
+
+  linux-flatpak:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Install Flatpak and Rust SDK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder python3
+          flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub \
+            org.gnome.Platform//51 \
+            org.gnome.Sdk//51 \
+            org.freedesktop.Sdk.Extension.rust-stable//26.08
+
+      - name: Build Flatpak bundle
+        working-directory: packaging/flatpak
+        run: |
+          v=$(python3 -c 'import json;print(json.load(open("../../src-tauri/tauri.conf.json"))["version"])')
+          python3 -I - io.github.daigonstar.Lodestone.yml local.yml <<'EOF'
+          import re, sys
+          text = open(sys.argv[1]).read()
+          local = """      - type: dir
+                  path: ../..
+                  skip:
+                    - src-tauri/target
+                    - packaging/flatpak/.flatpak-builder
+                    - packaging/flatpak/build-dir
+                    - packaging/flatpak/repo
+                    - .git
+          """
+          text, n = re.subn(r"(# app-source-begin[^\n]*\n).*?(\s*# app-source-end)", lambda m: m.group(1) + local + m.group(2).lstrip("\n"), text, flags=re.S)
+          assert n == 1, "app source markers not found"
+          open(sys.argv[2], "w").write(text)
+          EOF
+          python3 -I cargo-sources.py
+          flatpak-builder --user --force-clean --repo=repo build-dir local.yml
+          mkdir -p ../../dist
+          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            repo "../../dist/lodestone-$v.flatpak" io.github.daigonstar.Lodestone
+          (cd ../../dist && sha256sum -- "lodestone-$v.flatpak" > SHA256SUMS-flatpak)
+
+      - name: Attach to the release
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "Lodestone $TAG" --generate-notes || true
+          gh release upload "$TAG" dist/*.flatpak dist/SHA256SUMS-flatpak --clobber
