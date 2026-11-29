@@ -52,6 +52,7 @@ const state = {
   letter: "",
   visible: [],
 };
+const isGridView = (v = state.view) => !["home", "minecraft", "downloads", "beacon", "plugins"].includes(v) && !v.startsWith("shop:");
 
 // ---------- helpers ----------
 function imgSrc(p, width) {
@@ -165,7 +166,7 @@ function letterOf(t) {
 }
 
 function renderFilters(preLetter) {
-  const show = state.view !== "minecraft";
+  const show = isGridView();
   $("#filters").classList.toggle("hidden", !show);
   if (!show) return;
   const pool = preLetter || [];
@@ -615,7 +616,7 @@ function detailCard() {
 }
 function placeDetail() {
   const d = $("#detail");
-  const gridView = !["home", "minecraft", "downloads", "beacon", "plugins"].includes(state.view) && !state.view.startsWith("shop:");
+  const gridView = isGridView();
   const card = state.open && gridView ? detailCard() : null;
   if (!card) {
     if (state.open && gridView && state.selected) state.open = false;
@@ -905,7 +906,7 @@ function render() {
   const dlv = state.view === "downloads";
   const beaconView = state.view === "beacon";
   const pluginsView = state.view === "plugins";
-  const mc = state.view === "minecraft" || shopView || home || dlv || beaconView || pluginsView;
+  const mc = !isGridView();
   for (const el of ["#hero", ".grid-head", "#grid", "#setup", "#filters"]) $(el).classList.toggle("hidden", mc);
   $("#home").classList.toggle("hidden", !home);
   $("#dlv").classList.toggle("hidden", !dlv);
@@ -1892,6 +1893,7 @@ applySections();
 document.addEventListener("click", (e) => {
   const nav = e.target.closest("[data-view]");
   if (nav) {
+    state.searchFrom = null;
     state.view = nav.dataset.view;
     ls.set("view", state.view);
     render();
@@ -1997,7 +1999,7 @@ $("#search").oninput = (e) => {
     state.view = "all"; ls.set("view", "all"); render();
   }
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => { renderGrid(); renderHero(); }, 120);
+  searchTimer = setTimeout(() => { if (isGridView()) { renderGrid(); renderHero(); } }, 120);
 };
 $("#sort").onchange = (e) => { ls.set("sort:" + state.view, e.target.value); render(); };
 $("#show-uninstalled").checked = state.showUninstalled;
@@ -2043,6 +2045,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && (inSearch || state.searchFrom)) return closeSearch();
   if (e.key === "Escape" && state.open && !friends.open) { e.preventDefault(); return closeDetail(); }
   if ((e.ctrlKey && e.key === "r") || e.key === "F5") { e.preventDefault(); return load(); }
+  if (!isGridView()) return;
   if (e.key === "Enter") { e.preventDefault(); return play(state.selected); }
   if (inSearch && !["ArrowDown", "ArrowUp"].includes(e.key)) return;
   if (!inSearch && (e.key === "f" || e.key === "F")) return $("#btn-fav").click();
@@ -2066,7 +2069,7 @@ if (T) {
     state.running = new Map(payload.map((r) => [r.id, r]));
     const changed = before !== [...state.running.keys()].sort().join() || payload.some((r) => prevStates.get(r.id) !== r.state);
     renderRunning();
-    if (changed && state.view !== "minecraft") { renderGrid(); renderHero(); }
+    if (changed && isGridView()) { renderGrid(); renderHero(); }
     if (changed && state.view === "minecraft") window.mcShow && window.mcShow(true);
   });
   T.event.listen("stopped", ({ payload }) => {

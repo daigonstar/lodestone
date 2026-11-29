@@ -291,31 +291,62 @@ impl Store {
         })
     }
 
+    fn map_message_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Message> {
+        let att: Option<String> = r.get(6)?;
+        Ok(Message {
+            channel: r.get(0)?,
+            seq: r.get(1)?,
+            sender: r.get(2)?,
+            sender_device: r.get(3)?,
+            body: r.get(4)?,
+            sent_at: r.get(5)?,
+            thread: r.get(7)?,
+            title: r.get(8)?,
+            // Shown without its key.
+            attachment: att.and_then(|a| serde_json::from_str::<serde_json::Value>(&a).ok()).map(|mut a| {
+                if let Some(o) = a.as_object_mut() {
+                    o.remove("key");
+                    o.remove("nonce");
+                }
+                a
+            }),
+        })
+    }
+
+    pub fn message(&self, channel: &str, seq: i64) -> rusqlite::Result<Option<Message>> {
+        self.with(|c| {
+            c.query_row(
+                "SELECT channel, seq, sender, sender_device, body, sent_at, attachment, thread, title FROM messages WHERE channel = ?1 AND seq = ?2",
+                params![channel, seq],
+                Self::map_message_row,
+            )
+            .optional()
+        })
+    }
+
+    /// Remove a message (and any forum replies attached to it) along with their reactions.
+    pub fn delete_message(&self, channel: &str, seq: i64) -> rusqlite::Result<bool> {
+        self.with(|c| {
+            let tx = c.transaction()?;
+            let replies: Vec<i64> = tx
+                .prepare("SELECT seq FROM messages WHERE channel = ?1 AND thread = ?2")?
+                .query_map(params![channel, seq], |r| r.get(0))?
+                .collect::<Result<_, _>>()?;
+            let n = tx.execute("DELETE FROM messages WHERE channel = ?1 AND (seq = ?2 OR thread = ?2)", params![channel, seq])?;
+            tx.execute("DELETE FROM reactions WHERE channel = ?1 AND target = ?2", params![channel, seq])?;
+            for rseq in replies {
+                tx.execute("DELETE FROM reactions WHERE channel = ?1 AND target = ?2", params![channel, rseq])?;
+            }
+            tx.commit()?;
+            Ok(n > 0)
+        })
+    }
+
     pub fn messages(&self, channel: &str, limit: i64) -> rusqlite::Result<Vec<Message>> {
         self.with(|c| {
             let mut v: Vec<Message> = c
                 .prepare("SELECT channel, seq, sender, sender_device, body, sent_at, attachment, thread, title FROM messages WHERE channel = ?1 ORDER BY seq DESC LIMIT ?2")?
-                .query_map(params![channel, limit], |r| {
-                    let att: Option<String> = r.get(6)?;
-                    Ok(Message {
-                        channel: r.get(0)?,
-                        seq: r.get(1)?,
-                        sender: r.get(2)?,
-                        sender_device: r.get(3)?,
-                        body: r.get(4)?,
-                        sent_at: r.get(5)?,
-                        thread: r.get(7)?,
-                        title: r.get(8)?,
-                        // Shown without its key.
-                        attachment: att.and_then(|a| serde_json::from_str::<serde_json::Value>(&a).ok()).map(|mut a| {
-                            if let Some(o) = a.as_object_mut() {
-                                o.remove("key");
-                                o.remove("nonce");
-                            }
-                            a
-                        }),
-                    })
-                })?
+                .query_map(params![channel, limit], Self::map_message_row)?
                 .collect::<Result<_, _>>()?;
             v.reverse();
             Ok(v)

@@ -34,6 +34,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/invites", post(create_invite))
         .route("/api/messages", get(messages))
         .route("/api/send", post(send))
+        .route("/api/delete", post(delete_msg))
         .route("/api/react", post(react))
         .route("/api/status", post(set_status))
         .route("/api/devices", get(devices))
@@ -357,6 +358,21 @@ async fn react(State(app): State<Shared>, Json(r): Json<ReactReq>) -> R {
     let c = client(&app, &r.server)?;
     ensure_signed_in(&c).await?;
     c.react(&r.channel, r.seq, &r.emoji, r.on).await?;
+    let _ = app.events.send(json!({ "type": "messages", "server": r.server, "channels": [r.channel] }).to_string());
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct DeleteReq {
+    server: String,
+    channel: String,
+    seq: i64,
+}
+
+async fn delete_msg(State(app): State<Shared>, Json(r): Json<DeleteReq>) -> R {
+    let c = client(&app, &r.server)?;
+    ensure_signed_in(&c).await?;
+    c.delete_message(&r.channel, r.seq).await?;
     let _ = app.events.send(json!({ "type": "messages", "server": r.server, "channels": [r.channel] }).to_string());
     Ok(Json(json!({ "ok": true })))
 }
@@ -870,7 +886,7 @@ struct ManageReq {
 /// Community settings calls (profile, channels, roles, bans, invites), passed to the server with this
 /// device's session. Only these server paths are allowed, and the server checks each permission itself.
 async fn manage(State(app): State<Shared>, Json(r): Json<ManageReq>) -> R {
-    let ok_path = (r.path.starts_with("/v1/communities/") || r.path.starts_with("/v1/channels/")) && !r.path.contains("..") && !r.path.contains("/messages");
+    let ok_path = (r.path.starts_with("/v1/communities/") || r.path.starts_with("/v1/channels/") || r.path.starts_with("/v1/categories/")) && !r.path.contains("..") && !r.path.contains("/messages");
     if !ok_path || !["GET", "PATCH", "PUT", "POST", "DELETE"].contains(&r.method.as_str()) {
         return Err(Fail("Not a settings request".into()));
     }

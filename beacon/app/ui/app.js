@@ -76,31 +76,175 @@ function channelRowHTML(sp, c, child) {
   const kids = child ? [] : sp.channels.filter((k) => k.parent === c.id);
   const lockNote = (c.private ? `<span class="rule" title="Private: only chosen people can read it">${ic("lock")}</span>` : "") + (c.post_rule === "admins" ? `<span class="rule" title="Only admins can post here">${ic("lock")}</span>` : "");
   // A private channel you manage but aren't on the list for: shown dimmed, can't be opened.
-  if (c.can_read === false) return `<div class="ch locked ${child ? "child" : ""}" data-ctx-channel="${esc(c.id)}" title="Private, and you're not on its list. You can still manage it (right-click).">${kindMark(c)} ${esc(c.name)}<span class="rule">${ic("lock")}</span></div>`;
+  if (c.can_read === false) return `<div class="ch locked ${child ? "child" : ""}" data-ctx-channel="${esc(c.id)}" data-drag-ch="${esc(c.id)}" title="Private, and you're not on its list. You can still manage it (right-click).">${kindMark(c)} ${esc(c.name)}<span class="rule">${ic("lock")}</span></div>`;
   const wait = c.ready ? "" : ' <span class="wait">(waiting for keys)</span>';
   const row = c.kind === "voice"
-    ? `<button class="ch vc ${child ? "child" : ""}" data-voice="${esc(c.id)}" data-ctx-channel="${esc(c.id)}" title="${c.ready ? "Join the call" : "Waiting for this device's keys"}">${ic("volume")} ${esc(c.name)}${wait}</button><div class="vc-people ${child ? "child" : ""}" data-vc="${esc(c.id)}"></div>`
-    : `<button class="ch ${child ? "child" : ""} ${c.id === state.sel.channel ? "on" : ""}" data-channel="${esc(c.id)}" data-ctx-channel="${esc(c.id)}">${kindMark(c)} ${esc(c.name)}${lockNote}${wait}${mentionBadge(sp.server, c.id)}</button>`;
+    ? `<button class="ch vc ${child ? "child" : ""}" data-voice="${esc(c.id)}" data-ctx-channel="${esc(c.id)}" data-drag-ch="${esc(c.id)}" title="${c.ready ? "Join the call" : "Waiting for this device's keys"}">${ic("volume")} ${esc(c.name)}${wait}</button><div class="vc-people ${child ? "child" : ""}" data-vc="${esc(c.id)}"></div>`
+    : `<button class="ch ${child ? "child" : ""} ${c.id === state.sel.channel ? "on" : ""}" data-channel="${esc(c.id)}" data-ctx-channel="${esc(c.id)}" data-drag-ch="${esc(c.id)}">${kindMark(c)} ${esc(c.name)}${lockNote}${wait}${mentionBadge(sp.server, c.id)}</button>`;
   return row + kids.map((k) => channelRowHTML(sp, k, true)).join("");
 }
 function channelListHTML(sp) {
   const catIds = new Set((sp.categories || []).map((c) => c.id));
   const top = sp.channels.filter((c) => !c.parent || !sp.channels.some((p) => p.id === c.parent));
   const loose = top.filter((c) => !c.category || !catIds.has(c.category));
-  let html = loose.filter((c) => c.kind !== "voice").map((c) => channelRowHTML(sp, c)).join("");
+  let html = `<div class="loose-drop" data-drop-loose>${loose.filter((c) => c.kind !== "voice").map((c) => channelRowHTML(sp, c)).join("")}</div>`;
   if (loose.some((c) => c.kind === "voice")) html += '<h4 class="chhead">Voice</h4>' + loose.filter((c) => c.kind === "voice").map((c) => channelRowHTML(sp, c)).join("");
   for (const cat of sp.categories || []) {
     const open = !collapsedCats.has(cat.id);
-    html += `<button type="button" class="cat-head ${open ? "open" : ""}" data-cat="${esc(cat.id)}" data-ctx-cat="${esc(cat.id)}"><span class="chev" aria-hidden="true"></span><span>${esc(cat.name)}</span></button>`;
+    html += `<button type="button" class="cat-head ${open ? "open" : ""}" data-cat="${esc(cat.id)}" data-ctx-cat="${esc(cat.id)}" data-drag-cat="${esc(cat.id)}"><span class="chev" aria-hidden="true"></span><span>${esc(cat.name)}</span></button>`;
     if (open) html += top.filter((c) => c.category === cat.id).map((c) => channelRowHTML(sp, c)).join("");
   }
   return html;
 }
 document.addEventListener("click", (e) => {
+  if (dragSuppressClick) { dragSuppressClick = false; return; }
   const h = e.target.closest("[data-cat]");
   if (!h) return;
   collapsedCats.has(h.dataset.cat) ? collapsedCats.delete(h.dataset.cat) : collapsedCats.add(h.dataset.cat);
   render();
+});
+
+// Moving categories and channels (used by drag-and-drop, right-click menu, and settings).
+function channelSiblings(sp, c) {
+  const catIds = new Set((sp.categories || []).map((x) => x.id));
+  if (c.parent) return sp.channels.filter((x) => x.parent === c.parent);
+  const top = sp.channels.filter((x) => !x.parent || !sp.channels.some((p) => p.id === x.parent));
+  if (c.category && catIds.has(c.category)) return top.filter((x) => x.category === c.category);
+  return top.filter((x) => (!x.category || !catIds.has(x.category)) && (c.kind === "voice" ? x.kind === "voice" : x.kind !== "voice"));
+}
+async function moveCategoryBy(sp, id, dir) {
+  const cats = (sp.categories || []).map((x) => x.id);
+  const i = cats.indexOf(id), j = i + dir;
+  if (i < 0 || j < 0 || j >= cats.length) return;
+  [cats[i], cats[j]] = [cats[j], cats[i]];
+  await refreshAfter(() => manage("PUT", `/v1/communities/${sp.id}/category-order`, { categories: cats }));
+}
+async function moveChannelBy(sp, id, dir) {
+  const c = sp.channels.find((x) => x.id === id);
+  if (!c) return;
+  const sibs = channelSiblings(sp, c);
+  const si = sibs.findIndex((x) => x.id === id), sj = si + dir;
+  if (si < 0 || sj < 0 || sj >= sibs.length) return;
+  const order = sp.channels.map((x) => x.id);
+  const a = order.indexOf(id), b = order.indexOf(sibs[sj].id);
+  [order[a], order[b]] = [order[b], order[a]];
+  await refreshAfter(() => manage("PUT", `/v1/communities/${sp.id}/channel-order`, { channels: order }));
+}
+
+// Sidebar pointer drag-and-drop for admins: reorder categories and move/reorder channels.
+let dragSuppressClick = false;
+document.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  const list = e.target.closest("[data-ctx-list]");
+  if (!list) return;
+  const { sp } = current();
+  if (!sp || !isAdmin(sp)) return;
+  const catEl = e.target.closest("[data-drag-cat]");
+  const chEl = !catEl && e.target.closest("[data-drag-ch]");
+  const srcEl = catEl || chEl;
+  if (!srcEl) return;
+  const kind = catEl ? "cat" : "ch";
+  const srcId = catEl ? catEl.dataset.dragCat : chEl.dataset.dragCh;
+  const srcCh = kind === "ch" ? sp.channels.find((x) => x.id === srcId) : null;
+  if (kind === "ch" && !srcCh) return;
+  const startX = e.clientX, startY = e.clientY;
+  let active = false, drop = null;
+  const clearMarks = () => {
+    list.querySelectorAll(".drop-above, .drop-below, .drop-into").forEach((el) => el.classList.remove("drop-above", "drop-below", "drop-into"));
+  };
+  const onMove = (ev) => {
+    if (!active && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
+    if (!active) { active = true; srcEl.classList.add("dragging"); document.body.classList.add("dragging-nav"); }
+    clearMarks();
+    drop = null;
+    const hit = document.elementFromPoint(ev.clientX, ev.clientY);
+    if (!hit || !list.contains(hit)) return;
+    if (kind === "cat") {
+      const t = hit.closest("[data-drag-cat]");
+      if (!t || t.dataset.dragCat === srcId) return;
+      const r = t.getBoundingClientRect();
+      const after = ev.clientY > r.top + r.height / 2;
+      t.classList.add(after ? "drop-below" : "drop-above");
+      drop = { kind: "cat", id: t.dataset.dragCat, after };
+      return;
+    }
+    const tCat = hit.closest("[data-drag-cat]");
+    if (tCat) {
+      if (srcCh.parent && sp.channels.some((k) => k.parent === srcId)) return;
+      tCat.classList.add("drop-into");
+      drop = { kind: "into-cat", catId: tCat.dataset.dragCat };
+      return;
+    }
+    const tCh = hit.closest("[data-drag-ch]");
+    if (tCh && tCh.dataset.dragCh !== srcId) {
+      const tgt = sp.channels.find((x) => x.id === tCh.dataset.dragCh);
+      if (!tgt) return;
+      const r = tCh.getBoundingClientRect();
+      const after = ev.clientY > r.top + r.height / 2;
+      tCh.classList.add(after ? "drop-below" : "drop-above");
+      drop = { kind: "ch", tgt, after };
+      return;
+    }
+    const loose = hit.closest("[data-drop-loose]");
+    if (loose) {
+      loose.classList.add("drop-into");
+      drop = { kind: "into-cat", catId: null };
+    }
+  };
+  const onUp = async () => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onUp);
+    srcEl.classList.remove("dragging");
+    document.body.classList.remove("dragging-nav");
+    clearMarks();
+    if (!active) return;
+    dragSuppressClick = true;
+    setTimeout(() => { dragSuppressClick = false; }, 50);
+    if (!drop) return;
+    if (kind === "cat" && drop.kind === "cat") {
+      const cats = (sp.categories || []).map((x) => x.id).filter((x) => x !== srcId);
+      const idx = cats.indexOf(drop.id);
+      if (idx < 0) return;
+      cats.splice(drop.after ? idx + 1 : idx, 0, srcId);
+      return refreshAfter(() => manage("PUT", `/v1/communities/${sp.id}/category-order`, { categories: cats }));
+    }
+    if (kind === "ch") {
+      if (drop.kind === "into-cat") {
+        const patch = {};
+        if (srcCh.parent) patch.parent = null;
+        if ((srcCh.category || null) !== drop.catId) patch.category = drop.catId;
+        if (!Object.keys(patch).length) return;
+        return refreshAfter(async () => {
+          await manage("PATCH", `/v1/channels/${srcId}`, patch);
+        });
+      }
+      if (drop.kind === "ch") {
+        const tgt = drop.tgt;
+        const patch = {};
+        const hasKids = sp.channels.some((k) => k.parent === srcId);
+        // Move into target's parent or category when dropping beside a channel in another group.
+        if (tgt.parent && !hasKids) {
+          if (srcCh.parent !== tgt.parent) patch.parent = tgt.parent;
+        } else {
+          if (srcCh.parent) patch.parent = null;
+          const tgtCat = tgt.category || null;
+          if ((srcCh.category || null) !== tgtCat) patch.category = tgtCat;
+        }
+        const order = sp.channels.map((x) => x.id).filter((x) => x !== srcId);
+        const idx = order.indexOf(tgt.id);
+        if (idx < 0) return;
+        order.splice(drop.after ? idx + 1 : idx, 0, srcId);
+        return refreshAfter(async () => {
+          if (Object.keys(patch).length) await manage("PATCH", `/v1/channels/${srcId}`, patch);
+          await manage("PUT", `/v1/communities/${sp.id}/channel-order`, { channels: order });
+        });
+      }
+    }
+  };
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+  window.addEventListener("pointercancel", onUp);
 });
 
 const isAdmin = (sp) => sp.your_role === "owner" || sp.your_role === "admin";
@@ -190,54 +334,94 @@ function deleteCategoryDialog(id) {
   confirmBox(`Delete the category "${cat.name}"? Its channels stay, without a category.`, "Delete category").then((yes) => yes && refreshAfter(() => manage("DELETE", `/v1/categories/${id}`)));
 }
 
+function showCtxMenu(e, html, onPick) {
+  const menu = $("#srv-menu");
+  menu.innerHTML = html;
+  menu.classList.remove("hidden");
+  menu.style.left = Math.min(e.clientX, innerWidth - menu.offsetWidth - 8) + "px";
+  menu.style.top = Math.min(e.clientY, innerHeight - menu.offsetHeight - 8) + "px";
+  menu.onclick = (ev) => {
+    const btn = ev.target.closest("button");
+    if (!btn || btn.disabled) return;
+    menu.classList.add("hidden");
+    onPick(btn);
+  };
+}
+
 // Right-click: a channel, a category heading, or the empty part of the list. Admins only; everyone else gets the normal menu.
 document.addEventListener("contextmenu", (e) => {
   const list = e.target.closest("[data-ctx-list]");
-  const menu = $("#srv-menu");
   if (!list) return;
   const { sp } = current();
   if (!sp || !isAdmin(sp)) return;
   e.preventDefault();
   const chEl = e.target.closest("[data-ctx-channel]");
   const catEl = e.target.closest("[data-ctx-cat]");
-  let items;
+  let items, id = "";
   if (chEl) {
     const c = sp.channels.find((x) => x.id === chEl.dataset.ctxChannel);
     if (!c) return;
+    const sibs = channelSiblings(sp, c);
+    const si = sibs.findIndex((x) => x.id === c.id);
     items = `<div class="menu-title">${kindMark(c)} ${esc(c.name)}</div>
       <button type="button" data-m="edit">Edit channel…</button>
       ${c.kind === "voice" ? "" : '<button type="button" data-m="perms">Manage permissions…</button>'}
       ${c.kind !== "text" || c.parent ? "" : '<button type="button" data-m="child">New child channel…</button>'}
+      <button type="button" data-m="ch-up" ${si > 0 ? "" : "disabled"}>Move up</button>
+      <button type="button" data-m="ch-down" ${si >= 0 && si < sibs.length - 1 ? "" : "disabled"}>Move down</button>
       <hr><button type="button" class="danger-text" data-m="delete">Delete channel…</button>`;
-    menu.dataset.id = c.id;
+    id = c.id;
   } else if (catEl) {
-    const cat = (sp.categories || []).find((x) => x.id === catEl.dataset.ctxCat);
+    const cats = sp.categories || [];
+    const ci = cats.findIndex((x) => x.id === catEl.dataset.ctxCat);
+    const cat = cats[ci];
     if (!cat) return;
     items = `<div class="menu-title">${esc(cat.name)}</div>
       <button type="button" data-m="cat-channel">New channel here…</button>
       <button type="button" data-m="cat-rename">Rename category…</button>
+      <button type="button" data-m="cat-up" ${ci > 0 ? "" : "disabled"}>Move category up</button>
+      <button type="button" data-m="cat-down" ${ci < cats.length - 1 ? "" : "disabled"}>Move category down</button>
       <hr><button type="button" class="danger-text" data-m="cat-delete">Delete category…</button>`;
-    menu.dataset.id = cat.id;
+    id = cat.id;
   } else {
     items = `<button type="button" data-m="new-channel">New channel…</button><button type="button" data-m="new-cat">New category…</button>`;
-    menu.dataset.id = "";
   }
-  menu.innerHTML = items;
-  menu.classList.remove("hidden");
-  menu.style.left = Math.min(e.clientX, innerWidth - menu.offsetWidth - 8) + "px";
-  menu.style.top = Math.min(e.clientY, innerHeight - menu.offsetHeight - 8) + "px";
-  menu.onclick = (ev) => {
-    const act = ev.target.closest("[data-m]")?.dataset.m;
-    if (!act) return;
-    menu.classList.add("hidden");
-    const id = menu.dataset.id;
+  showCtxMenu(e, items, (btn) => {
+    const act = btn.dataset.m;
     ({
       edit: () => editChannelDialog(id), perms: () => permissionsDialog(id), delete: () => deleteChannelDialog(id),
       child: () => channelDialog({ parent: id }), "cat-channel": () => channelDialog({ category: id }),
+      "ch-up": () => moveChannelBy(sp, id, -1), "ch-down": () => moveChannelBy(sp, id, 1),
+      "cat-up": () => moveCategoryBy(sp, id, -1), "cat-down": () => moveCategoryBy(sp, id, 1),
       "cat-rename": () => categoryDialog(id), "cat-delete": () => deleteCategoryDialog(id),
       "new-channel": () => channelDialog(), "new-cat": () => categoryDialog(),
     })[act]?.();
-  };
+  });
+});
+
+// Right-click a message, forum post, or comment to delete it (author or admin).
+document.addEventListener("contextmenu", (e) => {
+  const target = e.target.closest("[data-ctx-msg]");
+  if (!target) return;
+  const { sp, ch } = current();
+  if (!sp || !ch) return;
+  const seq = Number(target.dataset.seq);
+  const sender = target.dataset.sender || "";
+  if (!seq || (sender !== sp.me && !isAdmin(sp))) return;
+  e.preventDefault();
+  const isPost = !!(target.dataset.postCard || target.dataset.post);
+  const label = isPost ? "Delete post…" : target.dataset.reply ? "Delete comment…" : "Delete message…";
+  const prompt = isPost
+    ? "Delete this post and all its comments for everyone? This can't be undone."
+    : "Delete this message for everyone? This can't be undone.";
+  showCtxMenu(e, `<button type="button" class="danger-text" data-del-msg>${label}</button>`, async () => {
+    if (!(await confirmBox(prompt, isPost ? "Delete post" : "Delete"))) return;
+    try {
+      await api("/api/delete", { server: state.sel.server, channel: ch.id, seq });
+      if (forumView[ch.id] === seq) delete forumView[ch.id];
+      await loadMessages();
+    } catch (err) { toast(err.message, true); }
+  });
 });
 
 // ---------- identity: first run ----------
@@ -504,6 +688,8 @@ async function loadMessages() {
       const row = document.createElement("div");
       row.className = "msg" + (isOnlyEmoji(m.body) ? " big-emoji" : "");
       row.dataset.seq = m.seq;
+      row.dataset.sender = m.sender;
+      row.dataset.ctxMsg = "1";
       const time = document.createElement("time");
       time.textContent = new Date(m.sent_at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       const who = document.createElement("span");
@@ -517,7 +703,7 @@ async function loadMessages() {
       if (m.sender.startsWith("⚠")) who.title = "This sender's encryption key doesn't match what the server lists for them";
       const body = document.createElement("span");
       body.className = "body";
-      body.append(withMentions(m.body, r.me));
+      body.append(renderMarkdown(m.body, r.me));
       if (r.me && mentionsMe(m.body, r.me) && m.sender !== r.me) row.classList.add("mentions-me");
       const add = document.createElement("button");
       add.className = "react-add";
@@ -548,6 +734,7 @@ async function loadMessages() {
       return row;
     };
     if (ch.kind === "forum") return renderForum(box, ch, r, makeRow, reacts);
+    box.classList.remove("forum-thread");
     // Rows are kept and updated in place: only new messages are added, and a row is redrawn only when its
     // reactions change. Rebuilding everything made pictures reload (and the list jump while you read).
     box.querySelector(":scope > p.muted")?.remove();
@@ -624,6 +811,7 @@ function renderForum(box, ch, r, makeRow, reacts) {
   box.replaceChildren();
   box.dataset.stick = "";
   if (open) {
+    box.classList.add("forum-thread");
     const head = document.createElement("div");
     head.className = "forum-head";
     const back = document.createElement("button");
@@ -635,11 +823,20 @@ function renderForum(box, ch, r, makeRow, reacts) {
     h.className = "forum-title";
     h.textContent = open.title;
     head.append(back, h);
-    box.append(head, makeRow(open));
-    for (const m of replies.get(open.seq) || []) box.append(makeRow(m));
+    const opRow = makeRow(open);
+    opRow.classList.add("forum-op");
+    opRow.dataset.post = "1";
+    box.append(head, opRow);
+    for (const m of replies.get(open.seq) || []) {
+      const rRow = makeRow(m);
+      rRow.classList.add("forum-comment");
+      rRow.dataset.reply = "1";
+      box.append(rRow);
+    }
     box.scrollTop = box.scrollHeight;
     return;
   }
+  box.classList.remove("forum-thread");
   if (!posts.length) { box.innerHTML = '<p class="muted">No posts yet. Start one with "New post". Posts made before you joined can\'t be read on this device, by design.</p>'; return; }
   const last = (p) => Math.max(p.sent_at, ...(replies.get(p.seq) || []).map((m) => m.sent_at));
   for (const p of [...posts].sort((a, b) => last(b) - last(a))) {
@@ -647,13 +844,17 @@ function renderForum(box, ch, r, makeRow, reacts) {
     const card = document.createElement("button");
     card.type = "button";
     card.className = "post-card";
+    card.dataset.ctxMsg = "1";
+    card.dataset.seq = p.seq;
+    card.dataset.sender = p.sender;
+    card.dataset.postCard = "1";
     const prof = profileOf(p.sender);
     const t = document.createElement("b");
     t.className = "post-title";
     t.textContent = p.title;
     const snip = document.createElement("span");
     snip.className = "post-snip";
-    snip.textContent = p.body.slice(0, 160);
+    snip.textContent = plainMarkdown(p.body).slice(0, 160);
     const meta = document.createElement("small");
     meta.className = "post-meta";
     meta.textContent = `${prof.name || p.sender} · ${rs.length === 1 ? "1 reply" : `${rs.length} replies`} · last activity ${new Date(last(p) * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`;
@@ -1281,25 +1482,20 @@ async function endServer(sp, method, path, done) {
 // Right-click a community for its menu.
 document.addEventListener("contextmenu", (e) => {
   const b = e.target.closest(".srv[data-community]");
-  const menu = $("#srv-menu");
-  if (!b) { if (!e.target.closest("[data-ctx-list]")) menu.classList.add("hidden"); return; }
+  if (!b) { if (!e.target.closest("[data-ctx-list], [data-ctx-msg]")) $("#srv-menu").classList.add("hidden"); return; }
   e.preventDefault();
   const sp = communities().find((s) => s.server === b.dataset.server && s.id === b.dataset.community);
   if (!sp) return;
   const owner = sp.your_role === "owner";
-  menu.innerHTML = `<div class="menu-title">${esc(sp.name)}<small>${esc(sp.server.replace(/^https?:\/\//, ""))}</small></div>
+  const items = `<div class="menu-title">${esc(sp.name)}<small>${esc(sp.server.replace(/^https?:\/\//, ""))}</small></div>
     <button type="button" data-srv="invite">Invite people</button>
     <button type="button" data-srv="settings">Community settings</button>
     <hr>
     ${owner ? '<button type="button" class="danger-text" data-srv="delete">Delete community…</button><small class="menu-note">You own it: to leave, make someone else the owner first.</small>'
       : '<button type="button" class="danger-text" data-srv="leave">Leave community</button>'}`;
-  menu.classList.remove("hidden");
-  menu.style.left = Math.min(e.clientX, innerWidth - menu.offsetWidth - 8) + "px";
-  menu.style.top = Math.min(e.clientY, innerHeight - menu.offsetHeight - 8) + "px";
-  menu.onclick = async (ev) => {
-    const act = ev.target.closest("[data-srv]")?.dataset.srv;
+  showCtxMenu(e, items, async (btn) => {
+    const act = btn.dataset.srv;
     if (!act) return;
-    menu.classList.add("hidden");
     if (act === "leave") return leaveServer(sp);
     if (act === "delete") return deleteServer(sp);
     // Invite and settings act on the selected community: select this one first.
@@ -1307,21 +1503,45 @@ document.addEventListener("contextmenu", (e) => {
     await loadState();
     if (act === "invite") inviteDialog();
     else openSettings("overview");
-  };
+  });
 });
 document.addEventListener("click", (e) => { if (!e.target.closest("#srv-menu")) $("#srv-menu").classList.add("hidden"); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("#srv-menu").classList.add("hidden"); });
 
 function tabChannels(sp) {
+  const cats = sp.categories || [];
   const chans = sp.channels;
-  $("#set-body").innerHTML = chans.map((c, i) => `<div class="set-row" data-ch="${esc(c.id)}">
+  const catHTML = cats.length
+    ? `<h4>Categories</h4>` + cats.map((c, i) => `<div class="set-row" data-cat-row="${esc(c.id)}">
+        <div class="grow"><b>${esc(c.name)}</b></div>
+        <button type="button" data-cat-act="up" ${i ? "" : "disabled"} title="Move category up">↑</button>
+        <button type="button" data-cat-act="down" ${i < cats.length - 1 ? "" : "disabled"} title="Move category down">↓</button>
+        <button type="button" class="danger" data-cat-act="delete">Delete</button></div>`).join("")
+    : "";
+  $("#set-body").innerHTML = catHTML
+    + (cats.length ? "<h4>Channels</h4>" : "")
+    + chans.map((c, i) => `<div class="set-row" data-ch="${esc(c.id)}">
       <div class="grow"><input data-f="name" maxlength="64" value="${esc(c.name)}"><input data-f="topic" maxlength="300" placeholder="Topic (optional)" value="${esc(c.topic || "")}" style="margin-top:4px"></div>
       <button type="button" data-ch-act="up" ${i ? "" : "disabled"} title="Move up">↑</button>
       <button type="button" data-ch-act="down" ${i < chans.length - 1 ? "" : "disabled"} title="Move down">↓</button>
       <button type="button" data-ch-act="save">Save</button>
       <button type="button" class="danger" data-ch-act="delete" ${chans.length > 1 ? "" : "disabled"}>Delete</button></div>`).join("")
-    + `<div class="row end"><button type="button" class="primary" data-act="channel">New channel</button></div>`;
+    + `<div class="row end"><button type="button" class="ghost" id="set-new-cat">New category</button><button type="button" class="primary" data-act="channel">New channel</button></div>`;
+  $("#set-new-cat").onclick = () => categoryDialog();
   $("#set-body").onclick = async (e) => {
+    const cb = e.target.closest("[data-cat-act]");
+    if (cb) {
+      const id = cb.closest("[data-cat-row]").dataset.catRow;
+      const act = cb.dataset.catAct;
+      if (act === "delete") {
+        if (!(await confirmBox("Delete this category? Its channels stay, without a category.", "Delete category"))) return;
+        return after("channels", () => manage("DELETE", `/v1/categories/${id}`));
+      }
+      const order = cats.map((c) => c.id);
+      const i = order.indexOf(id), j = act === "up" ? i - 1 : i + 1;
+      [order[i], order[j]] = [order[j], order[i]];
+      return after("channels", () => manage("PUT", `/v1/communities/${sp.id}/category-order`, { categories: order }));
+    }
     const b = e.target.closest("[data-ch-act]");
     if (!b) return;
     const row = b.closest("[data-ch]");
@@ -2222,4 +2442,189 @@ function mentionPicker(t) {
   });
   box.addEventListener("mousedown", (e) => { const b = e.target.closest("[data-pick]"); if (b) { e.preventDefault(); insert(b.dataset.pick); } });
   t.addEventListener("blur", () => setTimeout(() => box.classList.add("hidden"), 150));
+}
+
+// ---------- markdown ----------
+// Safe, zero-dependency Markdown renderer: builds DOM nodes directly (never innerHTML) and restricts
+// links to http:/https:. Plain text runs pass through withMentions so @mentions stay highlighted.
+function safeHref(raw) {
+  try {
+    const u = new URL(raw);
+    return u.protocol === "http:" || u.protocol === "https:" ? u.href : null;
+  } catch { return null; }
+}
+function plainMarkdown(text) {
+  return String(text || "")
+    .replace(/```[\s\S]*?```/g, (m) => m.replace(/^```[^\n]*\n?|```$/g, ""))
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/(\*\*\*|\*\*|__|~~|\*)/g, "")
+    .replace(/^#{1,3}\s+|^>\s?/gm, "");
+}
+function renderInlineMarkdown(text, me) {
+  const frag = document.createDocumentFragment();
+  const s = String(text || "");
+  let pos = 0;
+  // Ordered by precedence: escape, code, markdown link, bare URL, ***bold-italic***, **bold**, ~~strike~~, *italic*, _italic_.
+  const re = /\\([\\*_~`[\]])|`([^`\n]+)`|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"')]+)|\*\*\*([^*\n]+)\*\*\*|\*\*([^*]+?)\*\*|(?:^|(?<=[^\w]))__([^_]+?)__(?![\w])|~~([^~\n]+)~~|\*([^*\n]+)\*|(?:^|(?<=[^\w]))_([^_\n]+)_(?![\w])/g;
+  for (const m of s.matchAll(re)) {
+    if (m.index < pos) continue;
+    if (m.index > pos) frag.append(withMentions(s.slice(pos, m.index), me));
+    if (m[1] !== undefined) {
+      frag.append(m[1]);
+    } else if (m[2] !== undefined) {
+      const code = document.createElement("code");
+      code.className = "md-code";
+      code.textContent = m[2];
+      frag.append(code);
+    } else if (m[3] !== undefined) {
+      const href = safeHref(m[4]);
+      if (href) {
+        const a = document.createElement("a");
+        a.className = "md-link";
+        a.href = href;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.append(renderInlineMarkdown(m[3], me));
+        frag.append(a);
+      } else {
+        frag.append(withMentions(m[0], me));
+      }
+    } else if (m[5] !== undefined) {
+      let raw = m[5], trail = "";
+      while (/[.,;:!?)]$/.test(raw)) {
+        const ch = raw.slice(-1);
+        if (ch === ")" && (raw.match(/\(/g) || []).length >= (raw.match(/\)/g) || []).length) break;
+        trail = ch + trail;
+        raw = raw.slice(0, -1);
+      }
+      const href = safeHref(raw);
+      if (href) {
+        const a = document.createElement("a");
+        a.className = "md-link";
+        a.href = href;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = raw;
+        frag.append(a);
+        if (trail) frag.append(trail);
+      } else {
+        frag.append(withMentions(m[0], me));
+      }
+    } else if (m[6] !== undefined) {
+      const b = document.createElement("strong");
+      const em = document.createElement("em");
+      em.append(renderInlineMarkdown(m[6], me));
+      b.append(em);
+      frag.append(b);
+    } else if (m[7] !== undefined || m[8] !== undefined) {
+      const b = document.createElement("strong");
+      b.append(renderInlineMarkdown(m[7] ?? m[8], me));
+      frag.append(b);
+    } else if (m[9] !== undefined) {
+      const del = document.createElement("del");
+      del.append(renderInlineMarkdown(m[9], me));
+      frag.append(del);
+    } else if (m[10] !== undefined || m[11] !== undefined) {
+      const em = document.createElement("em");
+      em.append(renderInlineMarkdown(m[10] ?? m[11], me));
+      frag.append(em);
+    }
+    pos = m.index + m[0].length;
+  }
+  if (pos < s.length) frag.append(withMentions(s.slice(pos), me));
+  return frag;
+}
+function renderMarkdownBlocks(text, me) {
+  const frag = document.createDocumentFragment();
+  const lines = String(text || "").replace(/\r\n?/g, "\n").split("\n");
+  let i = 0;
+  const isSpecial = (l) => /^\s*(?:(#{1,3})\s+|>\s?|[-*]\s+|\d+\.\s+|(?:---|\*\*\*|___)\s*$)/.test(l);
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) { i++; continue; }
+    const hm = line.match(/^\s*(#{1,3})\s+(.+)$/);
+    if (hm) {
+      const h = document.createElement(`h${hm[1].length}`);
+      h.className = `md-h md-h${hm[1].length}`;
+      h.append(renderInlineMarkdown(hm[2], me));
+      frag.append(h);
+      i++;
+      continue;
+    }
+    if (/^\s*(?:---|\*\*\*|___)\s*$/.test(line)) {
+      const hr = document.createElement("hr");
+      hr.className = "md-hr";
+      frag.append(hr);
+      i++;
+      continue;
+    }
+    if (/^\s*>/.test(line)) {
+      const qLines = [];
+      while (i < lines.length && /^\s*>/.test(lines[i])) {
+        qLines.push(lines[i].replace(/^\s*>\s?/, ""));
+        i++;
+      }
+      const bq = document.createElement("blockquote");
+      bq.className = "md-quote";
+      bq.append(renderMarkdownBlocks(qLines.join("\n"), me));
+      frag.append(bq);
+      continue;
+    }
+    if (/^\s*[-*]\s+/.test(line)) {
+      const ul = document.createElement("ul");
+      ul.className = "md-list";
+      while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
+        const li = document.createElement("li");
+        li.append(renderInlineMarkdown(lines[i].replace(/^\s*[-*]\s+/, ""), me));
+        ul.append(li);
+        i++;
+      }
+      frag.append(ul);
+      continue;
+    }
+    if (/^\s*\d+\.\s+/.test(line)) {
+      const ol = document.createElement("ol");
+      ol.className = "md-list";
+      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+        const li = document.createElement("li");
+        li.append(renderInlineMarkdown(lines[i].replace(/^\s*\d+\.\s+/, ""), me));
+        ol.append(li);
+        i++;
+      }
+      frag.append(ol);
+      continue;
+    }
+    const pLines = [];
+    while (i < lines.length && lines[i].trim() && !isSpecial(lines[i])) {
+      pLines.push(lines[i]);
+      i++;
+    }
+    const p = document.createElement("p");
+    p.className = "md-p";
+    pLines.forEach((pl, idx) => {
+      if (idx > 0) p.append(document.createElement("br"));
+      p.append(renderInlineMarkdown(pl, me));
+    });
+    frag.append(p);
+  }
+  return frag;
+}
+function renderMarkdown(text, me) {
+  const frag = document.createDocumentFragment();
+  const s = String(text || "").replace(/\r\n?/g, "\n");
+  const fence = /```[^\n]*\n([\s\S]*?)```/g;
+  let pos = 0;
+  for (const m of s.matchAll(fence)) {
+    if (m.index > pos) frag.append(renderMarkdownBlocks(s.slice(pos, m.index), me));
+    const pre = document.createElement("pre");
+    pre.className = "md-pre";
+    const code = document.createElement("code");
+    code.textContent = m[1].replace(/\n$/, "");
+    pre.append(code);
+    frag.append(pre);
+    pos = m.index + m[0].length;
+  }
+  if (pos < s.length) frag.append(renderMarkdownBlocks(s.slice(pos), me));
+  return frag;
 }

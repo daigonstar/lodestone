@@ -410,3 +410,68 @@ async fn a_phone_approves_a_new_pc_by_scanning_its_qr_code() {
     assert_eq!(Identity::open(&blob.unwrap(), &key).unwrap().public(), me.public());
     assert_eq!(phone.devices().await.unwrap().len(), 2);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn deleting_messages_and_forum_posts_end_to_end() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (url, setup) = start_server(tmp.path()).await;
+
+    let alice = Client::open(&tmp.path().join("alice"), &url).unwrap();
+    alice.register("alice", &setup, None).await.unwrap();
+    let community = alice.create_community("Guild").await.unwrap();
+    let general = alice.channels().unwrap()[0].0.clone();
+    let forum = alice.create_channel_kind(&community, "ideas", "forum").await.unwrap();
+
+    let invite = alice.create_invite(&community, 5, 3600).await.unwrap();
+    let bob = Client::open(&tmp.path().join("bob"), &url).unwrap();
+    bob.register("bob", invite["code"].as_str().unwrap(), None).await.unwrap();
+    for c in [&alice, &bob, &alice, &bob] {
+        c.sync().await.unwrap();
+    }
+
+    // Author can delete their own message, and both sides see it removed.
+    let m1 = alice.send_text(&general, "temporary note").await.unwrap();
+    let m2 = bob.send_text(&general, "bob keeps this").await.unwrap();
+    alice.sync().await.unwrap();
+    bob.sync().await.unwrap();
+    assert_eq!(bodies(&bob, &general), vec!["alice: temporary note", "bob: bob keeps this"]);
+
+    alice.delete_message(&general, m1.seq).await.unwrap();
+    assert_eq!(bodies(&alice, &general), vec!["bob: bob keeps this"]);
+    bob.sync().await.unwrap();
+    assert_eq!(bodies(&bob, &general), vec!["bob: bob keeps this"]);
+
+    // A regular member cannot delete someone else's message.
+    let m3 = alice.send_text(&general, "owner message").await.unwrap();
+    bob.sync().await.unwrap();
+    assert!(bob.delete_message(&general, m3.seq).await.is_err());
+    assert!(bob.delete_message(&general, 99999).await.is_err());
+
+    // An owner/admin can delete a member's message.
+    alice.delete_message(&general, m2.seq).await.unwrap();
+    bob.sync().await.unwrap();
+    assert_eq!(bodies(&bob, &general), vec!["alice: owner message"]);
+
+    // Deleting a forum post also removes its replies and reactions.
+    let post = alice.send_post(&forum, "Old idea", "Details").await.unwrap();
+    bob.sync().await.unwrap();
+    let reply = bob.send_reply(&forum, post.seq, "Nice!").await.unwrap();
+    bob.react(&forum, post.seq, "👍", true).await.unwrap();
+    alice.sync().await.unwrap();
+    assert_eq!(alice.messages(&forum, 50).unwrap().len(), 2);
+
+    // Bob can delete his own reply without deleting the post.
+    bob.delete_message(&forum, reply.seq).await.unwrap();
+    alice.sync().await.unwrap();
+    assert_eq!(alice.messages(&forum, 50).unwrap().len(), 1);
+
+    // Deleting the post deletes the post and any remaining replies/reactions.
+    let reply2 = bob.send_reply(&forum, post.seq, "Still here").await.unwrap();
+    let _ = reply2;
+    alice.sync().await.unwrap();
+    alice.delete_message(&forum, post.seq).await.unwrap();
+    bob.sync().await.unwrap();
+    assert!(alice.messages(&forum, 50).unwrap().is_empty());
+    assert!(bob.messages(&forum, 50).unwrap().is_empty());
+    assert!(bob.reactions(&forum).unwrap().is_empty());
+}

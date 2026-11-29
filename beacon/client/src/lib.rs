@@ -21,7 +21,7 @@ use openmls_basic_credential::SignatureKeyPair;
 use openmls_memory_storage::MemoryStorage;
 use openmls_rust_crypto::RustCrypto;
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 pub use store::Message;
 use store::Store;
@@ -380,8 +380,8 @@ impl Client {
     /// Catch up one channel now (calls do this often, so new members' keys arrive quickly).
     pub async fn sync_channel(&self, channel: &str) -> Result<()> {
         let _g = self.op.lock().await;
-        let devices = self.community_devices_for(channel).await?;
-        self.catch_up(channel, &devices).await?;
+        let (devices, admins) = self.community_context_for(channel).await?;
+        self.catch_up(channel, &devices, &admins).await?;
         self.reconcile(channel, &devices).await?;
         Ok(())
     }
@@ -620,8 +620,8 @@ impl Client {
 
     async fn send_payload(&self, channel: &str, p: Payload) -> Result<Message> {
         let _g = self.op.lock().await;
-        let devices = self.community_devices_for(channel).await?;
-        self.catch_up(channel, &devices).await?;
+        let (devices, admins) = self.community_context_for(channel).await?;
+        self.catch_up(channel, &devices, &admins).await?;
         let mut group = self.group(channel)?.ok_or_else(|| Error::Local("You aren't in this channel's encrypted group yet; someone in it has to add you (it happens automatically when they're online)".into()))?;
         let payload = serde_json::to_vec(&p).map_err(local)?;
         let out = group.create_message(&self.provider, &self.signer, &payload).map_err(local)?;
@@ -655,8 +655,8 @@ impl Client {
         let _ = std::fs::create_dir_all(self.dir.join("files"));
         let _ = std::fs::write(self.dir.join("files").join(&id), &sealed);
         let _g = self.op.lock().await;
-        let devices = self.community_devices_for(channel).await?;
-        self.catch_up(channel, &devices).await?;
+        let (devices, admins) = self.community_context_for(channel).await?;
+        self.catch_up(channel, &devices, &admins).await?;
         let mut group = self.group(channel)?.ok_or_else(|| Error::Local("You aren't in this channel's encrypted group yet".into()))?;
         let payload = serde_json::to_vec(&Payload { t: "file".into(), body: caption.to_string(), file: Some(file.clone()), ..Default::default() }).map_err(local)?;
         let out = group.create_message(&self.provider, &self.signer, &payload).map_err(local)?;
@@ -862,14 +862,36 @@ impl Client {
             return Err(Error::Local("Not a reaction".into()));
         }
         let _g = self.op.lock().await;
-        let devices = self.community_devices_for(channel).await?;
-        self.catch_up(channel, &devices).await?;
+        let (devices, admins) = self.community_context_for(channel).await?;
+        self.catch_up(channel, &devices, &admins).await?;
         let mut group = self.group(channel)?.ok_or_else(|| Error::Local("You aren't in this channel's encrypted group yet".into()))?;
         let payload = serde_json::to_vec(&Payload { t: "react".into(), body: emoji.into(), target: Some(target), on: Some(on), file: None, color: None, thread: None, title: None }).map_err(local)?;
         let out = group.create_message(&self.provider, &self.signer, &payload).map_err(local)?;
         self.persist()?;
         self.server.send(channel, "application", group.epoch().as_u64(), &out.tls_serialize_detached().map_err(local)?).await?.ok_or_else(|| Error::Local("The server refused it".into()))?;
         self.store.set_reaction(channel, target, emoji, &self.username().unwrap_or_default(), on)?;
+        Ok(())
+    }
+
+    /// Delete a message or forum post (author, or community owner/admin), end-to-end encrypted.
+    pub async fn delete_message(&self, channel: &str, seq: i64) -> Result<()> {
+        if seq <= 0 {
+            return Err(Error::Local("Pick a message to delete".into()));
+        }
+        let _g = self.op.lock().await;
+        let (devices, admins) = self.community_context_for(channel).await?;
+        self.catch_up(channel, &devices, &admins).await?;
+        let msg = self.store.message(channel, seq)?.ok_or_else(|| Error::Local("Message not found".into()))?;
+        let me = self.username().unwrap_or_default();
+        if msg.sender != me && !admins.contains(&me) {
+            return Err(Error::Local("Only the author or an admin can delete that".into()));
+        }
+        let mut group = self.group(channel)?.ok_or_else(|| Error::Local("You aren't in this channel's encrypted group yet".into()))?;
+        let payload = serde_json::to_vec(&Payload { t: "delete".into(), target: Some(seq), ..Default::default() }).map_err(local)?;
+        let out = group.create_message(&self.provider, &self.signer, &payload).map_err(local)?;
+        self.persist()?;
+        self.server.send(channel, "application", group.epoch().as_u64(), &out.tls_serialize_detached().map_err(local)?).await?.ok_or_else(|| Error::Local("The server refused it".into()))?;
+        self.store.delete_message(channel, seq)?;
         Ok(())
     }
 
@@ -906,6 +928,7 @@ impl Client {
                     }
                 }
             }
+            let admins = admins_of(&community);
             for ch in community["channels"].as_array().into_iter().flatten() {
                 let channel = ch["id"].as_str().unwrap_or_default();
                 // Private channels you can't read (admins see them in the list) have no group for you.
@@ -925,7 +948,7 @@ impl Client {
                     Some(_) => {}
                 }
                 self.store.add_channel(channel, community_id, ch["name"].as_str().unwrap_or_default(), 0)?;
-                new.extend(self.catch_up(channel, &devices).await?);
+                new.extend(self.catch_up(channel, &devices, &admins).await?);
                 self.reconcile(channel, &devices).await?;
             }
         }
@@ -934,12 +957,12 @@ impl Client {
         Ok(new)
     }
 
-    /// Device key -> username for every member of the channel's community, from the server.
-    async fn community_devices_for(&self, channel: &str) -> Result<HashMap<String, String>> {
+    /// (device key -> username, admin/owner usernames) for a channel's community, from the server.
+    async fn community_context_for(&self, channel: &str) -> Result<(HashMap<String, String>, HashSet<String>)> {
         let community = self.store.channels()?.into_iter().find(|c| c.0 == channel).map(|c| c.1).ok_or_else(|| Error::Local("Unknown channel".into()))?;
         let c = self.server.get(&format!("/v1/communities/{community}")).await?;
         let ch = c["channels"].as_array().into_iter().flatten().find(|x| x["id"] == channel).cloned();
-        Ok(devices_of(&c, ch.as_ref()))
+        Ok((devices_of(&c, ch.as_ref()), admins_of(&c)))
     }
 
     async fn take_welcomes(&self) -> Result<()> {
@@ -989,7 +1012,7 @@ impl Client {
     }
 
     /// Fetch and process a channel's new messages, in the server's order.
-    async fn catch_up(&self, channel: &str, devices: &HashMap<String, String>) -> Result<Vec<Message>> {
+    async fn catch_up(&self, channel: &str, devices: &HashMap<String, String>, admins: &HashSet<String>) -> Result<Vec<Message>> {
         let Some(mut group) = self.group(channel)? else { return Ok(vec![]) };
         let joined_epoch = self.store.channels()?.into_iter().find(|c| c.0 == channel).map(|c| c.3).unwrap_or(0);
         let mut out = Vec::new();
@@ -1005,7 +1028,7 @@ impl Client {
                 let epoch = m["epoch"].as_u64().unwrap_or(0);
                 // Our own messages were handled when we sent them; messages from before we joined can't be read.
                 if m["sender"] != self.device.as_str() && epoch >= joined_epoch {
-                    if let Some(msg) = self.process(&mut group, channel, m, devices)? {
+                    if let Some(msg) = self.process(&mut group, channel, m, devices, admins)? {
                         out.push(msg);
                     }
                 }
@@ -1019,7 +1042,7 @@ impl Client {
     }
 
     /// Process one message from the server. Returns it if it's a readable chat message.
-    fn process(&self, group: &mut MlsGroup, channel: &str, m: &Value, devices: &HashMap<String, String>) -> Result<Option<Message>> {
+    fn process(&self, group: &mut MlsGroup, channel: &str, m: &Value, devices: &HashMap<String, String>, admins: &HashSet<String>) -> Result<Option<Message>> {
         let Some(bytes) = m["body"].as_str().and_then(unb64) else { return Ok(None) };
         let Ok(msg) = MlsMessageIn::tls_deserialize_exact(&bytes) else { return Ok(None) };
         let Ok(protocol) = msg.try_into_protocol_message() else { return Ok(None) };
@@ -1099,6 +1122,19 @@ impl Client {
                             let mut t = self.touched.lock().unwrap();
                             if !t.iter().any(|c| c == channel) {
                                 t.push(channel.to_string());
+                            }
+                        }
+                        None
+                    }
+                    Some(p) if p.t == "delete" => {
+                        if let Some(target) = p.target.filter(|t| *t > 0) {
+                            let allowed = !name.starts_with('⚠')
+                                && self.store.message(channel, target)?.is_some_and(|orig| orig.sender == name || admins.contains(&name));
+                            if allowed && self.store.delete_message(channel, target)? {
+                                let mut t = self.touched.lock().unwrap();
+                                if !t.iter().any(|c| c == channel) {
+                                    t.push(channel.to_string());
+                                }
                             }
                         }
                         None
@@ -1221,6 +1257,16 @@ fn devices_of(community: &Value, channel: Option<&Value>) -> HashMap<String, Str
         }
     }
     out
+}
+
+fn admins_of(community: &Value) -> HashSet<String> {
+    community["members"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|m| matches!(m["role"].as_str(), Some("owner" | "admin")))
+        .filter_map(|m| m["username"].as_str().map(String::from))
+        .collect()
 }
 
 /// A credential says `<user>:<device>`, its signature key is that device key, and the server lists that

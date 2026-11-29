@@ -255,6 +255,10 @@ sent while the sender's status is invisible. The server never sees it.
 Mentions (`@username` in a message) are found by each client after decrypting: the server never learns
 who was mentioned.
 
+Deleting a message or forum post sends an encrypted application message with `t: "delete"` and
+`target` set to the message's sequence number. Clients accept deletes from the message's verified
+author or a community owner/admin; deleting a forum post removes its replies too.
+
 ## Status
 
 - `PUT /v1/me/status` `{ status, text }`: `online`, `away`, `busy` or `invisible`, and an optional message
@@ -343,5 +347,5 @@ without decoding it. Clients encrypt every audio frame before sending, so the re
 ## Later (not in version 1 yet)
 
 - Sound from shared windows; choosing which camera with a preview.
-- Message edits and deletes (as encrypted application messages).
+- Message edits (as encrypted application messages).
 - Safety-number checks between members (comparing everyone's keys out of band).
