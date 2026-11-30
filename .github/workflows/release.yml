@@ -220,7 +220,7 @@ jobs:
 
           mkdir -p ../../dist
           flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-            repo "../../dist/lodestone-$v.flatpak" io.github.daigonstar.Lodestone
+            repo "../../dist/lodestone-$v.flatpak" io.github.daigonstar.Lodestone stable
           (cd ../../dist && sha256sum -- "lodestone-$v.flatpak" > SHA256SUMS-flatpak)
 
       - name: Publish Flatpak remote to gh-pages
