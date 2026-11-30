@@ -245,17 +245,24 @@ jobs:
           cp assets/lodestone.svg /tmp/gh-pages/icon.svg
           touch /tmp/gh-pages/.nojekyll
 
+          if [ ! -f packaging/flatpak/lodestone.flatpakrepo.in ]; then
+            git fetch origin main --depth=1
+          fi
+
           python3 -I - "$GPG_PUB_B64" <<'EOF'
-          import sys
+          import subprocess, sys
           key = sys.argv[1]
           for src, dst in [
               ("packaging/flatpak/lodestone.flatpakrepo.in", "/tmp/gh-pages/lodestone.flatpakrepo"),
               ("packaging/flatpak/io.github.daigonstar.Lodestone.flatpakref.in", "/tmp/gh-pages/io.github.daigonstar.Lodestone.flatpakref"),
           ]:
-              with open(src) as f:
-                  text = f.read().replace("@GPG_KEY@", key)
+              try:
+                  with open(src) as f:
+                      text = f.read()
+              except FileNotFoundError:
+                  text = subprocess.check_output(["git", "show", f"FETCH_HEAD:{src}"], text=True)
               with open(dst, "w") as f:
-                  f.write(text)
+                  f.write(text.replace("@GPG_KEY@", key))
           EOF
 
           cat > /tmp/gh-pages/index.html <<'EOF'
