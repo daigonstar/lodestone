@@ -38,6 +38,8 @@ with their store sign-ins and let it start programs on their PC. Every change ha
    maintained ones, and never add one that collects data or calls home.
 8. **Be honest in the project's text.** The README, the app's wording and commit messages describe what
    the code actually does. If something isn't tested, say so.
+9. If developing plug ins you MAY NOT create any code that decrypts, interferes with, or blocks any other
+   plug ins security encryption, plug ins remain isolated and are only to communicate through the supplied bridge. 
 
 ## Changes that need extra care
 
