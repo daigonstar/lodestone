@@ -1492,7 +1492,7 @@
       if (state.phase === "lobby") renderOverlay();
       return;
     }
-    if (d.action === "input" && ctx.isHost && d.user && d.inp) {
+    if (d.action === "input" && d.user && d.user !== ctx.me && d.inp) {
       const prev = state.remoteInputs.get(d.user) || {};
       state.remoteInputs.set(d.user, { ...d.inp, jump: prev.jump || d.inp.jump, light: prev.light || d.inp.light, heavy: prev.heavy || d.inp.heavy, special: prev.special || d.inp.special });
       return;

@@ -1543,7 +1543,10 @@ async fn jellyfin_stream(Query(q): Query<JellyfinStreamQuery>, headers: axum::ht
     }
     let client = reqwest::Client::new();
     // Request H.264/AAC MP4 so browsers (WebKitGTK/WebView2) can decode MKV/HEVC/AC3 sources;
-    // AllowVideoStreamCopy/AllowAudioStreamCopy still direct-streams compatible MP4s without re-encoding.
+    // AllowVideoStreamCopy/AllowAudioStreamCopy still direct-streams compatible MP4s without re-encoding
+    // unless an explicit audio track or start offset requires remuxing/transcoding.
+    let has_audio = q.audio.is_some_and(|i| i >= 0);
+    let has_start = q.start.is_some_and(|s| s.is_finite() && s >= 1.0);
     let (audio_q, allow_audio_copy) = match q.audio.filter(|&i| i >= 0) {
         Some(i) => (format!("&AudioStreamIndex={i}"), "false"),
         None => (String::new(), "true"),
@@ -1552,8 +1555,9 @@ async fn jellyfin_stream(Query(q): Query<JellyfinStreamQuery>, headers: axum::ht
         Some(s) => format!("&StartTimeTicks={}", (s * 10_000_000.0) as u64),
         None => String::new(),
     };
+    let static_q = if has_audio || has_start { "&Static=false" } else { "" };
     let target = format!(
-        "{base}/Videos/{}/stream.mp4?MediaSourceId={}&VideoCodec=h264&AudioCodec=aac&MaxAudioChannels=2&VideoBitrate=10000000&AudioBitrate=320000&AllowVideoStreamCopy=true&AllowAudioStreamCopy={allow_audio_copy}{audio_q}{start_q}&api_key={}",
+        "{base}/Videos/{}/stream.mp4?MediaSourceId={}&VideoCodec=h264&AudioCodec=aac&MaxAudioChannels=2&TranscodingMaxAudioChannels=2&VideoBitrate=10000000&AudioBitrate=320000&AllowVideoStreamCopy=true&AllowAudioStreamCopy={allow_audio_copy}{static_q}{audio_q}{start_q}&api_key={}",
         q.item, q.source, q.token
     );
     let mut req = client

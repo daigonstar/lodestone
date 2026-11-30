@@ -3103,6 +3103,13 @@ function bindVideoPlayback(vid, toggleBtn, onFail) {
   }
 }
 
+function ytIframeCmd(iframe, func, args) {
+  if (!iframe?.contentWindow) return;
+  try {
+    iframe.contentWindow.postMessage(JSON.stringify({ event: "command", func, args: args || [] }), "*");
+  } catch {}
+}
+
 function mountCallAppStage() {
   const box = $("#call-app-stage");
   if (!box) return;
@@ -3127,17 +3134,55 @@ function mountCallAppStage() {
     renderYtQueue(box, isHost);
     const vid = $("#yt-video");
     const playBtn = $("#yt-play");
+    callApp.ytIframeState = { playing: callApp.playing, time: callApp.time || 0, ready: false };
     bindVideoPlayback(vid, playBtn, () => {
       const wrap = box.querySelector(".app-video-wrap");
       if (wrap) {
         const start = Math.floor(callApp.time || 0);
-        wrap.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(callApp.id)}?autoplay=${callApp.playing ? 1 : 0}&start=${start}&rel=0" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`;
+        const origin = encodeURIComponent(window.location.origin);
+        wrap.innerHTML = `<iframe id="yt-iframe" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(callApp.id)}?autoplay=${callApp.playing ? 1 : 0}&start=${start}&rel=0&enablejsapi=1&origin=${origin}" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`;
+        const iframe = $("#yt-iframe");
+        if (iframe) {
+          iframe.onload = () => {
+            try {
+              iframe.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*");
+            } catch {}
+            ytIframeCmd(iframe, "setVolume", [callApp.volume]);
+            if (callApp.time > 1) ytIframeCmd(iframe, "seekTo", [callApp.time, true]);
+            ytIframeCmd(iframe, callApp.playing ? "playVideo" : "pauseVideo");
+          };
+          if (!window._ytMsgBound) {
+            window._ytMsgBound = true;
+            window.addEventListener("message", (ev) => {
+              if (!ev.origin.includes("youtube")) return;
+              let msg;
+              try { msg = typeof ev.data === "string" ? JSON.parse(ev.data) : ev.data; } catch { return; }
+              if (msg?.event === "infoDelivery" && msg.info && callApp.kind === "youtube") {
+                const st = callApp.ytIframeState || (callApp.ytIframeState = {});
+                st.ready = true;
+                if (typeof msg.info.currentTime === "number") st.time = msg.info.currentTime;
+                if (typeof msg.info.playerState === "number") {
+                  const wasPlaying = st.playing;
+                  if (msg.info.playerState === 1) st.playing = true;
+                  else if (msg.info.playerState === 2 || msg.info.playerState === 0) st.playing = false;
+                  if (callApp.host === myCallUsername() && wasPlaying !== st.playing) {
+                    callApp.playing = st.playing;
+                    callApp.time = st.time || 0;
+                    sendCallApp({ app: "youtube", action: "sync", host: callApp.host, id: callApp.id, playing: callApp.playing, time: callApp.time });
+                  }
+                }
+              }
+            });
+          }
+        }
       }
     });
     $("#yt-add-q").onclick = () => youtubePickerDialog(true);
     $("#app-vol").oninput = (e) => {
       callApp.volume = Number(e.target.value);
-      vid.volume = callApp.volume / 100;
+      if (vid.isConnected) vid.volume = callApp.volume / 100;
+      const iframe = $("#yt-iframe");
+      if (iframe) ytIframeCmd(iframe, "setVolume", [callApp.volume]);
     };
     const hideBtn = $("#app-hide");
     if (hideBtn) hideBtn.onclick = () => { callApp.hidden = true; renderStage(); };
@@ -3148,11 +3193,18 @@ function mountCallAppStage() {
     });
     if (isHost) {
       vid.onended = () => { if (callApp.ytQueue.length) playNextYouTube(); };
+      const sendVidSync = () => {
+        if (callApp.kind !== "youtube" || callApp.host !== me || !vid.isConnected) return;
+        callApp.playing = !vid.paused;
+        callApp.time = vid.currentTime || 0;
+        setPlayBtn(playBtn, callApp.playing);
+        sendCallApp({ app: "youtube", action: "sync", host: me, id: callApp.id, playing: callApp.playing, time: callApp.time });
+      };
+      vid.addEventListener("play", sendVidSync);
+      vid.addEventListener("pause", sendVidSync);
+      vid.addEventListener("seeked", sendVidSync);
       const togglePlay = () => {
         if (vid.paused) vid.play().catch(() => {}); else vid.pause();
-        callApp.playing = !vid.paused;
-        setPlayBtn(playBtn, callApp.playing);
-        sendCallApp({ app: "youtube", action: "sync", host: me, id: callApp.id, playing: callApp.playing, time: vid.currentTime });
       };
       if (playBtn) playBtn.onclick = (e) => { e.stopPropagation(); togglePlay(); };
       vid.onclick = () => togglePlay();
@@ -3165,10 +3217,20 @@ function mountCallAppStage() {
       };
       clearInterval(ytTimer);
       ytTimer = setInterval(() => {
-        if (callApp.kind !== "youtube" || callApp.host !== me || !vid.isConnected) return clearInterval(ytTimer);
-        callApp.time = vid.currentTime;
-        callApp.playing = !vid.paused;
-        sendCallApp({ app: "youtube", action: "sync", host: me, id: callApp.id, playing: callApp.playing, time: vid.currentTime });
+        if (callApp.kind !== "youtube" || callApp.host !== me) return clearInterval(ytTimer);
+        const iframe = $("#yt-iframe");
+        if (vid.isConnected) {
+          callApp.time = vid.currentTime;
+          callApp.playing = !vid.paused;
+          sendCallApp({ app: "youtube", action: "sync", host: me, id: callApp.id, playing: callApp.playing, time: vid.currentTime });
+        } else if (iframe && iframe.isConnected) {
+          const st = callApp.ytIframeState || {};
+          if (typeof st.time === "number") callApp.time = st.time;
+          if (typeof st.playing === "boolean") callApp.playing = st.playing;
+          sendCallApp({ app: "youtube", action: "sync", host: me, id: callApp.id, playing: callApp.playing, time: callApp.time });
+        } else {
+          clearInterval(ytTimer);
+        }
       }, 2000);
     } else {
       sendCallApp({ app: "youtube", action: "ask-sync" });
@@ -3250,8 +3312,11 @@ function handleCallApp(d) {
     }
     if (d.action === "ask-sync") {
       const vid = $("#yt-video");
+      const iframe = $("#yt-iframe");
       if (callApp.kind === "youtube" && callApp.host === me) {
-        sendCallApp({ app: "youtube", action: "start", host: me, id: callApp.id, title: callApp.title, playing: vid ? !vid.paused : callApp.playing, time: vid ? vid.currentTime : callApp.time, queue: callApp.ytQueue });
+        const playing = vid ? !vid.paused : (iframe ? !!(callApp.ytIframeState?.playing ?? callApp.playing) : callApp.playing);
+        const time = vid ? vid.currentTime : (iframe && typeof callApp.ytIframeState?.time === "number" ? callApp.ytIframeState.time : callApp.time);
+        sendCallApp({ app: "youtube", action: "start", host: me, id: callApp.id, title: callApp.title, playing, time, queue: callApp.ytQueue });
       }
       return;
     }
@@ -3269,10 +3334,19 @@ function handleCallApp(d) {
     if (!callApp.joined) { updateShareBanner(); renderVoice(); return; }
     if (needMount) { renderStage(); renderVoice(); return; }
     const vid = $("#yt-video");
+    const iframe = $("#yt-iframe");
     if (!callApp.hidden && vid) {
       if (callApp.playing && vid.paused) vid.play().catch(() => {});
       if (!callApp.playing && !vid.paused) vid.pause();
       if (Math.abs(vid.currentTime - callApp.time) > 1.8) vid.currentTime = callApp.time;
+    } else if (!callApp.hidden && iframe) {
+      const st = callApp.ytIframeState || {};
+      if (callApp.playing && st.playing === false) ytIframeCmd(iframe, "playVideo");
+      if (!callApp.playing && st.playing === true) ytIframeCmd(iframe, "pauseVideo");
+      if (typeof st.time !== "number" || Math.abs(st.time - callApp.time) > 2.2) {
+        ytIframeCmd(iframe, "seekTo", [callApp.time, true]);
+        st.time = callApp.time;
+      }
     }
   } else if (d.app === "jellyfin") {
     handleJellyfinApp(d, me);
@@ -3433,6 +3507,50 @@ async function jellyfinDialog() {
   loadItems();
 }
 
+function parseVttTime(s) {
+  const parts = s.trim().split(":");
+  if (parts.length === 3) return Number(parts[0]) * 3600 + Number(parts[1]) * 60 + Number(parts[2]);
+  if (parts.length === 2) return Number(parts[0]) * 60 + Number(parts[1]);
+  return 0;
+}
+
+function fmtVttTime(sec) {
+  const s = Math.max(0, sec);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = (s % 60).toFixed(3).padStart(6, "0");
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${rem}`;
+}
+
+function shiftVtt(vtt, offsetSec) {
+  if (!offsetSec || offsetSec <= 0) return vtt;
+  const lines = vtt.replace(/\r\n/g, "\n").split("\n");
+  const out = [];
+  let skipCue = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const m = line.match(/^(\d{1,2}:)?\d{2}:\d{2}\.\d{3}\s*-->\s*(\d{1,2}:)?\d{2}:\d{2}\.\d{3}(.*)$/);
+    if (m) {
+      const [times, rest] = [line.split("-->"), m[3] || ""];
+      const start = parseVttTime(times[0]) - offsetSec;
+      const end = parseVttTime(times[1].trim().split(/\s+/)[0]) - offsetSec;
+      if (end <= 0) {
+        skipCue = true;
+        continue;
+      }
+      skipCue = false;
+      out.push(`${fmtVttTime(Math.max(0, start))} --> ${fmtVttTime(end)}${rest}`);
+      continue;
+    }
+    if (skipCue) {
+      if (line.trim() === "") skipCue = false;
+      continue;
+    }
+    out.push(line);
+  }
+  return out.join("\n");
+}
+
 function mountJellyfinStage(box, isHost, me) {
   const it = callApp.jfItem;
   if (!it) return;
@@ -3458,32 +3576,49 @@ function mountJellyfinStage(box, isHost, me) {
   const vid = $("#jf-video");
   const playBtn = $("#jf-play");
   bindVideoPlayback(vid, playBtn);
-  vid.onloadedmetadata = () => {
-    if (callApp.playing) vid.play().catch(() => {});
-  };
-  const applySub = (idx) => {
+
+  const applySub = async (idx) => {
     callApp.jfSubIndex = idx;
     vid.querySelectorAll("track").forEach((t) => t.remove());
-    if (idx >= 0) {
+    if (callApp.jfSubBlobUrl) {
+      URL.revokeObjectURL(callApp.jfSubBlobUrl);
+      callApp.jfSubBlobUrl = "";
+    }
+    if (idx < 0) return;
+    const cacheKey = `${it.id}:${it.source}:${idx}`;
+    try {
+      let raw = callApp.jfSubCache?.key === cacheKey ? callApp.jfSubCache.vtt : null;
+      if (raw == null) {
+        const res = await fetch(`/api/jellyfin/subtitles?${qs}&index=${idx}`);
+        if (!res.ok) return;
+        raw = await res.text();
+        callApp.jfSubCache = { key: cacheKey, vtt: raw };
+      }
+      if (callApp.jfSubIndex !== idx || !vid.isConnected) return;
+      const shifted = shiftVtt(raw, callApp.jfStreamOffset || 0);
+      const blobUrl = URL.createObjectURL(new Blob([shifted], { type: "text/vtt" }));
+      callApp.jfSubBlobUrl = blobUrl;
       const tr = document.createElement("track");
       tr.kind = "subtitles";
       tr.label = "Subtitles";
       tr.default = true;
-      tr.src = `/api/jellyfin/subtitles?${qs}&index=${idx}`;
-      tr.onload = () => {
-        const off = callApp.jfStreamOffset || 0;
-        const tt = tr.track;
-        if (tt && off > 0 && tt.cues) {
-          for (const cue of Array.from(tt.cues)) {
-            cue.startTime = Math.max(0, cue.startTime - off);
-            cue.endTime = Math.max(0, cue.endTime - off);
-          }
-        }
-      };
+      tr.src = blobUrl;
       vid.append(tr);
       if (vid.textTracks[0]) vid.textTracks[0].mode = "showing";
-    }
+    } catch {}
   };
+
+  vid.onloadedmetadata = () => {
+    if (callApp.jfStreamOffset > 0 && isFinite(vid.duration) && it.duration > 0 && vid.duration >= it.duration - 5) {
+      // Server ignored StartTimeTicks and served the full file from 0:00; seek client-side instead.
+      const target = callApp.time || callApp.jfStreamOffset;
+      callApp.jfStreamOffset = 0;
+      if (target > 0 && target < vid.duration) vid.currentTime = target;
+      if (callApp.jfSubIndex >= 0) applySub(callApp.jfSubIndex);
+    }
+    if (callApp.playing) vid.play().catch(() => {});
+  };
+
   const seekJellyfin = (targetSec) => {
     const t = Math.max(0, Number(targetSec) || 0);
     const rel = t - (callApp.jfStreamOffset || 0);
@@ -3494,12 +3629,12 @@ function mountJellyfinStage(box, isHost, me) {
       return;
     }
     const wasPlaying = callApp.playing || !vid.paused;
+    callApp.playing = wasPlaying;
     callApp.jfStreamOffset = Math.floor(t);
     callApp.time = callApp.jfStreamOffset;
     vid.src = streamUrl(callApp.jfStreamOffset);
     vid.load();
     if (callApp.jfSubIndex >= 0) applySub(callApp.jfSubIndex);
-    if (wasPlaying) vid.play().catch(() => {});
   };
   vid._jfSeekTo = seekJellyfin;
   if (callApp.jfSubIndex >= 0) applySub(callApp.jfSubIndex);
@@ -3532,13 +3667,18 @@ function mountJellyfinStage(box, isHost, me) {
   });
 
   if (isHost) {
-    const togglePlay = () => {
-      if (vid.paused) vid.play().catch(() => {}); else vid.pause();
+    const sendJfSync = () => {
+      if (callApp.kind !== "jellyfin" || callApp.host !== me || !vid.isConnected) return;
       callApp.playing = !vid.paused;
-      setPlayBtn(playBtn, callApp.playing);
       const cur = (callApp.jfStreamOffset || 0) + (vid.currentTime || 0);
       callApp.time = cur;
+      setPlayBtn(playBtn, callApp.playing);
       sendCallApp({ app: "jellyfin", action: "sync", host: me, playing: callApp.playing, time: cur });
+    };
+    vid.addEventListener("play", sendJfSync);
+    vid.addEventListener("pause", sendJfSync);
+    const togglePlay = () => {
+      if (vid.paused) vid.play().catch(() => {}); else vid.pause();
     };
     if (playBtn) playBtn.onclick = (e) => { e.stopPropagation(); togglePlay(); };
     vid.onclick = () => togglePlay();

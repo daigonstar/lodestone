@@ -189,5 +189,13 @@
 
   function label() { return muted ? "🔇" : "🔊"; }
 
+  const unlockAudio = () => {
+    if (muted) return;
+    const c = ensureCtx();
+    if (c && c.state === "suspended") c.resume().catch(() => {});
+  };
+  window.addEventListener("pointerdown", unlockAudio, { passive: true });
+  window.addEventListener("keydown", unlockAudio, { passive: true });
+
   window.BeaconSfx = { play: (name, ...args) => { try { sfx[name]?.(...args); } catch {} }, startBgm, stopBgm, isMuted, toggleMute, label };
 })();

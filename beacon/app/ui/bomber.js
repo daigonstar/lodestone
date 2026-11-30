@@ -1000,7 +1000,7 @@
     }
 
     const alive = state.players.filter((p) => p.alive);
-    if ((state.players.length > 1 && alive.length <= 1) || (state.players.length === 1 && alive.length === 0) || state.roundTime <= 0) {
+    if (state.ctx?.isHost && ((state.players.length > 1 && alive.length <= 1) || (state.players.length === 1 && alive.length === 0) || state.roundTime <= 0)) {
       finishRound(alive.length === 1 ? alive[0] : null);
     }
   }
@@ -1834,8 +1834,9 @@
     renderOverlay();
   }
 
-  function packSnapshot() {
+  function packSnapshot(isPeriodic = false) {
     return {
+      isPeriodic,
       phase: state.phase,
       winner: state.winner,
       mapId: state.mapId,
@@ -1860,7 +1861,43 @@
     state.roundTime = s.roundTime ?? state.roundTime;
     if (s.introTimer !== undefined) state.introTimer = s.introTimer;
     if (s.grid) state.grid = s.grid;
-    if (s.players) state.players = s.players;
+    if (s.players) {
+      if (s.isPeriodic && state.players.length && state.phase === "playing") {
+        const nextPlayers = [];
+        for (const sp of s.players) {
+          const lp = state.players.find((x) => x.id === sp.id);
+          if (!lp) {
+            nextPlayers.push(sp);
+            continue;
+          }
+          const dist = Math.hypot(sp.x - lp.x, sp.y - lp.y);
+          if (dist > 1.5) {
+            lp.x = sp.x;
+            lp.y = sp.y;
+          } else if (dist > 0.15) {
+            lp.x += (sp.x - lp.x) * 0.35;
+            lp.y += (sp.y - lp.y) * 0.35;
+          }
+          lp.alive = sp.alive;
+          lp.kos = sp.kos;
+          lp.dir = sp.dir;
+          lp.maxBombs = sp.maxBombs;
+          lp.range = sp.range;
+          lp.speed = sp.speed;
+          lp.shield = sp.shield;
+          lp.kick = sp.kick;
+          lp.pierce = sp.pierce;
+          lp.remote = sp.remote;
+          lp.lineBomb = sp.lineBomb;
+          lp.abilityCd = sp.abilityCd;
+          lp.invuln = sp.invuln;
+          nextPlayers.push(lp);
+        }
+        state.players = nextPlayers;
+      } else {
+        state.players = s.players;
+      }
+    }
     if (s.bombs) state.bombs = s.bombs;
     if (s.items) state.items = s.items;
     if (s.flames) state.flames = s.flames;
@@ -2089,15 +2126,26 @@
     ov.querySelector("#bomber-open-lb").onclick = () => { state.lbOpen = true; renderOverlay(); };
   }
 
+  function sendLocalInputNow() {
+    if (!state.mounted || state.phase !== "playing" || !state.ctx) return;
+    state.lastInputSent = Date.now();
+    state.ctx.sendApp({ app: "bomber", action: "input", user: state.ctx.me, inp: readLocalInput() });
+  }
+
   function onKeyDown(e) {
     if (!state.mounted || state.phase !== "playing" || state.shopOpen || state.lbOpen) return;
     if (document.activeElement && ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "KeyW", "KeyA", "KeyS", "KeyD", "KeyE", "KeyQ", "KeyR", "KeyF", "KeyC", "KeyX", "ShiftLeft", "ShiftRight"].includes(e.code)) {
       e.preventDefault();
+      const had = state.keys.has(e.code);
       state.keys.add(e.code);
+      if (!had) sendLocalInputNow();
     }
   }
-  function onKeyUp(e) { state.keys.delete(e.code); }
+  function onKeyUp(e) {
+    const had = state.keys.delete(e.code);
+    if (had) sendLocalInputNow();
+  }
 
   function mount(box, ctx) {
     state.mounted = true;
@@ -2143,21 +2191,18 @@
     clearInterval(state.simTimer);
     state.simTimer = setInterval(() => {
       if (!state.mounted || !state.canvas?.isConnected) return;
-      if (ctx.isHost && state.phase === "playing") {
-        stepSim(1 / 30);
+      if (state.phase === "playing") {
+        stepSim(1 / 60);
         const now = Date.now();
-        if (now - state.lastStateSent > 66) {
-          state.lastStateSent = now;
-          ctx.sendApp({ app: "bomber", action: "state", host: ctx.host, snapshot: packSnapshot() });
+        if (state.keys.size > 0 && now - state.lastInputSent > 100) {
+          sendLocalInputNow();
         }
-      } else if (!ctx.isHost && state.phase === "playing") {
-        const now = Date.now();
-        if (now - state.lastInputSent > 65) {
-          state.lastInputSent = now;
-          ctx.sendApp({ app: "bomber", action: "input", user: ctx.me, inp: readLocalInput() });
+        if (ctx.isHost && now - state.lastStateSent > 120) {
+          state.lastStateSent = now;
+          ctx.sendApp({ app: "bomber", action: "state", host: ctx.host, snapshot: packSnapshot(true) });
         }
       }
-    }, 33);
+    }, 16);
 
     const loop = (now) => {
       if (!state.mounted) return;
@@ -2224,7 +2269,7 @@
       if (state.phase === "lobby") renderOverlay();
       return;
     }
-    if (d.action === "input" && ctx.isHost && d.user && d.inp) {
+    if (d.action === "input" && d.user && d.user !== ctx.me && d.inp) {
       const prev = state.remoteInputs.get(d.user) || {};
       state.remoteInputs.set(d.user, {
         dx: d.inp.dx || 0,
