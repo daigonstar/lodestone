@@ -195,7 +195,7 @@ jobs:
             if [ -n "${FLATPAK_GPG_PASSPHRASE:-}" ]; then
               printf '%s' "$FLATPAK_GPG_PASSPHRASE" > "$GNUPGHOME/passphrase"
               chmod 600 "$GNUPGHOME/passphrase"
-              sign_args+=(--gpg-args="--passphrase-file=$GNUPGHOME/passphrase")
+              echo "passphrase-file $GNUPGHOME/passphrase" >> "$GNUPGHOME/gpg.conf"
             fi
 
             # Seed repo/ from existing gh-pages branch so OSTree keeps history and generates deltas.
