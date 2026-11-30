@@ -53,7 +53,7 @@ Want to build your own plug-in? See [docs/PLUGINS.md](docs/PLUGINS.md).
 |---|---|
 | **Arch Linux (AUR)** | `yay -S lodestone` (source) or `yay -S lodestone-bin` (prebuilt) |
 | **AppImage** / **`.deb`** | Grab `.AppImage` or `.deb` from the [latest release](https://github.com/daigonstar/lodestone/releases/latest) |
-| **Flatpak** *(Linux / Steam Deck)* | `flatpak install --user lodestone-*.flatpak` (uses `flatpak-spawn` for host games) |
+| **Flatpak** *(Linux / Steam Deck)* | `flatpak install --user https://daigonstar.github.io/lodestone/io.github.daigonstar.Lodestone.flatpakref` (auto-updates via `flatpak update` / Discover; uses `flatpak-spawn` for host games), or grab the offline `.flatpak` from the latest release |
 | **Windows** | Run `Lodestone_*_x64-setup.exe` from the [latest release](https://github.com/daigonstar/lodestone/releases/latest) |
 
 ```bash

@@ -1,0 +1,9 @@
+[Flatpak Ref]
+Title=Lodestone
+Name=io.github.daigonstar.Lodestone
+Branch=stable
+Url=https://daigonstar.github.io/lodestone/repo/
+IsRuntime=false
+RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo
+SuggestRemoteName=lodestone
+GPGKey=@GPG_KEY@
