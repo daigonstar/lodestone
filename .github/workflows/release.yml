@@ -181,12 +181,21 @@ jobs:
             rm -rf "$GNUPGHOME"
             mkdir -p "$GNUPGHOME"
             chmod 700 "$GNUPGHOME"
+            cat > "$GNUPGHOME/gpg.conf" <<'GPGCONF'
+          batch
+          no-tty
+          pinentry-mode loopback
+          GPGCONF
+            echo "allow-loopback-pinentry" > "$GNUPGHOME/gpg-agent.conf"
+            chmod 600 "$GNUPGHOME/gpg.conf" "$GNUPGHOME/gpg-agent.conf"
             printf '%s\n' "$FLATPAK_GPG_KEY" | gpg --batch --import
             GPG_KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/ {print $10; exit}')
             [ -n "$GPG_KEY_ID" ] || { echo "Failed to read GPG key fingerprint from FLATPAK_GPG_KEY" >&2; exit 1; }
             sign_args+=(--gpg-sign="$GPG_KEY_ID")
             if [ -n "${FLATPAK_GPG_PASSPHRASE:-}" ]; then
-              sign_args+=(--gpg-args="--batch --pinentry-mode=loopback --passphrase=$FLATPAK_GPG_PASSPHRASE")
+              printf '%s' "$FLATPAK_GPG_PASSPHRASE" > "$GNUPGHOME/passphrase"
+              chmod 600 "$GNUPGHOME/passphrase"
+              sign_args+=(--gpg-args="--passphrase-file=$GNUPGHOME/passphrase")
             fi
 
             # Seed repo/ from existing gh-pages branch so OSTree keeps history and generates deltas.
