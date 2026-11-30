@@ -199,6 +199,7 @@
     keys: new Set(),
     remoteInputs: new Map(),
     joinedUsers: new Map(),
+    readyUsers: new Set(),
     simTimer: null,
     rafId: null,
     lastFrame: 0,
@@ -290,6 +291,7 @@
     target.hitStun = Math.min(0.65, 0.14 + target.dmg * 0.0022);
     target.grounded = false;
     target.lastHitBy = attacker ? attacker.id : null;
+    target._lastLocalHitAt = Date.now();
     addBurst(target.x, target.y - 16, "#fde047", 12);
     addCallout(target.x, target.y - 48, `${Math.round(dmg)}%`, "#ff4f6d");
   }
@@ -441,7 +443,8 @@
   function stepBotAI(p, dt) {
     if (p.stocks <= 0) return {};
     const cfg = DIFFS[state.botDiff] || DIFFS.normal;
-    p.aiTimer -= dt;
+    p.aiTimer = (p.aiTimer || 0) - dt;
+    p.aiAtkCd = Math.max(0, (p.aiAtkCd || 0) - dt);
     // Recovery if off-stage!
     if (p.x < 170 || p.x > W - 170 || p.y > 430) {
       const dx = p.x < W / 2 ? 1 : -1;
@@ -450,17 +453,45 @@
     }
     const target = state.players.filter((o) => o !== p && o.stocks > 0).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
     if (!target) return { dx: 0 };
-    const dx = Math.abs(target.x - p.x) > 30 ? (target.x > p.x ? 1 : -1) : 0;
-    const jump = target.y < p.y - 50 && p.grounded && Math.random() < 0.08;
-    const close = Math.hypot(target.x - p.x, target.y - p.y) < 58;
-    const mid = Math.hypot(target.x - p.x, target.y - p.y) < 220;
-    return {
-      dx,
-      jump,
-      light: close && Math.random() < cfg.aggro,
-      heavy: close && target.dmg > 65 && Math.random() < cfg.aggro,
-      special: mid && p.specCd <= 0 && Math.random() < cfg.aggro * 0.6,
-    };
+
+    const relX = target.x - p.x;
+    const relY = target.y - p.y;
+    const absDx = Math.abs(relX);
+    const dist = Math.hypot(relX, relY);
+
+    if (p.aiTimer <= 0) {
+      p.aiTimer = 0.16 + Math.random() * 0.14;
+      if (absDx < 36 && Math.abs(relY) < 55) {
+        // Too close: back off or cross-up instead of sticking to the player.
+        p.aiMove = relX >= 0 ? -1 : 1;
+        if (p.x < 200) p.aiMove = 1;
+        if (p.x > W - 200) p.aiMove = -1;
+      } else if (absDx > 60) {
+        p.aiMove = relX > 0 ? 1 : -1;
+      } else {
+        // Ideal strike range: hold spacing or micro-step.
+        p.aiMove = Math.random() < 0.35 ? (relX > 0 ? 1 : -1) : 0;
+      }
+    }
+
+    const dx = p.aiMove ?? 0;
+    const jump = (relY < -55 && p.grounded && Math.random() < 0.06) || (absDx < 32 && Math.abs(relY) < 40 && p.grounded && Math.random() < 0.08);
+    const down = relY > 70 && p.grounded && Math.random() < 0.04;
+    const close = dist < 64;
+    const mid = dist < 220;
+    let light = false, heavy = false, special = false;
+    if (p.aiAtkCd <= 0) {
+      if (close && Math.random() < cfg.aggro * 1.4) {
+        if (target.dmg > 65 && Math.random() < 0.45) heavy = true;
+        else light = true;
+        p.aiAtkCd = 0.22 + (1 - cfg.aggro) * 0.35;
+      } else if (mid && p.specCd <= 0 && Math.random() < cfg.aggro * 0.8) {
+        special = true;
+        p.aiAtkCd = 0.4;
+      }
+    }
+    const shield = close && target.atkTimer > 0 && p.grounded && Math.random() < cfg.aggro * 0.5;
+    return { dx, down, jump, light, heavy, special, shield };
   }
 
   function stepStageGimmick(dt) {
@@ -579,7 +610,7 @@
     }
 
     const alive = state.players.filter((p) => p.stocks > 0);
-    if ((state.players.length > 1 && alive.length <= 1) || state.roundTime <= 0) {
+    if (state.ctx?.isHost && ((state.players.length > 1 && alive.length <= 1) || state.roundTime <= 0)) {
       const win = alive.length === 1 ? alive[0] : alive.sort((a, b) => (b.stocks - a.stocks) || (a.dmg - b.dmg))[0];
       finishRound(win || null);
     }
@@ -1086,8 +1117,20 @@
     return list;
   }
 
+  function broadcastLobby() {
+    if (!state.ctx?.isHost) return;
+    state.ctx.sendApp({
+      app: "brawl",
+      action: "lobby-sync",
+      host: state.ctx.host,
+      joined: [...state.joinedUsers.keys()],
+      ready: [...state.readyUsers],
+    });
+  }
+
   function startMatch() {
     if (!state.ctx?.isHost) return;
+    state.readyUsers.clear();
     resetMatch(buildRoster());
     state.phase = "playing";
     window.BeaconSfx?.play("start");
@@ -1096,28 +1139,85 @@
     renderOverlay();
   }
 
-  function packSnapshot() {
+  function packSnapshot(isPeriodic = false) {
     return {
-      phase: state.phase, stageId: state.stageId, roundTime: state.roundTime, introTimer: state.introTimer,
-      plats: state.plats, players: state.players, projs: state.projs, crates: state.crates, hazards: state.hazards,
+      isPeriodic,
+      phase: state.phase, winner: state.winner, stageId: state.stageId, roundTime: state.roundTime, introTimer: state.introTimer,
+      plats: isPeriodic ? undefined : state.plats, players: state.players, projs: state.projs, crates: state.crates, hazards: state.hazards,
       lavaY: state.lavaY, gravityScale: state.gravityScale, windX: state.windX,
     };
   }
 
   function applySnapshot(s) {
     if (!s) return;
+    const prevPhase = state.phase;
     if (s.phase) state.phase = s.phase;
+    if (s.winner !== undefined) state.winner = s.winner;
     if (s.stageId) state.stageId = s.stageId;
     if (s.roundTime !== undefined) state.roundTime = s.roundTime;
     if (s.introTimer !== undefined) state.introTimer = s.introTimer;
     if (s.plats) state.plats = s.plats;
-    if (s.players) state.players = s.players;
+    if (s.players) {
+      if (s.isPeriodic && state.players.length && state.phase === "playing") {
+        const nextPlayers = [];
+        for (const sp of s.players) {
+          const lp = state.players.find((x) => x.id === sp.id);
+          if (!lp) {
+            nextPlayers.push(sp);
+            continue;
+          }
+          if (sp.dmg > lp.dmg && (Date.now() - (lp._lastLocalHitAt || 0)) > 250) {
+            addCallout(lp.x, lp.y - 48, `${sp.dmg - lp.dmg}%`, "#ff4f6d");
+            addBurst(lp.x, lp.y - 16, "#fde047", 10);
+            window.BeaconSfx?.play("hit", sp.dmg - lp.dmg >= 14);
+            lp._lastLocalHitAt = Date.now();
+          }
+          const dist = Math.hypot(sp.x - lp.x, sp.y - lp.y);
+          if (dist > 45) {
+            lp.x = sp.x;
+            lp.y = sp.y;
+            lp.vx = sp.vx;
+            lp.vy = sp.vy;
+          } else if (dist > 4) {
+            lp.x += (sp.x - lp.x) * 0.35;
+            lp.y += (sp.y - lp.y) * 0.35;
+            lp.vx += (sp.vx - lp.vx) * 0.35;
+            lp.vy += (sp.vy - lp.vy) * 0.35;
+          }
+          lp.dmg = sp.dmg;
+          lp.stocks = sp.stocks;
+          lp.kos = sp.kos;
+          lp.invuln = sp.invuln;
+          lp.charId = sp.charId;
+          lp.dir = sp.dir;
+          lp.hitStun = sp.hitStun;
+          lp.atkTimer = sp.atkTimer;
+          lp.atkType = sp.atkType;
+          lp.shield = sp.shield;
+          lp.grounded = sp.grounded;
+          lp.specCd = sp.specCd;
+          lp.jumps = sp.jumps;
+          nextPlayers.push(lp);
+        }
+        state.players = nextPlayers;
+      } else {
+        state.players = s.players;
+      }
+    }
     if (s.projs) state.projs = s.projs;
     if (s.crates) state.crates = s.crates;
     if (s.hazards) state.hazards = s.hazards;
     if (s.lavaY !== undefined) state.lavaY = s.lavaY;
     if (s.gravityScale !== undefined) state.gravityScale = s.gravityScale;
     if (s.windX !== undefined) state.windX = s.windX;
+    if (prevPhase !== state.phase) {
+      if (state.phase === "round_end") {
+        window.BeaconSfx?.stopBgm();
+        window.BeaconSfx?.play(state.winner && state.winner.id === state.ctx?.me ? "win" : "lose");
+        awardBeacons();
+      }
+      renderOverlay();
+    }
   }
 
   function renderOverlay() {
@@ -1214,9 +1314,19 @@
     const roster = buildRoster();
     const myChar = CHARACTERS.find((c) => c.id === state.save.brawlChar) || CHARACTERS[0];
     const selSt = STAGES.find((s) => s.id === state.selectedStage);
+    const remoteHumans = [...state.joinedUsers.keys()].filter((u) => u !== ctx.host);
+    const readyCount = 1 + remoteHumans.filter((u) => state.readyUsers.has(u)).length;
+    const totalHumans = 1 + remoteHumans.length;
+    const allReady = remoteHumans.every((u) => state.readyUsers.has(u));
+    const iAmReady = state.readyUsers.has(ctx.me);
+    const fmtPlayer = (p) => {
+      if (p.isBot) return ctx.esc(p.name);
+      const ok = p.username === ctx.host || state.readyUsers.has(p.username);
+      return `${ctx.esc(p.name)} ${ok ? "✓" : "⏳"}`;
+    };
     ov.innerHTML = `<div class="bomber-card">
       <h3>⚔️ Beacon Brawl — Smash Arena</h3>
-      <p class="muted">Fighter: <b>${ctx.esc(myChar.name)}</b> (${ctx.esc(myChar.special)}) · Players (${roster.length}/8): ${roster.map((p) => ctx.esc(p.name)).join(", ")}</p>
+      <p class="muted">Fighter: <b>${ctx.esc(myChar.name)}</b> (${ctx.esc(myChar.special)}) · Players (${roster.length}/8): ${roster.map(fmtPlayer).join(", ")}</p>
       ${ctx.isHost ? `<div class="row">
         <label class="bomber-map-pick" style="flex:1"><span>Stage</span><select id="brawl-stage">
           <option value="random" ${state.selectedStage === "random" ? "selected" : ""}>🎲 Random Stage (5 Arenas)</option>
@@ -1228,9 +1338,9 @@
       </div>` : ""}
       <p class="bomber-keys">${selSt ? `<b>${selSt.icon} ${ctx.esc(selSt.name)} (${ctx.esc(selSt.gimmick)}):</b> ${ctx.esc(selSt.desc)}<br>` : ""}<b>Move:</b> A/D or ◀/▶ · <b>Jump (x2):</b> Space (or W/▲) · <b>Drop:</b> S/▼ · <b>Light:</b> E · <b>Heavy:</b> Q · <b>Special:</b> C · <b>Guard:</b> Shift</p>
       <div class="row">
-        ${ctx.isHost ? `<button type="button" class="primary" id="brawl-start">Start Brawl</button>
+        ${ctx.isHost ? `<button type="button" class="primary" id="brawl-start" ${allReady ? "" : "disabled"}>${remoteHumans.length ? (allReady ? `Start Brawl (${readyCount}/${totalHumans} Ready)` : `Waiting (${readyCount}/${totalHumans} Ready)`) : "Start Brawl"}</button>
           <button type="button" class="ghost" id="brawl-bot-add">+ Bot (${state.bots})</button>
-          <button type="button" class="ghost" id="brawl-bot-clr">0 Bots</button>` : `<span class="muted">Waiting for host…</span>`}
+          <button type="button" class="ghost" id="brawl-bot-clr">0 Bots</button>` : `<button type="button" class="${iAmReady ? "ghost" : "primary"}" id="brawl-ready">${iAmReady ? "✓ Ready (Click to unready)" : "Ready to Play"}</button>`}
         <button type="button" class="ghost" id="brawl-open-shop">✦ Fighters (${state.save.unlockedBrawl.length}/${CHARACTERS.length})</button>
       </div>
     </div>`;
@@ -1240,6 +1350,14 @@
     if (dfSel) dfSel.onchange = (e) => { state.botDiff = e.target.value; };
     const startBtn = ov.querySelector("#brawl-start");
     if (startBtn) startBtn.onclick = startMatch;
+    const readyBtn = ov.querySelector("#brawl-ready");
+    if (readyBtn) readyBtn.onclick = () => {
+      const next = !state.readyUsers.has(ctx.me);
+      if (next) state.readyUsers.add(ctx.me); else state.readyUsers.delete(ctx.me);
+      ctx.sendApp({ app: "brawl", action: "ready", user: ctx.me, ready: next, charId: state.save.brawlChar });
+      window.BeaconSfx?.play("click");
+      renderOverlay();
+    };
     const addBot = ov.querySelector("#brawl-bot-add");
     if (addBot) addBot.onclick = () => { state.bots = Math.min(7, state.bots + 1); renderOverlay(); };
     const clrBot = ov.querySelector("#brawl-bot-clr");
@@ -1247,15 +1365,26 @@
     ov.querySelector("#brawl-open-shop").onclick = () => { state.shopOpen = true; renderOverlay(); };
   }
 
+  function sendLocalInputNow() {
+    if (!state.mounted || state.phase !== "playing" || !state.ctx) return;
+    state.lastInputSent = Date.now();
+    state.ctx.sendApp({ app: "brawl", action: "input", user: state.ctx.me, inp: readLocalInput() });
+  }
+
   function onKeyDown(e) {
     if (!state.mounted || state.phase !== "playing" || state.shopOpen) return;
     if (document.activeElement && ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "KeyC", "ShiftLeft", "ShiftRight"].includes(e.code)) {
       e.preventDefault();
+      const had = state.keys.has(e.code);
       state.keys.add(e.code);
+      if (!had) sendLocalInputNow();
     }
   }
-  function onKeyUp(e) { state.keys.delete(e.code); }
+  function onKeyUp(e) {
+    const had = state.keys.delete(e.code);
+    if (had) sendLocalInputNow();
+  }
 
   function mount(box, ctx) {
     state.mounted = true;
@@ -1298,21 +1427,18 @@
     clearInterval(state.simTimer);
     state.simTimer = setInterval(() => {
       if (!state.mounted || !state.canvas?.isConnected) return;
-      if (ctx.isHost && state.phase === "playing") {
-        stepSim(1 / 30);
+      if (state.phase === "playing") {
+        stepSim(1 / 60);
         const now = Date.now();
-        if (now - state.lastStateSent > 50) {
-          state.lastStateSent = now;
-          ctx.sendApp({ app: "brawl", action: "state", host: ctx.host, snapshot: packSnapshot() });
+        if (state.keys.size > 0 && now - state.lastInputSent > 100) {
+          sendLocalInputNow();
         }
-      } else if (!ctx.isHost && state.phase === "playing") {
-        const now = Date.now();
-        if (now - state.lastInputSent > 50) {
-          state.lastInputSent = now;
-          ctx.sendApp({ app: "brawl", action: "input", user: ctx.me, inp: readLocalInput() });
+        if (ctx.isHost && now - state.lastStateSent > 120) {
+          state.lastStateSent = now;
+          ctx.sendApp({ app: "brawl", action: "state", host: ctx.host, snapshot: packSnapshot(true) });
         }
       }
-    }, 33);
+    }, 16);
 
     const loop = (now) => {
       if (!state.mounted) return;
@@ -1340,12 +1466,29 @@
     state.plats = [];
     state.players = [];
     state.joinedUsers.clear();
+    state.readyUsers.clear();
     state.remoteInputs.clear();
   }
 
   function handleMessage(d, ctx) {
     if (d.action === "join" && d.user) {
       state.joinedUsers.set(d.user, d.charId || "renji");
+      if (ctx.isHost) broadcastLobby();
+      if (state.phase === "lobby") renderOverlay();
+      return;
+    }
+    if (d.action === "ready" && d.user) {
+      if (d.charId) state.joinedUsers.set(d.user, d.charId);
+      if (d.ready) state.readyUsers.add(d.user); else state.readyUsers.delete(d.user);
+      if (ctx.isHost) broadcastLobby();
+      if (state.phase === "lobby") renderOverlay();
+      return;
+    }
+    if (d.action === "lobby-sync") {
+      if (Array.isArray(d.joined)) {
+        for (const u of d.joined) if (!state.joinedUsers.has(u)) state.joinedUsers.set(u, "sakura");
+      }
+      if (Array.isArray(d.ready)) state.readyUsers = new Set(d.ready);
       if (state.phase === "lobby") renderOverlay();
       return;
     }
@@ -1355,10 +1498,31 @@
       return;
     }
     if (d.host === ctx.me) return;
-    if (d.action === "lobby") { state.phase = "lobby"; state.shopOpen = false; renderOverlay(); }
-    else if (d.action === "start" && d.snapshot) { state.awarded = false; applySnapshot(d.snapshot); renderOverlay(); }
-    else if (d.action === "state" && d.snapshot) { applySnapshot(d.snapshot); }
-    else if (d.action === "round-end") { state.phase = "round_end"; state.winner = d.winner || null; awardBeacons(); renderOverlay(); }
+    if (d.action === "lobby") {
+      state.phase = "lobby";
+      state.readyUsers.clear();
+      state.shopOpen = false;
+      window.BeaconSfx?.stopBgm();
+      renderOverlay();
+    } else if (d.action === "start" && d.snapshot) {
+      state.awarded = false;
+      state.readyUsers.clear();
+      state.shopOpen = false;
+      applySnapshot(d.snapshot);
+      window.BeaconSfx?.play("start");
+      window.BeaconSfx?.startBgm("brawl");
+      renderOverlay();
+    } else if (d.action === "state" && d.snapshot) {
+      if (state.phase === "round_end" && d.snapshot.phase === "playing") return;
+      applySnapshot(d.snapshot);
+    } else if (d.action === "round-end") {
+      state.phase = "round_end";
+      state.winner = d.winner || null;
+      window.BeaconSfx?.stopBgm();
+      window.BeaconSfx?.play(state.winner && state.winner.id === ctx.me ? "win" : "lose");
+      awardBeacons();
+      renderOverlay();
+    }
   }
 
   window.BeaconBrawl = { mount, unmount, reset, handleMessage };
