@@ -2251,7 +2251,7 @@ async function listen() {
 // ---------- calls ----------
 // One call at a time. The call's sound runs in the Beacon program, not in this page; the page shows who's
 // there and who's speaking, and holds push-to-talk while it has focus.
-const voice = { call: null, audio: null, timer: null, busy: false, ptt: false, view: false, camsOn: false };
+const voice = { call: null, audio: null, timer: null, busy: false, ptt: false, view: false, camsOn: false, lastSpeaker: "" };
 async function pollVoice() {
   try {
     const v = await api("/api/voice");
@@ -2730,6 +2730,7 @@ const callApp = {
   volume: 80,
   joined: false,
   hidden: false,
+  hideControls: false,
   // YouTube queue
   ytQueue: [], // [{ id, title, addedBy }]
   // Jellyfin-specific
@@ -2741,17 +2742,22 @@ const callApp = {
   emuCaptureKeys: false,
 };
 let ytTimer = null;
+let pipPos = null;
 
 function resetCallApp() {
   clearInterval(ytTimer);
   ytTimer = null;
-  Object.assign(callApp, { kind: "", host: "", id: "", title: "", playing: false, time: 0, updatedAt: 0, joined: false, hidden: false, ytQueue: [], jfItem: null, jfSubIndex: -1, emuPlayers: {}, emuMySlot: 0, emuCaptureKeys: false });
+  window.BeaconBomber?.reset();
+  window.BeaconBrawl?.reset();
+  Object.assign(callApp, { kind: "", host: "", id: "", title: "", playing: false, time: 0, updatedAt: 0, joined: false, hidden: false, hideControls: false, ytQueue: [], jfItem: null, jfSubIndex: -1, emuPlayers: {}, emuMySlot: 0, emuCaptureKeys: false });
 }
 
 function callAppTitle() {
   if (callApp.kind === "youtube") return "YouTube";
   if (callApp.kind === "jellyfin") return callApp.title || "Jellyfin";
   if (callApp.kind === "emu") return callApp.title || "Play Together";
+  if (callApp.kind === "bomber") return "Beacon Bombers";
+  if (callApp.kind === "brawl") return "Beacon Brawl";
   return "App";
 }
 
@@ -2788,11 +2794,31 @@ function callAppsDialog() {
       <button type="button" class="app-card" id="app-yt"><span class="app-card-ic">📺</span><span class="app-card-body"><b>YouTube Watch Together</b><small>Browse &amp; search YouTube ad-free; anyone in the call can queue videos</small></span></button>
       <button type="button" class="app-card" id="app-jf"><span class="app-card-ic">🎬</span><span class="app-card-body"><b>Jellyfin Watch Together</b><small>Stream from your Jellyfin server with per-user volume and subtitles</small></span></button>
       <button type="button" class="app-card" id="app-emu"><span class="app-card-ic">🎮</span><span class="app-card-body"><b>Play Together (Emulator)</b><small>Pick an emulator system &amp; game from Lodestone and play with friends (P2–P4)</small></span></button>
+      <button type="button" class="app-card" id="app-bomber"><span class="app-card-ic">💣</span><span class="app-card-body"><b>Beacon Bombers (Deathmatch)</b><small>2D anime-stylized Bomberman arena for everyone in the call; earn Beacons by winning</small></span></button>
+      <button type="button" class="app-card" id="app-brawl"><span class="app-card-ic">⚔️</span><span class="app-card-body"><b>Beacon Brawl (Platform Fighter)</b><small>32-bit Smash-style fighter across 5 gimmick stages; knock rivals out of the arena</small></span></button>
     </div>
   `, null);
   $("#app-yt").onclick = () => { $("#dlg").close(); youtubePickerDialog(false); };
   $("#app-jf").onclick = () => { $("#dlg").close(); jellyfinDialog(); };
   $("#app-emu").onclick = () => { $("#dlg").close(); emuPickerDialog(); };
+  $("#app-bomber").onclick = async () => {
+    $("#dlg").close();
+    const me = myCallUsername();
+    Object.assign(callApp, { kind: "bomber", host: me, id: "bomber", title: "Beacon Bombers", joined: true, hidden: false });
+    voice.view = true;
+    await sendCallApp({ app: "bomber", action: "lobby", host: me });
+    renderStage();
+    renderVoice();
+  };
+  $("#app-brawl").onclick = async () => {
+    $("#dlg").close();
+    const me = myCallUsername();
+    Object.assign(callApp, { kind: "brawl", host: me, id: "brawl", title: "Beacon Brawl", joined: true, hidden: false });
+    voice.view = true;
+    await sendCallApp({ app: "brawl", action: "lobby", host: me });
+    renderStage();
+    renderVoice();
+  };
 }
 
 function youtubeSignInDialog(cfg, returnToPicker) {
@@ -2976,6 +3002,66 @@ function playNextYouTube() {
   renderStage();
 }
 
+const PLAY_IC = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M7 5v14l11-7z"/></svg>';
+const PAUSE_IC = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
+
+function setPlayBtn(btn, playing) {
+  if (!btn) return;
+  btn.innerHTML = playing ? PAUSE_IC : PLAY_IC;
+  btn.title = playing ? "Pause" : "Play";
+}
+
+function videoOverlayHTML(prefix, isHost, duration) {
+  return `<div class="vid-overlay">
+    <div class="vid-ctrl-bar">
+      ${isHost ? `<button type="button" class="vid-play-btn" id="${prefix}-play" title="${callApp.playing ? "Pause" : "Play"}">${callApp.playing ? PAUSE_IC : PLAY_IC}</button>` : ""}
+      <span id="${prefix}-time" class="vid-time">${fmtSec(callApp.time)}</span>
+      <input type="range" class="vid-seek" id="${prefix}-seek" min="0" max="${Math.max(1, Math.floor(duration || 1))}" value="${Math.floor(callApp.time || 0)}" ${isHost ? "" : "disabled"}>
+      <span id="${prefix}-dur" class="vid-time">${fmtSec(duration || 0)}</span>
+    </div>
+  </div>`;
+}
+
+function bindSeekBar(vid, seekEl, timeEl, durEl, isHost, onSeekCommit) {
+  if (!vid || !seekEl) return;
+  let scrubbing = false;
+  const syncDur = () => {
+    if (vid.duration && isFinite(vid.duration)) {
+      seekEl.max = Math.floor(vid.duration);
+      if (durEl) durEl.textContent = fmtSec(vid.duration);
+    }
+  };
+  vid.addEventListener("loadedmetadata", syncDur);
+  vid.addEventListener("durationchange", syncDur);
+  vid.addEventListener("timeupdate", () => {
+    syncDur();
+    if (!scrubbing) {
+      seekEl.value = Math.floor(vid.currentTime);
+      if (timeEl) timeEl.textContent = fmtSec(vid.currentTime);
+    }
+  });
+  if (!isHost) return;
+  seekEl.addEventListener("pointerdown", (e) => { e.stopPropagation(); scrubbing = true; });
+  seekEl.addEventListener("input", () => {
+    scrubbing = true;
+    const t = Number(seekEl.value);
+    if (timeEl) timeEl.textContent = fmtSec(t);
+  });
+  const commit = () => {
+    if (!scrubbing) return;
+    scrubbing = false;
+    const t = Number(seekEl.value);
+    if (isFinite(t)) {
+      vid.currentTime = t;
+      callApp.time = t;
+      if (onSeekCommit) onSeekCommit(t);
+    }
+  };
+  seekEl.addEventListener("change", commit);
+  seekEl.addEventListener("pointerup", commit);
+  seekEl.addEventListener("pointercancel", () => { scrubbing = false; });
+}
+
 function bindVideoPlayback(vid, toggleBtn, onFail) {
   vid.volume = callApp.volume / 100;
   const tryPlay = () => {
@@ -2992,11 +3078,11 @@ function bindVideoPlayback(vid, toggleBtn, onFail) {
   vid.onplay = () => {
     vid.controls = false;
     callApp.playing = true;
-    if (toggleBtn) toggleBtn.textContent = "Pause";
+    setPlayBtn(toggleBtn, true);
   };
   vid.onpause = () => {
     callApp.playing = false;
-    if (toggleBtn) toggleBtn.textContent = "Play";
+    setPlayBtn(toggleBtn, false);
   };
   vid.onerror = () => {
     if (onFail) onFail();
@@ -3020,30 +3106,24 @@ function mountCallAppStage() {
         <b>📺 ${esc(callApp.title || "YouTube Watch Together")}</b> <small class="muted">hosted by ${esc(profileOf(callApp.host).name || callApp.host)}</small>
         <span class="grow"></span>
         <label class="app-vol" title="Your volume"><span>${ic("volume")}</span><input type="range" id="app-vol" min="0" max="100" value="${callApp.volume}"></label>
+        <button type="button" class="ghost" id="app-hide-ctrls" title="Hide all controls except video and user strip">Hide controls</button>
         <button type="button" class="ghost" id="yt-add-q">+ Queue video</button>
         ${isHost ? `
           <button type="button" class="ghost" id="yt-change">Browse</button>
           <button type="button" class="danger" id="yt-stop">Stop</button>
         ` : `<button type="button" class="ghost" id="app-hide">Hide</button><button type="button" class="ghost" data-leave-app="1">Leave</button>`}
       </div>
-      <div class="app-video-wrap"><video id="yt-video" src="${src}" playsinline ${callApp.playing ? "autoplay" : ""}></video></div>
-      <div class="jf-controls">
-        ${isHost ? `<button type="button" class="ghost" id="yt-toggle">${callApp.playing ? "Pause" : "Play"}</button>` : ""}
-        <span id="yt-time" class="muted">${fmtSec(callApp.time)}</span>
-        <input type="range" id="yt-seek" min="0" max="1" value="${Math.floor(callApp.time || 0)}" ${isHost ? "" : "disabled"}>
-        <span id="yt-dur" class="muted">0:00</span>
-      </div>
+      <div class="app-video-wrap"><video id="yt-video" src="${src}" playsinline ${callApp.playing ? "autoplay" : ""}></video>${videoOverlayHTML("yt", isHost, 0)}</div>
       <div id="yt-queue" class="yt-queue"></div>`;
     renderYtQueue(box, isHost);
     const vid = $("#yt-video");
-    bindVideoPlayback(vid, $("#yt-toggle"), () => {
+    const playBtn = $("#yt-play");
+    bindVideoPlayback(vid, playBtn, () => {
       const wrap = box.querySelector(".app-video-wrap");
-      const ctrls = box.querySelector(".jf-controls");
       if (wrap) {
         const start = Math.floor(callApp.time || 0);
         wrap.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(callApp.id)}?autoplay=${callApp.playing ? 1 : 0}&start=${start}&rel=0" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`;
       }
-      if (ctrls) ctrls.classList.add("hidden");
     });
     $("#yt-add-q").onclick = () => youtubePickerDialog(true);
     $("#app-vol").oninput = (e) => {
@@ -3052,28 +3132,21 @@ function mountCallAppStage() {
     };
     const hideBtn = $("#app-hide");
     if (hideBtn) hideBtn.onclick = () => { callApp.hidden = true; renderStage(); };
-    vid.ontimeupdate = () => {
-      const t = $("#yt-time"), s = $("#yt-seek");
-      if (t) t.textContent = fmtSec(vid.currentTime);
-      if (s && !s.matches(":active")) s.value = Math.floor(vid.currentTime);
-      if (vid.duration && isFinite(vid.duration)) {
-        if (s) s.max = Math.floor(vid.duration);
-        const d = $("#yt-dur");
-        if (d) d.textContent = fmtSec(vid.duration);
-      }
-    };
+    const hideCtrlsBtn = $("#app-hide-ctrls");
+    if (hideCtrlsBtn) hideCtrlsBtn.onclick = () => { callApp.hideControls = true; renderStage(); };
+    bindSeekBar(vid, $("#yt-seek"), $("#yt-time"), $("#yt-dur"), isHost, (t) => {
+      sendCallApp({ app: "youtube", action: "sync", host: me, id: callApp.id, playing: !vid.paused, time: t });
+    });
     if (isHost) {
       vid.onended = () => { if (callApp.ytQueue.length) playNextYouTube(); };
-      $("#yt-toggle").onclick = () => {
+      const togglePlay = () => {
         if (vid.paused) vid.play().catch(() => {}); else vid.pause();
         callApp.playing = !vid.paused;
-        $("#yt-toggle").textContent = callApp.playing ? "Pause" : "Play";
+        setPlayBtn(playBtn, callApp.playing);
         sendCallApp({ app: "youtube", action: "sync", host: me, id: callApp.id, playing: callApp.playing, time: vid.currentTime });
       };
-      $("#yt-seek").onchange = (e) => {
-        vid.currentTime = Number(e.target.value);
-        sendCallApp({ app: "youtube", action: "sync", host: me, id: callApp.id, playing: !vid.paused, time: vid.currentTime });
-      };
+      if (playBtn) playBtn.onclick = (e) => { e.stopPropagation(); togglePlay(); };
+      vid.onclick = () => togglePlay();
       $("#yt-change").onclick = () => youtubePickerDialog(false);
       $("#yt-stop").onclick = async () => {
         await sendCallApp({ app: "youtube", action: "stop", host: me });
@@ -3095,7 +3168,53 @@ function mountCallAppStage() {
     mountJellyfinStage(box, isHost, me);
   } else if (callApp.kind === "emu") {
     mountEmuStage(box, isHost, me);
+  } else if (callApp.kind === "bomber") {
+    window.BeaconBomber?.mount(box, bomberCtx(isHost, me));
+  } else if (callApp.kind === "brawl") {
+    window.BeaconBrawl?.mount(box, brawlCtx(isHost, me));
   }
+}
+
+function brawlCtx(isHost, me) {
+  return {
+    me,
+    isHost,
+    host: callApp.host,
+    sendApp: sendCallApp,
+    profileOf,
+    esc,
+    toast,
+    onHide: () => { callApp.hidden = true; renderStage(); },
+    onHideControls: () => { callApp.hideControls = true; renderStage(); },
+    onStop: async () => {
+      await sendCallApp({ app: "brawl", action: "stop", host: me });
+      resetCallApp();
+      renderStage();
+      renderVoice();
+    },
+  };
+}
+
+function bomberCtx(isHost, me) {
+  return {
+    me,
+    isHost,
+    host: callApp.host,
+    server: voice.call?.server || state.sel.server || "local",
+    sendApp: sendCallApp,
+    profileOf,
+    ic,
+    esc,
+    toast,
+    onHide: () => { callApp.hidden = true; renderStage(); },
+    onHideControls: () => { callApp.hideControls = true; renderStage(); },
+    onStop: async () => {
+      await sendCallApp({ app: "bomber", action: "stop", host: me });
+      resetCallApp();
+      renderStage();
+      renderVoice();
+    },
+  };
 }
 
 function handleCallApp(d) {
@@ -3148,7 +3267,35 @@ function handleCallApp(d) {
     handleJellyfinApp(d, me);
   } else if (d.app === "emu") {
     handleEmuApp(d, me);
+  } else if (d.app === "bomber") {
+    handleBomberApp(d, me);
+  } else if (d.app === "brawl") {
+    handleBrawlApp(d, me);
   }
+}
+
+function handleBrawlApp(d, me) {
+  if (d.action === "stop") {
+    if (callApp.kind === "brawl") { resetCallApp(); renderStage(); renderVoice(); }
+    return;
+  }
+  if (d.host && d.host !== me && callApp.kind !== "brawl") {
+    Object.assign(callApp, { kind: "brawl", host: d.host, id: "brawl", title: "Beacon Brawl" });
+  }
+  if (!callApp.joined) { updateShareBanner(); renderVoice(); return; }
+  window.BeaconBrawl?.handleMessage(d, brawlCtx(callApp.host === me, me));
+}
+
+function handleBomberApp(d, me) {
+  if (d.action === "stop") {
+    if (callApp.kind === "bomber") { resetCallApp(); renderStage(); renderVoice(); }
+    return;
+  }
+  if (d.host && d.host !== me && callApp.kind !== "bomber") {
+    Object.assign(callApp, { kind: "bomber", host: d.host, id: "bomber", title: "Beacon Bombers" });
+  }
+  if (!callApp.joined) { updateShareBanner(); renderVoice(); return; }
+  window.BeaconBomber?.handleMessage(d, bomberCtx(callApp.host === me, me));
 }
 
 function fmtSec(s) {
@@ -3289,17 +3436,13 @@ function mountJellyfinStage(box, isHost, me) {
       ${isHost && audioOpts ? `<select id="jf-audio" title="Audio track (for everyone)">${audioOpts}</select>` : ""}
       <select id="jf-sub" title="Your subtitles">${subOpts}</select>
       <label class="app-vol" title="Your volume"><span>${ic("volume")}</span><input type="range" id="app-vol" min="0" max="100" value="${callApp.volume}"></label>
-      ${isHost ? `<button type="button" class="ghost" id="jf-pick">Change</button><button type="button" class="danger" id="jf-stop">Stop</button>` : `<button type="button" class="ghost" id="app-hide">Hide</button><button type="button" class="ghost" data-leave-app="1">Leave</button>`}
+      <button type="button" class="ghost" id="app-hide-ctrls" title="Hide all controls except video and user strip">Hide controls</button>
+      ${isHost ? `<button type="button" class="ghost" id="jf-pick">Change</button><button type="button" class="danger" id="jf-stop">Stop</button>` : `<button type="button" class="ghost" id="app-hide">Hide</button><button type="button" data-leave-app="1" class="ghost">Leave</button>`}
     </div>
-    <div class="app-video-wrap"><video id="jf-video" src="/api/jellyfin/stream?${qs}" playsinline ${callApp.playing ? "autoplay" : ""}></video></div>
-    <div class="jf-controls">
-      ${isHost ? `<button type="button" class="ghost" id="jf-play">${callApp.playing ? "Pause" : "Play"}</button>` : ""}
-      <span id="jf-time" class="muted">${fmtSec(callApp.time)}</span>
-      <input type="range" id="jf-seek" min="0" max="${Math.max(1, it.duration || 1)}" value="${Math.floor(callApp.time || 0)}" ${isHost ? "" : "disabled"}>
-      <span id="jf-dur" class="muted">${fmtSec(it.duration)}</span>
-    </div>`;
+    <div class="app-video-wrap"><video id="jf-video" src="/api/jellyfin/stream?${qs}" playsinline ${callApp.playing ? "autoplay" : ""}></video>${videoOverlayHTML("jf", isHost, it.duration)}</div>`;
   const vid = $("#jf-video");
-  bindVideoPlayback(vid, $("#jf-play"));
+  const playBtn = $("#jf-play");
+  bindVideoPlayback(vid, playBtn);
   const applySub = (idx) => {
     callApp.jfSubIndex = idx;
     vid.querySelectorAll("track").forEach((t) => t.remove());
@@ -3326,29 +3469,22 @@ function mountJellyfinStage(box, isHost, me) {
   $("#app-vol").oninput = (e) => { callApp.volume = Number(e.target.value); vid.volume = callApp.volume / 100; };
   const hideBtn = $("#app-hide");
   if (hideBtn) hideBtn.onclick = () => { callApp.hidden = true; renderStage(); };
+  const hideCtrlsBtn = $("#app-hide-ctrls");
+  if (hideCtrlsBtn) hideCtrlsBtn.onclick = () => { callApp.hideControls = true; renderStage(); };
 
-  vid.ontimeupdate = () => {
-    const t = $("#jf-time"), s = $("#jf-seek");
-    if (t) t.textContent = fmtSec(vid.currentTime);
-    if (s && !s.matches(":active")) s.value = Math.floor(vid.currentTime);
-    if (vid.duration && isFinite(vid.duration)) {
-      if (s) s.max = Math.floor(vid.duration);
-      const d = $("#jf-dur");
-      if (d) d.textContent = fmtSec(vid.duration);
-    }
-  };
+  bindSeekBar(vid, $("#jf-seek"), $("#jf-time"), $("#jf-dur"), isHost, (t) => {
+    sendCallApp({ app: "jellyfin", action: "sync", host: me, playing: !vid.paused, time: t });
+  });
 
   if (isHost) {
-    $("#jf-play").onclick = () => {
+    const togglePlay = () => {
       if (vid.paused) vid.play().catch(() => {}); else vid.pause();
       callApp.playing = !vid.paused;
-      $("#jf-play").textContent = callApp.playing ? "Pause" : "Play";
+      setPlayBtn(playBtn, callApp.playing);
       sendCallApp({ app: "jellyfin", action: "sync", host: me, playing: callApp.playing, time: vid.currentTime });
     };
-    $("#jf-seek").onchange = (e) => {
-      vid.currentTime = Number(e.target.value);
-      sendCallApp({ app: "jellyfin", action: "sync", host: me, playing: !vid.paused, time: vid.currentTime });
-    };
+    if (playBtn) playBtn.onclick = (e) => { e.stopPropagation(); togglePlay(); };
+    vid.onclick = () => togglePlay();
     $("#jf-pick").onclick = jellyfinDialog;
     $("#jf-stop").onclick = async () => {
       await sendCallApp({ app: "jellyfin", action: "stop", host: me });
@@ -3359,7 +3495,9 @@ function mountJellyfinStage(box, isHost, me) {
     clearInterval(ytTimer);
     ytTimer = setInterval(() => {
       if (callApp.kind !== "jellyfin" || callApp.host !== me || !vid.isConnected) return clearInterval(ytTimer);
-      sendCallApp({ app: "jellyfin", action: "sync", host: me, playing: !vid.paused, time: vid.currentTime });
+      callApp.time = vid.currentTime;
+      callApp.playing = !vid.paused;
+      sendCallApp({ app: "jellyfin", action: "sync", host: me, playing: callApp.playing, time: vid.currentTime });
     }, 2000);
   } else {
     sendCallApp({ app: "jellyfin", action: "ask-sync" });
@@ -3629,50 +3767,88 @@ function handleEmuApp(d, me) {
   else if (!callApp.hidden) mountEmuStage($("#call-app-stage"), false, me);
 }
 
-function renderStage() {
-  const stage = $("#stage");
-  const call = voice.call;
-  if (call && call.watching.length) voice.view = true;
-  const show = !!(call && voice.view);
-  if (call) seeCameras(show); else voice.camsOn = false;
-  // Screens: shares you watch, and the preview of your own. Cameras: everyone's that is on.
-  const screens = show ? [...(call.sharing ? [call.slot] : []), ...call.watching] : [];
-  const cams = show ? call.participants.filter((p) => p.me ? call.camera : p.camera && call.cameras.includes(p.slot)).map((p) => p.slot) : [];
-  const keys = [...screens.map((x) => `s${x}`), ...cams.map((x) => `c${x}`)];
-  for (const key of [...streams.keys()]) if (!keys.includes(key)) stopStream(key);
-  if (!show) { stage.classList.add("hidden"); stage.classList.remove("focus"); setHTML(stage, ""); stage.dataset.videos = ""; return; }
-  stage.classList.remove("hidden");
-  const ch = communities().find((x) => x.server === call.server)?.channels.find((c) => c.id === call.channel);
-  const who = (p) => esc(profileOf(p.username).name || p.username);
-  const person = (slot) => call.participants.find((x) => x.slot === slot);
-  // The screens area is rebuilt only when the set of screens or active call app changes (so pictures/players don't flicker).
-  const appActive = !!(callApp.kind && callApp.joined && !callApp.hidden);
-  const appKey = callApp.kind ? `${callApp.kind}:${callApp.id || ""}:${callApp.host || ""}:${callApp.joined ? 1 : 0}:${callApp.hidden ? 1 : 0}` : "";
-  const key = screens.join() + "|" + appKey;
-  if (stage.dataset.videos !== key || !stage.querySelector(".stage-people")) {
-    stage.dataset.videos = key;
-    stage.innerHTML = `<header class="stage-head"><b>${ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock">${ic("lock")} end-to-end encrypted</span><span class="grow"></span>
-        ${callApp.kind && callApp.joined && callApp.hidden ? '<button type="button" class="ghost" id="show-call-app">Show ' + esc(callAppTitle()) + '</button>' : ""}
-        <button type="button" class="ghost" data-stage="close" title="Back to the chat (you stay in the call)">Back to chat</button></header>
-      <div class="share-banner hidden" id="share-banner" role="status"></div>
-      <div id="call-app-stage" class="${appActive ? "call-app-stage" : "hidden"}"></div>
-      ${screens.length ? `<div class="stage-grid n${Math.min(screens.length, 4)}">${screens.map((slot) => {
-        const mine = slot === call.slot;
-        const p = person(slot);
-        return `<figure data-slot="${slot}">
-        <img data-stream="s${slot}" alt="${mine ? "Preview of your screen share" : "Screen share"}">
-        <figcaption><span class="live">LIVE</span> <b>${mine ? "Your screen" : p ? who(p) : "Someone"}</b>${mine ? '<small class="muted">preview: what others see, smaller</small>' : ""}<span class="grow"></span>
-          <button type="button" class="ghost" data-stage="focus" title="Fill the Beacon window (double-click the picture for full screen)">${ic("expand")}</button>
-          ${mine ? '<button type="button" class="ghost" data-call="share" title="Stop sharing">Stop sharing</button>' : `<button type="button" class="ghost" data-watch="${slot}" title="Stop watching">${ic("close")}</button>`}</figcaption></figure>`;
-      }).join("")}</div>` : ""}
-      <div class="stage-people ${screens.length || appActive ? "strip" : ""}"></div>
-      <div class="stage-controls"></div>`;
-    if (appActive) mountCallAppStage();
-    const showBtn = $("#show-call-app");
-    if (showBtn) showBtn.onclick = () => { callApp.hidden = false; renderStage(); };
+function clearPipStyle(stage) {
+  stage.style.left = "";
+  stage.style.top = "";
+  stage.style.right = "";
+  stage.style.bottom = "";
+}
+
+function applyPipPos(stage) {
+  if (!pipPos) {
+    clearPipStyle(stage);
+    return;
   }
-  // Tiles are kept and updated in place, so camera pictures don't flicker when someone talks.
+  const w = stage.offsetWidth || 340;
+  const h = stage.offsetHeight || 192;
+  const left = Math.max(8, Math.min(window.innerWidth - w - 8, pipPos.left));
+  const top = Math.max(8, Math.min(window.innerHeight - h - 8, pipPos.top));
+  pipPos = { left, top };
+  stage.style.left = `${left}px`;
+  stage.style.top = `${top}px`;
+  stage.style.right = "auto";
+  stage.style.bottom = "auto";
+}
+
+function initStageControls(stage) {
+  const restoreBtn = stage.querySelector("#stage-restore-ctrls");
+  if (restoreBtn) restoreBtn.onclick = () => { callApp.hideControls = false; renderStage(); };
+
+  const expandBtn = stage.querySelector("#pip-expand");
+  if (expandBtn) expandBtn.onclick = (e) => {
+    e.stopPropagation();
+    voice.view = true;
+    callApp.hidden = false;
+    stage.classList.remove("pip-active");
+    renderStage();
+  };
+
+  const overlay = stage.querySelector("#pip-overlay");
+  if (overlay) {
+    let drag = null;
+    overlay.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || e.target.closest("#pip-expand")) return;
+      const rect = stage.getBoundingClientRect();
+      drag = { id: e.pointerId, startX: e.clientX, startY: e.clientY, origLeft: rect.left, origTop: rect.top, w: rect.width, h: rect.height, moved: false };
+      overlay.setPointerCapture(e.pointerId);
+      overlay.classList.add("dragging");
+    });
+    overlay.addEventListener("pointermove", (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.startX;
+      const dy = e.clientY - drag.startY;
+      if (!drag.moved && Math.hypot(dx, dy) > 5) drag.moved = true;
+      if (!drag.moved) return;
+      const left = Math.max(8, Math.min(window.innerWidth - drag.w - 8, drag.origLeft + dx));
+      const top = Math.max(8, Math.min(window.innerHeight - drag.h - 8, drag.origTop + dy));
+      pipPos = { left, top };
+      stage.style.left = `${left}px`;
+      stage.style.top = `${top}px`;
+      stage.style.right = "auto";
+      stage.style.bottom = "auto";
+    });
+    const endDrag = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const moved = drag.moved;
+      drag = null;
+      overlay.classList.remove("dragging");
+      try { overlay.releasePointerCapture(e.pointerId); } catch {}
+      if (!moved && e.type === "pointerup") stage.classList.toggle("pip-active");
+    };
+    overlay.addEventListener("pointerup", endDrag);
+    overlay.addEventListener("pointercancel", endDrag);
+  }
+}
+
+window.addEventListener("resize", () => {
+  const stage = $("#stage");
+  if (stage && stage.classList.contains("pip") && pipPos) applyPipPos(stage);
+});
+
+function renderStagePeople(stage, call, cams, screens, appActive, who) {
   const people = stage.querySelector(".stage-people");
+  if (!people) return;
+  people.classList.toggle("strip", screens.length > 0 || appActive);
   const want = call.participants.map((p) => String(p.slot));
   for (const t of [...people.children]) if (!want.includes(t.dataset.tile)) t.remove();
   for (const p of call.participants) {
@@ -3691,12 +3867,129 @@ function renderStage() {
     const camOn = cams.includes(p.slot);
     t.classList.toggle("speaking", !!p.speaking);
     t.classList.toggle("has-cam", camOn);
+    t.classList.toggle("pip-speaker", p.username === voice.lastSpeaker);
     setHTML(t.querySelector(".tile-media"), camOn ? `<img data-stream="c${p.slot}" alt="${who(p)}'s camera">` : avatarHTML(p.username));
     setHTML(t.querySelector("b"), `${who(p)}${p.me ? " (you)" : ""}${profileOf(p.username).playing ? `<small class="playing">${ic("gamepad")} ${esc(profileOf(p.username).playing)}</small>` : ""}${spotifyHTML(profileOf(p.username).spotify)}`);
     const watching = call.watching.includes(p.slot);
     const live = p.sharing && !p.me ? `<button type="button" class="live ${watching ? "on" : ""}" data-watch="${p.slot}">${watching ? "Watching" : "Watch"}</button>` : p.sharing ? '<span class="live">LIVE</span>' : "";
     setHTML(t.querySelector(".tile-state"), `${p.deafened ? '<span title="Deafened">' + ic("headphones-off") + '</span>' : p.muted ? '<span title="Muted">' + ic("mic-off") + '</span>' : ""}${live}`);
   }
+}
+
+function renderStage() {
+  const stage = $("#stage");
+  const call = voice.call;
+  if (!call) {
+    voice.lastSpeaker = "";
+    if (callApp.kind) resetCallApp();
+  } else {
+    const talker = call.participants.find((p) => !p.me && p.speaking) || call.participants.find((p) => p.speaking);
+    if (talker) voice.lastSpeaker = talker.username;
+    else if (!call.participants.some((p) => p.username === voice.lastSpeaker)) {
+      const fallback = call.participants.find((p) => !p.me) || call.participants[0];
+      voice.lastSpeaker = fallback ? fallback.username : "";
+    }
+  }
+  if (call && call.watching.length) voice.view = true;
+  const show = !!(call && voice.view);
+  const appActive = !!(call && callApp.kind && callApp.joined && !callApp.hidden);
+  const isPip = !show && !!call;
+  if (call) seeCameras(show); else voice.camsOn = false;
+  // Screens: shares you watch, and the preview of your own. Cameras: everyone's that is on.
+  const screens = show ? [...(call.sharing ? [call.slot] : []), ...call.watching] : [];
+  const cams = show ? call.participants.filter((p) => p.me ? call.camera : p.camera && call.cameras.includes(p.slot)).map((p) => p.slot) : [];
+  const keys = [...screens.map((x) => `s${x}`), ...cams.map((x) => `c${x}`)];
+  for (const key of [...streams.keys()]) if (!keys.includes(key)) stopStream(key);
+  if (!show && !isPip) {
+    stage.classList.add("hidden");
+    stage.classList.remove("focus", "pip", "pip-active", "pip-users", "hide-controls");
+    clearPipStyle(stage);
+    const appBox = stage.querySelector("#call-app-stage");
+    if (appBox) { appBox.className = "hidden"; appBox.innerHTML = ""; }
+    window.BeaconBomber?.unmount();
+    window.BeaconBrawl?.unmount();
+    stage.dataset.appKey = "";
+    stage.dataset.screens = "";
+    clearInterval(ytTimer);
+    ytTimer = null;
+    return;
+  }
+  stage.classList.remove("hidden");
+  if (stage.dataset.init !== "1") {
+    stage.dataset.init = "1";
+    stage.innerHTML = `<header class="stage-head"></header>
+      <div class="share-banner hidden" id="share-banner" role="status"></div>
+      <div id="call-app-stage" class="hidden"></div>
+      <div class="stage-grid-wrap hidden"></div>
+      <div class="stage-people"></div>
+      <div class="stage-controls"></div>
+      <button type="button" class="stage-restore-ctrls hidden" id="stage-restore-ctrls" title="Show controls">Show controls</button>
+      <div class="pip-overlay" id="pip-overlay">
+        <button type="button" class="pip-expand" id="pip-expand" title="Back to call">${ic("expand")}</button>
+      </div>`;
+    initStageControls(stage);
+  }
+
+  // Keep #call-app-stage mounted across chat/stage transitions so Watch Together video never restarts.
+  const appBox = stage.querySelector("#call-app-stage");
+  const appContentKey = appActive ? `${callApp.kind}:${callApp.id || ""}:${callApp.host || ""}:${callApp.jfItem?.audioIndex ?? -1}` : "";
+  if (appActive) {
+    appBox.className = "call-app-stage";
+    if (stage.dataset.appKey !== appContentKey) {
+      stage.dataset.appKey = appContentKey;
+      mountCallAppStage();
+    }
+  } else {
+    appBox.className = "hidden";
+    appBox.innerHTML = "";
+    window.BeaconBomber?.unmount();
+    window.BeaconBrawl?.unmount();
+    stage.dataset.appKey = "";
+    clearInterval(ytTimer);
+    ytTimer = null;
+  }
+
+  const who = (p) => esc(profileOf(p.username).name || p.username);
+
+  if (isPip) {
+    stage.classList.remove("focus", "hide-controls");
+    stage.classList.add("pip");
+    stage.classList.toggle("pip-users", !appActive);
+    if (!appActive) renderStagePeople(stage, call, cams, screens, appActive, who);
+    applyPipPos(stage);
+    return;
+  }
+
+  stage.classList.remove("pip", "pip-active", "pip-users");
+  clearPipStyle(stage);
+  const hideCtrls = !!(appActive && callApp.hideControls);
+  stage.classList.toggle("hide-controls", hideCtrls);
+  stage.querySelector("#stage-restore-ctrls")?.classList.toggle("hidden", !hideCtrls);
+
+  const ch = communities().find((x) => x.server === call.server)?.channels.find((c) => c.id === call.channel);
+  const person = (slot) => call.participants.find((x) => x.slot === slot);
+  setHTML(stage.querySelector(".stage-head"), `<b>${ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock">${ic("lock")} end-to-end encrypted</span><span class="grow"></span>
+    ${callApp.kind && callApp.joined && callApp.hidden ? '<button type="button" class="ghost" id="show-call-app">Show ' + esc(callAppTitle()) + '</button>' : ""}
+    <button type="button" class="ghost" data-stage="close" title="Back to the chat (you stay in the call)">Back to chat</button>`);
+  const showBtn = $("#show-call-app");
+  if (showBtn) showBtn.onclick = () => { callApp.hidden = false; renderStage(); };
+
+  const screensKey = screens.join();
+  if (stage.dataset.screens !== screensKey) {
+    stage.dataset.screens = screensKey;
+    const gridWrap = stage.querySelector(".stage-grid-wrap");
+    gridWrap.classList.toggle("hidden", !screens.length);
+    gridWrap.innerHTML = screens.length ? `<div class="stage-grid n${Math.min(screens.length, 4)}">${screens.map((slot) => {
+      const mine = slot === call.slot;
+      const p = person(slot);
+      return `<figure data-slot="${slot}">
+      <img data-stream="s${slot}" alt="${mine ? "Preview of your screen share" : "Screen share"}">
+      <figcaption><span class="live">LIVE</span> <b>${mine ? "Your screen" : p ? who(p) : "Someone"}</b>${mine ? '<small class="muted">preview: what others see, smaller</small>' : ""}<span class="grow"></span>
+        <button type="button" class="ghost" data-stage="focus" title="Fill the Beacon window (double-click the picture for full screen)">${ic("expand")}</button>
+        ${mine ? '<button type="button" class="ghost" data-call="share" title="Stop sharing">Stop sharing</button>' : `<button type="button" class="ghost" data-watch="${slot}" title="Stop watching">${ic("close")}</button>`}</figcaption></figure>`;
+    }).join("")}</div>` : "";
+  }
+  renderStagePeople(stage, call, cams, screens, appActive, who);
   updateShareBanner();
   // The call's controls, under the tiles (same buttons as the sidebar's call bar).
   setHTML(stage.querySelector(".stage-controls"), `

@@ -20,6 +20,30 @@ const INDEX: &str = include_str!("../ui/index.html");
 const SCRIPT: &str = include_str!("../ui/app.js");
 const STYLE: &str = include_str!("../ui/style.css");
 const EMOJI: &str = include_str!("../ui/emoji.js");
+const BOMBER: &str = include_str!("../ui/bomber.js");
+const BOMBER_ATLAS: &[u8] = include_bytes!("../ui/bomber-atlas.png");
+const BOMBER_PARTS: &[u8] = include_bytes!("../ui/bomber-parts.png");
+const BRAWL: &str = include_str!("../ui/brawl.js");
+const BRAWL_ATLAS: &[u8] = include_bytes!("../ui/brawl-atlas.png");
+const SPRITE_RENJI: &[u8] = include_bytes!("../ui/sprites/renji.png");
+const SPRITE_SAKURA: &[u8] = include_bytes!("../ui/sprites/sakura.png");
+const SPRITE_KURO: &[u8] = include_bytes!("../ui/sprites/kuro.png");
+const SPRITE_VOLT: &[u8] = include_bytes!("../ui/sprites/volt.png");
+const SPRITE_ASTRELLA: &[u8] = include_bytes!("../ui/sprites/astrella.png");
+const SPRITE_IGNIS: &[u8] = include_bytes!("../ui/sprites/ignis.png");
+const SPRITE_CHRONO: &[u8] = include_bytes!("../ui/sprites/chrono.png");
+const P_RENJI: &[u8] = include_bytes!("../ui/portraits/renji.png");
+const P_SAKURA: &[u8] = include_bytes!("../ui/portraits/sakura.png");
+const P_KURO: &[u8] = include_bytes!("../ui/portraits/kuro.png");
+const P_VOLT: &[u8] = include_bytes!("../ui/portraits/volt.png");
+const P_ASTRELLA: &[u8] = include_bytes!("../ui/portraits/astrella.png");
+const P_IGNIS: &[u8] = include_bytes!("../ui/portraits/ignis.png");
+const P_CHRONO: &[u8] = include_bytes!("../ui/portraits/chrono.png");
+const ST_CYBER_ROOF: &[u8] = include_bytes!("../ui/stages/cyber_roof.jpg");
+const ST_AIRSHIP: &[u8] = include_bytes!("../ui/stages/airship.jpg");
+const ST_VOLCANO: &[u8] = include_bytes!("../ui/stages/volcano.jpg");
+const ST_LAB: &[u8] = include_bytes!("../ui/stages/lab.jpg");
+const ST_MILITARY: &[u8] = include_bytes!("../ui/stages/military.jpg");
 
 /// Only this page's own code runs, it only talks to its own plug-in, and only Lodestone may frame it.
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' https: data: blob:; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://www.youtube.com; base-uri 'none'; form-action 'none'; frame-ancestors tauri://localhost http://tauri.localhost";
@@ -109,6 +133,30 @@ pub fn router(app: Shared) -> Router {
         .route("/app.js", get(|| async { page(SCRIPT, "text/javascript; charset=utf-8") }))
         .route("/style.css", get(|| async { page(STYLE, "text/css; charset=utf-8") }))
         .route("/emoji.js", get(|| async { page(EMOJI, "text/javascript; charset=utf-8") }))
+        .route("/bomber.js", get(|| async { page(BOMBER, "text/javascript; charset=utf-8") }))
+        .route("/bomber-atlas.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMBER_ATLAS) }))
+        .route("/bomber-parts.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMBER_PARTS) }))
+        .route("/brawl.js", get(|| async { page(BRAWL, "text/javascript; charset=utf-8") }))
+        .route("/brawl-atlas.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BRAWL_ATLAS) }))
+        .route("/sprites/renji.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], SPRITE_RENJI) }))
+        .route("/sprites/sakura.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], SPRITE_SAKURA) }))
+        .route("/sprites/kuro.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], SPRITE_KURO) }))
+        .route("/sprites/volt.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], SPRITE_VOLT) }))
+        .route("/sprites/astrella.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], SPRITE_ASTRELLA) }))
+        .route("/sprites/ignis.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], SPRITE_IGNIS) }))
+        .route("/sprites/chrono.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], SPRITE_CHRONO) }))
+        .route("/portraits/renji.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_RENJI) }))
+        .route("/portraits/sakura.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_SAKURA) }))
+        .route("/portraits/kuro.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_KURO) }))
+        .route("/portraits/volt.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_VOLT) }))
+        .route("/portraits/astrella.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_ASTRELLA) }))
+        .route("/portraits/ignis.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_IGNIS) }))
+        .route("/portraits/chrono.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_CHRONO) }))
+        .route("/stages/cyber_roof.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], ST_CYBER_ROOF) }))
+        .route("/stages/airship.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], ST_AIRSHIP) }))
+        .route("/stages/volcano.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], ST_VOLCANO) }))
+        .route("/stages/lab.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], ST_LAB) }))
+        .route("/stages/military.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], ST_MILITARY) }))
         .merge(api)
         .layer(middleware::from_fn_with_state(app.clone(), host_check))
         .with_state(app)
