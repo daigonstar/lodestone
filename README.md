@@ -42,7 +42,7 @@ On Linux, Epic, GOG, Battle.net, EA, and Ubisoft games run through Proton (`umu-
 
 - **End-to-end encrypted (MLS):** Text, reactions, files, forums, announcement channels, and private channels—the server only sees ciphertext.
 - **Voice, video & 60fps screen share:** Custom screen/window picker with **per-app audio on Linux** (streams game audio without echoing friends).
-- **Watch Together:** Watch **YouTube**, browse your **Jellyfin** server, listen with **Spotify**, or share **GIPHY** GIFs right in a call.
+- **Watch Together:** Watch **YouTube**, browse your **Jellyfin** server, Play Emulated games with friends all within the call.
 - **Easy to host:** Guided in-app setup for Docker/Podman (`compose.yml` / `compose.proxy.yml`) or a **1-click local server** to try it out, plus QR device pairing and an early [Android companion app](beacon/mobile/README.md).
 
 Want to build your own plug-in? See [docs/PLUGINS.md](docs/PLUGINS.md).
