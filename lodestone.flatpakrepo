@@ -1,0 +1,8 @@
+[Flatpak Repo]
+Title=Lodestone
+Url=https://daigonstar.github.io/lodestone/repo/
+Homepage=https://github.com/daigonstar/lodestone
+Comment=Lodestone game launcher for Linux
+Description=One honest, private place for all your PC and emulated games on Linux.
+Icon=https://daigonstar.github.io/lodestone/icon.svg
+GPGKey=mDMEaw2g6hYJKwYBBAHaRw8BAQdA1oxH2pBWTrBq+XPg2sQnL8wijYdI1NpioIB2TEA5O1m0EUxvZGVzdG9uZSBGbGF0cGFriJAEExYKADgWIQRD1jWW/JGXy48yLNcMtwZFTF58OgUCaw2g6gIbAwULCQgHAgYVCgkICwIEFgIDAQIeAQIXgAAKCRAMtwZFTF58OsGjAP9TkYhv7wParcT1X8hk1SE6zGA5YwwOd1Szr2TpI+4+fwD/bogR4flvTILBWrk1YEqFCL0eae86kQRO9cIqDm8rSAi4OARrDaDqEgorBgEEAZdVAQUBAQdAU9YzTtnAumbCoenLYltP4yBU9f2i1FRBCYvkhUo/DmwDAQgHiHgEGBYKACAWIQRD1jWW/JGXy48yLNcMtwZFTF58OgUCaw2g6gIbDAAKCRAMtwZFTF58OjNAAQCi/zCxCj0XoOI+48CsoIxCYVDoPckGBHY0yieAac8nCgD/R7NbVkdmS0EDBErp/KTXT41wzobALzaMtLuR5O2zvwQ=
