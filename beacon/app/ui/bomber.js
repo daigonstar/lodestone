@@ -395,6 +395,7 @@
     };
     state.bombs.push(b);
     p.passBombs.push(b.id);
+    if (!p.isBot) window.BeaconSfx?.play("bomb");
     return true;
   }
 
@@ -402,6 +403,7 @@
     const idx = state.bombs.indexOf(b);
     if (idx === -1) return;
     state.bombs.splice(idx, 1);
+    window.BeaconSfx?.play("explode");
     const bx = Math.floor(b.x), by = Math.floor(b.y);
     const flameColor = b.overcharged ? "#fde047" : b.style === "void" ? "#c084fc" : b.style === "slime" ? "#38bdf8" : "#ff6b3d";
     addBurst(b.x * TILE, b.y * TILE, flameColor, 16);
@@ -496,6 +498,7 @@
     const ch = CHARACTERS.find((c) => c.id === (p.cosmetics?.charId || "renji")) || CHARACTERS[0];
     p.abilityCd = ch.cd;
     addCallout(p.x * TILE, (p.y - 0.7) * TILE, `✨ ${ch.ability}!`, ch.color);
+    window.BeaconSfx?.play("ability");
 
     if (ch.id === "renji") {
       const dvec = [[0, -1], [1, 0], [0, 1], [-1, 0]][p.dir];
@@ -1004,6 +1007,8 @@
   function finishRound(winner) {
     state.phase = "round_end";
     state.winner = winner ? { id: winner.id, name: winner.name, isBot: winner.isBot, kos: winner.kos } : null;
+    window.BeaconSfx?.stopBgm();
+    window.BeaconSfx?.play(state.winner && state.winner.id === state.ctx?.me ? "win" : "lose");
     awardMatchBeacons();
     if (state.ctx?.isHost) {
       const serverId = state.ctx.server || "local";
@@ -1810,6 +1815,8 @@
     if (!state.ctx?.isHost) return;
     resetArena(buildRoster());
     state.phase = "playing";
+    window.BeaconSfx?.play("start");
+    window.BeaconSfx?.startBgm("bomber");
     state.ctx.sendApp({ app: "bomber", action: "start", host: state.ctx.host, snapshot: packSnapshot() });
     renderOverlay();
   }
@@ -2062,6 +2069,7 @@
       <div class="app-bar">
         <b>💣 Beacon Bombers</b> <small class="muted">hosted by ${ctx.esc(ctx.profileOf?.(ctx.host)?.name || ctx.host)}</small>
         <span class="grow"></span>
+        <button type="button" class="ghost" id="bomber-mute" title="Toggle game sound">${window.BeaconSfx?.label?.() || "🔊"}</button>
         <button type="button" class="ghost" id="bomber-lb-btn" title="Server Leaderboard">🏆 Leaderboard</button>
         <button type="button" class="ghost" id="bomber-beacons" title="Characters &amp; Cosmetics">✦ ${state.save.beacons}</button>
         <button type="button" class="ghost" id="app-hide-ctrls" title="Hide all controls except game and user strip">Hide controls</button>
@@ -2073,6 +2081,11 @@
       </div>`;
 
     state.canvas = box.querySelector("#bomber-canvas");
+    const muteBtn = box.querySelector("#bomber-mute");
+    if (muteBtn) muteBtn.onclick = () => {
+      window.BeaconSfx?.toggleMute();
+      muteBtn.textContent = window.BeaconSfx?.label?.() || "🔊";
+    };
     box.querySelector("#bomber-beacons").onclick = () => { state.lbOpen = false; state.shopOpen = !state.shopOpen; renderOverlay(); };
     box.querySelector("#bomber-lb-btn").onclick = () => { state.shopOpen = false; state.lbOpen = !state.lbOpen; renderOverlay(); };
     const hideBtn = box.querySelector("#app-hide");
@@ -2121,6 +2134,7 @@
 
   function unmount() {
     state.mounted = false;
+    window.BeaconSfx?.stopBgm();
     clearInterval(state.simTimer); state.simTimer = null;
     cancelAnimationFrame(state.rafId); state.rafId = null;
     window.removeEventListener("keydown", onKeyDown);

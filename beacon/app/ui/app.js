@@ -2749,7 +2749,7 @@ function resetCallApp() {
   ytTimer = null;
   window.BeaconBomber?.reset();
   window.BeaconBrawl?.reset();
-  Object.assign(callApp, { kind: "", host: "", id: "", title: "", playing: false, time: 0, updatedAt: 0, joined: false, hidden: false, hideControls: false, ytQueue: [], jfItem: null, jfSubIndex: -1, emuPlayers: {}, emuMySlot: 0, emuCaptureKeys: false });
+  Object.assign(callApp, { kind: "", host: "", id: "", title: "", playing: false, time: 0, updatedAt: 0, joined: false, hidden: false, hideControls: false, ytQueue: [], jfItem: null, jfSubIndex: -1, jfStreamOffset: 0, emuPlayers: {}, emuMySlot: 0, emuCaptureKeys: false });
 }
 
 function callAppTitle() {
@@ -2918,11 +2918,13 @@ function youtubePickerDialog(queueOnly) {
   }).catch(() => {});
   const pickVideo = async (id, title, asQueue) => {
     $("#dlg").close();
-    if (asQueue || (queueOnly && !isHost) || (callApp.kind === "youtube" && asQueue)) {
-      const item = { id, title: title || id, addedBy: me };
+    const shouldQueue = callApp.kind === "youtube" && (asQueue || queueOnly || !isHost);
+    if (shouldQueue) {
+      const item = { id, title: title || id, addedBy: me, qid: `${me}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` };
       callApp.ytQueue.push(item);
       await sendCallApp({ app: "youtube", action: "queue", item });
-      if (callApp.kind === "youtube" && !callApp.hidden) renderStage();
+      const stageBox = $("#call-app-stage");
+      if (stageBox && !callApp.hidden) renderYtQueue(stageBox, callApp.host === me);
       toast(`Queued: ${item.title}`);
       return;
     }
@@ -2934,7 +2936,7 @@ function youtubePickerDialog(queueOnly) {
   };
   const runSearch = async (q = "") => {
     const direct = parseYouTubeId(q);
-    if (direct) return pickVideo(direct, "YouTube video", queueOnly && !isHost);
+    if (direct) return pickVideo(direct, "YouTube video", !!queueOnly || !isHost);
     const box = $("#yt-results");
     if (!box) return;
     box.innerHTML = '<p class="muted">Searching…</p>';
@@ -3022,22 +3024,28 @@ function videoOverlayHTML(prefix, isHost, duration) {
   </div>`;
 }
 
-function bindSeekBar(vid, seekEl, timeEl, durEl, isHost, onSeekCommit) {
+function bindSeekBar(vid, seekEl, timeEl, durEl, isHost, onSeekCommit, opts = {}) {
   if (!vid || !seekEl) return;
   let scrubbing = false;
+  const getOffset = opts.getOffset || (() => 0);
+  const fallbackDur = Number(opts.duration || 0);
   const syncDur = () => {
-    if (vid.duration && isFinite(vid.duration)) {
-      seekEl.max = Math.floor(vid.duration);
-      if (durEl) durEl.textContent = fmtSec(vid.duration);
+    const vd = (vid.duration && isFinite(vid.duration)) ? (getOffset() + vid.duration) : 0;
+    const dur = Math.max(vd, fallbackDur);
+    if (dur > 0) {
+      seekEl.max = Math.floor(dur);
+      if (durEl) durEl.textContent = fmtSec(dur);
     }
   };
+  syncDur();
   vid.addEventListener("loadedmetadata", syncDur);
   vid.addEventListener("durationchange", syncDur);
   vid.addEventListener("timeupdate", () => {
     syncDur();
     if (!scrubbing) {
-      seekEl.value = Math.floor(vid.currentTime);
-      if (timeEl) timeEl.textContent = fmtSec(vid.currentTime);
+      const cur = getOffset() + (vid.currentTime || 0);
+      seekEl.value = Math.floor(cur);
+      if (timeEl) timeEl.textContent = fmtSec(cur);
     }
   });
   if (!isHost) return;
@@ -3052,8 +3060,9 @@ function bindSeekBar(vid, seekEl, timeEl, durEl, isHost, onSeekCommit) {
     scrubbing = false;
     const t = Number(seekEl.value);
     if (isFinite(t)) {
-      vid.currentTime = t;
       callApp.time = t;
+      if (opts.onSeek) opts.onSeek(t);
+      else vid.currentTime = t;
       if (onSeekCommit) onSeekCommit(t);
     }
   };
@@ -3226,7 +3235,9 @@ function handleCallApp(d) {
       return;
     }
     if (d.action === "queue" && d.item) {
-      callApp.ytQueue.push(d.item);
+      if (!d.item.qid || !callApp.ytQueue.some((x) => x.qid === d.item.qid)) {
+        callApp.ytQueue.push(d.item);
+      }
       const box = $("#call-app-stage");
       if (callApp.kind === "youtube" && !callApp.hidden && box) renderYtQueue(box, callApp.host === me);
       return;
@@ -3427,22 +3438,29 @@ function mountJellyfinStage(box, isHost, me) {
   if (!it) return;
   const audioIdx = it.audioIndex ?? -1;
   const qs = `url=${encodeURIComponent(it.url)}&item=${encodeURIComponent(it.id)}&source=${encodeURIComponent(it.source)}&token=${encodeURIComponent(it.token)}&audio=${encodeURIComponent(audioIdx)}&t=${encodeURIComponent(TOKEN)}`;
+  callApp.jfStreamOffset = Math.max(0, Math.floor(callApp.time || 0));
+  const streamUrl = (startSec) => `/api/jellyfin/stream?${qs}${startSec >= 1 ? `&start=${Math.floor(startSec)}` : ""}`;
   const audioOpts = (it.audio_tracks || []).map((a) => `<option value="${a.index}" ${audioIdx === a.index ? "selected" : ""}>Audio: ${esc(a.title)}</option>`).join("");
   const subOpts = `<option value="-1">Subtitles: Off</option>` + (it.subtitles || []).map((s) => `<option value="${s.index}" ${callApp.jfSubIndex === s.index ? "selected" : ""}>${esc(s.title)}</option>`).join("");
   box.innerHTML = `
     <div class="app-bar">
       <b>🎬 ${esc(it.title)}</b> <small class="muted">hosted by ${esc(profileOf(callApp.host).name || callApp.host)}</small>
       <span class="grow"></span>
-      ${isHost && audioOpts ? `<select id="jf-audio" title="Audio track (for everyone)">${audioOpts}</select>` : ""}
-      <select id="jf-sub" title="Your subtitles">${subOpts}</select>
       <label class="app-vol" title="Your volume"><span>${ic("volume")}</span><input type="range" id="app-vol" min="0" max="100" value="${callApp.volume}"></label>
-      <button type="button" class="ghost" id="app-hide-ctrls" title="Hide all controls except video and user strip">Hide controls</button>
+      <button type="button" class="ghost" id="app-hide-ctrls" title="Show or hide audio and subtitle dropdowns">${callApp.hideControls ? "Show controls" : "Hide controls"}</button>
       ${isHost ? `<button type="button" class="ghost" id="jf-pick">Change</button><button type="button" class="danger" id="jf-stop">Stop</button>` : `<button type="button" class="ghost" id="app-hide">Hide</button><button type="button" data-leave-app="1" class="ghost">Leave</button>`}
     </div>
-    <div class="app-video-wrap"><video id="jf-video" src="/api/jellyfin/stream?${qs}" playsinline ${callApp.playing ? "autoplay" : ""}></video>${videoOverlayHTML("jf", isHost, it.duration)}</div>`;
+    <div class="jf-tracks${callApp.hideControls ? " hidden" : ""}" id="jf-tracks">
+      ${isHost && audioOpts ? `<select id="jf-audio" title="Audio track (for everyone)">${audioOpts}</select>` : ""}
+      <select id="jf-sub" title="Your subtitles">${subOpts}</select>
+    </div>
+    <div class="app-video-wrap"><video id="jf-video" src="${streamUrl(callApp.jfStreamOffset)}" playsinline ${callApp.playing ? "autoplay" : ""}></video>${videoOverlayHTML("jf", isHost, it.duration)}</div>`;
   const vid = $("#jf-video");
   const playBtn = $("#jf-play");
   bindVideoPlayback(vid, playBtn);
+  vid.onloadedmetadata = () => {
+    if (callApp.playing) vid.play().catch(() => {});
+  };
   const applySub = (idx) => {
     callApp.jfSubIndex = idx;
     vid.querySelectorAll("track").forEach((t) => t.remove());
@@ -3452,16 +3470,44 @@ function mountJellyfinStage(box, isHost, me) {
       tr.label = "Subtitles";
       tr.default = true;
       tr.src = `/api/jellyfin/subtitles?${qs}&index=${idx}`;
+      tr.onload = () => {
+        const off = callApp.jfStreamOffset || 0;
+        const tt = tr.track;
+        if (tt && off > 0 && tt.cues) {
+          for (const cue of Array.from(tt.cues)) {
+            cue.startTime = Math.max(0, cue.startTime - off);
+            cue.endTime = Math.max(0, cue.endTime - off);
+          }
+        }
+      };
       vid.append(tr);
       if (vid.textTracks[0]) vid.textTracks[0].mode = "showing";
     }
   };
+  const seekJellyfin = (targetSec) => {
+    const t = Math.max(0, Number(targetSec) || 0);
+    const rel = t - (callApp.jfStreamOffset || 0);
+    const canNative = isFinite(vid.duration) && vid.seekable && vid.seekable.length > 0
+      && rel >= vid.seekable.start(0) && rel <= vid.seekable.end(vid.seekable.length - 1);
+    if (canNative) {
+      vid.currentTime = rel;
+      return;
+    }
+    const wasPlaying = callApp.playing || !vid.paused;
+    callApp.jfStreamOffset = Math.floor(t);
+    callApp.time = callApp.jfStreamOffset;
+    vid.src = streamUrl(callApp.jfStreamOffset);
+    vid.load();
+    if (callApp.jfSubIndex >= 0) applySub(callApp.jfSubIndex);
+    if (wasPlaying) vid.play().catch(() => {});
+  };
+  vid._jfSeekTo = seekJellyfin;
   if (callApp.jfSubIndex >= 0) applySub(callApp.jfSubIndex);
   $("#jf-sub").onchange = (e) => applySub(Number(e.target.value));
   const audioSel = $("#jf-audio");
   if (audioSel) audioSel.onchange = (e) => {
     it.audioIndex = Number(e.target.value);
-    callApp.time = vid.currentTime || callApp.time;
+    callApp.time = (callApp.jfStreamOffset || 0) + (vid.currentTime || 0);
     callApp.playing = !vid.paused;
     sendCallApp({ app: "jellyfin", action: "start", host: me, item: it, playing: callApp.playing, time: callApp.time });
     mountJellyfinStage(box, true, me);
@@ -3470,10 +3516,19 @@ function mountJellyfinStage(box, isHost, me) {
   const hideBtn = $("#app-hide");
   if (hideBtn) hideBtn.onclick = () => { callApp.hidden = true; renderStage(); };
   const hideCtrlsBtn = $("#app-hide-ctrls");
-  if (hideCtrlsBtn) hideCtrlsBtn.onclick = () => { callApp.hideControls = true; renderStage(); };
+  if (hideCtrlsBtn) hideCtrlsBtn.onclick = () => {
+    callApp.hideControls = !callApp.hideControls;
+    const tracks = box.querySelector("#jf-tracks");
+    if (tracks) tracks.classList.toggle("hidden", callApp.hideControls);
+    hideCtrlsBtn.textContent = callApp.hideControls ? "Show controls" : "Hide controls";
+  };
 
   bindSeekBar(vid, $("#jf-seek"), $("#jf-time"), $("#jf-dur"), isHost, (t) => {
-    sendCallApp({ app: "jellyfin", action: "sync", host: me, playing: !vid.paused, time: t });
+    sendCallApp({ app: "jellyfin", action: "sync", host: me, playing: callApp.playing || !vid.paused, time: t });
+  }, {
+    duration: it.duration || 0,
+    getOffset: () => callApp.jfStreamOffset || 0,
+    onSeek: seekJellyfin,
   });
 
   if (isHost) {
@@ -3481,7 +3536,9 @@ function mountJellyfinStage(box, isHost, me) {
       if (vid.paused) vid.play().catch(() => {}); else vid.pause();
       callApp.playing = !vid.paused;
       setPlayBtn(playBtn, callApp.playing);
-      sendCallApp({ app: "jellyfin", action: "sync", host: me, playing: callApp.playing, time: vid.currentTime });
+      const cur = (callApp.jfStreamOffset || 0) + (vid.currentTime || 0);
+      callApp.time = cur;
+      sendCallApp({ app: "jellyfin", action: "sync", host: me, playing: callApp.playing, time: cur });
     };
     if (playBtn) playBtn.onclick = (e) => { e.stopPropagation(); togglePlay(); };
     vid.onclick = () => togglePlay();
@@ -3495,9 +3552,10 @@ function mountJellyfinStage(box, isHost, me) {
     clearInterval(ytTimer);
     ytTimer = setInterval(() => {
       if (callApp.kind !== "jellyfin" || callApp.host !== me || !vid.isConnected) return clearInterval(ytTimer);
-      callApp.time = vid.currentTime;
+      const cur = (callApp.jfStreamOffset || 0) + (vid.currentTime || 0);
+      callApp.time = cur;
       callApp.playing = !vid.paused;
-      sendCallApp({ app: "jellyfin", action: "sync", host: me, playing: callApp.playing, time: vid.currentTime });
+      sendCallApp({ app: "jellyfin", action: "sync", host: me, playing: callApp.playing, time: cur });
     }, 2000);
   } else {
     sendCallApp({ app: "jellyfin", action: "ask-sync" });
@@ -3512,7 +3570,8 @@ function handleJellyfinApp(d, me) {
   if (d.action === "ask-sync") {
     const vid = $("#jf-video");
     if (callApp.kind === "jellyfin" && callApp.host === me) {
-      sendCallApp({ app: "jellyfin", action: "start", host: me, item: callApp.jfItem, playing: vid ? !vid.paused : callApp.playing, time: vid ? vid.currentTime : callApp.time });
+      const cur = vid ? (callApp.jfStreamOffset || 0) + (vid.currentTime || 0) : callApp.time;
+      sendCallApp({ app: "jellyfin", action: "start", host: me, item: callApp.jfItem, playing: vid ? !vid.paused : callApp.playing, time: cur });
     }
     return;
   }
@@ -3531,7 +3590,11 @@ function handleJellyfinApp(d, me) {
   if (!vid) return;
   if (callApp.playing && vid.paused) vid.play().catch(() => {});
   if (!callApp.playing && !vid.paused) vid.pause();
-  if (Math.abs(vid.currentTime - callApp.time) > 1.8) vid.currentTime = callApp.time;
+  const actual = (callApp.jfStreamOffset || 0) + (vid.currentTime || 0);
+  if (Math.abs(actual - callApp.time) > 2.5) {
+    if (vid._jfSeekTo) vid._jfSeekTo(callApp.time);
+    else vid.currentTime = callApp.time;
+  }
 }
 let emuTimer = null;
 const emuKeysDown = new Set();
@@ -3794,6 +3857,25 @@ function initStageControls(stage) {
   const restoreBtn = stage.querySelector("#stage-restore-ctrls");
   if (restoreBtn) restoreBtn.onclick = () => { callApp.hideControls = false; renderStage(); };
 
+  let ctrlIdleTimer = null;
+  const wakeControls = () => {
+    if (!stage.classList.contains("app-active") || stage.classList.contains("pip")) return;
+    stage.classList.add("controls-awake");
+    clearTimeout(ctrlIdleTimer);
+    ctrlIdleTimer = setTimeout(() => {
+      const ctrls = stage.querySelector(".stage-controls");
+      if (ctrls && ctrls.matches(":hover")) return;
+      stage.classList.remove("controls-awake");
+    }, 2600);
+  };
+  stage.addEventListener("pointermove", wakeControls);
+  stage.addEventListener("pointerdown", wakeControls);
+  stage.addEventListener("focusin", wakeControls);
+  stage.addEventListener("pointerleave", () => {
+    clearTimeout(ctrlIdleTimer);
+    stage.classList.remove("controls-awake");
+  });
+
   const expandBtn = stage.querySelector("#pip-expand");
   if (expandBtn) expandBtn.onclick = (e) => {
     e.stopPropagation();
@@ -3938,6 +4020,8 @@ function renderStage() {
     if (stage.dataset.appKey !== appContentKey) {
       stage.dataset.appKey = appContentKey;
       mountCallAppStage();
+    } else if (callApp.kind === "youtube") {
+      renderYtQueue(appBox, callApp.host === myCallUsername());
     }
   } else {
     appBox.className = "hidden";
@@ -3952,7 +4036,7 @@ function renderStage() {
   const who = (p) => esc(profileOf(p.username).name || p.username);
 
   if (isPip) {
-    stage.classList.remove("focus", "hide-controls");
+    stage.classList.remove("focus", "hide-controls", "app-active", "controls-awake");
     stage.classList.add("pip");
     stage.classList.toggle("pip-users", !appActive);
     if (!appActive) renderStagePeople(stage, call, cams, screens, appActive, who);
@@ -3962,7 +4046,9 @@ function renderStage() {
 
   stage.classList.remove("pip", "pip-active", "pip-users");
   clearPipStyle(stage);
-  const hideCtrls = !!(appActive && callApp.hideControls);
+  stage.classList.toggle("app-active", appActive);
+  if (!appActive) stage.classList.remove("controls-awake");
+  const hideCtrls = !!(appActive && callApp.hideControls && callApp.kind !== "jellyfin");
   stage.classList.toggle("hide-controls", hideCtrls);
   stage.querySelector("#stage-restore-ctrls")?.classList.toggle("hidden", !hideCtrls);
 

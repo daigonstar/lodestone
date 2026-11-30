@@ -605,11 +605,18 @@ body.dragging-nav { user-select: none; cursor: grabbing; }
 
 /* Call Apps (YouTube, Jellyfin, Play Together) */
 .call-app-stage { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; background: var(--bg-2); border-bottom: 1px solid var(--line); }
-.app-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.app-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0; }
+.jf-tracks { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
+.jf-tracks.hidden { display: none; }
+.jf-tracks select {
+  width: auto; max-width: 280px; min-width: 150px; flex: 0 1 auto;
+  padding: 5px 10px; font-size: 12px; border-radius: 8px;
+  background: var(--bg-3); color: var(--fg); border: 1px solid var(--line);
+}
 .app-vol { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .app-vol input[type=range] { width: 88px; }
 .app-video-wrap { position: relative; width: 100%; max-width: 960px; margin: 0 auto; aspect-ratio: 16 / 9; background: #000; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
-.app-video-wrap iframe, .app-video-wrap video { width: 100%; height: 100%; border: 0; display: block; }
+.app-video-wrap iframe, .app-video-wrap video { width: 100%; height: 100%; border: 0; display: block; object-fit: contain; }
 .vid-overlay {
   position: absolute; inset: auto 0 0 0; padding: 28px 12px 10px;
   background: linear-gradient(transparent, rgba(0, 0, 0, .82));
@@ -681,12 +688,33 @@ body.dragging-nav { user-select: none; cursor: grabbing; }
 }
 .stage:hover .stage-restore-ctrls, .stage-restore-ctrls:hover { opacity: 1; }
 
-.stage.hide-controls .stage-head,
-.stage.hide-controls .share-banner,
+/* Watch & Play Together: fit video/game cleanly above user strip + float & auto-hide call controls */
+.stage.app-active:not(.pip) .call-app-stage {
+  flex: 1; min-height: 0; overflow: hidden;
+}
+.stage.app-active:not(.pip) .app-video-wrap {
+  flex: 1; min-height: 0; width: 100%; max-width: 100%; max-height: 100%; aspect-ratio: auto;
+}
+.stage.app-active:not(.pip) .stage-people {
+  flex-shrink: 0; padding: 8px 14px 10px;
+}
+.stage.app-active:not(.pip) .stage-controls {
+  position: absolute; left: 50%; bottom: 16px; z-index: 8;
+  transform: translateX(-50%) translateY(10px);
+  padding: 8px 12px; border-radius: 16px; border: 1px solid var(--line);
+  background: rgba(14, 16, 26, .88); backdrop-filter: blur(10px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .55);
+  opacity: 0; pointer-events: none;
+  transition: opacity .22s ease, transform .22s ease;
+}
+.stage.app-active:not(.pip).controls-awake .stage-controls,
+.stage.app-active:not(.pip) .stage-controls:hover,
+.stage.app-active:not(.pip) .stage-controls:focus-within {
+  opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0);
+}
+
 .stage.hide-controls .app-bar,
-.stage.hide-controls .yt-queue,
-.stage.hide-controls .stage-controls,
-.stage.hide-controls .stage-grid-wrap { display: none; }
+.stage.hide-controls .yt-queue { display: none; }
 .stage.hide-controls .call-app-stage {
   flex: 1; min-height: 0; padding: 8px 14px 0;
   border-bottom: 0; background: transparent; justify-content: center;

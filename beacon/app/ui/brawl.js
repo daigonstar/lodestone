@@ -278,6 +278,9 @@
       dmg *= 0.25;
       baseKB *= 0.25;
       addCallout(target.x, target.y - 40, "GUARD!", "#60a5fa");
+      window.BeaconSfx?.play("shield");
+    } else {
+      window.BeaconSfx?.play("hit", dmg >= 14);
     }
     target.dmg = Math.min(999, Math.round(target.dmg + dmg));
     const ch = CHARACTERS.find((c) => c.id === target.charId) || CHARACTERS[0];
@@ -311,10 +314,12 @@
         p.vx *= Math.pow(p.grounded ? 0.002 : 0.35, dt);
       }
       if (inp.jump && p.jumps > 0) {
+        const isDbl = p.jumps === 1;
         p.vy = -ch.jump;
         p.jumps -= 1;
         p.grounded = false;
         addBurst(p.x, p.y + 10, "rgba(255,255,255,0.6)", 6);
+        if (!p.isBot) window.BeaconSfx?.play("jump", isDbl);
       }
       if (inp.down && !p.grounded) {
         p.vy += 900 * dt;
@@ -328,29 +333,32 @@
         if (inp.light) {
           p.atkTimer = 0.24;
           p.atkKind = "light";
+          if (!p.isBot) window.BeaconSfx?.play("light");
           for (const o of state.players) {
             if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 34)) < 36 && Math.abs(o.y - p.y) < 38) {
               applyHit(o, p, 9, 210, p.dir > 0 ? -0.45 : Math.PI + 0.45);
             }
           }
           for (const cr of state.crates) {
-            if (Math.abs(cr.x - (p.x + p.dir * 34)) < 36 && Math.abs(cr.y - p.y) < 36) cr.hp -= 1;
+            if (Math.abs(cr.x - (p.x + p.dir * 34)) < 36 && Math.abs(cr.y - p.y) < 36) { cr.hp -= 1; window.BeaconSfx?.play("crate"); }
           }
         } else if (inp.heavy) {
           p.atkTimer = 0.42;
           p.atkKind = "heavy";
+          if (!p.isBot) window.BeaconSfx?.play("heavy");
           for (const o of state.players) {
             if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 40)) < 44 && Math.abs(o.y - p.y) < 44) {
               applyHit(o, p, 18, 360, p.dir > 0 ? -0.6 : Math.PI + 0.6);
             }
           }
           for (const cr of state.crates) {
-            if (Math.abs(cr.x - (p.x + p.dir * 40)) < 44 && Math.abs(cr.y - p.y) < 44) cr.hp -= 2;
+            if (Math.abs(cr.x - (p.x + p.dir * 40)) < 44 && Math.abs(cr.y - p.y) < 44) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
           }
         } else if (inp.special && p.specCd <= 0) {
           p.atkTimer = 0.34;
           p.atkKind = "special";
           p.specCd = 2.6;
+          window.BeaconSfx?.play("special");
           if (p.charId === "renji" || p.charId === "ignis") {
             p.vx = p.dir * 520;
             if (p.charId === "ignis") p.vy = -380;
@@ -409,6 +417,7 @@
     // Blast zone KO! (falling out of stage always counts as a death)
     if (p.x < -80 || p.x > W + 80 || p.y < -120 || p.y > H + 50) {
       p.stocks -= 1;
+      window.BeaconSfx?.play("ko");
       addBurst(Math.max(40, Math.min(W - 40, p.x)), Math.max(40, Math.min(H - 40, p.y)), ch.color, 26);
       addCallout(Math.max(90, Math.min(W - 90, p.x)), Math.max(70, Math.min(H - 70, p.y)), "KO!", "#ff4f6d");
       if (p.lastHitBy && p.lastHitBy !== p.id) {
@@ -579,6 +588,8 @@
   function finishRound(winner) {
     state.phase = "round_end";
     state.winner = winner ? { id: winner.id, name: winner.name, kos: winner.kos } : null;
+    window.BeaconSfx?.stopBgm();
+    window.BeaconSfx?.play(state.winner && state.winner.id === state.ctx?.me ? "win" : "lose");
     awardBeacons();
     if (state.ctx?.isHost) {
       state.ctx.sendApp({ app: "brawl", action: "round-end", host: state.ctx.host, winner: state.winner });
@@ -1079,6 +1090,8 @@
     if (!state.ctx?.isHost) return;
     resetMatch(buildRoster());
     state.phase = "playing";
+    window.BeaconSfx?.play("start");
+    window.BeaconSfx?.startBgm("brawl");
     state.ctx.sendApp({ app: "brawl", action: "start", host: state.ctx.host, snapshot: packSnapshot() });
     renderOverlay();
   }
@@ -1255,6 +1268,7 @@
       <div class="app-bar">
         <b>⚔️ Beacon Brawl</b> <small class="muted">hosted by ${ctx.esc(ctx.profileOf?.(ctx.host)?.name || ctx.host)}</small>
         <span class="grow"></span>
+        <button type="button" class="ghost" id="brawl-mute" title="Toggle game sound">${window.BeaconSfx?.label?.() || "🔊"}</button>
         <button type="button" class="ghost" id="brawl-beacons">✦ ${state.save.beacons}</button>
         <button type="button" class="ghost" id="app-hide-ctrls">Hide controls</button>
         ${ctx.isHost ? `<button type="button" class="danger" id="brawl-stop">Stop</button>` : `<button type="button" class="ghost" id="app-hide">Hide</button><button type="button" class="ghost" data-leave-app="1">Leave</button>`}
@@ -1265,6 +1279,11 @@
       </div>`;
 
     state.canvas = box.querySelector("#brawl-canvas");
+    const muteBtn = box.querySelector("#brawl-mute");
+    if (muteBtn) muteBtn.onclick = () => {
+      window.BeaconSfx?.toggleMute();
+      muteBtn.textContent = window.BeaconSfx?.label?.() || "🔊";
+    };
     box.querySelector("#brawl-beacons").onclick = () => { state.shopOpen = !state.shopOpen; renderOverlay(); };
     const hideBtn = box.querySelector("#app-hide");
     if (hideBtn) hideBtn.onclick = () => ctx.onHide?.();
@@ -1308,6 +1327,7 @@
 
   function unmount() {
     state.mounted = false;
+    window.BeaconSfx?.stopBgm();
     clearInterval(state.simTimer); state.simTimer = null;
     cancelAnimationFrame(state.rafId); state.rafId = null;
     window.removeEventListener("keydown", onKeyDown);

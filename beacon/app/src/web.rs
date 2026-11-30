@@ -20,6 +20,7 @@ const INDEX: &str = include_str!("../ui/index.html");
 const SCRIPT: &str = include_str!("../ui/app.js");
 const STYLE: &str = include_str!("../ui/style.css");
 const EMOJI: &str = include_str!("../ui/emoji.js");
+const SFX: &str = include_str!("../ui/sfx.js");
 const BOMBER: &str = include_str!("../ui/bomber.js");
 const BOMBER_ATLAS: &[u8] = include_bytes!("../ui/bomber-atlas.png");
 const BOMBER_PARTS: &[u8] = include_bytes!("../ui/bomber-parts.png");
@@ -133,6 +134,7 @@ pub fn router(app: Shared) -> Router {
         .route("/app.js", get(|| async { page(SCRIPT, "text/javascript; charset=utf-8") }))
         .route("/style.css", get(|| async { page(STYLE, "text/css; charset=utf-8") }))
         .route("/emoji.js", get(|| async { page(EMOJI, "text/javascript; charset=utf-8") }))
+        .route("/sfx.js", get(|| async { page(SFX, "text/javascript; charset=utf-8") }))
         .route("/bomber.js", get(|| async { page(BOMBER, "text/javascript; charset=utf-8") }))
         .route("/bomber-atlas.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMBER_ATLAS) }))
         .route("/bomber-parts.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMBER_PARTS) }))
@@ -1531,6 +1533,7 @@ struct JellyfinStreamQuery {
     source: String,
     token: String,
     audio: Option<i64>,
+    start: Option<f64>,
 }
 
 async fn jellyfin_stream(Query(q): Query<JellyfinStreamQuery>, headers: axum::http::HeaderMap) -> Response {
@@ -1545,8 +1548,12 @@ async fn jellyfin_stream(Query(q): Query<JellyfinStreamQuery>, headers: axum::ht
         Some(i) => (format!("&AudioStreamIndex={i}"), "false"),
         None => (String::new(), "true"),
     };
+    let start_q = match q.start.filter(|&s| s.is_finite() && s >= 1.0) {
+        Some(s) => format!("&StartTimeTicks={}", (s * 10_000_000.0) as u64),
+        None => String::new(),
+    };
     let target = format!(
-        "{base}/Videos/{}/stream.mp4?MediaSourceId={}&VideoCodec=h264&AudioCodec=aac&MaxAudioChannels=2&VideoBitrate=10000000&AudioBitrate=320000&AllowVideoStreamCopy=true&AllowAudioStreamCopy={allow_audio_copy}{audio_q}&api_key={}",
+        "{base}/Videos/{}/stream.mp4?MediaSourceId={}&VideoCodec=h264&AudioCodec=aac&MaxAudioChannels=2&VideoBitrate=10000000&AudioBitrate=320000&AllowVideoStreamCopy=true&AllowAudioStreamCopy={allow_audio_copy}{audio_q}{start_q}&api_key={}",
         q.item, q.source, q.token
     );
     let mut req = client
