@@ -72,6 +72,16 @@
     <display_length compare="ge">768</display_length>
   </requires>
   <releases>
+    <release version="0.3.1" date="2026-11-30">
+      <description>
+        <p>Emulation fixes: Flatpak ROM/BIOS drive access, reliable emulator installs, and one-click Open Emulator.</p>
+        <ul>
+          <li>Pass Flatpak --filesystem access for Emulation folders and external drives so sandboxed emulators can open ROMs and BIOS files</li>
+          <li>Clear the installed Flatpak cache immediately after installing an emulator and use --or-update for cleaner installs</li>
+          <li>Add a direct Open Emulator button on each emulated system header to configure controls, BIOS, and settings</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-11-29">
       <description>
         <p>Lodestone 0.3.0: Plug-in platform, Lodestone Beacon, Kiln, self-updater, and Windows support.</p>

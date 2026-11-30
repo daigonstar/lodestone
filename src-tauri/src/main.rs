@@ -1583,12 +1583,30 @@ fn rom_reveal(id: String) -> Result<(), String> {
 fn emu_open(id: String, inner: State<'_, Shared>) -> Result<(), String> {
     let launch = inner.games.lock().unwrap().get(&id).and_then(|g| g.launch.clone()).ok_or("No emulator for this game yet")?;
     let spec = if launch.program == "flatpak" {
-        // "flatpak run <app id> <its arguments and the ROM>": keep only "run <app id>".
-        LaunchSpec { args: launch.args.iter().take(2).cloned().collect(), ..launch.clone() }
+        // "flatpak run [--filesystem=...] <app id> <its arguments and the ROM>": keep "run", flatpak flags, and <app id>.
+        let mut kept = Vec::new();
+        let mut it = launch.args.iter();
+        if let Some(run) = it.next() {
+            kept.push(run.clone());
+        }
+        for a in it {
+            kept.push(a.clone());
+            if !a.starts_with('-') {
+                break;
+            }
+        }
+        LaunchSpec { args: kept, ..launch.clone() }
     } else {
         LaunchSpec { args: Vec::new(), ..launch.clone() }
     };
     launcher::spawn(&spec, launcher::log_path(&id)).map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Open a system's chosen emulator directly so the user can configure controls, BIOS, and graphics.
+#[tauri::command]
+async fn emu_open_system(system: String, index: usize) -> Result<(), String> {
+    let spec = blocking({ let s = system.clone(); move || stores::emulation::open_system_emulator(&s, index) }).await??;
+    launcher::spawn(&spec, launcher::log_path(&format!("emu-{system}"))).map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// Show or hide a system's emulator in the desktop's app menu.
@@ -1769,6 +1787,7 @@ fn main() {
             plugin_repo_remove,
             rom_reveal,
             emu_open,
+            emu_open_system,
             emu_set_folder,
             emu_create_folders,
             emu_pick_folder,

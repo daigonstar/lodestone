@@ -506,10 +506,12 @@ pub struct Emulator {
 }
 
 #[cfg(not(windows))]
+static FLATPAK_CACHE: Mutex<Option<(Instant, HashSet<String>)>> = Mutex::new(None);
+
+#[cfg(not(windows))]
 /// Installed Flatpak apps (checked on the host when Lodestone is a Flatpak), cached for a minute.
 fn flatpak_apps() -> HashSet<String> {
-    static C: Mutex<Option<(Instant, HashSet<String>)>> = Mutex::new(None);
-    if let Some((at, v)) = C.lock().unwrap().as_ref() {
+    if let Some((at, v)) = FLATPAK_CACHE.lock().unwrap().as_ref() {
         if at.elapsed() < Duration::from_secs(60) {
             return v.clone();
         }
@@ -522,8 +524,27 @@ fn flatpak_apps() -> HashSet<String> {
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect())
         .unwrap_or_default();
-    *C.lock().unwrap() = Some((Instant::now(), apps.clone()));
+    *FLATPAK_CACHE.lock().unwrap() = Some((Instant::now(), apps.clone()));
     apps
+}
+
+#[cfg(not(windows))]
+/// Flatpak `--filesystem=<dir>` flags so sandboxed emulators can read ROMs, BIOS, and saves
+/// stored on external drives (e.g. /mnt/..., /run/media/...) or custom Emulation folders.
+fn flatpak_fs_args(extra: Option<&Path>) -> Vec<String> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for r in roots() {
+        let base = r.parent().filter(|p| p.parent().is_some()).unwrap_or(&r).to_path_buf();
+        if base.is_dir() && !dirs.iter().any(|d| base.starts_with(d)) {
+            dirs.push(base);
+        }
+    }
+    if let Some(d) = extra {
+        if d.is_dir() && !dirs.iter().any(|existing| d.starts_with(existing)) {
+            dirs.push(d.to_path_buf());
+        }
+    }
+    dirs.into_iter().map(|d| format!("--filesystem={}", path_str(&d))).collect()
 }
 
 #[cfg(not(windows))]
@@ -641,6 +662,15 @@ fn build_launch(command: &str, rom: &Path, sys_dir: &Path, emus: &HashMap<&'stat
                 let key = w.trim_start_matches("%EMULATOR_").trim_end_matches('%');
                 let e = emus.get(key)?;
                 emu = Some(e);
+                #[cfg(not(windows))]
+                if e.program == "flatpak" && e.pre_args.first().map(String::as_str) == Some("run") {
+                    args.push("run".into());
+                    args.extend(flatpak_fs_args(Some(game_dir)));
+                    args.extend(e.pre_args.iter().skip(1).cloned());
+                } else {
+                    args.extend(e.pre_args.iter().cloned());
+                }
+                #[cfg(windows)]
                 args.extend(e.pre_args.iter().cloned());
             }
             _ => {
@@ -826,10 +856,11 @@ pub async fn install(system: &str, index: usize, menu: bool) -> Result<&'static 
         let mut add = std::process::Command::new("flatpak");
         add.args(["remote-add", "--user", "--if-not-exists", "flathub", FLATHUB_REPO]);
         let _ = crate::host::wrap(add).stdin(std::process::Stdio::null()).output();
-        let spec = LaunchSpec::new("flatpak", &["install", "--user", "-y", "--noninteractive", "flathub", app_id]);
-        // After Flatpak finishes: hide its menu entry if you asked to, then RetroArch's core.
+        let spec = LaunchSpec::new("flatpak", &["install", "--user", "-y", "--noninteractive", "--or-update", "flathub", app_id]);
+        // After Flatpak finishes: clear cache so Lodestone sees it immediately, hide its menu entry if asked, then RetroArch's core.
         let core = core.filter(|_| def.0 == "RETROARCH");
         let finish: Option<Box<dyn FnOnce() -> Result<(), String> + Send>> = Some(Box::new(move || {
+            clear_emulator_cache();
             if !menu {
                 if let Err(e) = set_menu_entry(app_id, false) {
                     eprintln!("menu entry for {app_id}: {e}");
@@ -875,10 +906,39 @@ pub async fn download_core(core: &str) -> Result<(), String> {
     download_core_to(core, &flatpak_cores_dir()).await
 }
 
-/// Windows: forget the found emulators (after installing one).
-#[cfg(windows)]
+/// Forget the cached installed-emulators list (after installing one).
 pub fn clear_emulator_cache() {
-    *EMU_CACHE.lock().unwrap() = None;
+    #[cfg(windows)]
+    {
+        *EMU_CACHE.lock().unwrap() = None;
+    }
+    #[cfg(not(windows))]
+    {
+        *FLATPAK_CACHE.lock().unwrap() = None;
+    }
+}
+
+/// Build a LaunchSpec to open a system's chosen emulator GUI directly (for adjusting controls, BIOS, etc.).
+pub fn open_system_emulator(system: &str, index: usize) -> Result<LaunchSpec, String> {
+    let sys = systems().into_iter().find(|s| s.id == system).ok_or("Unknown system")?;
+    let opt = sys.options.into_iter().find(|o| o.index == index).ok_or("Unknown emulator choice")?;
+    let def = EMULATORS.iter().find(|e| e.1 == opt.emulator).ok_or("Unknown emulator")?;
+    let emus = installed_emulators();
+    let e = emus.get(def.0).ok_or_else(|| format!("{} isn't installed yet", def.1))?;
+    let mut spec = LaunchSpec::new(e.program.clone(), &[]);
+    #[cfg(not(windows))]
+    if e.program == "flatpak" && e.pre_args.first().map(String::as_str) == Some("run") {
+        spec.args.push("run".into());
+        spec.args.extend(flatpak_fs_args(None));
+        spec.args.extend(e.pre_args.iter().skip(1).cloned());
+    } else {
+        spec.args = e.pre_args.clone();
+    }
+    #[cfg(windows)]
+    {
+        spec.args = e.pre_args.clone();
+    }
+    Ok(spec)
 }
 
 async fn download_core_to(core: &str, dir: &Path) -> Result<(), String> {

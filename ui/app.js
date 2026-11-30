@@ -511,6 +511,7 @@ function renderSystemPanel(el) {
       <label class="emu-label">Plays with
         <select id="emu-choice">${sys.options.map((o) => `<option value="${o.index}" ${o.index === cur.index ? "selected" : ""}>${esc(o.label)}${o.installed ? "" : " (not installed)"}</option>`).join("")}</select>
       </label>
+      ${cur.installed ? `<button class="ghost" id="emu-open-sys" title="Open ${esc(cur.emulator)} to adjust controls, BIOS, and settings">Open ${esc(cur.emulator)}</button>` : ""}
       ${!cur.installed && cur.can_install ? `<button class="play" id="emu-install" ${busy ? "disabled" : ""}>${busy ? "Installing…" : "Install"}</button>` : ""}
       ${updateFor(cur.emulator) ? `<button class="ghost" data-prog-update="${esc(updateFor(cur.emulator).id)}">Update ${esc(cur.emulator)}${updateFor(cur.emulator).latest ? " to " + esc(updateFor(cur.emulator).latest) : ""}</button>` : ""}
       ${!WIN && !cur.installed && cur.can_install && cur.in_menu == null ? `<label class="emu-menu" title="Flatpak adds installed apps to your desktop's app menu. Leave this off to only start ${esc(cur.emulator)} from Lodestone.">
@@ -525,6 +526,11 @@ function renderSystemPanel(el) {
   };
   $("#emu-choice").onchange = async (e) => {
     try { await invoke("emu_set_choice", { system: sys.id, index: Number(e.target.value) }); await load(true); } catch (err) { toast(String(err), true); }
+  };
+  const ob = $("#emu-open-sys");
+  if (ob) ob.onclick = async () => {
+    try { await invoke("emu_open_system", { system: sys.id, index: cur.index }); toast(`Opening ${cur.emulator}…`); }
+    catch (err) { toast(String(err), true); }
   };
   const ib = $("#emu-install");
   if (ib) ib.onclick = async () => {
