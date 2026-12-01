@@ -645,7 +645,7 @@
     state.ctx?.toast?.(`+${earned} ✦ Beacons earned${won ? " (Victory!)" : ""}!`);
   }
 
-  function readLocalInput() {
+  function readLocalInput(consume = true) {
     const k = state.keys;
     let dx = 0;
     if (k.has("ArrowLeft") || k.has("KeyA")) dx -= 1;
@@ -659,8 +659,10 @@
       heavy: k.has("KeyQ"),
       special: k.has("KeyC"),
     };
-    k.delete("Space"); k.delete("ArrowUp"); k.delete("KeyW");
-    k.delete("KeyE"); k.delete("KeyQ"); k.delete("KeyC");
+    if (consume) {
+      k.delete("Space"); k.delete("ArrowUp"); k.delete("KeyW");
+      k.delete("KeyE"); k.delete("KeyQ"); k.delete("KeyC");
+    }
     return inp;
   }
 
@@ -1368,7 +1370,7 @@
   function sendLocalInputNow() {
     if (!state.mounted || state.phase !== "playing" || !state.ctx) return;
     state.lastInputSent = Date.now();
-    state.ctx.sendApp({ app: "brawl", action: "input", user: state.ctx.me, inp: readLocalInput() });
+    state.ctx.sendApp({ app: "brawl", action: "input", user: state.ctx.me, inp: readLocalInput(false) });
   }
 
   function onKeyDown(e) {

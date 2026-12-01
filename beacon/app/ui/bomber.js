@@ -1058,7 +1058,7 @@
     state.ctx?.toast?.(`+${earned} ✦ Beacons earned${won ? " (Victory!)" : ""}!`);
   }
 
-  function readLocalInput() {
+  function readLocalInput(consume = true) {
     const k = state.keys;
     let dx = 0, dy = 0;
     if (k.has("ArrowLeft") || k.has("KeyA")) dx -= 1;
@@ -1074,8 +1074,10 @@
       ability: k.has("KeyC") || k.has("KeyX"),
       cosmetics: equippedCosmetics(state.save),
     };
-    k.delete("Space"); k.delete("KeyE"); k.delete("ShiftLeft"); k.delete("ShiftRight");
-    k.delete("KeyQ"); k.delete("KeyR"); k.delete("KeyF"); k.delete("KeyC"); k.delete("KeyX");
+    if (consume) {
+      k.delete("Space"); k.delete("KeyE"); k.delete("ShiftLeft"); k.delete("ShiftRight");
+      k.delete("KeyQ"); k.delete("KeyR"); k.delete("KeyF"); k.delete("KeyC"); k.delete("KeyX");
+    }
     return inp;
   }
 
@@ -2129,7 +2131,7 @@
   function sendLocalInputNow() {
     if (!state.mounted || state.phase !== "playing" || !state.ctx) return;
     state.lastInputSent = Date.now();
-    state.ctx.sendApp({ app: "bomber", action: "input", user: state.ctx.me, inp: readLocalInput() });
+    state.ctx.sendApp({ app: "bomber", action: "input", user: state.ctx.me, inp: readLocalInput(false) });
   }
 
   function onKeyDown(e) {
