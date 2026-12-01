@@ -21,7 +21,7 @@ finish-args:
   - --socket=fallback-x11
   - --socket=pulseaudio
   - --device=dri
-  # Game folders on any drive, Wine prefixes, and the store clients' data.
+  # Game folders on any drive, Wine prefixes, and the store clients' data, allows autodetect to run.
   - --filesystem=host
   # Start games, Steam, umu-run and store clients on the host.
   - --talk-name=org.freedesktop.Flatpak
