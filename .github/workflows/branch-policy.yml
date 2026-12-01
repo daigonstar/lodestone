@@ -1,6 +1,6 @@
-# Enforces the branch promotion flow (`dev/*` -> `test` -> `main`):
-#   - Pull requests targeting `main` must come from `test`.
-#   - All development happens on branches off `test` (or `main`), merged into `test` via PR.
+# Enforces the branch promotion flow (`dev/*` -> `test` -> `main`), with `hotfix/*` allowed for urgent fixes:
+#   - Pull requests targeting `main` must come from `test` or `hotfix/*`.
+#   - All other development happens on branches off `test` (or `main`), merged into `test` via PR.
 name: Branch policy
 
 on:
@@ -20,7 +20,7 @@ jobs:
           base="${{ github.base_ref }}"
           head="${{ github.head_ref }}"
           echo "Checking PR: $head -> $base"
-          if [ "$base" = "main" ] && [ "$head" != "test" ]; then
-            echo "::error::PRs targeting 'main' must come from 'test' (got '$head'). Open a PR to 'test' first."
+          if [ "$base" = "main" ] && [ "$head" != "test" ] && [[ "$head" != hotfix/* ]]; then
+            echo "::error::PRs targeting 'main' must come from 'test' or 'hotfix/*' (got '$head'). Open a PR to 'test' first."
             exit 1
           fi

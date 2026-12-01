@@ -44,7 +44,8 @@ with their store sign-ins and let it start programs on their PC. Every change ha
     created from `test` (or `main`), never directly on `test` or `main`. Developers may build natively on
     their dev branches, but all code moving downstream must be clean, pass CI checks, and go through a
     pull request from a dev branch into `test` (waiting for maintainer approval, which then builds a new
-    Nightly test version). Only `test` may be merged into `main` via pull request.
+    Nightly test version). Only `test` (or `hotfix/*` branches from `main` for urgent fixes, synced back
+    to `test` afterward) may be merged into `main` via pull request.
 
 ## Changes that need extra care
 
