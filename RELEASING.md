@@ -2,9 +2,10 @@
 
 Lodestone and Lodestone Beacon use a 3-channel release pipeline (`dev` → `test` → `main` → `stable`):
 
-- **Nightly (`test` branch)** — Pushing or merging to `test` automatically builds Nightly releases for both Lodestone (`<next-patch>-nightly.<YYYYMMDD>.<run_number>`) and Beacon (`beacon-v<next-patch>-nightly.<YYYYMMDD>.<run_number>`), patching versions only in CI without burning version numbers. Nightly releases are published as non-draft pre-releases, Lodestone Flatpaks are pushed to the `nightly` OSTree branch on `gh-pages`, and old nightlies beyond the latest 5 are pruned automatically.
+- **Development (`dev/*` → `test`)** — All development happens on branches created from `test` (or `main`). Direct pushes to `test` and `main` are blocked; changes must be opened as a PR into `test` and wait for maintainer approval.
+- **Nightly (`test` branch)** — Merging an approved PR into `test` automatically builds Nightly releases for both Lodestone (`<next-patch>-nightly.<YYYYMMDD>.<run_number>`) and Beacon (`beacon-v<next-patch>-nightly.<YYYYMMDD>.<run_number>`), patching versions only in CI without burning version numbers. Nightly releases are published as non-draft pre-releases, Lodestone Flatpaks are pushed to the `nightly` OSTree branch on `gh-pages`, and old nightlies beyond the latest 5 are pruned automatically.
   - When a `test -> main` PR is merged and `test` is deleted, `.github/workflows/keep-test-branch.yml` automatically recreates `test` from `main` without triggering a redundant nightly build.
-- **Pre-release (`X.Y.Z-rc.N` / `beacon-vX.Y.Z-rc.N` tags on `main`)** — Publishes a non-draft GitHub pre-release (and pushes Lodestone Flatpaks to the `beta` OSTree branch, keeping `stable` isolated).
+- **Pre-release (`X.Y.Z-rc.N` / `beacon-vX.Y.Z-rc.N` tags on `main`)** — Only `test` may PR into `main` (enforced by `.github/workflows/branch-policy.yml`). Tagging `main` with `-rc.N` publishes a non-draft GitHub pre-release (and pushes Lodestone Flatpaks to the `beta` OSTree branch, keeping `stable` isolated).
 - **Stable (`X.Y.Z` / `beacon-vX.Y.Z` tags on `main`)** — Publishes Lodestone to `stable` (and the `stable` Flatpak OSTree branch), and creates Beacon stable releases as `--draft` for final review before publishing.
 
 ## Releasing Lodestone
