@@ -1496,6 +1496,8 @@ $("#btn-settings").onclick = async () => {
   const s = await invoke("get_settings");
   $("#kiln-play").checked = s.kiln_play !== false;
   $("#steam-bg").checked = s.steam_background !== false;
+  state.updateChannel = s.update_channel || "stable";
+  if ($("#update-channel")) $("#update-channel").value = state.updateChannel;
   $("#form-settings").cf.value = s.curseforge_api_key || "";
   $("#form-settings").gamesdir.value = s.games_dir || "";
   $("#form-settings").steamkey.value = s.steam_api_key || "";
@@ -1757,23 +1759,37 @@ function renderPluginsPage() {
       </div></div>`;
   }).join("") || '<p class="muted">No plug-ins yet.</p>';
   const keep = document.querySelector("#plugin-repo-input")?.value || "";
-  $("#plugins-list").innerHTML += testReleasesHTML() + thirdPartyHTML();
+  $("#plugins-list").innerHTML += updateChannelHTML() + thirdPartyHTML();
   const inp = document.querySelector("#plugin-repo-input");
   if (inp) inp.value = keep;
 }
+async function changeUpdateChannel(channel) {
+  try {
+    const ch = await invoke("set_update_channel", { channel });
+    state.updateChannel = ch;
+    const sel = $("#update-channel");
+    if (sel) sel.value = ch;
+    const label = ch === "nightly" ? "Nightly" : ch === "prerelease" ? "Pre-release" : "Stable";
+    toast(`Update channel set to ${label}. Looking for updates…`);
+    checkBeaconRelease();
+    checkAppUpdate(false);
+    checkPluginReleases();
+  } catch (err) {
+    toast(String(err), true);
+  }
+}
+if ($("#update-channel")) {
+  $("#update-channel").onchange = (e) => changeUpdateChannel(e.target.value);
+}
+$("#plugins-list").addEventListener("change", (e) => {
+  const s = e.target.closest('[data-plugin-act="update-channel"]');
+  if (s) changeUpdateChannel(s.value);
+});
 $("#plugins-list").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-plugin-act]");
   if (!b) return;
   const id = b.dataset.pluginId || b.closest("[data-plugin]")?.dataset.plugin;
   try {
-    if (b.dataset.pluginAct === "test-releases") {
-      await invoke("plugin_set_test_releases", { on: b.checked });
-      state.pluginTest = b.checked;
-      toast(b.checked ? "Test builds are on. Looking for them…" : "Test builds are off.");
-      checkBeaconRelease();
-      checkAppUpdate(false);
-      return checkPluginReleases();
-    }
     if (b.dataset.pluginAct === "add-repo") {
       const repo = await invoke("plugin_repo_add", { repo: $("#plugin-repo-input").value });
       toast(`Added ${repo}. Looking for its latest release…`);
@@ -1837,7 +1853,7 @@ async function checkBeaconRelease() {
 async function checkPluginReleases() {
   state.pluginReleases = {};
   try { state.pluginRepos = await invoke("plugin_repos"); } catch { state.pluginRepos = []; }
-  try { state.pluginTest = await invoke("plugin_test_releases"); } catch { state.pluginTest = false; }
+  try { state.updateChannel = await invoke("update_channel"); } catch { state.updateChannel = "stable"; }
   renderPluginsPage();
   await Promise.all(["kiln", ...state.pluginRepos].map(async (id) => {
     try { state.pluginReleases[id] = await invoke("plugin_release_check", { id }); } catch (e) { state.pluginReleases[id] = { error: String(e) }; }
@@ -1859,10 +1875,18 @@ function installBtn(id, p) {
   if (have && !r.update) return "";
   return `<button class="${have ? "ghost" : "play"}" data-plugin-act="install-release" data-plugin-id="${esc(id)}">${have ? "Update to" : "Install"} ${esc(r.latest)}</button>`;
 }
-function testReleasesHTML() {
-  return `<h2 class="plugins-sub">Test builds</h2>
-    <label class="check-row"><input type="checkbox" data-plugin-act="test-releases" ${state.pluginTest ? "checked" : ""} /> Also offer test builds (pre-releases) of Lodestone and plug-ins</label>
-    <p class="muted small">Test builds are for people helping to test. They may be unfinished or broken, and nobody has checked them for you. Off by default; they are still downloaded only from the plug-in's own GitHub releases and checked against GitHub's checksum.</p>`;
+function updateChannelHTML() {
+  const ch = state.updateChannel || "stable";
+  return `<h2 class="plugins-sub">Update channel</h2>
+    <div class="row-line">
+      <span>Release channel for Lodestone, Beacon, and plug-ins</span>
+      <select data-plugin-act="update-channel">
+        <option value="stable"${ch === "stable" ? " selected" : ""}>Stable</option>
+        <option value="prerelease"${ch === "prerelease" ? " selected" : ""}>Pre-release</option>
+        <option value="nightly"${ch === "nightly" ? " selected" : ""}>Nightly</option>
+      </select>
+    </div>
+    <p class="muted small">Pre-release and Nightly builds are for testing. They may be unfinished or broken, and are still downloaded only from each repository's own GitHub releases and checked against GitHub's checksum.</p>`;
 }
 function thirdPartyHTML() {
   const repos = state.pluginRepos || [];
