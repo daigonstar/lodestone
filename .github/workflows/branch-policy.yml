@@ -5,6 +5,7 @@ name: Branch policy
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
     branches: ['main', 'test']
 
 permissions:
