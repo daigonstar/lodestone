@@ -2,12 +2,14 @@
 # Bump the version for Lodestone or Lodestone Beacon, and optionally commit, tag, and push.
 #
 #   scripts/bump-version.sh lodestone 0.3.2-rc.1 [--tag] [--push]
+#   scripts/bump-version.sh lodestone hotfix     [--tag] [--push]   (auto-bumps patch: 0.3.1 -> 0.3.2)
 #   scripts/bump-version.sh beacon    0.2.10     [--tag] [--push]
+#   scripts/bump-version.sh beacon    hotfix     [--tag] [--push]   (auto-bumps patch: 0.2.9 -> 0.2.10)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 usage() {
-  echo "Usage: $0 <lodestone|beacon> <version> [--tag] [--push]" >&2
+  echo "Usage: $0 <lodestone|beacon> <version|hotfix|patch> [--tag] [--push]" >&2
   exit 1
 }
 
@@ -26,8 +28,25 @@ for arg in "$@"; do
   esac
 done
 
+if [ "$version" = "hotfix" ] || [ "$version" = "patch" ]; then
+  version=$(python3 - "$target" <<'EOF'
+import json, pathlib, re, sys
+t = sys.argv[1]
+if t == "lodestone":
+    cur = json.loads(pathlib.Path("src-tauri/tauri.conf.json").read_text())["version"]
+elif t == "beacon":
+    m = re.search(r'^version = "([^"]+)"', pathlib.Path("beacon/app/Cargo.toml").read_text(), re.M)
+    cur = m.group(1)
+else:
+    sys.exit(1)
+maj, min_, pat = (int(x) for x in cur.split("-", 1)[0].split("."))
+print(f"{maj}.{min_}.{pat + 1}")
+EOF
+)
+fi
+
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]] || {
-  echo "Version must be SemVer, e.g. 0.3.2 or 0.3.2-rc.1" >&2
+  echo "Version must be SemVer, e.g. 0.3.2 or 0.3.2-rc.1 (or 'hotfix'/'patch')" >&2
   exit 1
 }
 

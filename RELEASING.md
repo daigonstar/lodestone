@@ -7,7 +7,7 @@ Lodestone and Lodestone Beacon use a 3-channel release pipeline (`dev` → `test
   - When a `test -> main` PR is merged and `test` is deleted, `.github/workflows/keep-test-branch.yml` automatically recreates `test` from `main` without triggering a redundant nightly build.
 - **Pre-release (`X.Y.Z-rc.N` / `beacon-vX.Y.Z-rc.N` tags on `main`)** — Only `test` (or `hotfix/*` for urgent fixes) may PR into `main` (enforced by `.github/workflows/branch-policy.yml`). Tagging `main` with `-rc.N` publishes a non-draft GitHub pre-release (and pushes Lodestone Flatpaks to the `beta` OSTree branch, keeping `stable` isolated).
 - **Stable (`X.Y.Z` / `beacon-vX.Y.Z` tags on `main`)** — Publishes Lodestone to `stable` (and the `stable` Flatpak OSTree branch), and creates Beacon stable releases as `--draft` for final review before publishing.
-- **Hotfixes (`hotfix/*` → `main`)** — For urgent production fixes when `test` has unrelated work: branch `hotfix/<name>` from `main`, open a PR to `main` (passes CI + maintainer approval), tag the patch release on `main`, and open a PR `main` → `test` afterward to keep `test` in sync.
+- **Hotfixes (`hotfix/*` → `main`)** — For urgent production fixes when `test` has unrelated work: branch `hotfix/<name>` from `main`, open a PR to `main` (passes CI + maintainer approval), and bump only the patch digit (`0.3.1` → `0.3.2`) with `scripts/bump-version.sh <lodestone|beacon> hotfix --tag --push` (no minor/major bump needed; CI nightlies on `test` never burn committed version numbers). Sync `main` back into `test` afterward via PR `main` → `test`.
 
 ## Releasing Lodestone
 
