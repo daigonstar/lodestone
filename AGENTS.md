@@ -40,6 +40,11 @@ with their store sign-ins and let it start programs on their PC. Every change ha
    the code actually does. If something isn't tested, say so.
 9. If developing plug ins you MAY NOT create any code that decrypts, interferes with, or blocks any other
    plug ins security encryption, plug ins remain isolated and are only to communicate through the supplied bridge. 
+10. **Branch and merge flow (`dev` → `test` → `main`).** All development happens on feature/dev branches
+    created from `test` (or `main`), never directly on `test` or `main`. Developers may build natively on
+    their dev branches, but all code moving downstream must be clean, pass CI checks, and go through a
+    pull request from a dev branch into `test` (waiting for maintainer approval, which then builds a new
+    Nightly test version). Only `test` may be merged into `main` via pull request.
 
 ## Changes that need extra care
 
