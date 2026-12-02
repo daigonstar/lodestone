@@ -81,8 +81,9 @@ fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> impl s
 }
 
 #[tauri::command]
-async fn list_games(inner: State<'_, Shared>) -> Result<Vec<GameDto>, String> {
+async fn list_games(app: tauri::AppHandle, inner: State<'_, Shared>) -> Result<Vec<GameDto>, String> {
     let inner = inner.inner().clone();
+    let scope = app.asset_protocol_scope();
     blocking(move || {
         // Sign-ins may have been refreshed since (legendary and gogdl rewrite their token files).
         state::lock_down_secrets();
@@ -90,6 +91,12 @@ async fn list_games(inner: State<'_, Shared>) -> Result<Vec<GameDto>, String> {
         apply_series(&mut games);
         apply_kiln(&mut games);
         meta::apply(&mut games);
+        // Artwork already on this PC is shown through the asset protocol, whose fixed scope covers only the
+        // home folder and a few Linux mounts. Steam on Windows lives in C:\Program Files (x86) and games
+        // can sit on other drives, so each local image is allowed by its exact path (no folders opened up).
+        for p in games.iter().flat_map(|g| [g.cover.as_deref(), g.hero.as_deref()]).flatten().filter(|p| !p.starts_with("http")) {
+            let _ = scope.allow_file(p);
+        }
         let store = inner.store.lock().unwrap();
         // The store's own record when it's bigger (time played before Lodestone, or outside it).
         let played = playtime::all();
