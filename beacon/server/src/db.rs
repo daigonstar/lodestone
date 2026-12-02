@@ -3,14 +3,20 @@
 
 use crate::util::{hash, new_code};
 use rusqlite::Connection;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Current database schema version, stored in SQLite's `PRAGMA user_version`.
+/// Bump this whenever adding a migration step in `migrate()`.
+pub const SCHEMA_VERSION: u32 = 1;
+
+/// Maximum number of automatic pre-migration backups to keep in `<data>/backups/`.
+const MAX_BACKUPS: usize = 10;
 
 pub struct Db(Mutex<Connection>);
 
 const SCHEMA: &str = "
-PRAGMA foreign_keys = ON;
-PRAGMA journal_mode = WAL;
 CREATE TABLE IF NOT EXISTS accounts (
     id INTEGER PRIMARY KEY,
     username TEXT NOT NULL UNIQUE,
@@ -138,6 +144,13 @@ CREATE TABLE IF NOT EXISTS welcomes (
     body BLOB NOT NULL,
     created INTEGER NOT NULL
 );
+-- Each channel's latest MLS GroupInfo: public, signed by a member, so new members can let themselves in
+-- (an MLS external commit) without anyone online. It holds no keys that can read messages.
+CREATE TABLE IF NOT EXISTS group_infos (
+    channel TEXT PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE,
+    epoch INTEGER NOT NULL,
+    body BLOB NOT NULL
+);
 CREATE TABLE IF NOT EXISTS server_settings (
     k TEXT PRIMARY KEY,
     v TEXT NOT NULL
@@ -164,38 +177,142 @@ const ADDED: &[(&str, &str, &str)] = &[
     ("channels", "share_history", "INTEGER NOT NULL DEFAULT 0"),
 ];
 
-fn migrate(c: &Connection) -> rusqlite::Result<()> {
-    for (table, column, kind) in ADDED {
-        let has: bool = c.prepare(&format!("SELECT 1 FROM pragma_table_info('{table}') WHERE name = ?1"))?.exists([column])?;
-        if !has {
-            c.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))?;
-        }
+fn db_err(msg: impl Into<String>) -> rusqlite::Error {
+    rusqlite::Error::SqliteFailure(
+        rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_ABORT),
+        Some(msg.into()),
+    )
+}
+
+fn restrict_permissions(path: &Path, mode: u32) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode));
     }
-    // One account per identity on a server (an identity can still use a different username on each server).
-    c.execute_batch("CREATE UNIQUE INDEX IF NOT EXISTS accounts_identity ON accounts(identity_key) WHERE identity_key IS NOT NULL")?;
+    #[cfg(not(unix))]
+    let _ = (path, mode);
+}
+
+fn migrate(c: &Connection, from_version: u32) -> rusqlite::Result<()> {
+    if from_version < 1 {
+        for (table, column, kind) in ADDED {
+            let has: bool = c
+                .prepare(&format!("SELECT 1 FROM pragma_table_info('{table}') WHERE name = ?1"))?
+                .exists([column])?;
+            if !has {
+                c.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))?;
+            }
+        }
+        // One account per identity on a server (an identity can still use a different username on each server).
+        c.execute_batch("CREATE UNIQUE INDEX IF NOT EXISTS accounts_identity ON accounts(identity_key) WHERE identity_key IS NOT NULL")?;
+    }
     Ok(())
+}
+
+fn apply_migrations(c: &mut Connection, from_version: u32) -> rusqlite::Result<()> {
+    let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    tx.execute_batch(SCHEMA)?;
+    migrate(&tx, from_version)?;
+    tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    tx.commit()
+}
+
+fn backup_before_migration(c: &Connection, db_path: &Path, from_version: u32) -> rusqlite::Result<PathBuf> {
+    // Flush any pending WAL frames so the backup captures the latest committed state.
+    let _ = c.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+
+    let parent = db_path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+    let backup_dir = parent.join("backups");
+    std::fs::create_dir_all(&backup_dir).map_err(|e| db_err(format!("can't create backup folder {}: {e}", backup_dir.display())))?;
+    restrict_permissions(&backup_dir, 0o700);
+
+    let file_name = db_path.file_name().and_then(|n| n.to_str()).unwrap_or("beacon.db");
+    let ts = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let mut backup_path = backup_dir.join(format!("{file_name}.pre-v{SCHEMA_VERSION}-{ts}.bak"));
+    let mut suffix = 1u32;
+    while backup_path.exists() {
+        backup_path = backup_dir.join(format!("{file_name}.pre-v{SCHEMA_VERSION}-{ts}-{suffix}.bak"));
+        suffix += 1;
+    }
+
+    let target = backup_path.to_str().ok_or_else(|| db_err("backup path is not valid UTF-8"))?;
+    c.execute("VACUUM INTO ?1", [target])?;
+    restrict_permissions(&backup_path, 0o600);
+    prune_backups(&backup_dir, file_name);
+    println!("Lodestone Beacon: backed up database (schema v{from_version}) to {}", backup_path.display());
+    Ok(backup_path)
+}
+
+fn prune_backups(backup_dir: &Path, file_name: &str) {
+    let prefix = format!("{file_name}.pre-");
+    let Ok(entries) = std::fs::read_dir(backup_dir) else { return };
+    let mut files: Vec<(SystemTime, PathBuf)> = entries
+        .filter_map(|e| e.ok())
+        .filter_map(|e| {
+            let name = e.file_name();
+            let name_str = name.to_str()?;
+            if !name_str.starts_with(&prefix) || !name_str.ends_with(".bak") {
+                return None;
+            }
+            let modified = e.metadata().ok()?.modified().unwrap_or(UNIX_EPOCH);
+            Some((modified, e.path()))
+        })
+        .collect();
+    if files.len() <= MAX_BACKUPS {
+        return;
+    }
+    files.sort_by_key(|(t, _)| *t);
+    let excess = files.len() - MAX_BACKUPS;
+    for (_, path) in files.into_iter().take(excess) {
+        let _ = std::fs::remove_file(path);
+    }
 }
 
 impl Db {
     pub fn open(path: &Path) -> rusqlite::Result<Self> {
-        let c = Connection::open(path)?;
-        c.execute_batch(SCHEMA)?;
-        migrate(&c)?;
-        // The database holds account metadata: keep it readable only by the server's user.
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+        let is_existing = path.exists() && path.metadata().map(|m| m.len() > 0).unwrap_or(false);
+        let mut c = Connection::open(path)?;
+        c.execute_batch("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;")?;
+
+        let current_version: u32 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if current_version > SCHEMA_VERSION {
+            return Err(db_err(format!(
+                "database schema version {current_version} is newer than this server supports ({SCHEMA_VERSION}); refusing to start to protect data"
+            )));
         }
+
+        if current_version < SCHEMA_VERSION {
+            if is_existing {
+                backup_before_migration(&c, path, current_version)?;
+            }
+            c.execute_batch("PRAGMA journal_mode = WAL;")?;
+            apply_migrations(&mut c, current_version)?;
+        } else {
+            c.execute_batch("PRAGMA journal_mode = WAL;")?;
+        }
+
+        let check: String = c.query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
+        if check != "ok" {
+            return Err(db_err(format!("database integrity check failed: {check}")));
+        }
+
+        // The database holds account metadata: keep it readable only by the server's user.
+        restrict_permissions(path, 0o600);
         Ok(Self(Mutex::new(c)))
     }
 
     #[cfg(test)]
     pub fn memory() -> Self {
-        let c = Connection::open_in_memory().unwrap();
-        c.execute_batch(SCHEMA).unwrap();
-        migrate(&c).unwrap();
+        let mut c = Connection::open_in_memory().unwrap();
+        c.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+        apply_migrations(&mut c, 0).unwrap();
         Self(Mutex::new(c))
+    }
+
+    /// Flush the SQLite WAL into the main database file (called on graceful shutdown).
+    pub fn checkpoint(&self) -> rusqlite::Result<()> {
+        self.with(|c| c.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);"))
     }
 
     /// Run something with the connection (kept short: one lock for the whole server).

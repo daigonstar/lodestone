@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Lodestone Beacon
+Comment=End-to-end encrypted comms plug-in for Lodestone
+Exec=lodestone-beacon
+Icon=io.github.daigonstar.Lodestone.Beacon
+Categories=Network;Chat;
+NoDisplay=true

@@ -263,3 +263,86 @@ async fn cameras_reach_people_with_the_call_view_open() {
         c.stop();
     }
 }
+
+struct TimedAudio {
+    epoch: Instant,
+    last: Instant,
+    samples: Arc<Mutex<Vec<f64>>>,
+}
+
+impl Audio for TimedAudio {
+    fn take_captured(&mut self) -> Vec<Vec<u8>> {
+        let mut out = Vec::new();
+        while self.last.elapsed() >= Duration::from_millis(5) {
+            self.last += Duration::from_millis(5);
+            let us = self.epoch.elapsed().as_micros() as u64;
+            out.push(us.to_le_bytes().to_vec());
+        }
+        out
+    }
+    fn play(&mut self, _slot: usize, frame: &[u8]) {
+        if frame.len() == 8 {
+            let sent = u64::from_le_bytes(frame.try_into().unwrap());
+            let now = self.epoch.elapsed().as_micros() as u64;
+            if now >= sent {
+                self.samples.lock().unwrap().push((now - sent) as f64 / 1000.0);
+            }
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn rehearsal_mode_keeps_end_to_end_latency_low() {
+    let tmp = tempfile::tempdir().unwrap();
+    let port = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let db = Db::open(&tmp.path().join("server.db")).unwrap();
+    let setup = db.setup_code_if_new().unwrap().unwrap();
+    let media = format!("127.0.0.1:{port}");
+    let state = app(Config { public_url: url.clone(), admin_only_communities: false, blob_dir: tmp.path().join("blobs"), max_file: 1 << 20, community_quota: 1 << 20, media_addr: Some(media.clone()), media_bind: media }, db);
+    tokio::spawn(serve(listener, state));
+
+    let alice = Client::open(&tmp.path().join("alice"), &url).unwrap();
+    alice.register("alice", &setup, None).await.unwrap();
+    let community = alice.create_community("Band").await.unwrap();
+    let jam = alice.create_channel_kind(&community, "Band Jam", "rehearsal").await.unwrap();
+    let invite = alice.create_invite(&community, 1, 3600).await.unwrap();
+    let bob = Client::open(&tmp.path().join("bob"), &url).unwrap();
+    bob.register("bob", invite["code"].as_str().unwrap(), None).await.unwrap();
+    alice.sync().await.unwrap();
+    bob.sync().await.unwrap();
+
+    let epoch = Instant::now();
+    let samples_b: Arc<Mutex<Vec<f64>>> = Default::default();
+    let mut calls = Vec::new();
+    for (c, s) in [(&alice, Arc::new(Mutex::new(Vec::new()))), (&bob, samples_b.clone())] {
+        let (ep, leaf, base) = c.voice_secret(&jam).unwrap();
+        let controls = Arc::new(Controls::default());
+        controls.keys.lock().unwrap().set(ep, leaf, base);
+        let info = c.voice_info(&jam).await.unwrap();
+        assert_eq!(info["rehearsal"], true);
+        controls.rehearsal.store(true, Ordering::Relaxed);
+        let relay = info["relay"].as_str().unwrap().parse().unwrap();
+        let (pending, offer) = call::prepare(relay).unwrap();
+        let joined = c.voice_join(&jam, &relay.to_string(), offer, false, false).await.unwrap();
+        assert_eq!(joined["rehearsal"], true);
+        let audio = TimedAudio { epoch, last: Instant::now(), samples: s };
+        calls.push(pending.start(joined["answer"].clone(), audio, controls).unwrap());
+    }
+
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let mut lat = samples_b.lock().unwrap().clone();
+    assert!(lat.len() > 150, "expected >150 5ms frames, got {}", lat.len());
+    lat.sort_by(|a, b| a.total_cmp(b));
+    let min = lat[0];
+    let avg = lat.iter().sum::<f64>() / lat.len() as f64;
+    let p95 = lat[(lat.len() * 95) / 100];
+    let max = *lat.last().unwrap();
+    println!("Rehearsal 5ms encrypted relay latency ({} frames): min={min:.2}ms avg={avg:.2}ms p95={p95:.2}ms max={max:.2}ms", lat.len());
+    assert!(p95 < 25.0, "p95 latency too high: {p95:.2}ms");
+
+    for c in calls {
+        c.stop();
+    }
+}

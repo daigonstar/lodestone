@@ -3,10 +3,38 @@
 
 use std::time::Duration;
 
-/// Plain http is only allowed for this PC (testing).
-fn is_local(authority: &str) -> bool {
-    let server = authority.rsplit_once(':').filter(|(_, p)| p.bytes().all(|b| b.is_ascii_digit())).map(|(h, _)| h).unwrap_or(authority);
-    matches!(server, "127.0.0.1" | "localhost" | "[::1]")
+/// The host part of an authority (`host` or `host:port`, including `[ipv6]:port`).
+fn host_of(authority: &str) -> &str {
+    if authority.parse::<std::net::IpAddr>().is_ok() {
+        return authority;
+    }
+    if let Some(rest) = authority.strip_prefix('[') {
+        return rest.split_once(']').map(|(h, _)| h).unwrap_or(authority);
+    }
+    authority
+        .rsplit_once(':')
+        .filter(|(_, p)| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+        .map(|(h, _)| h)
+        .unwrap_or(authority)
+}
+
+fn is_private_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v) => {
+            let o = v.octets();
+            v.is_loopback() || v.is_private() || v.is_link_local() || (o[0] == 100 && (o[1] & 0xc0) == 64)
+        }
+        std::net::IpAddr::V6(v) => {
+            let s = v.segments();
+            v.is_loopback() || (s[0] & 0xfe00) == 0xfc00 || (s[0] & 0xffc0) == 0xfe80
+        }
+    }
+}
+
+/// Plain http is allowed for localhost and private/local/VPN IP addresses.
+pub fn allows_http(authority: &str) -> bool {
+    let host = host_of(authority);
+    host.eq_ignore_ascii_case("localhost") || host.parse::<std::net::IpAddr>().is_ok_and(is_private_ip)
 }
 
 /// The authority (server and port) of an address, lower-cased, without a default :443.
@@ -16,27 +44,30 @@ fn authority(url: &str) -> &str {
     a.strip_suffix(":443").unwrap_or(a)
 }
 
-/// Turn what was typed into a base address: `https://` is added to a bare domain; paths aren't allowed.
+/// Turn what was typed into a base address: `https://` is added to a bare domain or public IP (`http://` for localhost/private IPs); paths aren't allowed.
 pub fn normalize(input: &str) -> Result<String, String> {
     let t = input.trim().trim_end_matches('/');
     if t.is_empty() {
-        return Err("Enter the server's domain, like beacon.example.com".into());
+        return Err("Enter the server's domain or IP, like beacon.example.com".into());
     }
     let url = if t.contains("://") {
         t.to_string()
-    } else if is_local(t) {
+    } else if let Ok(ip) = t.parse::<std::net::Ipv6Addr>() {
+        let scheme = if is_private_ip(ip.into()) { "http" } else { "https" };
+        format!("{scheme}://[{t}]")
+    } else if allows_http(t) {
         format!("http://{t}")
     } else {
         format!("https://{t}")
     };
     let (scheme, rest) = url.split_once("://").unwrap_or_default();
     if rest.is_empty() || rest.contains(['/', '?', '#', '@', ' ']) {
-        return Err("Enter just the server's domain, like beacon.example.com".into());
+        return Err("Enter just the server's domain or IP, like beacon.example.com".into());
     }
     match scheme {
         "https" => Ok(format!("https://{}", rest.to_ascii_lowercase())),
-        "http" if is_local(rest) => Ok(format!("http://{}", rest.to_ascii_lowercase())),
-        _ => Err("Servers must use https:// (plain http only for this PC)".into()),
+        "http" if allows_http(rest) => Ok(format!("http://{}", rest.to_ascii_lowercase())),
+        _ => Err("Public servers must use https:// (plain http only for localhost or private/VPN IPs)".into()),
     }
 }
 
@@ -69,6 +100,11 @@ mod tests {
         assert_eq!(normalize("Beacon.Example.Invalid").unwrap(), "https://beacon.example.invalid");
         assert_eq!(normalize(" https://beacon.example.invalid/ ").unwrap(), "https://beacon.example.invalid");
         assert_eq!(normalize("127.0.0.1:8080").unwrap(), "http://127.0.0.1:8080");
+        assert_eq!(normalize("192.168.1.50:8080").unwrap().strip_prefix("http://"), Some("192.168.1.50:8080"));
+        assert_eq!(normalize("100.64.1.2:8080").unwrap().strip_prefix("http://"), Some("100.64.1.2:8080"));
+        assert_eq!(normalize("203.0.113.5:8443").unwrap().strip_prefix("https://"), Some("203.0.113.5:8443"));
+        assert_eq!(normalize("[::1]:8080").unwrap(), "http://[::1]:8080");
+        assert_eq!(normalize("::1").unwrap(), "http://[::1]");
         assert_eq!(normalize("localhost:8080").unwrap(), "http://localhost:8080");
         assert!(normalize("http://beacon.example.invalid").is_err(), "plain http only for this PC");
         assert!(normalize("beacon.example.invalid/some/path").is_err());

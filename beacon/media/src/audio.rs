@@ -258,6 +258,8 @@ pub struct Options {
     pub speakers: Option<String>,
     /// Play into nothing instead of the speakers (for checks).
     pub silent: bool,
+    /// Ultra-low-latency audio-priority mode for band rehearsal (5 ms frames, no DSP gate/AEC, minimal jitter buffer).
+    pub rehearsal: bool,
 }
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -274,6 +276,9 @@ pub struct GstAudio {
     applied_slots: [i32; SLOTS],
     tone_src: Option<AppSrc>,
     levels: Arc<Levels>,
+    rehearsal: bool,
+    frame_samples: usize,
+    frame_ms: u64,
     pending: Vec<i16>,
     preroll: VecDeque<Vec<i16>>,
     open_for: u32,
@@ -303,19 +308,32 @@ impl GstAudio {
         // can only serve one echo canceller, and the microphone's has the first).
         *self_probe(&levels) = format!("{probe}s");
 
+        let rehearsal = opts.rehearsal;
+        let frame_samples = if rehearsal { RATE / 200 } else { FRAME };
+        let frame_ms: u64 = if rehearsal { 5 } else { 20 };
+
         // Playback first: the echo canceller looks its reference (the probe) up by name when it starts.
         let playback = if full {
+            let mix_latency = if rehearsal { 5_000_000 } else { 20_000_000 };
+            let sink_props = if rehearsal {
+                if cfg!(windows) { " low-latency=true" } else { " buffer-time=10000 latency-time=5000" }
+            } else {
+                ""
+            };
+            let sink = if opts.silent { "fakesink sync=true".to_string() } else { format!("{SPEAKERS} name=speakers{sink_props}") };
+            let probes = if rehearsal { String::new() } else { format!("webrtcechoprobe name={probe} ! webrtcechoprobe name={probe}s ! ") };
             let mut desc = format!(
-                "audiomixer name=mix latency=20000000 ! audioconvert ! audioresample ! {raw2} ! volume name=outvol ! webrtcechoprobe name={probe} ! webrtcechoprobe name={probe}s ! audioconvert ! audioresample ! {} \
-                 audiotestsrc wave=silence is-live=true samplesperbuffer=960 ! audioconvert ! {raw2} ! mix. \
+                "audiomixer name=mix latency={mix_latency} ! audioconvert ! audioresample ! {raw2} ! volume name=outvol ! {probes}audioconvert ! audioresample ! {sink} \
+                 audiotestsrc wave=silence is-live=true samplesperbuffer={frame_samples} ! audioconvert ! {raw2} ! mix. \
                  appsrc name=tone format=time is-live=true do-timestamp=true caps=\"{raw}\" ! audioconvert ! {raw2} ! queue ! mix. ",
-                if opts.silent { "fakesink sync=true".to_string() } else { format!("{SPEAKERS} name=speakers") }
             );
+            let plc = if rehearsal { "false" } else { "true" };
+            let qmax = if rehearsal { 40_000_000 } else { 500_000_000 };
             for i in 0..SLOTS {
                 desc.push_str(&format!(
                     "appsrc name=s{i} format=time is-live=true do-timestamp=false min-latency=0 \
                      caps=\"audio/x-opus,channel-mapping-family=(int)0,channels=(int)1,rate=(int)48000\" ! \
-                     opusdec plc=true ! audioconvert ! audioresample ! {raw2} ! volume name=v{i} ! queue max-size-time=500000000 ! mix. \
+                     opusdec plc={plc} ! audioconvert ! audioresample ! {raw2} ! volume name=v{i} ! queue max-size-time={qmax} ! mix. \
                      appsrc name=h{i} format=time is-live=true do-timestamp=false min-latency=0 \
                      caps=\"audio/x-opus,channel-mapping-family=(int)0,channels=(int)2,rate=(int)48000\" ! \
                      opusdec plc=true ! audioconvert ! audioresample ! {raw2} ! volume name=hv{i} ! queue max-size-time=500000000 ! mix. "
@@ -332,13 +350,20 @@ impl GstAudio {
             None
         };
 
-        let dsp = if full {
+        let dsp = if rehearsal {
+            "identity".to_string()
+        } else if full {
             format!("webrtcdsp probe={probe} echo-cancel=true noise-suppression=true noise-suppression-level=high gain-control=true")
         } else {
             "webrtcdsp echo-cancel=false noise-suppression=true noise-suppression-level=high gain-control=true".to_string()
         };
+        let mic_props = if rehearsal {
+            if cfg!(windows) { " low-latency=true" } else { " buffer-time=10000 latency-time=5000" }
+        } else {
+            ""
+        };
         let capture = pipeline(&format!(
-            "{MIC} name=mic ! queue ! audioconvert ! audioresample ! {raw} ! {dsp} ! audioconvert ! {raw} ! appsink name=pcm sync=false max-buffers=100 drop=true"
+            "{MIC} name=mic{mic_props} ! queue ! audioconvert ! audioresample ! {raw} ! {dsp} ! audioconvert ! {raw} ! appsink name=pcm sync=false max-buffers=100 drop=true"
         ))?;
         set_device(&capture, "mic", opts.mic.as_deref())?;
         let pcm = by_name::<AppSink>(&capture, "pcm")?;
@@ -350,8 +375,13 @@ impl GstAudio {
         }
 
         let encoder = if full {
+            let enc = if rehearsal {
+                "opusenc bitrate=128000 frame-size=5 audio-type=restricted-lowdelay inband-fec=false"
+            } else {
+                "opusenc bitrate=32000 frame-size=20 audio-type=voice"
+            };
             let p = pipeline(&format!(
-                "appsrc name=src format=time caps=\"{raw}\" ! opusenc bitrate=32000 frame-size=20 audio-type=voice ! appsink name=out sync=false"
+                "appsrc name=src format=time caps=\"{raw}\" ! {enc} ! appsink name=out sync=false"
             ))?;
             let (src, out) = (by_name::<AppSrc>(&p, "src")?, by_name::<AppSink>(&p, "out")?);
             p.set_state(gst::State::Playing).map_err(|_| "Couldn't start the voice encoder".to_string())?;
@@ -364,7 +394,7 @@ impl GstAudio {
         // A person's volume applies to their voice and their share's sound (inputs i and SLOTS + i).
         let slot_vols: Vec<gst::Element> = playback.as_ref().map(|(p, _)| (0..SLOTS).filter_map(|i| p.by_name(&format!("v{i}"))).chain((0..SLOTS).filter_map(|i| p.by_name(&format!("hv{i}")))).collect()).unwrap_or_default();
         let tone_src = playback.as_ref().and_then(|(p, _)| p.by_name("tone")).and_then(|e| e.downcast::<AppSrc>().ok());
-        Ok(Self { capture, pcm, encoder, playback, outvol, applied_volume: -1, slot_vols, applied_slots: [100; SLOTS], tone_src, levels, pending: Vec::new(), preroll: VecDeque::new(), open_for: 0, encoded: 0, next_pts: [None; 2 * SLOTS] })
+        Ok(Self { capture, pcm, encoder, playback, outvol, applied_volume: -1, slot_vols, applied_slots: [100; SLOTS], tone_src, levels, rehearsal, frame_samples, frame_ms, pending: Vec::new(), preroll: VecDeque::new(), open_for: 0, encoded: 0, next_pts: [None; 2 * SLOTS] })
     }
 
     /// Note the first pipeline error for the interface.
@@ -392,21 +422,26 @@ impl GstAudio {
             }
         }
         let mut out = Vec::new();
-        while self.pending.len() >= FRAME {
-            let frame: Vec<i16> = self.pending.drain(..FRAME).collect();
-            let power = frame.iter().map(|&s| (s as f64) * (s as f64)).sum::<f64>() / FRAME as f64;
+        let n = self.frame_samples;
+        while self.pending.len() >= n {
+            let frame: Vec<i16> = self.pending.drain(..n).collect();
+            let power = frame.iter().map(|&s| (s as f64) * (s as f64)).sum::<f64>() / n as f64;
             let db = if power > 0.0 { 10.0 * (power.sqrt() / 32768.0).powi(2).log10() } else { -100.0 }.max(-100.0);
             self.levels.mic.store((db * 10.0) as i32, Ordering::Relaxed);
-            let open = match self.levels.gate() {
-                Gate::Open => true,
-                Gate::PushToTalk => self.levels.ptt.load(Ordering::Relaxed),
-                Gate::VoiceActivity => {
-                    if db >= self.levels.threshold() {
-                        self.open_for = HANGOVER;
-                    } else {
-                        self.open_for = self.open_for.saturating_sub(1);
+            let open = if self.rehearsal {
+                true
+            } else {
+                match self.levels.gate() {
+                    Gate::Open => true,
+                    Gate::PushToTalk => self.levels.ptt.load(Ordering::Relaxed),
+                    Gate::VoiceActivity => {
+                        if db >= self.levels.threshold() {
+                            self.open_for = HANGOVER;
+                        } else {
+                            self.open_for = self.open_for.saturating_sub(1);
+                        }
+                        self.open_for > 0
                     }
-                    self.open_for > 0
                 }
             };
             let was = self.levels.talking.swap(open, Ordering::Relaxed);
@@ -456,12 +491,12 @@ impl Audio for GstAudio {
         let frames = self.gate_frames();
         let Some((_, src, out)) = &self.encoder else { return Vec::new() };
         for f in frames {
-            let mut buf = gst::Buffer::with_size(FRAME * 2).expect("buffer");
+            let mut buf = gst::Buffer::with_size(self.frame_samples * 2).expect("buffer");
             {
                 let b = buf.get_mut().unwrap();
                 // Continuous timestamps for the encoder (it doesn't care about the gaps between bursts).
-                b.set_pts(gst::ClockTime::from_mseconds(self.encoded * 20));
-                b.set_duration(gst::ClockTime::from_mseconds(20));
+                b.set_pts(gst::ClockTime::from_mseconds(self.encoded * self.frame_ms));
+                b.set_duration(gst::ClockTime::from_mseconds(self.frame_ms));
                 let mut map = b.map_writable().expect("map");
                 for (d, s) in map.chunks_exact_mut(2).zip(&f) {
                     d.copy_from_slice(&s.to_le_bytes());
@@ -501,19 +536,25 @@ impl GstAudio {
         let Some((p, srcs)) = &self.playback else { return };
         let Some(src) = srcs.get(slot) else { return };
         let Some(now) = p.current_running_time() else { return };
-        // A small jitter buffer: queue frames back to back, starting JITTER from now; start again
+        let is_voice = slot < SLOTS;
+        let (jitter, max_ahead, dur_ms) = if self.rehearsal && is_voice {
+            (Duration::from_millis(5), Duration::from_millis(30), self.frame_ms)
+        } else {
+            (JITTER, MAX_AHEAD, 20)
+        };
+        // A small jitter buffer: queue frames back to back, starting `jitter` from now; start again
         // from now after a pause, or if the queue has run too far ahead.
-        let earliest = now + gst::ClockTime::from_nseconds(JITTER.as_nanos() as u64);
+        let earliest = now + gst::ClockTime::from_nseconds(jitter.as_nanos() as u64);
         let pts = match self.next_pts[slot] {
-            Some(t) if t >= now && t <= now + gst::ClockTime::from_nseconds(MAX_AHEAD.as_nanos() as u64) => t,
+            Some(t) if t >= now && t <= now + gst::ClockTime::from_nseconds(max_ahead.as_nanos() as u64) => t,
             _ => earliest,
         };
-        self.next_pts[slot] = Some(pts + gst::ClockTime::from_mseconds(20));
+        self.next_pts[slot] = Some(pts + gst::ClockTime::from_mseconds(dur_ms));
         let mut buf = gst::Buffer::from_slice(frame.to_vec());
         {
             let b = buf.get_mut().unwrap();
             b.set_pts(pts);
-            b.set_duration(gst::ClockTime::from_mseconds(20));
+            b.set_duration(gst::ClockTime::from_mseconds(dur_ms));
         }
         let _ = src.push_buffer(buf);
     }
