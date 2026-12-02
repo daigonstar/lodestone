@@ -144,6 +144,13 @@ CREATE TABLE IF NOT EXISTS welcomes (
     body BLOB NOT NULL,
     created INTEGER NOT NULL
 );
+-- Each channel's latest MLS GroupInfo: public, signed by a member, so new members can let themselves in
+-- (an MLS external commit) without anyone online. It holds no keys that can read messages.
+CREATE TABLE IF NOT EXISTS group_infos (
+    channel TEXT PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE,
+    epoch INTEGER NOT NULL,
+    body BLOB NOT NULL
+);
 CREATE TABLE IF NOT EXISTS server_settings (
     k TEXT PRIMARY KEY,
     v TEXT NOT NULL

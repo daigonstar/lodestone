@@ -1007,7 +1007,18 @@ impl Client {
                 }
                 let devices = devices_of(&community, Some(ch));
                 match self.group(channel)? {
-                    None => continue, // waiting for a member to add us
+                    // No keys yet: let ourselves in with the channel's published group info, so nobody has to be
+                    // online. If that isn't possible yet, a member's Beacon adds us when it's next online.
+                    None => {
+                        match self.join_by_group_info(channel, community_id, ch["name"].as_str().unwrap_or_default()).await {
+                            Ok(true) => {}
+                            Ok(false) => continue,
+                            Err(e) => {
+                                eprintln!("beacon: couldn't join a channel by itself yet, will retry: {e}");
+                                continue;
+                            }
+                        }
+                    }
                     // Taken out of this channel earlier (a private channel's list, say): forget the dead group
                     // so a new welcome can bring us back in.
                     Some(mut g) if !g.is_active() => {
@@ -1072,7 +1083,84 @@ impl Client {
             }
         }
         self.reconcile(channel, devices).await?;
+        self.publish_group_info(channel).await;
         Ok(new)
+    }
+
+    /// Publish the channel's group info for its current epoch if we haven't yet, so new members can join by
+    /// themselves. Best effort: another member may already have published it, or the epoch moved on meanwhile.
+    async fn publish_group_info(&self, channel: &str) {
+        let Ok(Some(group)) = self.group(channel) else { return };
+        if !group.is_active() {
+            return;
+        }
+        let epoch = group.epoch().as_u64();
+        let key = format!("gi_epoch:{channel}");
+        if self.store.get(&key).is_some_and(|e| e == epoch.to_string()) {
+            return;
+        }
+        let body = match group.export_group_info(self.provider.crypto(), &self.signer, true).map_err(local).and_then(|g| g.tls_serialize_detached().map_err(local)) {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("beacon: couldn't export a channel's group info: {e}");
+                return;
+            }
+        };
+        match self.server.call("PUT", &format!("/v1/channels/{channel}/groupinfo"), Some(json!({ "epoch": epoch, "body": b64(&body) }))).await {
+            // 409: the epoch moved on; 404/405: a server from before this feature. Either way, try again later.
+            Ok(_) => {
+                let _ = self.store.set(&key, &epoch.to_string());
+            }
+            Err(e) if e.status == 409 || e.status == 404 || e.status == 405 => {}
+            Err(e) => eprintln!("beacon: couldn't publish a channel's group info: {e}"),
+        }
+    }
+
+    /// Join a channel's encrypted group by ourselves (an MLS external commit) from the group info a member
+    /// published. Returns whether we're in. The server only lets people who may read the channel fetch it, and
+    /// every member's Beacon checks the newcomer against the server's member list (and removes a device that
+    /// doesn't belong, see `reconcile`), the same as for members added the usual way.
+    async fn join_by_group_info(&self, channel: &str, community_id: &str, name: &str) -> Result<bool> {
+        let info = match self.server.get(&format!("/v1/channels/{channel}/groupinfo")).await {
+            Ok(v) => v,
+            Err(e) if e.status == 404 || e.status == 405 => return Ok(false),
+            Err(e) => return Err(e.into()),
+        };
+        let Some(bytes) = info["body"].as_str().and_then(unb64) else { return Ok(false) };
+        let msg = MlsMessageIn::tls_deserialize_exact(&bytes).map_err(local)?;
+        let MlsMessageBodyIn::GroupInfo(group_info) = msg.extract() else { return Err(Error::Local("not a group info".into())) };
+        if group_info.group_id().as_slice() != channel.as_bytes() {
+            return Err(Error::Local("group info is for another channel".into()));
+        }
+        let epoch = group_info.epoch().as_u64();
+        let (mut group, bundle) = MlsGroup::external_commit_builder()
+            .with_config(Self::join_config())
+            .build_group(&self.provider, group_info, self.credential()?)
+            .map_err(local)?
+            .load_psks(self.provider.storage())
+            .map_err(local)?
+            .build(self.provider.rand(), self.provider.crypto(), &self.signer, |_| true)
+            .map_err(local)?
+            .finalize(&self.provider)
+            .map_err(local)?;
+        let (commit, _, _) = bundle.into_contents();
+        let commit = commit.tls_serialize_detached().map_err(local)?;
+        match self.server.send(channel, "commit", epoch, &commit).await? {
+            Some(_) => {
+                group.merge_pending_commit(&self.provider).map_err(local)?;
+                self.persist()?;
+                // Messages from before we joined can't be read; history comes from members as usual.
+                self.store.add_channel(channel, community_id, name, group.epoch().as_u64())?;
+                self.announce.lock().unwrap().insert(channel.to_string());
+                Ok(true)
+            }
+            None => {
+                // Someone else's commit got in first: forget this attempt and use the newer group info next time.
+                group.delete(self.provider.storage()).map_err(local)?;
+                self.persist()?;
+                Ok(false)
+            }
+        }
     }
 
     /// (device key -> username, role permissions) for a channel's community, from the server.
@@ -1189,6 +1277,7 @@ impl Client {
             Sender::Member(leaf) => group.member_at(*leaf),
             _ => None,
         };
+        let joined_by_itself = matches!(processed.sender(), Sender::NewMemberCommit);
         let mut send_hist = false;
         let out = match processed.into_content() {
             ProcessedMessageContent::ApplicationMessage(app) => {
@@ -1335,7 +1424,16 @@ impl Client {
                         eprintln!("beacon: a member added a device the server doesn't list for that user");
                     }
                 }
-                let added = staged.add_proposals().count() > 0;
+                if joined_by_itself {
+                    // A newcomer let itself in with the published group info: it must be a device the server lists
+                    // for someone who may read this channel. If not, `reconcile` takes it out again.
+                    if let Some(leaf) = staged.update_path_leaf_node() {
+                        if !credential_matches(leaf.credential(), leaf.signature_key().as_slice(), devices) {
+                            eprintln!("beacon: a device the server doesn't list for that user joined a channel; it will be removed");
+                        }
+                    }
+                }
+                let added = joined_by_itself || staged.add_proposals().count() > 0;
                 group.merge_staged_commit(&self.provider, *staged).map_err(local)?;
                 if added {
                     self.announce.lock().unwrap().insert(channel.to_string());
