@@ -334,7 +334,7 @@ impl Client {
     /// The voice channel's call key material for the current epoch: (epoch, this device's leaf index,
     /// 32-byte base from the MLS exporter). Everyone in the channel's group derives the same base.
     pub fn voice_secret(&self, channel: &str) -> Result<(u64, u32, [u8; 32])> {
-        let group = self.group(channel)?.ok_or_else(|| Error::Local("You aren't in this channel's encrypted group yet".into()))?;
+        let group = self.group(channel)?.ok_or_else(|| Error::Local("You don't have this channel's keys yet: someone already in it needs to have Beacon open to let you in".into()))?;
         let secret = group.export_secret(self.provider.crypto(), "lodestone-beacon voice v1", b"", 32).map_err(local)?;
         let base: [u8; 32] = secret.try_into().map_err(|_| Error::Local("bad exporter length".into()))?;
         Ok((group.epoch().as_u64(), group.own_leaf_index().u32(), base))
@@ -671,7 +671,7 @@ impl Client {
         let _g = self.op.lock().await;
         let (devices, admins) = self.community_context_for(channel).await?;
         self.catch_up(channel, &devices, &admins).await?;
-        let mut group = self.group(channel)?.ok_or_else(|| Error::Local("You aren't in this channel's encrypted group yet".into()))?;
+        let mut group = self.group(channel)?.ok_or_else(|| Error::Local("You don't have this channel's keys yet: someone already in it needs to have Beacon open to let you in".into()))?;
         let payload = serde_json::to_vec(&Payload { t: "file".into(), body: caption.to_string(), file: Some(file.clone()), ..Default::default() }).map_err(local)?;
         let out = group.create_message(&self.provider, &self.signer, &payload).map_err(local)?;
         self.persist()?;
@@ -907,7 +907,7 @@ impl Client {
         let _g = self.op.lock().await;
         let (devices, admins) = self.community_context_for(channel).await?;
         self.catch_up(channel, &devices, &admins).await?;
-        let mut group = self.group(channel)?.ok_or_else(|| Error::Local("You aren't in this channel's encrypted group yet".into()))?;
+        let mut group = self.group(channel)?.ok_or_else(|| Error::Local("You don't have this channel's keys yet: someone already in it needs to have Beacon open to let you in".into()))?;
         let payload = serde_json::to_vec(&Payload { t: "react".into(), body: emoji.into(), target: Some(target), on: Some(on), ..Default::default() }).map_err(local)?;
         let out = group.create_message(&self.provider, &self.signer, &payload).map_err(local)?;
         self.persist()?;
@@ -933,7 +933,7 @@ impl Client {
         if msg.sender != me && !perms.edit_any.contains(&me) {
             return Err(Error::Local("Your role only lets you edit your own messages".into()));
         }
-        let mut group = self.group(channel)?.ok_or_else(|| Error::Local("You aren't in this channel's encrypted group yet".into()))?;
+        let mut group = self.group(channel)?.ok_or_else(|| Error::Local("You don't have this channel's keys yet: someone already in it needs to have Beacon open to let you in".into()))?;
         let payload = serde_json::to_vec(&Payload { t: "edit".into(), target: Some(seq), body: text.to_string(), ..Default::default() }).map_err(local)?;
         let out = group.create_message(&self.provider, &self.signer, &payload).map_err(local)?;
         self.persist()?;
@@ -955,7 +955,7 @@ impl Client {
         if msg.sender != me && !perms.delete_any.contains(&me) {
             return Err(Error::Local("Your role only lets you delete your own messages".into()));
         }
-        let mut group = self.group(channel)?.ok_or_else(|| Error::Local("You aren't in this channel's encrypted group yet".into()))?;
+        let mut group = self.group(channel)?.ok_or_else(|| Error::Local("You don't have this channel's keys yet: someone already in it needs to have Beacon open to let you in".into()))?;
         let payload = serde_json::to_vec(&Payload { t: "delete".into(), target: Some(seq), ..Default::default() }).map_err(local)?;
         let out = group.create_message(&self.provider, &self.signer, &payload).map_err(local)?;
         self.persist()?;
@@ -983,6 +983,7 @@ impl Client {
         self.take_welcomes().await?;
         let me = self.server.get("/v1/me").await?;
         let mut new = Vec::new();
+        let (mut synced, mut first_err) = (0usize, None);
         for s in me["communities"].as_array().into_iter().flatten() {
             let community_id = s["id"].as_str().unwrap_or_default();
             let community = self.server.get(&format!("/v1/communities/{community_id}")).await?;
@@ -1016,37 +1017,61 @@ impl Client {
                     }
                     Some(_) => {}
                 }
-                self.store.add_channel(channel, community_id, ch["name"].as_str().unwrap_or_default(), 0)?;
-                let share_history = ch["share_history"].as_bool().unwrap_or(false);
-                let (want_hist, send_hist) = self.catch_up_with_history(channel, &devices, &perms, share_history).await?;
-                new.extend(want_hist);
-                if share_history {
-                    let joined_epoch = self.store.channels()?.into_iter().find(|c| c.0 == channel).map(|c| c.3).unwrap_or(0);
-                    let req_key = format!("hist_req:{channel}");
-                    if joined_epoch > 0 && self.store.get(&req_key).is_none() {
-                        if self.send_payload_inner(channel, Payload { t: "history_req".into(), ..Default::default() }, false).await.is_ok() {
-                            let _ = self.store.set(&req_key, "1");
-                        }
+                // One channel's trouble (a commit race, a member whose keys can't be fetched) mustn't stop the
+                // others: this pass is also how new members get their keys, so it carries on and retries next time.
+                match self.sync_one(channel, community_id, ch, &devices, &perms).await {
+                    Ok(msgs) => {
+                        new.extend(msgs);
+                        synced += 1;
                     }
-                    if send_hist {
-                        let sent_key = format!("hist_sent:{channel}");
-                        let last = self.store.get(&sent_key).and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
-                        if now() - last >= 10 {
-                            if let Ok(hist) = self.store.export_channel_history(channel, 42 * 1024) {
-                                if hist["messages"].as_array().is_some_and(|a| !a.is_empty()) {
-                                    if self.send_payload_inner(channel, Payload { t: "history_batch".into(), history: Some(hist), ..Default::default() }, false).await.is_ok() {
-                                        let _ = self.store.set(&sent_key, &now().to_string());
-                                    }
-                                }
-                            }
-                        }
+                    Err(e) => {
+                        eprintln!("beacon: couldn't catch up a channel, will retry: {e}");
+                        first_err.get_or_insert(e);
                     }
                 }
-                self.reconcile(channel, &devices).await?;
+            }
+        }
+        // Nothing worked at all (the server is down, say): report it.
+        if synced == 0 {
+            if let Some(e) = first_err {
+                return Err(e);
             }
         }
         self.announce_profile().await?;
         self.top_up_key_packages().await?;
+        Ok(new)
+    }
+
+    /// Catch up one channel you're in during `sync`, and add any members' devices it's missing.
+    async fn sync_one(&self, channel: &str, community_id: &str, ch: &Value, devices: &HashMap<String, String>, perms: &RolePerms) -> Result<Vec<Message>> {
+        let mut new = Vec::new();
+        self.store.add_channel(channel, community_id, ch["name"].as_str().unwrap_or_default(), 0)?;
+        let share_history = ch["share_history"].as_bool().unwrap_or(false);
+        let (want_hist, send_hist) = self.catch_up_with_history(channel, devices, perms, share_history).await?;
+        new.extend(want_hist);
+        if share_history {
+            let joined_epoch = self.store.channels()?.into_iter().find(|c| c.0 == channel).map(|c| c.3).unwrap_or(0);
+            let req_key = format!("hist_req:{channel}");
+            if joined_epoch > 0 && self.store.get(&req_key).is_none() {
+                if self.send_payload_inner(channel, Payload { t: "history_req".into(), ..Default::default() }, false).await.is_ok() {
+                    let _ = self.store.set(&req_key, "1");
+                }
+            }
+            if send_hist {
+                let sent_key = format!("hist_sent:{channel}");
+                let last = self.store.get(&sent_key).and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
+                if now() - last >= 10 {
+                    if let Ok(hist) = self.store.export_channel_history(channel, 42 * 1024) {
+                        if hist["messages"].as_array().is_some_and(|a| !a.is_empty()) {
+                            if self.send_payload_inner(channel, Payload { t: "history_batch".into(), history: Some(hist), ..Default::default() }, false).await.is_ok() {
+                                let _ = self.store.set(&sent_key, &now().to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        self.reconcile(channel, devices).await?;
         Ok(new)
     }
 
@@ -1344,7 +1369,14 @@ impl Client {
         users.dedup();
         let mut add = Vec::new();
         for user in users {
-            let claimed = self.server.post("/v1/keypackages/claim", json!({ "username": user })).await?;
+            // A user whose keys can't be fetched (they just left, say) is skipped, not a reason to add nobody.
+            let claimed = match self.server.post("/v1/keypackages/claim", json!({ "username": user })).await {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!("beacon: couldn't fetch a member's keys, will retry: {e}");
+                    continue;
+                }
+            };
             for d in claimed["devices"].as_array().into_iter().flatten() {
                 let device = d["device_key"].as_str().unwrap_or_default();
                 if in_group.contains_key(device) {

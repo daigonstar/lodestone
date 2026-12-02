@@ -475,3 +475,37 @@ async fn deleting_messages_and_forum_posts_end_to_end() {
     assert!(bob.messages(&forum, 50).unwrap().is_empty());
     assert!(bob.reactions(&forum).unwrap().is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_member_gets_every_channels_keys_in_one_pass() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (url, setup) = start_server(tmp.path()).await;
+    let alice = Client::open(&tmp.path().join("alice"), &url).unwrap();
+    alice.register("alice", &setup, None).await.unwrap();
+    let community = alice.create_community("Squad").await.unwrap();
+    alice.create_channel(&community, "clips").await.unwrap();
+    alice.create_channel(&community, "builds").await.unwrap();
+    let voice = alice.create_voice_channel(&community, "Lounge").await.unwrap();
+    let code = alice.create_invite(&community, 5, 3600).await.unwrap()["code"].as_str().unwrap().to_string();
+
+    // A new member on another PC: no keys until a member who's online lets them in.
+    let bob = Client::open(&tmp.path().join("bob"), &url).unwrap();
+    bob.register("bob", &code, None).await.unwrap();
+    bob.sync().await.unwrap();
+    assert!(bob.channels().unwrap().is_empty());
+    assert!(bob.voice_secret(&voice).unwrap_err().to_string().contains("Beacon open"));
+
+    // Alice's Beacon comes online once: Bob gets every channel, text and voice, and can talk in all of them.
+    alice.sync().await.unwrap();
+    bob.sync().await.unwrap();
+    let chans = bob.channels().unwrap();
+    assert_eq!(chans.len(), 4, "Bob is in every channel's group: {chans:?}");
+    assert!(bob.voice_secret(&voice).is_ok());
+    for (id, ..) in alice.channels().unwrap() {
+        bob.send_text(&id, "hi").await.unwrap();
+    }
+    alice.sync().await.unwrap();
+    for (id, ..) in alice.channels().unwrap() {
+        assert_eq!(bodies(&alice, &id), vec!["bob: hi"]);
+    }
+}

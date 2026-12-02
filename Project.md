@@ -48,6 +48,7 @@ process list, Beacon plug-in install, update checks for installed programs.
 | README, install table and wording are Linux-only | Medium | Not started |
 | Steam friends, achievements, RetroAchievements, ROM scanning | Low | Shared code, should work, untested on Windows |
 | Flatpak, MangoHud, Proton, umu, GOG setup in Wine | n/a | Linux only by design |
+| Beacon on Windows: a new member's messages and voice don't work (reported 2026-12-02) | High | Partly fixed: not Windows-specific. New members get channel keys only from a member whose Beacon is online; one failing channel stopped that hand-out for all channels (fixed, with a test), and the "waiting for keys" wording now says a member must be online. Not yet re-tried with the user on Windows |
 
 Suggested order, all on `comms`: add a Windows build to CI and releases; test the Epic/GOG and Steam
 changes on a Windows PC; then the Medium items. Merge `comms` to `main` only for the 0.3.0 release.
