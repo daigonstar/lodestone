@@ -1545,17 +1545,20 @@ fn plugin_repo_remove(repo: String) -> Result<(), String> {
     plugin_sources::remove_repo(&repo)
 }
 
-/// Whether pre-releases (test builds) of plug-ins are offered on the Plug-ins page.
+/// Release channel for Lodestone, Beacon, and plug-ins ("stable", "prerelease", or "nightly").
 #[tauri::command]
-fn plugin_test_releases() -> bool {
-    settings::load().plugin_test_releases
+fn update_channel() -> String {
+    settings::load().channel().as_str().to_string()
 }
 
 #[tauri::command]
-fn plugin_set_test_releases(on: bool) -> Result<(), String> {
+fn set_update_channel(channel: String) -> Result<String, String> {
+    let ch = settings::UpdateChannel::parse(&channel);
     let mut s = settings::load();
-    s.plugin_test_releases = on;
-    settings::save(&s)
+    s.update_channel = ch.as_str().to_string();
+    s.plugin_test_releases = ch != settings::UpdateChannel::Stable;
+    settings::save(&s)?;
+    Ok(s.update_channel)
 }
 
 /// Switch a companion plug-in (Kiln) on or off.
@@ -1782,8 +1785,8 @@ fn main() {
             plugin_install,
             plugin_repos,
             plugin_repo_add,
-            plugin_test_releases,
-            plugin_set_test_releases,
+            update_channel,
+            set_update_channel,
             plugin_repo_remove,
             rom_reveal,
             emu_open,
