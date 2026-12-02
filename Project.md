@@ -43,7 +43,7 @@ process list, Beacon plug-in install, update checks for installed programs.
 | Play time from Lutris/Heroic/Battle.net files: Linux paths | Medium | Not started |
 | Kiln integration: looks for a Linux `.desktop` file | Medium | Not started (becomes a plugin in roadmap item 3) |
 | Store browser placed with GTK overlay on Linux, plain webview position elsewhere | Medium | Needs a look on Windows |
-| `assetProtocol` scope allows only `$HOME`, `/mnt`, `/media`: games on other drives get no artwork | Medium | Not started |
+| `assetProtocol` scope allows only `$HOME`, `/mnt`, `/media`: Steam's artwork cache (`C:\Program Files (x86)\Steam`) and games on other drives got no artwork (reported 2026-12-02: "no metadata") | High | Fixed in code: each local cover/hero is allowed by exact path at scan time (no drive globs). Compile-checked on Linux CI only; needs a try on a Windows PC. Descriptions/ratings (network) were not changed; if those are also missing, send the log |
 | Packaging: no Windows installer or release build in `release.yml`, no Windows CI check | High | Not started |
 | README, install table and wording are Linux-only | Medium | Not started |
 | Steam friends, achievements, RetroAchievements, ROM scanning | Low | Shared code, should work, untested on Windows |
