@@ -119,7 +119,7 @@ function channelRowHTML(sp, c, child) {
   if (c.can_read === false) return `<div class="ch locked ${child ? "child" : ""}" data-ctx-channel="${esc(c.id)}" data-drag-ch="${esc(c.id)}" title="Private, and you're not on its list. You can still manage it (right-click).">${kindMark(c)} ${esc(c.name)}<span class="rule">${ic("lock")}</span></div>`;
   const wait = c.ready ? "" : ' <span class="wait">(waiting for keys)</span>';
   const row = isCallKind(c.kind)
-    ? `<button class="ch vc ${child ? "child" : ""}" data-voice="${esc(c.id)}" data-ctx-channel="${esc(c.id)}" data-drag-ch="${esc(c.id)}" title="${c.ready ? (c.kind === "rehearsal" ? "Join rehearsal (ultra-low-latency audio priority)" : "Join the call") : "Waiting for this device's keys"}">${kindMark(c)} ${esc(c.name)}${wait}</button><div class="vc-people ${child ? "child" : ""}" data-vc="${esc(c.id)}"></div>`
+    ? `<button class="ch vc ${child ? "child" : ""}" data-voice="${esc(c.id)}" data-ctx-channel="${esc(c.id)}" data-drag-ch="${esc(c.id)}" title="${c.ready ? (c.kind === "rehearsal" ? "Join rehearsal (ultra-low-latency audio priority)" : "Join the call") : "Waiting for keys: someone already in this channel needs to have Beacon open to let you in"}">${kindMark(c)} ${esc(c.name)}${wait}</button><div class="vc-people ${child ? "child" : ""}" data-vc="${esc(c.id)}"></div>`
     : `<button class="ch ${child ? "child" : ""} ${c.id === state.sel.channel ? "on" : ""}" data-channel="${esc(c.id)}" data-ctx-channel="${esc(c.id)}" data-drag-ch="${esc(c.id)}">${kindMark(c)} ${esc(c.name)}${lockNote}${wait}${mentionBadge(sp.server, c.id)}</button>`;
   return row + kids.map((k) => channelRowHTML(sp, k, true)).join("");
 }
@@ -606,7 +606,7 @@ function render() {
       ? `<div id="forum-bar" class="forum-bar"></div>`
       : ch.ready
       ? `<div id="pending" class="pending hidden"></div><div class="compose-row"><button type="button" class="emoji-btn" id="attach-btn" title="Attach a file or image (or paste / drop one)">${ic("attach")}</button><textarea id="text" placeholder="${ch.kind === "media" ? "Attach a picture or file, add a caption if you like, then press Enter" : "Message (Enter to send, Shift+Enter for a new line)"}" maxlength="8000"></textarea>${srv.giphy_enabled ? '<button type="button" class="emoji-btn gif-btn" id="gif-btn" title="Send an encrypted GIF from GIPHY">GIF</button>' : ""}<button type="button" class="emoji-btn" id="emoji-btn" title="Emoji">${ic("smile")}</button></div>`
-      : '<p class="muted">You\'re a member, but no one in this channel has been online to give your device its keys yet. It happens automatically.</p>'}</div>`;
+      : '<p class="muted">You\'re a member, but your device doesn\'t have this channel\'s keys yet. Messages are end-to-end encrypted, so someone already in the channel has to have Beacon open to let you in. It happens automatically as soon as one of them is online.</p>'}</div>`;
   // Stick to the newest message only while you're at the bottom; pictures that finish loading keep
   // you there. Scrolled up, you stay where you are.
   const msgs = $("#msgs");
