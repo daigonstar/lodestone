@@ -628,6 +628,10 @@ impl Client {
 
     async fn send_payload(&self, channel: &str, p: Payload) -> Result<Message> {
         let _g = self.op.lock().await;
+        self.send_payload_inner(channel, p, true).await
+    }
+
+    async fn send_payload_inner(&self, channel: &str, p: Payload, store_msg: bool) -> Result<Message> {
         let (devices, admins) = self.community_context_for(channel).await?;
         self.catch_up(channel, &devices, &admins).await?;
         let mut group = self.group(channel)?.ok_or_else(|| Error::Local("You aren't in this channel's encrypted group yet; someone in it has to add you (it happens automatically when they're online)".into()))?;
@@ -639,7 +643,9 @@ impl Client {
         let m = Message { channel: channel.into(), seq, sender: self.username().unwrap_or_default(), sender_device: self.device.clone(), body: p.body, sent_at: now(), attachment: None, thread: p.thread, title: p.title, edited_at: None };
         // The read position isn't moved here: catching up skips our own messages, and moving it could
         // jump over someone else's message that arrived just before ours.
-        self.store.add_message(&m)?;
+        if store_msg {
+            self.store.add_message(&m)?;
+        }
         Ok(m)
     }
 
@@ -1018,17 +1024,19 @@ impl Client {
                     let joined_epoch = self.store.channels()?.into_iter().find(|c| c.0 == channel).map(|c| c.3).unwrap_or(0);
                     let req_key = format!("hist_req:{channel}");
                     if joined_epoch > 0 && self.store.get(&req_key).is_none() {
-                        let _ = self.store.set(&req_key, "1");
-                        let _ = self.send_payload(channel, Payload { t: "history_req".into(), ..Default::default() }).await;
+                        if self.send_payload_inner(channel, Payload { t: "history_req".into(), ..Default::default() }, false).await.is_ok() {
+                            let _ = self.store.set(&req_key, "1");
+                        }
                     }
                     if send_hist {
                         let sent_key = format!("hist_sent:{channel}");
                         let last = self.store.get(&sent_key).and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
                         if now() - last >= 10 {
-                            let _ = self.store.set(&sent_key, &now().to_string());
                             if let Ok(hist) = self.store.export_channel_history(channel, 42 * 1024) {
                                 if hist["messages"].as_array().is_some_and(|a| !a.is_empty()) {
-                                    let _ = self.send_payload(channel, Payload { t: "history_batch".into(), history: Some(hist), ..Default::default() }).await;
+                                    if self.send_payload_inner(channel, Payload { t: "history_batch".into(), history: Some(hist), ..Default::default() }, false).await.is_ok() {
+                                        let _ = self.store.set(&sent_key, &now().to_string());
+                                    }
                                 }
                             }
                         }

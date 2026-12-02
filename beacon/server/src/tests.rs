@@ -317,9 +317,9 @@ async fn server_settings_and_permissions() {
 #[test]
 fn upgrades_an_existing_database_in_place() {
     let dir = std::env::temp_dir().join(format!("beacon-migrate-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::create_dir_all(&dir);
     let path = dir.join("old.db");
-    let _ = std::fs::remove_file(&path);
     // A database from before settings existed: no description, icon, topic or position columns.
     let c = rusqlite::Connection::open(&path).unwrap();
     c.execute_batch(
@@ -330,13 +330,55 @@ fn upgrades_an_existing_database_in_place() {
     )
     .unwrap();
     drop(c);
+
     let db = Db::open(&path).unwrap();
     let (name, desc, topic): (String, String, String) = db
         .with(|c| c.query_row("SELECT s.name, s.description, ch.topic FROM communities s JOIN channels ch ON ch.community = s.id", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))))
         .unwrap();
     assert_eq!((name.as_str(), desc.as_str(), topic.as_str()), ("Old community", "", ""));
+    let version: u32 = db.with(|c| c.query_row("PRAGMA user_version", [], |r| r.get(0))).unwrap();
+    assert_eq!(version, crate::db::SCHEMA_VERSION);
+    db.checkpoint().unwrap();
     drop(db);
-    let _ = Db::open(&path).unwrap(); // a second open changes nothing
+
+    // Pre-migration backup was created and holds the original data.
+    let backups: Vec<_> = std::fs::read_dir(dir.join("backups"))
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .collect();
+    assert_eq!(backups.len(), 1);
+    let bak = rusqlite::Connection::open(&backups[0]).unwrap();
+    let bak_name: String = bak.query_row("SELECT name FROM communities WHERE id = 's1'", [], |r| r.get(0)).unwrap();
+    assert_eq!(bak_name, "Old community");
+    drop(bak);
+
+    // A second open at the current schema version neither migrates nor creates another backup.
+    let _ = Db::open(&path).unwrap();
+    let backups_after: usize = std::fs::read_dir(dir.join("backups")).unwrap().count();
+    assert_eq!(backups_after, 1);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn refuses_to_open_database_from_newer_schema_version() {
+    let dir = std::env::temp_dir().join(format!("beacon-downgrade-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("newer.db");
+
+    let db = Db::open(&path).unwrap();
+    db.with(|c| c.pragma_update(None, "user_version", 999u32)).unwrap();
+    drop(db);
+
+    let err = match Db::open(&path) {
+        Ok(_) => panic!("expected Db::open to refuse a newer schema version"),
+        Err(e) => e,
+    };
+    assert!(err.to_string().contains("newer than this server supports"), "unexpected error: {err}");
+    assert!(!dir.join("backups").exists());
+
     let _ = std::fs::remove_dir_all(&dir);
 }
 

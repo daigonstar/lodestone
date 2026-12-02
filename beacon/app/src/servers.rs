@@ -68,8 +68,8 @@ impl Servers {
     /// The client for a server, opening (and remembering) it if it's new.
     pub fn open(&self, url: &str) -> Result<Arc<Client>, String> {
         let url = url.trim_end_matches('/').to_string();
-        if !(url.starts_with("https://") || url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost")) {
-            return Err("Servers must use https:// (plain http only for this PC)".into());
+        if !(url.starts_with("https://") || url.strip_prefix("http://").is_some_and(lodestone_beacon_client::discover::allows_http)) {
+            return Err("Servers must use https:// (plain http only for localhost or IP addresses)".into());
         }
         if let Some(c) = self.get(&url) {
             return Ok(c);

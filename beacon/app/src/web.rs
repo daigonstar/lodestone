@@ -75,6 +75,8 @@ pub fn router(app: Shared) -> Router {
         .route("/api/profile", post(set_profile).layer(axum::extract::DefaultBodyLimit::max(1024 * 1024)))
         .route("/api/avatar", get(avatar))
         .route("/api/prefs", get(get_prefs).post(set_prefs))
+        .route("/api/news", get(news))
+        .route("/api/news/channel", post(set_news_channel))
         .route("/api/upload", post(upload).layer(axum::extract::DefaultBodyLimit::max(16 * 1024 * 1024)))
         .route("/api/file", get(open_file))
         .route("/api/friends", get(friends))
@@ -353,7 +355,7 @@ async fn create_channel(State(app): State<Shared>, Json(r): Json<ChannelReq>) ->
     let c = client(&app, &r.server)?;
     ensure_signed_in(&c).await?;
     let kind = match r.kind.as_str() {
-        "voice" | "forum" | "announcement" | "media" => r.kind.as_str(),
+        "voice" | "rehearsal" | "forum" | "announcement" | "media" => r.kind.as_str(),
         _ => "text",
     };
     let id = if r.private { c.create_private_channel(&r.community, &r.name, kind, &r.access).await? } else { c.create_channel_kind(&r.community, &r.name, kind).await? };
@@ -655,7 +657,8 @@ const THEMES: &[&str] = &["lodestone", "midnight", "light", "contrast"];
 /// browser's own storage wouldn't keep them).
 async fn get_prefs(State(app): State<Shared>) -> R {
     let p: Value = std::fs::read_to_string(app.servers.prefs_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
-    Ok(Json(json!({ "theme": p["theme"].as_str().filter(|t| THEMES.contains(t)).unwrap_or("lodestone"), "accent": p["accent"].as_str().unwrap_or("") })))
+    let channel = if p["update_channel"].as_str() == Some("test") { "test" } else { "stable" };
+    Ok(Json(json!({ "theme": p["theme"].as_str().filter(|t| THEMES.contains(t)).unwrap_or("lodestone"), "accent": p["accent"].as_str().unwrap_or(""), "update_channel": channel })))
 }
 
 #[derive(Deserialize)]
@@ -673,8 +676,117 @@ async fn set_prefs(State(app): State<Shared>, Json(r): Json<Prefs>) -> R {
     if !accent.is_empty() && !(accent.len() == 7 && accent.starts_with('#') && accent[1..].bytes().all(|b| b.is_ascii_hexdigit())) {
         return Err(Fail("Accent colours look like #7c5cff".into()));
     }
-    std::fs::write(app.servers.prefs_file(), json!({ "theme": r.theme, "accent": accent }).to_string()).map_err(|e| Fail(e.to_string()))?;
+    let mut p: Value = std::fs::read_to_string(app.servers.prefs_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
+    p["theme"] = json!(r.theme);
+    p["accent"] = json!(accent);
+    std::fs::write(app.servers.prefs_file(), p.to_string()).map_err(|e| Fail(e.to_string()))?;
     Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct NewsChannelReq {
+    channel: String,
+}
+
+async fn set_news_channel(State(app): State<Shared>, Json(r): Json<NewsChannelReq>) -> R {
+    let ch = match r.channel.as_str() {
+        "stable" | "test" => r.channel.as_str(),
+        _ => return Err(Fail("Channel must be stable or test".into())),
+    };
+    let mut p: Value = std::fs::read_to_string(app.servers.prefs_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
+    p["update_channel"] = json!(ch);
+    std::fs::write(app.servers.prefs_file(), p.to_string()).map_err(|e| Fail(e.to_string()))?;
+    Ok(Json(json!({ "ok": true, "channel": ch })))
+}
+
+#[derive(Deserialize)]
+struct NewsQuery {
+    #[serde(default)]
+    channel: String,
+}
+
+fn parse_changelog(body: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let (mut features, mut fixes, mut other) = (Vec::new(), Vec::new(), Vec::new());
+    let mut section = "";
+    for raw in body.lines() {
+        let line = raw.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(h) = line.strip_prefix('#') {
+            let low = h.trim_start_matches('#').trim().to_ascii_lowercase();
+            if low.contains("fix") || low.contains("bug") {
+                section = "fix";
+            } else if low.contains("feat") || low.contains("new") || low.contains("add") || low.contains("what's new") {
+                section = "feat";
+            } else {
+                section = "";
+            }
+            continue;
+        }
+        let item = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")).unwrap_or(line).trim();
+        if item.is_empty() {
+            continue;
+        }
+        let low = item.to_ascii_lowercase();
+        if section == "fix" || low.starts_with("fix:") || low.starts_with("fixed ") || low.starts_with("bug:") {
+            fixes.push(item.to_string());
+        } else if section == "feat" || low.starts_with("feat:") || low.starts_with("new:") || low.starts_with("added ") {
+            features.push(item.to_string());
+        } else {
+            other.push(item.to_string());
+        }
+    }
+    (features, fixes, other)
+}
+
+async fn news(State(app): State<Shared>, Query(q): Query<NewsQuery>) -> R {
+    let p: Value = std::fs::read_to_string(app.servers.prefs_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
+    let saved = if p["update_channel"].as_str() == Some("test") { "test" } else { "stable" };
+    let channel = if q.channel == "test" || q.channel == "stable" { q.channel.as_str() } else { saved };
+    let test_builds = channel == "test";
+    let list: Value = reqwest::Client::new()
+        .get("https://api.github.com/repos/daigonstar/lodestone/releases")
+        .header("User-Agent", "lodestone-beacon")
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|e| Fail(format!("Couldn't check releases: {e}")))?
+        .json()
+        .await
+        .map_err(|e| Fail(e.to_string()))?;
+    let mut releases = Vec::new();
+    for rel in list.as_array().into_iter().flatten() {
+        if rel["draft"] == true {
+            continue;
+        }
+        let pre = rel["prerelease"] == true;
+        if pre && !test_builds {
+            continue;
+        }
+        let tag = rel["tag_name"].as_str().unwrap_or_default();
+        let Some(version) = tag.strip_prefix("beacon-v") else { continue };
+        let (features, fixes, other) = parse_changelog(rel["body"].as_str().unwrap_or_default());
+        releases.push(json!({
+            "version": version,
+            "tag": tag,
+            "name": rel["name"].as_str().unwrap_or(tag),
+            "prerelease": pre,
+            "published_at": rel["published_at"].as_str().unwrap_or_default(),
+            "url": rel["html_url"].as_str().unwrap_or_default(),
+            "features": features,
+            "fixes": fixes,
+            "other": other,
+        }));
+        if releases.len() >= 8 {
+            break;
+        }
+    }
+    Ok(Json(json!({
+        "channel": channel,
+        "current_version": env!("CARGO_PKG_VERSION"),
+        "releases": releases,
+    })))
 }
 
 /// Your devices on a server, this device's fingerprint, and devices waiting for your approval.
@@ -1534,13 +1646,33 @@ struct JellyfinStreamQuery {
     token: String,
     audio: Option<i64>,
     start: Option<f64>,
+    sid: Option<String>,
 }
 
 async fn jellyfin_stream(Query(q): Query<JellyfinStreamQuery>, headers: axum::http::HeaderMap) -> Response {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static JF_SEQ: AtomicU64 = AtomicU64::new(1);
     let base = q.url.trim_end_matches('/');
     if !(base.starts_with("http://") || base.starts_with("https://")) {
         return StatusCode::BAD_REQUEST.into_response();
     }
+    let session_id = q.sid.as_deref()
+        .filter(|s| !s.is_empty() && s.len() <= 64 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+        .map(String::from)
+        .unwrap_or_else(|| {
+            let seq = JF_SEQ.fetch_add(1, Ordering::Relaxed);
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0);
+            format!("lb-{now_ms:x}-{seq}")
+        });
+    let device_id = format!("lodestone-beacon-{session_id}");
+    let auth_hdr = format!(
+        "MediaBrowser Client=\"Lodestone Beacon\", Device=\"Desktop\", DeviceId=\"{device_id}\", Version=\"{}\", Token=\"{}\"",
+        env!("CARGO_PKG_VERSION"),
+        q.token
+    );
     let client = reqwest::Client::new();
     // Request H.264/AAC MP4 so browsers (WebKitGTK/WebView2) can decode MKV/HEVC/AC3 sources;
     // AllowVideoStreamCopy/AllowAudioStreamCopy still direct-streams compatible MP4s without re-encoding
@@ -1556,13 +1688,14 @@ async fn jellyfin_stream(Query(q): Query<JellyfinStreamQuery>, headers: axum::ht
         None => String::new(),
     };
     let static_q = if has_audio || has_start { "&Static=false" } else { "" };
+    let allow_video_copy = if has_start { "false" } else { "true" };
     let target = format!(
-        "{base}/Videos/{}/stream.mp4?MediaSourceId={}&VideoCodec=h264&AudioCodec=aac&MaxAudioChannels=2&TranscodingMaxAudioChannels=2&VideoBitrate=10000000&AudioBitrate=320000&AllowVideoStreamCopy=true&AllowAudioStreamCopy={allow_audio_copy}{static_q}{audio_q}{start_q}&api_key={}",
+        "{base}/Videos/{}/stream.mp4?MediaSourceId={}&PlaySessionId={session_id}&DeviceId={device_id}&VideoCodec=h264&AudioCodec=aac&MaxAudioChannels=2&TranscodingMaxAudioChannels=2&VideoBitrate=10000000&AudioBitrate=320000&AllowVideoStreamCopy={allow_video_copy}&AllowAudioStreamCopy={allow_audio_copy}{static_q}{audio_q}{start_q}&api_key={}",
         q.item, q.source, q.token
     );
     let mut req = client
         .get(target)
-        .header("Authorization", jf_auth_header(Some(&q.token)))
+        .header("Authorization", &auth_hdr)
         .header("X-Emby-Token", &q.token);
     if let Some(range) = headers.get(header::RANGE).and_then(|v| v.to_str().ok()) {
         req = req.header("Range", range);
@@ -1700,8 +1833,9 @@ async fn youtube_search(Query(q): Query<YtSearchQuery>) -> R {
     let mut videos = Vec::new();
     if let Some(start) = html.find(marker) {
         let rest = &html[start + marker.len()..];
-        if let Some(end) = rest.find(";</script>") {
-            if let Ok(data) = serde_json::from_str::<Value>(&rest[..end]) {
+        if let Some(end) = rest.find("</script>") {
+            let raw = rest[..end].trim().trim_end_matches(';');
+            if let Ok(data) = serde_json::from_str::<Value>(raw) {
                 collect_yt_videos(&data, &mut videos);
             }
         }
