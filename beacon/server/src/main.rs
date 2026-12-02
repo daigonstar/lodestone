@@ -28,10 +28,35 @@ async fn main() {
     let state = app(cfg, db);
     lodestone_beacon_server::blobs::sweep(&state);
     let listener = tokio::net::TcpListener::bind(&bind).await.expect("can't listen on BEACON_BIND");
+    let shutdown_state = state.clone();
     axum::serve(listener, api::router(state))
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
+        .with_graceful_shutdown(shutdown_signal())
         .await
         .expect("server error");
+    if let Err(e) = shutdown_state.db.checkpoint() {
+        eprintln!("Lodestone Beacon: database checkpoint on shutdown failed: {e}");
+    } else {
+        println!("Lodestone Beacon: database checkpointed, shutting down.");
+    }
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        if let Ok(mut sig) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            sig.recv().await;
+        } else {
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {}
+        _ = terminate => {}
+    }
 }

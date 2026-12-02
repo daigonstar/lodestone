@@ -2,13 +2,52 @@
 // the address (#t=...). Everything shown from communities and other people is escaped or set as text.
 "use strict";
 
-const TOKEN = new URLSearchParams(location.hash.slice(1)).get("t") || "";
+const _hashToken = new URLSearchParams(location.hash.slice(1)).get("t");
+if (_hashToken) sessionStorage.setItem("beacon_token", _hashToken);
+const TOKEN = _hashToken || sessionStorage.getItem("beacon_token") || "";
 history.replaceState(null, "", location.pathname); // don't leave the secret in the address bar
 
 const $ = (s) => document.querySelector(s);
 // An icon from the sprite in index.html (angular line icons; the cyan spark comes from --spark in the CSS).
 const ic = (name) => `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+function applyColors(root = document) {
+  for (const el of root.querySelectorAll("[data-color]")) el.style.color = el.dataset.color;
+  for (const el of root.querySelectorAll("[data-bg]")) el.style.background = el.dataset.bg;
+}
+async function openSearchDialog() {
+  const { ch } = current();
+  if (!ch || !ch.ready) return;
+  let msgs = [];
+  try {
+    const r = await api(`/api/messages?server=${encodeURIComponent(state.sel.server)}&channel=${encodeURIComponent(ch.id)}`);
+    msgs = (r.messages || []).slice().reverse();
+  } catch (e) { return toast(e.message, true); }
+  ask(`Search #${ch.name}`, `<input id="srch-q" placeholder="Search decrypted messages…" autocomplete="off" autofocus><div id="srch-res" class="search-results"></div>`, null);
+  const qEl = $("#srch-q"), resEl = $("#srch-res");
+  const draw = () => {
+    const q = qEl.value.trim().toLowerCase();
+    const hits = (q ? msgs.filter((m) => (m.body || "").toLowerCase().includes(q) || (m.sender || "").toLowerCase().includes(q)) : msgs).slice(0, 30);
+    resEl.innerHTML = hits.length
+      ? hits.map((m) => `<button type="button" class="search-hit" data-seq="${m.seq}"><b>${esc(profileOf(m.sender).name || m.sender)} <small class="muted">${new Date(m.sent_at * 1000).toLocaleString()}</small></b><span>${esc((m.body || "").slice(0, 140))}</span></button>`).join("")
+      : `<p class="muted">No matching messages in #${esc(ch.name)}.</p>`;
+  };
+  qEl.oninput = draw;
+  resEl.onclick = (e) => {
+    const b = e.target.closest("[data-seq]");
+    if (!b) return;
+    $("#dlg").close();
+    const row = $(`#msgs .msg[data-seq="${CSS.escape(b.dataset.seq)}"]`);
+    if (row) { row.scrollIntoView({ block: "center" }); row.classList.add("mentions-me"); setTimeout(() => row.classList.remove("mentions-me"), 1800); }
+  };
+  draw();
+}
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    const { ch } = current();
+    if (ch && ch.ready) { e.preventDefault(); openSearchDialog(); }
+  }
+});
 const state = { servers: [], bridge: false, sel: { server: "", community: "", channel: "" }, me: "", showMembers: false, profiles: {}, prefs: { theme: "lodestone", accent: "" } };
 
 async function api(path, body) {
@@ -64,22 +103,23 @@ async function loadState() {
     state.sel = first ? { server: first.server, community: first.id, channel: "" } : { server: "", community: "", channel: "" };
   }
   const { sp } = current();
-  if (sp && !sp.channels.some((c) => c.id === state.sel.channel && c.kind !== "voice" && c.can_read !== false)) { const text = sp.channels.filter((c) => c.kind !== "voice" && c.can_read !== false); state.sel.channel = (text.find((c) => c.ready) || text[0] || {}).id || ""; }
+  if (sp && !sp.channels.some((c) => c.id === state.sel.channel && !isCallKind(c.kind) && c.can_read !== false)) { const text = sp.channels.filter((c) => !isCallKind(c.kind) && c.can_read !== false); state.sel.channel = (text.find((c) => c.ready) || text[0] || {}).id || ""; }
   render();
 }
 
 // ---------- channel list: categories, child channels, right-click menus ----------
 const collapsedCats = new Set();
-const KIND_NAMES = { text: "Text", voice: "Voice", forum: "Forum", announcement: "Announcement", media: "Media" };
-const kindMark = (c) => ({ forum: ic("forum"), announcement: ic("megaphone"), media: ic("image"), voice: ic("volume") })[c.kind] || "#";
+const KIND_NAMES = { text: "Text", voice: "Voice", rehearsal: "Rehearsal", forum: "Forum", announcement: "Announcement", media: "Media" };
+const isCallKind = (k) => k === "voice" || k === "rehearsal";
+const kindMark = (c) => ({ forum: ic("forum"), announcement: ic("megaphone"), media: ic("image"), voice: ic("volume"), rehearsal: ic("drum") })[c.kind] || "#";
 function channelRowHTML(sp, c, child) {
   const kids = child ? [] : sp.channels.filter((k) => k.parent === c.id);
   const lockNote = (c.private ? `<span class="rule" title="Private: only chosen people can read it">${ic("lock")}</span>` : "") + (c.post_rule === "admins" ? `<span class="rule" title="Only admins can post here">${ic("lock")}</span>` : "");
   // A private channel you manage but aren't on the list for: shown dimmed, can't be opened.
   if (c.can_read === false) return `<div class="ch locked ${child ? "child" : ""}" data-ctx-channel="${esc(c.id)}" data-drag-ch="${esc(c.id)}" title="Private, and you're not on its list. You can still manage it (right-click).">${kindMark(c)} ${esc(c.name)}<span class="rule">${ic("lock")}</span></div>`;
   const wait = c.ready ? "" : ' <span class="wait">(waiting for keys)</span>';
-  const row = c.kind === "voice"
-    ? `<button class="ch vc ${child ? "child" : ""}" data-voice="${esc(c.id)}" data-ctx-channel="${esc(c.id)}" data-drag-ch="${esc(c.id)}" title="${c.ready ? "Join the call" : "Waiting for this device's keys"}">${ic("volume")} ${esc(c.name)}${wait}</button><div class="vc-people ${child ? "child" : ""}" data-vc="${esc(c.id)}"></div>`
+  const row = isCallKind(c.kind)
+    ? `<button class="ch vc ${child ? "child" : ""}" data-voice="${esc(c.id)}" data-ctx-channel="${esc(c.id)}" data-drag-ch="${esc(c.id)}" title="${c.ready ? (c.kind === "rehearsal" ? "Join rehearsal (ultra-low-latency audio priority)" : "Join the call") : "Waiting for this device's keys"}">${kindMark(c)} ${esc(c.name)}${wait}</button><div class="vc-people ${child ? "child" : ""}" data-vc="${esc(c.id)}"></div>`
     : `<button class="ch ${child ? "child" : ""} ${c.id === state.sel.channel ? "on" : ""}" data-channel="${esc(c.id)}" data-ctx-channel="${esc(c.id)}" data-drag-ch="${esc(c.id)}">${kindMark(c)} ${esc(c.name)}${lockNote}${wait}${mentionBadge(sp.server, c.id)}</button>`;
   return row + kids.map((k) => channelRowHTML(sp, k, true)).join("");
 }
@@ -87,8 +127,8 @@ function channelListHTML(sp) {
   const catIds = new Set((sp.categories || []).map((c) => c.id));
   const top = sp.channels.filter((c) => !c.parent || !sp.channels.some((p) => p.id === c.parent));
   const loose = top.filter((c) => !c.category || !catIds.has(c.category));
-  let html = `<div class="loose-drop" data-drop-loose>${loose.filter((c) => c.kind !== "voice").map((c) => channelRowHTML(sp, c)).join("")}</div>`;
-  if (loose.some((c) => c.kind === "voice")) html += '<h4 class="chhead">Voice</h4>' + loose.filter((c) => c.kind === "voice").map((c) => channelRowHTML(sp, c)).join("");
+  let html = `<div class="loose-drop" data-drop-loose>${loose.filter((c) => !isCallKind(c.kind)).map((c) => channelRowHTML(sp, c)).join("")}</div>`;
+  if (loose.some((c) => isCallKind(c.kind))) html += '<h4 class="chhead">Voice</h4>' + loose.filter((c) => isCallKind(c.kind)).map((c) => channelRowHTML(sp, c)).join("");
   for (const cat of sp.categories || []) {
     const open = !collapsedCats.has(cat.id);
     html += `<button type="button" class="cat-head ${open ? "open" : ""}" data-cat="${esc(cat.id)}" data-ctx-cat="${esc(cat.id)}" data-drag-cat="${esc(cat.id)}"><span class="chev" aria-hidden="true"></span><span>${esc(cat.name)}</span></button>`;
@@ -110,7 +150,7 @@ function channelSiblings(sp, c) {
   if (c.parent) return sp.channels.filter((x) => x.parent === c.parent);
   const top = sp.channels.filter((x) => !x.parent || !sp.channels.some((p) => p.id === x.parent));
   if (c.category && catIds.has(c.category)) return top.filter((x) => x.category === c.category);
-  return top.filter((x) => (!x.category || !catIds.has(x.category)) && (c.kind === "voice" ? x.kind === "voice" : x.kind !== "voice"));
+  return top.filter((x) => (!x.category || !catIds.has(x.category)) && (isCallKind(c.kind) ? isCallKind(x.kind) : !isCallKind(x.kind)));
 }
 async function moveCategoryBy(sp, id, dir) {
   const cats = (sp.categories || []).map((x) => x.id);
@@ -263,13 +303,13 @@ function editChannelDialog(id) {
   const c = sp.channels.find((x) => x.id === id);
   if (!c) return;
   const hasKids = sp.channels.some((k) => k.parent === id);
-  ask(`Edit ${c.kind === "voice" ? "voice channel" : "channel"}`, `<label>Name<input name="name" maxlength="64" required value="${esc(c.name)}"></label>
-    ${c.kind === "voice" ? "" : `<label>Topic<input name="topic" maxlength="300" placeholder="Optional" value="${esc(c.topic || "")}"></label>`}
+  ask(`Edit ${c.kind === "rehearsal" ? "rehearsal channel" : c.kind === "voice" ? "voice channel" : "channel"}`, `<label>Name<input name="name" maxlength="64" required value="${esc(c.name)}"></label>
+    ${isCallKind(c.kind) ? "" : `<label>Topic<input name="topic" maxlength="300" placeholder="Optional" value="${esc(c.topic || "")}"></label>`}
     <label>Category<select name="category">${catOptions(sp, c.category)}</select></label>
     <label>Child of<select name="parent" ${hasKids ? "disabled" : ""}>${parentOptions(sp, id, c.parent)}</select></label>
     ${hasKids ? '<p class="muted">This channel has children, so it can\'t become a child itself.</p>' : '<p class="muted">A child channel sits under its parent text channel in the list.</p>'}`, "Save", async (f) => {
       const body = { name: f.get("name"), category: f.get("category") || null };
-      if (c.kind !== "voice") body.topic = f.get("topic");
+      if (!isCallKind(c.kind)) body.topic = f.get("topic");
       if (!hasKids) body.parent = f.get("parent") || null;
       await manage("PATCH", `/v1/channels/${id}`, body);
       await loadState();
@@ -373,7 +413,7 @@ document.addEventListener("contextmenu", (e) => {
     const si = sibs.findIndex((x) => x.id === c.id);
     items = `<div class="menu-title">${kindMark(c)} ${esc(c.name)}</div>
       <button type="button" data-m="edit">Edit channel…</button>
-      ${c.kind === "voice" ? "" : '<button type="button" data-m="perms">Manage permissions…</button>'}
+      ${isCallKind(c.kind) ? "" : '<button type="button" data-m="perms">Manage permissions…</button>'}
       ${c.kind !== "text" || c.parent ? "" : '<button type="button" data-m="child">New child channel…</button>'}
       <button type="button" data-m="ch-up" ${si > 0 ? "" : "disabled"}>Move up</button>
       <button type="button" data-m="ch-down" ${si >= 0 && si < sibs.length - 1 ? "" : "disabled"}>Move down</button>
@@ -469,7 +509,7 @@ function renderGate(el) {
       <p class="muted">These 24 words are the only way to get your identity back on a new PC or phone. Write them down and keep them somewhere safe. Anyone who has them is you, so never share them. Nobody else keeps a copy, so we can't recover them for you.</p>
       <ol class="phrase">${gate.phrase.split(" ").map((w) => `<li><span>${esc(w)}</span></li>`).join("")}</ol>
       <div class="row"><button type="button" class="ghost" id="g-copy">Copy words</button><span class="muted">Identity fingerprint <code>${esc(gate.fingerprint)}</code></span></div>
-      <label class="row gate-ok"><input type="checkbox" id="g-saved" style="width:auto"> I've saved my recovery phrase</label>
+      <label class="row gate-ok"><input type="checkbox" id="g-saved" class="w-auto"> I've saved my recovery phrase</label>
       <div class="row end"><button type="button" class="primary" id="g-done" disabled>Continue</button></div></div>`;
     $("#g-copy").onclick = () => navigator.clipboard?.writeText(gate.phrase).then(() => toast("Copied. Paste it somewhere safe, then clear your clipboard."), () => toast("Select the words and copy them", true));
     $("#g-saved").onchange = (e) => { $("#g-done").disabled = !e.target.checked; };
@@ -558,7 +598,7 @@ function render() {
   const chatKey = JSON.stringify([state.sel.server, ch.id, ch.name, ch.topic || "", !!ch.ready, ch.post_rule, canAnnounce, ch.kind, !!srv.giphy_enabled]);
   if ($("#chat").dataset.key === chatKey && $("#msgs")) return;
   $("#chat").dataset.key = chatKey;
-  $("#chat").innerHTML = `<header><h3>${kindMark(ch)} ${esc(ch.name)}${ch.topic ? `<span class="topic">${esc(ch.topic)}</span>` : ""}</h3><button class="gear" id="toggle-members" title="Show or hide members">${ic("users")}</button><span class="lock" title="Only members' devices can read this channel; the server stores ciphertext.">${ic("lock")} end-to-end encrypted</span></header>
+  $("#chat").innerHTML = `<header><h3>${kindMark(ch)} ${esc(ch.name)}${ch.topic ? `<span class="topic">${esc(ch.topic)}</span>` : ""}</h3><button class="gear" id="search-msgs" title="Search messages (Ctrl+K)">🔍</button><button class="gear" id="toggle-members" title="Show or hide members">${ic("users")}</button><span class="lock" title="Only members' devices can read this channel; the server stores ciphertext.">${ic("lock")} end-to-end encrypted</span></header>
     <div class="msgs ${ch.kind === "media" ? "gallery" : ""}" id="msgs"></div><button type="button" class="new-msgs hidden" id="new-msgs">New messages ↓</button>
     <div class="composer">${ch.ready && ch.post_rule === "admins" && !canAnnounce
       ? `<p class="muted read-only">${ic("lock")} Only admins can post in this channel.</p>`
@@ -578,6 +618,7 @@ function render() {
   msgs.addEventListener("load", () => { if (msgs.dataset.stick) msgs.scrollTop = msgs.scrollHeight; }, true);
   $("#new-msgs").onclick = () => { msgs.scrollTop = msgs.scrollHeight; $("#new-msgs").classList.add("hidden"); };
   loadMessages();
+  $("#search-msgs").onclick = openSearchDialog;
   $("#toggle-members").onclick = () => { state.showMembers = !state.showMembers; renderMembers(current().sp); };
   const t = $("#text");
   if (t) {
@@ -672,8 +713,58 @@ function renderHome() {
       <div class="tip">${ic("screen")}<p>Someone sharing their screen shows a banner in the call: press <b>Watch</b> to see it.</p></div>
       <div class="tip">${ic("shield")}<p>Your status, profile, look and devices are under your name at the bottom left.</p></div>
     </div></details>
+    <section class="card news-card" id="home-news-panel">
+      <div class="row row-between mb-sm">
+        <div><h3>Beacon News &amp; Updates</h3><p class="muted" id="news-sub">Release notes for your update channel</p></div>
+        <select id="news-channel" aria-label="Update channel" class="w-auto">
+          <option value="stable" ${state.prefs.update_channel !== "test" ? "selected" : ""}>Stable</option>
+          <option value="test" ${state.prefs.update_channel === "test" ? "selected" : ""}>Test builds</option>
+        </select>
+      </div>
+      <div id="home-news-list" class="news-list"><p class="muted">Loading Beacon release notes…</p></div>
+    </section>
     <p class="muted test-note">${ic("beacon")} Early test build for testers: expect rough edges, and don't rely on it for anything important yet. Everything is end-to-end encrypted. Problems? Tell whoever invited you.</p>
   </div>`;
+  const renderNewsList = (data) => {
+    const list = $("#home-news-list");
+    if (!list) return;
+    if (!data) { list.innerHTML = '<p class="muted">Loading Beacon release notes…</p>'; return; }
+    if (data.error) { list.innerHTML = `<p class="muted">${esc(data.error)}</p>`; return; }
+    const sub = $("#news-sub");
+    if (sub) sub.textContent = `Current: v${data.current_version} · Channel: ${data.channel === "test" ? "Test builds" : "Stable"}`;
+    const rels = data.releases || [];
+    if (!rels.length) { list.innerHTML = '<p class="muted">No releases found for this update channel.</p>'; return; }
+    list.innerHTML = rels.map((rel) => {
+      const date = rel.published_at ? new Date(rel.published_at).toLocaleDateString() : "";
+      const feat = rel.features?.length ? `<div class="news-sec"><b>✨ New Features</b><ul>${rel.features.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+      const fix = rel.fixes?.length ? `<div class="news-sec"><b>🐛 Bug Fixes</b><ul>${rel.fixes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+      const other = !feat && !fix && rel.other?.length ? `<div class="news-sec"><ul>${rel.other.slice(0, 6).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+      return `<article class="news-rel">
+        <div class="row row-between"><b>${esc(rel.name || rel.tag)}</b><span class="muted small">${rel.prerelease ? '<span class="news-tag">Test build</span> ' : ""}${esc(date)}</span></div>
+        ${feat}${fix}${other || (!feat && !fix ? '<p class="muted small">No changelog details in this release.</p>' : "")}
+      </article>`;
+    }).join("");
+  };
+  const fetchNews = async (ch) => {
+    try {
+      const data = await api(`/api/news${ch ? `?channel=${encodeURIComponent(ch)}` : ""}`);
+      state.news = data;
+      state.prefs.update_channel = data.channel;
+      renderNewsList(data);
+    } catch (err) {
+      renderNewsList({ error: err.message });
+    }
+  };
+  const chSel = $("#news-channel");
+  if (chSel) chSel.onchange = async (e) => {
+    const ch = e.target.value;
+    state.prefs.update_channel = ch;
+    renderNewsList(null);
+    await api("/api/news/channel", { channel: ch }).catch(() => {});
+    fetchNews(ch);
+  };
+  if (state.news && state.news.channel === (state.prefs.update_channel || "stable")) renderNewsList(state.news);
+  else fetchNews(state.prefs.update_channel || "stable");
   $("#home-join").onsubmit = async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -710,6 +801,10 @@ async function loadMessages() {
   try {
     const r = await api(`/api/messages?server=${encodeURIComponent(state.sel.server)}&channel=${encodeURIComponent(ch.id)}`);
     if (state.sel.channel !== ch.id || !box.isConnected) return;
+    if (state.mentions?.[`${state.sel.server}|${ch.id}`]) {
+      clearMentions(state.sel.server, ch.id);
+      document.querySelector(`.ch[data-channel="${CSS.escape(ch.id)}"] .mention-badge`)?.remove();
+    }
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
     const reacts = new Map();
     for (const x of r.reactions || []) { if (!reacts.has(x.seq)) reacts.set(x.seq, []); reacts.get(x.seq).push(x); }
@@ -800,6 +895,7 @@ async function loadMessages() {
     if (atBottom || first) { box.scrollTop = box.scrollHeight; box.dataset.stick = "1"; }
     else if (added) $("#new-msgs")?.classList.remove("hidden");
     box.dataset.seen = "1";
+    applyColors(box);
   } catch (e) { toast(e.message, true); }
 }
 
@@ -934,10 +1030,11 @@ function renderMembers(sp) {
   const row = (m) => {
     const prof = profileOf(m.username);
     return `<div class="member ${m.presence}" data-member="${esc(m.username)}" title="Click or right-click for options · ${esc(STATUS_WORDS[m.presence] || m.presence)}${m.status_text ? " · " + esc(m.status_text) : ""}">
-      <span class="av-wrap" data-avatar-user="${esc(m.username)}">${avatarHTML(m.username)}<span class="dot ${esc(m.presence)}"></span></span><span class="grow"><span class="mline"><span class="mname" ${prof.color ? `style="color:${esc(prof.color)}"` : ""}>${esc(prof.name || m.username)}</span>${m.role === "owner" ? '<span class="badge" title="Owner">' + ic("crown") + '</span>' : m.role === "admin" ? '<span class="badge" title="Admin">' + ic("shield") + '</span>' : ""}</span>
+      <span class="av-wrap" data-avatar-user="${esc(m.username)}">${avatarHTML(m.username)}<span class="dot ${esc(m.presence)}"></span></span><span class="grow"><span class="mline"><span class="mname" ${prof.color ? `data-color="${esc(prof.color)}"` : ""}>${esc(prof.name || m.username)}</span>${m.role === "owner" ? '<span class="badge" title="Owner">' + ic("crown") + '</span>' : m.role === "admin" ? '<span class="badge" title="Admin">' + ic("shield") + '</span>' : ""}</span>
       <small>${prof.name && prof.name !== m.username ? "@" + esc(m.username) + (m.status_text ? " · " : "") : ""}${esc(m.status_text || "")}</small>${prof.playing && m.presence !== "offline" ? `<small class="playing" title="Playing ${esc(prof.playing)}">${ic("gamepad")} ${esc(prof.playing)}</small>` : ""}${m.presence !== "offline" ? spotifyHTML(prof.spotify) : ""}</span></div>`;
   };
   el.innerHTML = `<div class="members-head"><span>Members (${sp.members.length})</span><button type="button" class="ghost" id="close-members" title="Close members list">×</button></div><h4>Online — ${on.length}</h4>${on.map(row).join("")}<h4>Offline — ${off.length}</h4>${off.map(row).join("")}`;
+  applyColors(el);
   $("#close-members").onclick = () => { state.showMembers = false; renderMembers(current().sp); };
 }
 
@@ -946,10 +1043,10 @@ function viewMemberProfile(sp, m) {
   const name = prof.name || m.username;
   const st = STATUS_WORDS[m.presence] || m.presence || "offline";
   ask(name, `
-    <div class="row" style="gap:14px;align-items:center;margin-bottom:12px">
-      <span class="av-wrap" style="transform:scale(1.3);transform-origin:left center;margin-right:10px">${avatarHTML(m.username)}<span class="dot ${esc(m.presence)}"></span></span>
+    <div class="row row-center mb-md">
+      <span class="av-wrap av-lg">${avatarHTML(m.username)}<span class="dot ${esc(m.presence)}"></span></span>
       <div>
-        <b style="${prof.color ? `color:${esc(prof.color)}` : ""}">${esc(name)}</b>
+        <b ${prof.color ? `data-color="${esc(prof.color)}"` : ""}>${esc(name)}</b>
         <div class="muted small">@${esc(m.username)} · ${esc(m.role)}</div>
         <div class="muted small">${esc(st)}${m.status_text ? " — " + esc(m.status_text) : ""}</div>
       </div>
@@ -1108,7 +1205,7 @@ async function serverGiphyDialog() {
 function giphyPickerDialog(ch) {
   const srv = state.sel.server;
   ask("Send GIF (encrypted)", `
-    <div class="row" style="margin-bottom:8px">
+    <div class="row mb-sm">
       <input id="gif-q" class="grow" placeholder="Search GIPHY…">
       <button type="button" class="primary" id="gif-go">Search</button>
     </div>
@@ -1173,7 +1270,7 @@ function avatarHTML(user) {
   if (p.has_avatar && url) return `<img class="av" src="${esc(url)}" alt="">`;
   if (p.has_avatar && !avatars.has(avatarKey(user))) loadAvatar(user);
   const letter = [...(p.name || user || "?")][0].toUpperCase();
-  return `<span class="av av-letter" style="${p.color ? `background:${esc(p.color)}` : ""}">${esc(letter)}</span>`;
+  return `<span class="av av-letter" ${p.color ? `data-bg="${esc(p.color)}"` : ""}>${esc(letter)}</span>`;
 }
 function avatarEl(user) {
   const span = document.createElement("span");
@@ -1205,13 +1302,13 @@ function profileDialog() {
   const h = myServer();
   const me = profileOf(h.username, h.url);
   let pic; // undefined = keep, "" = remove, base64 = new
-  ask("Your profile", `<div class="row" style="gap:14px;align-items:flex-start">
+  ask("Your profile", `<div class="row row-top">
       <div class="icon-preview" id="pf-preview">${avatarHTML(h.username)}</div>
-      <div style="flex:1">
+      <div class="flex-1">
         <label>Display name <span class="muted">(up to 32 characters; empty shows @${esc(h.username)})</span><input name="name" maxlength="32" value="${esc(me.name || "")}"></label>
         <label>Name colour</label>
-        <div class="row"><input type="color" name="color" value="${esc(me.color || "#7c5cff")}" style="width:60px;padding:2px"><label class="row" style="margin:0"><input type="checkbox" name="nocolor" ${me.color ? "" : "checked"} style="width:auto"> Default colour</label></div>
-        <div class="row" style="margin-top:10px"><button type="button" id="pf-pic">Choose picture…</button><button type="button" class="ghost" id="pf-rm">Remove picture</button></div>
+        <div class="row"><input type="color" name="color" value="${esc(me.color || "#7c5cff")}"><label class="row m-0"><input type="checkbox" name="nocolor" ${me.color ? "" : "checked"} class="w-auto"> Default colour</label></div>
+        <div class="row mt-sm"><button type="button" id="pf-pic">Choose picture…</button><button type="button" class="ghost" id="pf-rm">Remove picture</button></div>
       </div></div>
       <p class="muted">Your profile is sent end-to-end encrypted to the people in your communities; the server can't see it. Others always see your @username beside your display name.</p>
       <div class="set-row"><div class="grow"><b>Your identity</b><br><span class="muted">Fingerprint</span> <code>${esc(state.identity?.fingerprint || "")}</code></div><button type="button" class="ghost" id="pf-phrase">Show recovery phrase</button></div>
@@ -1391,7 +1488,7 @@ async function loadPrefs() {
 function appearanceDialog() {
   ask("Appearance", `<label>Theme<select name="theme">${THEMES.map(([k, l]) => `<option value="${k}" ${state.prefs.theme === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
     <label>Accent colour</label>
-    <div class="row"><input type="color" name="accent" value="${esc(state.prefs.accent || "#7c5cff")}" style="width:60px;padding:2px"><label class="row" style="margin:0"><input type="checkbox" name="noaccent" ${state.prefs.accent ? "" : "checked"} style="width:auto"> Theme's own accent</label></div>
+    <div class="row"><input type="color" name="accent" value="${esc(state.prefs.accent || "#7c5cff")}"><label class="row m-0"><input type="checkbox" name="noaccent" ${state.prefs.accent ? "" : "checked"} class="w-auto"> Theme's own accent</label></div>
     <p class="muted">Saved on this PC.</p>`, "Save", async (f) => {
       const prefs = { theme: String(f.get("theme")), accent: f.get("noaccent") ? "" : String(f.get("accent") || "") };
       await api("/api/prefs", prefs);
@@ -1469,7 +1566,8 @@ function attachmentEl(m) {
   }
   return wrap;
 }
-$("#lightbox").onclick = () => $("#lightbox").classList.add("hidden");
+$("#lightbox").onclick = (e) => { if (e.target === $("#lightbox") || e.target === $("#lightbox-close")) $("#lightbox").classList.add("hidden"); };
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#lightbox").classList.contains("hidden")) $("#lightbox").classList.add("hidden"); });
 
 // ---------- emoji ----------
 const isOnlyEmoji = (t) => /^(\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f|\s){1,24}$/u.test(t) && /\p{Extended_Pictographic}/u.test(t) && [...t.replace(/\s/g, "")].length <= 16;
@@ -1654,20 +1752,27 @@ function tabOverview(sp) {
   const body = $("#set-body");
   const owner = sp.your_role === "owner";
   const canEdit = hasPerm(sp, "manage_community");
-  body.innerHTML = `<div class="row" style="align-items:flex-start;gap:16px">
+  body.innerHTML = `<div class="row row-top">
       <div class="icon-preview">${iconHTML(sp)}</div>
-      <div style="flex:1">
+      <div class="flex-1">
         <label>Name<input id="s-name" maxlength="64" value="${esc(sp.name)}" ${canEdit ? "" : "disabled"}></label>
         <label>Description<textarea id="s-desc" class="desc" maxlength="500" ${canEdit ? "" : "disabled"}>${esc(sp.description || "")}</textarea></label>
       </div></div>
     ${canEdit ? `<div class="s-banner"><span class="cc-banner tone0">${bannerHTML(sp)}</span><div><b>Banner</b><p class="muted">Shown on your community's card on everyone's home page. A wide picture works best (up to 512 KiB).</p>
       <div class="row"><button type="button" class="ghost" id="s-banner">Change banner…</button>${sp.has_banner ? '<button type="button" class="ghost" id="s-banner-rm">Remove banner</button>' : ""}</div></div></div>` : ""}
     ${canEdit ? `<div class="row end"><button type="button" class="ghost" id="s-icon">Change icon…</button>${sp.has_icon ? '<button type="button" class="ghost" id="s-icon-rm">Remove icon</button>' : ""}<button type="button" class="primary" id="s-save">Save</button></div>` : ""}
-    <p class="muted" style="margin-top:18px">Community names, descriptions, icons, banners, channel names and topics are visible to the server. Messages are not.</p>
-    <div class="row end" style="margin-top:18px">
+    <p class="muted mt-md">Community names, descriptions, icons, banners, channel names and topics are visible to the server. Messages are not.</p>
+    <div class="row end mt-md">
       ${owner ? '<button type="button" class="danger" id="s-delete">Delete community…</button>' : '<button type="button" class="danger" id="s-leave">Leave community</button>'}
     </div>`;
   if (canEdit) {
+    const preserveOverview = async (fn) => {
+      const n = $("#s-name")?.value, d = $("#s-desc")?.value;
+      const dirtyN = n !== undefined && n !== sp.name, dirtyD = d !== undefined && d !== (sp.description || "");
+      await after("overview", fn);
+      if (dirtyN && $("#s-name")) $("#s-name").value = n;
+      if (dirtyD && $("#s-desc")) $("#s-desc").value = d;
+    };
     $("#s-save").onclick = () => after("overview", () => manage("PATCH", `/v1/communities/${sp.id}`, { name: $("#s-name").value, description: $("#s-desc").value }));
     $("#s-icon").onclick = () => $("#icon-file").click();
     $("#icon-file").onchange = async (e) => {
@@ -1677,7 +1782,7 @@ function tabOverview(sp) {
       if (f.size > 256 * 1024) return toast("Icons can be at most 256 KiB", true);
       const data = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.readAsDataURL(f); });
       forgetIcon(sp);
-      after("overview", () => api("/api/icon", { server: sp.server, community: sp.id, data }));
+      preserveOverview(() => api("/api/icon", { server: sp.server, community: sp.id, data }));
     };
     $("#s-banner").onclick = () => $("#banner-file").click();
     $("#banner-file").onchange = async (e) => {
@@ -1687,10 +1792,10 @@ function tabOverview(sp) {
       if (f.size > 512 * 1024) return toast("Banners can be at most 512 KiB", true);
       const data = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.readAsDataURL(f); });
       forgetBanner(sp);
-      after("overview", () => api("/api/banner", { server: sp.server, community: sp.id, data }));
+      preserveOverview(() => api("/api/banner", { server: sp.server, community: sp.id, data }));
     };
     const brm = $("#s-banner-rm");
-    if (brm) brm.onclick = () => { forgetBanner(sp); after("overview", () => manage("DELETE", `/v1/communities/${sp.id}/banner`)); };
+    if (brm) brm.onclick = () => { forgetBanner(sp); preserveOverview(() => manage("DELETE", `/v1/communities/${sp.id}/banner`)); };
     const rm = $("#s-icon-rm");
     if (rm) rm.onclick = () => { forgetIcon(sp); after("overview", () => manage("DELETE", `/v1/communities/${sp.id}/icon`)); };
   }
@@ -1764,7 +1869,7 @@ function tabChannels(sp) {
   $("#set-body").innerHTML = catHTML
     + (cats.length ? "<h4>Channels</h4>" : "")
     + chans.map((c, i) => `<div class="set-row" data-ch="${esc(c.id)}">
-      <div class="grow"><input data-f="name" maxlength="64" value="${esc(c.name)}"><input data-f="topic" maxlength="300" placeholder="Topic (optional)" value="${esc(c.topic || "")}" style="margin-top:4px"></div>
+      <div class="grow"><input data-f="name" maxlength="64" value="${esc(c.name)}"><input data-f="topic" maxlength="300" placeholder="Topic (optional)" value="${esc(c.topic || "")}" class="mt-xs"></div>
       <button type="button" data-ch-act="up" ${i ? "" : "disabled"} title="Move up">↑</button>
       <button type="button" data-ch-act="down" ${i < chans.length - 1 ? "" : "disabled"} title="Move down">↓</button>
       <button type="button" data-ch-act="save">Save</button>
@@ -1839,7 +1944,7 @@ function tabRoles(sp) {
       const enabledCount = PERM_LABELS.filter(([k]) => r.permissions?.[k]).length;
       const canEdit = r.name !== "owner" && (r.name !== "admin" || owner);
       return `<div class="set-row" data-role="${esc(r.name)}">
-        <div class="grow"><b ${r.color ? `style="color:${esc(r.color)}"` : ""}>${esc(r.name)}</b> ${r.builtin ? '<small class="muted">(built-in)</small>' : ""}<br><small class="muted">${r.name === "owner" ? "All permissions" : `${enabledCount} of ${PERM_LABELS.length} permissions`}</small></div>
+        <div class="grow"><b ${r.color ? `data-color="${esc(r.color)}"` : ""}>${esc(r.name)}</b> ${r.builtin ? '<small class="muted">(built-in)</small>' : ""}<br><small class="muted">${r.name === "owner" ? "All permissions" : `${enabledCount} of ${PERM_LABELS.length} permissions`}</small></div>
         ${canEdit ? '<button type="button" data-r-act="edit">Edit…</button>' : ""}
         ${!r.builtin ? '<button type="button" class="danger" data-r-act="delete">Delete</button>' : ""}
       </div>`;
@@ -1872,7 +1977,7 @@ function tabMembers(sp) {
     const canAssign = canRoles && !me && m.role !== "owner" && (m.role !== "admin" || owner);
     const canMod = !me && (owner || (m.role !== "owner" && m.role !== "admin"));
     const rc = roleMap.get(m.role)?.color;
-    return `<div class="set-row" data-user="${esc(m.username)}"><div class="grow"><b>${esc(m.username)}</b> ${me ? "<small>(you)</small>" : ""}<br><small><span ${rc ? `style="color:${esc(rc)}"` : ""}>${esc(m.role)}</span> · ${m.devices.length} device${m.devices.length === 1 ? "" : "s"}</small></div>
+    return `<div class="set-row" data-user="${esc(m.username)}"><div class="grow"><b>${esc(m.username)}</b> ${me ? "<small>(you)</small>" : ""}<br><small><span ${rc ? `data-color="${esc(rc)}"` : ""}>${esc(m.role)}</span> · ${m.devices.length} device${m.devices.length === 1 ? "" : "s"}</small></div>
       ${canAssign ? `<select data-m-act="role">${assignable.map((r) => `<option value="${esc(r.name)}" ${m.role === r.name ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select>` : ""}
       ${owner && !me && m.role !== "owner" ? '<button type="button" data-m-act="transfer">Make owner…</button>' : ""}
       ${canMod && canKick ? '<button type="button" data-m-act="kick">Remove</button>' : ""}
@@ -1928,6 +2033,7 @@ async function tabInvites(sp) {
 function ask(title, body, okText, onOk) {
   $("#dlg-title").textContent = title;
   $("#dlg-body").innerHTML = body;
+  applyColors($("#dlg-body"));
   $("#dlg-err").textContent = "";
   $("#dlg-ok").textContent = okText || "OK";
   $("#dlg-ok").classList.toggle("hidden", !onOk);
@@ -2061,6 +2167,7 @@ function renderWizard() {
       catch (e) { $("#wiz-probe").className = "err"; $("#wiz-probe").textContent = e.message; return false; }
     };
     $("#wiz-check").onclick = probe;
+    form.elements.server.addEventListener("input", () => { $("#wiz-probe").textContent = ""; $("#wiz-probe").className = "muted"; });
     form.onsubmit = async (e) => {
       e.preventDefault();
       const f = new FormData(form);
@@ -2124,11 +2231,15 @@ async function inviteDialog() {
       <label>Or invite a friend from Lodestone</label><div class="friends" id="friends"><p class="muted">Loading your friends…</p></div>`, null, null);
   $("#inv-copy").onclick = () => { const i = $("#inv-link"); i.select(); navigator.clipboard?.writeText(i.value).then(() => toast("Link copied"), () => toast("Press Ctrl+C to copy")); };
   const box = $("#friends");
-  try {
-    const { friends } = await api("/api/friends");
-    box.innerHTML = friends.length ? friends.map((f) => `<div class="friend">${f.avatar ? `<img src="${esc(f.avatar)}" alt="">` : ""}<span title="${esc(f.store)}">${esc(f.name)} <small class="muted">${esc(f.store)}</small></span>
+  if (!state.bridge) {
+    box.innerHTML = `<p class="muted">Open Beacon from Lodestone to invite friends directly.</p>`;
+  } else {
+    try {
+      const { friends } = await api("/api/friends");
+      box.innerHTML = friends.length ? friends.map((f) => `<div class="friend">${f.avatar ? `<img src="${esc(f.avatar)}" alt="">` : ""}<span title="${esc(f.store)}">${esc(f.name)} <small class="muted">${esc(f.store)}</small></span>
       <button type="button" data-friend="${esc(f.id)}" data-store="${esc(f.store)}">Invite</button></div>`).join("") : '<p class="muted">No friends found in Lodestone.</p>';
-  } catch (e) { box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+    } catch (e) { box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+  }
   // Step 1: make the invite and show the message. Step 2 (a click): copy it, then open their chat.
   // Stores' chats can't be filled in by other apps, so you paste it there yourself.
   box.onclick = async (e) => {
@@ -2167,12 +2278,21 @@ function channelDialog(opts = {}) {
     ${readFields(sp, null)}`, "Create", async (f) => {
     const kind = f.get("kind");
     const priv = f.get("read") === "some";
-    const r = await api("/api/channels", { server: sp.server, community: sp.id, name: f.get("name"), kind, private: priv, share_history: f.get("share_history") === "on", access: priv ? f.getAll("who") : [] });
+    const r = await api("/api/channels", { server: sp.server, community: sp.id, name: f.get("name"), kind, private: priv, share_history: !isCallKind(kind) && f.get("share_history") === "on", access: priv ? f.getAll("who") : [] });
     const place = under ? { parent: under.id } : f.get("category") ? { category: f.get("category") } : null;
     if (place) await manage("PATCH", `/v1/channels/${r.channel}`, place);
-    if (kind !== "voice") state.sel.channel = r.channel;
+    if (!isCallKind(kind)) state.sel.channel = r.channel;
     await loadState();
   });
+  const kindSel = $("#dlg select[name='kind']");
+  const syncKindUI = () => {
+    const isCall = isCallKind(kindSel?.value);
+    const sh = $("#dlg input[name='share_history']")?.closest(".check");
+    if (sh) sh.classList.toggle("hidden", isCall);
+    const shNote = sh?.nextElementSibling;
+    if (shNote?.classList.contains("muted")) shNote.classList.toggle("hidden", isCall);
+  };
+  if (kindSel) { kindSel.onchange = syncKindUI; syncKindUI(); }
 }
 
 document.addEventListener("click", (e) => {
@@ -2251,11 +2371,24 @@ async function listen() {
 // ---------- calls ----------
 // One call at a time. The call's sound runs in the Beacon program, not in this page; the page shows who's
 // there and who's speaking, and holds push-to-talk while it has focus.
-const voice = { call: null, audio: null, timer: null, busy: false, ptt: false, view: false, camsOn: false, lastSpeaker: "" };
+const voice = { call: null, audio: null, timer: null, busy: false, ptt: false, view: false, camsOn: false, lastSpeaker: "", askedSync: "" };
 async function pollVoice() {
   try {
     const v = await api("/api/voice");
     voice.call = v.call; voice.audio = v.audio;
+    if (!v.call) {
+      voice.askedSync = "";
+    } else if (v.call.connected && voice.askedSync !== v.call.channel && !callApp.kind) {
+      const ch = v.call.channel;
+      voice.askedSync = ch;
+      const ask = () => {
+        if (voice.call?.channel !== ch || callApp.kind) return;
+        sendCallApp({ app: "jellyfin", action: "ask-sync" });
+        sendCallApp({ app: "youtube", action: "ask-sync" });
+      };
+      ask();
+      setTimeout(ask, 1500);
+    }
   } catch { voice.call = null; }
   renderVoice();
   renderStage();
@@ -2292,8 +2425,8 @@ function renderVoice() {
       <button type="button" data-call="mute" class="${call.muted ? "active" : ""}" title="${call.muted ? "Unmute" : "Mute"}">${ic(call.muted ? "mic-off" : "mic")}</button>
       <button type="button" data-call="deafen" class="${call.deafened ? "active" : ""}" title="${call.deafened ? "Undeafen" : "Deafen (hear no one, and mute)"}">${ic(call.deafened ? "headphones-off" : "headphones")}</button>
       <button type="button" data-call="camera" class="${call.camera ? "active share-on" : ""}" title="${call.camera ? "Turn your camera off" : "Turn your camera on"}">${ic(call.camera ? "camera" : "camera-off")}</button>
-      <button type="button" data-call="share" class="${call.sharing ? "active share-on" : ""}" title="${call.sharing ? "Stop sharing your screen" : "Share your screen"}">${ic("screen")}</button>
-      <button type="button" data-call="apps" class="${callApp.kind ? "active share-on" : ""}" title="Call apps (YouTube, Jellyfin, Play Together)">${ic("tv")}</button>
+      ${call.rehearsal ? "" : `<button type="button" data-call="share" class="${call.sharing ? "active share-on" : ""}" title="${call.sharing ? "Stop sharing your screen" : "Share your screen"}">${ic("screen")}</button>
+      <button type="button" data-call="apps" class="${callApp.kind ? "active share-on" : ""}" title="Call apps (YouTube, Jellyfin, Play Together)">${ic("tv")}</button>`}
       <button type="button" data-call="sound" title="Sound and sharing settings">${ic("settings")}</button>
       <button type="button" data-call="leave" class="leave" title="Leave the call">${ic("call-end")}</button>
     </div></div>`);
@@ -2303,6 +2436,7 @@ function setHTML(el, html) {
   if (el._html === html) return;
   el._html = html;
   el.innerHTML = html;
+  applyColors(el);
 }
 async function joinVoice(id) {
   const { sp } = current();
@@ -2402,7 +2536,7 @@ function pickScreen(sources, prefer) {
           </select>
         </label>
         <div>
-          <label style="margin:0">Stream quality</label>
+          <label class="m-0">Stream quality</label>
           <div class="share-pills" id="share-qual">
             <button type="button" data-q="720p" class="${selectedQuality === "720p" ? "on" : ""}">720p 30</button>
             <button type="button" data-q="1080p" class="${selectedQuality === "1080p" ? "on" : ""}">1080p 30</button>
@@ -2500,11 +2634,8 @@ function pickScreen(sources, prefer) {
 
     renderCards();
     renderAudioSelect([]);
-    Promise.all([
-      api("/api/voice/sound-apps").catch(() => ({ apps: [] })),
-      api("/api/voice/devices").catch(() => ({ devices: [] })),
-    ]).then(([aRes, dRes]) => {
-      apps = aRes.apps || [];
+    api("/api/voice/devices").catch(() => ({ devices: [], apps: [] })).then((dRes) => {
+      apps = dRes.apps || [];
       renderAudioSelect(dRes.devices || []);
       renderCards();
     });
@@ -2826,9 +2957,9 @@ function youtubeSignInDialog(cfg, returnToPicker) {
   const hasBridge = !!cfg?.has_bridge;
   const browsers = ["firefox", "chrome", "chromium", "brave", "edge", "vivaldi", "opera"];
   ask("YouTube sign-in (optional)", `
-    <p class="muted" style="margin-top:0">Signing in helps when YouTube blocks unauthenticated streams or for age-restricted videos. Credentials stay on your device only.</p>
+    <p class="muted m-0">Signing in helps when YouTube blocks unauthenticated streams or for age-restricted videos. Credentials stay on your device only.</p>
     ${hasBridge ? `
-      <div class="row" style="margin-bottom:12px">
+      <div class="row mb-md">
         <button type="button" class="primary" id="yt-use-window">Sign in with YouTube</button>
         <small class="muted">Opens YouTube's sign-in page</small>
       </div>
@@ -2837,7 +2968,7 @@ function youtubeSignInDialog(cfg, returnToPicker) {
       <label>Or use cookies from your browser
         <select id="yt-browser">${browsers.map((b) => `<option value="${b}">${b[0].toUpperCase() + b.slice(1)}</option>`).join("")}</select>
       </label>
-      <div class="row" style="margin-bottom:12px"><button type="button" class="ghost" id="yt-use-browser">Use browser cookies</button></div>
+      <div class="row mb-md"><button type="button" class="ghost" id="yt-use-browser">Use browser cookies</button></div>
     ` : (!hasBridge ? '<p class="muted">Install <code>yt-dlp</code> to use browser cookies automatically, or paste a Cookie header below.</p>' : "")}
     <label>Or paste YouTube <code>Cookie</code> header
       <input id="yt-cookie" type="password" placeholder="SAPISID=...; SID=...; ...">
@@ -2888,11 +3019,11 @@ function youtubePickerDialog(queueOnly) {
   const me = myCallUsername();
   const isHost = !callApp.kind || callApp.host === me;
   ask(queueOnly ? "Add YouTube video to queue" : "YouTube Watch Together", `
-    <div id="yt-auth-row" class="row" style="margin-bottom:8px;justify-content:space-between;align-items:center">
+    <div id="yt-auth-row" class="row row-between mb-sm">
       <small id="yt-auth-status" class="muted">Checking YouTube account…</small>
-      <button type="button" class="ghost" id="yt-auth-btn" style="display:none">Sign in</button>
+      <button type="button" class="ghost hidden" id="yt-auth-btn">Sign in</button>
     </div>
-    <div class="row" style="margin-bottom:8px">
+    <div class="row mb-sm">
       <input id="yt-q" class="grow" placeholder="Search YouTube or paste a video link…">
       <button type="button" class="primary" id="yt-go">Search</button>
     </div>
@@ -2901,7 +3032,7 @@ function youtubePickerDialog(queueOnly) {
   api("/api/youtube/config").then((cfg) => {
     const st = $("#yt-auth-status"), btn = $("#yt-auth-btn");
     if (!st || !btn) return;
-    btn.style.display = "";
+    btn.classList.remove("hidden");
     if (cfg.signed_in) {
       st.textContent = cfg.mode === "browser" ? `Using ${cfg.browser} YouTube cookies` : "Signed in to YouTube";
       btn.textContent = "Sign out";
@@ -3135,6 +3266,15 @@ function mountCallAppStage() {
     const vid = $("#yt-video");
     const playBtn = $("#yt-play");
     callApp.ytIframeState = { playing: callApp.playing, time: callApp.time || 0, ready: false };
+    if (vid) {
+      vid.onloadedmetadata = () => {
+        if ((callApp.time || 0) > 1 && isFinite(vid.duration) && callApp.time < vid.duration) {
+          vid.currentTime = callApp.time;
+        }
+        if (callApp.playing) vid.play().catch(() => {});
+        else vid.pause();
+      };
+    }
     bindVideoPlayback(vid, playBtn, () => {
       const wrap = box.querySelector(".app-video-wrap");
       if (wrap) {
@@ -3336,9 +3476,11 @@ function handleCallApp(d) {
     const vid = $("#yt-video");
     const iframe = $("#yt-iframe");
     if (!callApp.hidden && vid) {
-      if (callApp.playing && vid.paused) vid.play().catch(() => {});
-      if (!callApp.playing && !vid.paused) vid.pause();
-      if (Math.abs(vid.currentTime - callApp.time) > 1.8) vid.currentTime = callApp.time;
+      if (vid.readyState >= 1) {
+        if (callApp.playing && vid.paused) vid.play().catch(() => {});
+        if (!callApp.playing && !vid.paused) vid.pause();
+        if (Math.abs(vid.currentTime - callApp.time) > 1.0) vid.currentTime = callApp.time;
+      }
     } else if (!callApp.hidden && iframe) {
       const st = callApp.ytIframeState || {};
       if (callApp.playing && st.playing === false) ytIframeCmd(iframe, "playVideo");
@@ -3406,12 +3548,12 @@ async function jellyfinDialog() {
     return;
   }
   ask("Jellyfin Watch Together", `
-    <div class="row" style="margin-bottom:8px">
+    <div class="row mb-sm">
       <span class="grow muted">Signed in as <b>${esc(cfg.username)}</b> on ${esc(cfg.url)}</span>
       <button type="button" class="ghost" id="jf-logout">Sign out</button>
     </div>
     <div id="jf-tabs" class="jf-tabs"></div>
-    <div class="row" style="margin-bottom:8px"><input id="jf-search" placeholder="Search movies, shows & episodes…" class="grow"><button type="button" class="ghost" id="jf-go">Search</button></div>
+    <div class="row mb-sm"><input id="jf-search" placeholder="Search movies, shows & episodes…" class="grow"><button type="button" class="ghost" id="jf-go">Search</button></div>
     <div id="jf-crumbs" class="jf-crumbs hidden"></div>
     <div id="jf-list" class="jf-grid"><p class="muted">Loading library…</p></div>
   `, null);
@@ -3477,7 +3619,13 @@ async function jellyfinDialog() {
         const title = it.series ? `${it.series} — ${it.name}` : it.name;
         const tracks = it.audio_tracks || [];
         const isEnglish = (t) => /^(eng|en|english)$/i.test(t.language || "") || /\benglish\b/i.test(t.title || "");
-        const defAudio = tracks.find(isEnglish)?.index ?? tracks.find((t) => t.default)?.index ?? tracks[0]?.index ?? -1;
+        const isStereoAac = (t) => /\b(aac|stereo|2\.0)\b/i.test(t.title || "") && !/\b(5\.1|7\.1|eac3|e-ac-3|ac3|dts|truehd)\b/i.test(t.title || "");
+        const defAudio = tracks.find((t) => isEnglish(t) && isStereoAac(t))?.index
+          ?? tracks.find((t) => t.default && isStereoAac(t))?.index
+          ?? tracks.find(isStereoAac)?.index
+          ?? tracks.find(isEnglish)?.index
+          ?? tracks.find((t) => t.default)?.index
+          ?? tracks[0]?.index ?? -1;
         const jfItem = { url: r.url, token: r.token, id: it.id, source: it.source, title, duration: it.duration || 0, subtitles: it.subtitles || [], audio_tracks: tracks, audioIndex: defAudio };
         Object.assign(callApp, { kind: "jellyfin", host: me, id: it.id, title, playing: true, time: 0, updatedAt: Date.now(), joined: true, hidden: false, jfItem, jfSubIndex: -1 });
         voice.view = true;
@@ -3557,7 +3705,8 @@ function mountJellyfinStage(box, isHost, me) {
   const audioIdx = it.audioIndex ?? -1;
   const qs = `url=${encodeURIComponent(it.url)}&item=${encodeURIComponent(it.id)}&source=${encodeURIComponent(it.source)}&token=${encodeURIComponent(it.token)}&audio=${encodeURIComponent(audioIdx)}&t=${encodeURIComponent(TOKEN)}`;
   callApp.jfStreamOffset = Math.max(0, Math.floor(callApp.time || 0));
-  const streamUrl = (startSec) => `/api/jellyfin/stream?${qs}${startSec >= 1 ? `&start=${Math.floor(startSec)}` : ""}`;
+  const newJfSid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const streamUrl = (startSec) => `/api/jellyfin/stream?${qs}&sid=${encodeURIComponent(newJfSid())}${startSec >= 1 ? `&start=${Math.floor(startSec)}` : ""}`;
   const audioOpts = (it.audio_tracks || []).map((a) => `<option value="${a.index}" ${audioIdx === a.index ? "selected" : ""}>Audio: ${esc(a.title)}</option>`).join("");
   const subOpts = `<option value="-1">Subtitles: Off</option>` + (it.subtitles || []).map((s) => `<option value="${s.index}" ${callApp.jfSubIndex === s.index ? "selected" : ""}>${esc(s.title)}</option>`).join("");
   box.innerHTML = `
@@ -3572,8 +3721,29 @@ function mountJellyfinStage(box, isHost, me) {
       ${isHost && audioOpts ? `<select id="jf-audio" title="Audio track (for everyone)">${audioOpts}</select>` : ""}
       <select id="jf-sub" title="Your subtitles">${subOpts}</select>
     </div>
-    <div class="app-video-wrap"><video id="jf-video" src="${streamUrl(callApp.jfStreamOffset)}" playsinline ${callApp.playing ? "autoplay" : ""}></video>${videoOverlayHTML("jf", isHost, it.duration)}</div>`;
+    <div class="app-video-wrap"><video id="jf-video" src="${streamUrl(callApp.jfStreamOffset)}" playsinline ${callApp.playing ? "autoplay" : ""}></video><div class="vid-buffering" id="jf-buf">Buffering stream…</div>${videoOverlayHTML("jf", isHost, it.duration)}</div>`;
   const vid = $("#jf-video");
+  const bufEl = $("#jf-buf");
+  const setBuf = (on) => { if (bufEl) bufEl.classList.toggle("hidden", !on); };
+  vid.addEventListener("loadstart", () => setBuf(true));
+  vid.addEventListener("waiting", () => setBuf(true));
+  vid.addEventListener("canplay", () => setBuf(false));
+  vid.addEventListener("playing", () => setBuf(false));
+  vid.addEventListener("pause", () => setBuf(false));
+  vid.addEventListener("error", () => {
+    setBuf(false);
+    if (!isHost || vid._jfAudioFallbackTried) return;
+    const tracks = it.audio_tracks || [];
+    const alt = tracks.find((t) => t.index !== it.audioIndex && /\b(aac|stereo|2\.0)\b/i.test(t.title || ""))
+      || tracks.find((t) => t.index !== it.audioIndex && t.default)
+      || tracks.find((t) => t.index !== it.audioIndex);
+    if (!alt) return;
+    vid._jfAudioFallbackTried = true;
+    it.audioIndex = alt.index;
+    toast(`Switched audio track to ${alt.title} for playback`, false);
+    sendCallApp({ app: "jellyfin", action: "start", host: me, item: it, playing: callApp.playing, time: callApp.time });
+    mountJellyfinStage(box, true, me);
+  });
   const playBtn = $("#jf-play");
   bindVideoPlayback(vid, playBtn);
 
@@ -3608,23 +3778,69 @@ function mountJellyfinStage(box, isHost, me) {
     } catch {}
   };
 
+  const applyPendingSeek = () => {
+    const target = vid._jfPendingSeek;
+    if (target == null || !vid.isConnected || vid.readyState < 1) return;
+    const rel = Math.max(0, target - (callApp.jfStreamOffset || 0));
+    if (rel < 0.25) {
+      vid._jfPendingSeek = null;
+      return;
+    }
+    if (isFinite(vid.duration) && rel >= vid.duration) {
+      vid._jfPendingSeek = null;
+      return;
+    }
+    const seekable = vid.seekable && vid.seekable.length > 0
+      && rel >= vid.seekable.start(0) && rel <= vid.seekable.end(vid.seekable.length - 1);
+    if (!seekable) {
+      if (vid.readyState >= 3) vid._jfPendingSeek = null;
+      return;
+    }
+    if (Math.abs((vid.currentTime || 0) - rel) > 0.75) {
+      try { vid.currentTime = rel; } catch {}
+    }
+    if (Math.abs((vid.currentTime || 0) - rel) <= 1.5) vid._jfPendingSeek = null;
+  };
+  vid.addEventListener("loadeddata", applyPendingSeek);
+  vid.addEventListener("canplay", applyPendingSeek);
+  vid.addEventListener("progress", applyPendingSeek);
+  vid.addEventListener("seeked", () => {
+    if (vid._jfPendingSeek == null) return;
+    const rel = Math.max(0, vid._jfPendingSeek - (callApp.jfStreamOffset || 0));
+    if (Math.abs((vid.currentTime || 0) - rel) <= 1.5) vid._jfPendingSeek = null;
+  });
+
   vid.onloadedmetadata = () => {
-    if (callApp.jfStreamOffset > 0 && isFinite(vid.duration) && it.duration > 0 && vid.duration >= it.duration - 5) {
-      // Server ignored StartTimeTicks and served the full file from 0:00; seek client-side instead.
-      const target = callApp.time || callApp.jfStreamOffset;
+    const target = callApp.time || callApp.jfStreamOffset;
+    const canFullSeek = callApp.jfStreamOffset > 0 && isFinite(vid.duration) && it.duration > 0
+      && vid.duration >= it.duration - 5
+      && vid.seekable && vid.seekable.length > 0
+      && target <= vid.seekable.end(vid.seekable.length - 1);
+    if (canFullSeek) {
+      // Server ignored StartTimeTicks and served a seekable full file from 0:00; seek client-side instead.
       callApp.jfStreamOffset = 0;
-      if (target > 0 && target < vid.duration) vid.currentTime = target;
+      vid._jfLoadingUntil = Date.now() + 4500;
+      if (target > 0 && target < vid.duration) {
+        vid._jfPendingSeek = target;
+        applyPendingSeek();
+      }
       if (callApp.jfSubIndex >= 0) applySub(callApp.jfSubIndex);
+    } else if ((callApp.time || 0) > 1.2 && Math.abs((callApp.time || 0) - (callApp.jfStreamOffset || 0)) > 1.2) {
+      vid._jfPendingSeek = callApp.time;
+      applyPendingSeek();
     }
     if (callApp.playing) vid.play().catch(() => {});
+    else vid.pause();
   };
 
   const seekJellyfin = (targetSec) => {
     const t = Math.max(0, Number(targetSec) || 0);
+    vid._jfSeekTarget = t;
     const rel = t - (callApp.jfStreamOffset || 0);
     const canNative = isFinite(vid.duration) && vid.seekable && vid.seekable.length > 0
       && rel >= vid.seekable.start(0) && rel <= vid.seekable.end(vid.seekable.length - 1);
     if (canNative) {
+      vid._jfPendingSeek = null;
       vid.currentTime = rel;
       return;
     }
@@ -3632,11 +3848,20 @@ function mountJellyfinStage(box, isHost, me) {
     callApp.playing = wasPlaying;
     callApp.jfStreamOffset = Math.floor(t);
     callApp.time = callApp.jfStreamOffset;
+    vid._jfPendingSeek = t;
+    vid._jfSeekingReload = true;
+    vid._jfLoadingUntil = Date.now() + 12000;
     vid.src = streamUrl(callApp.jfStreamOffset);
     vid.load();
     if (callApp.jfSubIndex >= 0) applySub(callApp.jfSubIndex);
   };
+  vid.addEventListener("canplay", () => {
+    vid._jfSeekingReload = false;
+    vid._jfLoadingUntil = Math.max(vid._jfLoadingUntil || 0, Date.now() + 4000);
+  });
+  vid._jfLoadingUntil = Date.now() + 12000;
   vid._jfSeekTo = seekJellyfin;
+  vid._jfApplyPendingSeek = applyPendingSeek;
   if (callApp.jfSubIndex >= 0) applySub(callApp.jfSubIndex);
   $("#jf-sub").onchange = (e) => applySub(Number(e.target.value));
   const audioSel = $("#jf-audio");
@@ -3659,7 +3884,7 @@ function mountJellyfinStage(box, isHost, me) {
   };
 
   bindSeekBar(vid, $("#jf-seek"), $("#jf-time"), $("#jf-dur"), isHost, (t) => {
-    sendCallApp({ app: "jellyfin", action: "sync", host: me, playing: callApp.playing || !vid.paused, time: t });
+    sendCallApp({ app: "jellyfin", action: "sync", host: me, playing: callApp.playing || !vid.paused, time: t, seek: true });
   }, {
     duration: it.duration || 0,
     getOffset: () => callApp.jfStreamOffset || 0,
@@ -3669,14 +3894,15 @@ function mountJellyfinStage(box, isHost, me) {
   if (isHost) {
     const sendJfSync = () => {
       if (callApp.kind !== "jellyfin" || callApp.host !== me || !vid.isConnected) return;
-      callApp.playing = !vid.paused;
+      if (!vid._jfSeekingReload && vid.readyState >= 3) callApp.playing = !vid.paused;
       const cur = (callApp.jfStreamOffset || 0) + (vid.currentTime || 0);
       callApp.time = cur;
       setPlayBtn(playBtn, callApp.playing);
       sendCallApp({ app: "jellyfin", action: "sync", host: me, playing: callApp.playing, time: cur });
     };
     vid.addEventListener("play", sendJfSync);
-    vid.addEventListener("pause", sendJfSync);
+    vid.addEventListener("playing", () => { vid._jfSeekingReload = false; sendJfSync(); });
+    vid.addEventListener("pause", () => { if (!vid._jfSeekingReload) sendJfSync(); });
     const togglePlay = () => {
       if (vid.paused) vid.play().catch(() => {}); else vid.pause();
     };
@@ -3694,7 +3920,7 @@ function mountJellyfinStage(box, isHost, me) {
       if (callApp.kind !== "jellyfin" || callApp.host !== me || !vid.isConnected) return clearInterval(ytTimer);
       const cur = (callApp.jfStreamOffset || 0) + (vid.currentTime || 0);
       callApp.time = cur;
-      callApp.playing = !vid.paused;
+      if (!vid._jfSeekingReload && vid.readyState >= 3) callApp.playing = !vid.paused;
       sendCallApp({ app: "jellyfin", action: "sync", host: me, playing: callApp.playing, time: cur });
     }, 2000);
   } else {
@@ -3728,12 +3954,39 @@ function handleJellyfinApp(d, me) {
   if (!callApp.joined) return;
   const vid = $("#jf-video");
   if (!vid) return;
+  if (d.seek && Math.abs(callApp.time - (vid._jfSeekTarget ?? ((callApp.jfStreamOffset || 0) + (vid.currentTime || 0)))) > 2.0) {
+    if (vid.playbackRate !== 1) vid.playbackRate = 1;
+    if (vid._jfSeekTo) vid._jfSeekTo(callApp.time);
+    return;
+  }
+  if (vid.readyState < 1) return;
   if (callApp.playing && vid.paused) vid.play().catch(() => {});
   if (!callApp.playing && !vid.paused) vid.pause();
+  if (vid._jfPendingSeek != null) {
+    vid._jfPendingSeek = callApp.time;
+    if (!vid.seeking) vid._jfApplyPendingSeek?.();
+    return;
+  }
   const actual = (callApp.jfStreamOffset || 0) + (vid.currentTime || 0);
-  if (Math.abs(actual - callApp.time) > 2.5) {
+  const drift = callApp.time - actual;
+  if (Math.abs(drift) <= 1.2) {
+    if (vid.playbackRate !== 1) vid.playbackRate = 1;
+    return;
+  }
+  const rel = callApp.time - (callApp.jfStreamOffset || 0);
+  const canNative = isFinite(vid.duration) && vid.seekable && vid.seekable.length > 0
+    && rel >= vid.seekable.start(0) && rel <= vid.seekable.end(vid.seekable.length - 1);
+  if (canNative) {
+    if (vid.playbackRate !== 1) vid.playbackRate = 1;
+    vid.currentTime = rel;
+  } else if ((drift < -6.0 || Math.abs(drift) > 15.0) && vid.readyState >= 3 && Date.now() > (vid._jfLoadingUntil || 0)) {
+    if (vid.playbackRate !== 1) vid.playbackRate = 1;
     if (vid._jfSeekTo) vid._jfSeekTo(callApp.time);
     else vid.currentTime = callApp.time;
+  } else if (callApp.playing && drift > 1.2 && drift <= 15.0) {
+    vid.playbackRate = drift > 3.0 ? 1.5 : 1.15;
+  } else if (callApp.playing && drift < -1.2 && drift >= -6.0) {
+    vid.playbackRate = 0.85;
   }
 }
 let emuTimer = null;
@@ -3742,6 +3995,14 @@ const emuKeysDown = new Set();
 async function emuPickerDialog() {
   if (!voice.call) return toast("Join a voice channel first", true);
   let data;
+  if (!state.bridge) {
+    ask("Play Together (Emulator)", `
+      <p class="muted">Open Beacon from Lodestone to browse your emulator library directly, or share an already-running emulator window below to enable remote controllers (P2–P4).</p>
+    `, "Share game window", async () => {
+      await startPlayTogether("Emulator");
+    });
+    return;
+  }
   try {
     data = await api("/api/emu/library");
   } catch (e) {
@@ -3760,7 +4021,7 @@ async function emuPickerDialog() {
   }
   ask("Play Together — pick a system", `
     <label>System<select id="emu-sys">${systems.map((s, i) => `<option value="${i}">${esc(s.name)} (${s.games.length})</option>`).join("")}</select></label>
-    <div id="emu-games" class="app-cards" style="max-height:300px;overflow-y:auto"></div>
+    <div id="emu-games" class="app-cards scroll-list"></div>
   `, null);
   const renderGames = (idx) => {
     const sys = systems[idx] || systems[0];
@@ -4098,6 +4359,90 @@ function renderStagePeople(stage, call, cams, screens, appActive, who) {
   }
 }
 
+const rehStats = { rtt: [], jit: [], db: [], peak: -100, clipAt: 0 };
+function updateRehearsalStats(stage, call) {
+  const box = stage.querySelector("#rehearsal-stats");
+  if (!box) return;
+  if (!call?.rehearsal) {
+    box.classList.add("hidden");
+    rehStats.rtt.length = 0; rehStats.jit.length = 0; rehStats.db.length = 0;
+    return;
+  }
+  box.classList.remove("hidden");
+  if (box.dataset.init !== "1") {
+    box.dataset.init = "1";
+    box.innerHTML = `
+      <div class="reh-card">
+        <div class="reh-head"><b>Input Level &amp; Clipping</b><span id="reh-db" class="muted">-100.0 dBFS</span><span id="reh-clip" class="reh-clip hidden">CLIP!</span></div>
+        <canvas id="reh-meter" width="320" height="20"></canvas>
+        <canvas id="reh-db-graph" width="320" height="44"></canvas>
+      </div>
+      <div class="reh-card">
+        <div class="reh-head"><b>Latency &amp; Jitter</b><span id="reh-lat-lbl" class="muted">Measuring…</span></div>
+        <canvas id="reh-graph" width="320" height="64"></canvas>
+        <div class="reh-legend"><span class="reh-dot-rtt">● RTT (ms)</span><span class="reh-dot-jit">● Jitter (ms)</span></div>
+      </div>`;
+  }
+  const db = Math.max(-60, Math.min(0, (voice.audio?.mic_db ?? -1000) / 10));
+  const now = Date.now();
+  if (db >= -1.5) rehStats.clipAt = now;
+  rehStats.peak = Math.max(db, rehStats.peak - 0.6);
+  rehStats.db.push(db);
+  if (rehStats.db.length > 60) rehStats.db.shift();
+  const dbEl = box.querySelector("#reh-db"), clipEl = box.querySelector("#reh-clip");
+  if (dbEl) dbEl.textContent = db <= -59.5 ? "-∞ dBFS" : `${db.toFixed(1)} dBFS`;
+  if (clipEl) clipEl.classList.toggle("hidden", now - rehStats.clipAt > 1500);
+
+  const mc = box.querySelector("#reh-meter");
+  if (mc) {
+    const g = mc.getContext("2d"), w = mc.width, h = mc.height;
+    g.clearRect(0, 0, w, h);
+    const pct = Math.max(0, Math.min(1, (db + 60) / 60));
+    const grad = g.createLinearGradient(0, 0, w, 0);
+    grad.addColorStop(0, "#22c55e"); grad.addColorStop(0.75, "#f59e0b"); grad.addColorStop(0.95, "#ef4444");
+    g.fillStyle = grad; g.fillRect(0, 2, w * pct, h - 4);
+    const peakX = Math.max(0, Math.min(w - 2, w * ((rehStats.peak + 60) / 60)));
+    g.fillStyle = rehStats.peak >= -1.5 ? "#ef4444" : "#ffffff"; g.fillRect(peakX, 0, 2, h);
+  }
+  const dc = box.querySelector("#reh-db-graph");
+  if (dc) {
+    const g = dc.getContext("2d"), w = dc.width, h = dc.height;
+    g.clearRect(0, 0, w, h);
+    g.strokeStyle = "#22c55e"; g.lineWidth = 1.5; g.beginPath();
+    rehStats.db.forEach((v, i) => {
+      const x = rehStats.db.length > 1 ? (i / (rehStats.db.length - 1)) * w : w;
+      const y = h - 2 - ((v + 60) / 60) * (h - 4);
+      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    });
+    g.stroke();
+  }
+
+  if (call.rtt_ms >= 0) {
+    rehStats.rtt.push(call.rtt_ms);
+    rehStats.jit.push(Math.max(0, call.jitter_ms ?? 0));
+    if (rehStats.rtt.length > 60) { rehStats.rtt.shift(); rehStats.jit.shift(); }
+    const lbl = box.querySelector("#reh-lat-lbl");
+    if (lbl) lbl.textContent = `${call.rtt_ms} ms · ±${Math.max(0, call.jitter_ms ?? 0)} ms`;
+  }
+  const gc = box.querySelector("#reh-graph");
+  if (gc && rehStats.rtt.length) {
+    const g = gc.getContext("2d"), w = gc.width, h = gc.height;
+    g.clearRect(0, 0, w, h);
+    const maxV = Math.max(20, ...rehStats.rtt, ...rehStats.jit);
+    const drawLine = (arr, color) => {
+      g.strokeStyle = color; g.lineWidth = 1.8; g.beginPath();
+      arr.forEach((v, i) => {
+        const x = arr.length > 1 ? (i / (arr.length - 1)) * w : w;
+        const y = h - 4 - (v / maxV) * (h - 8);
+        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      });
+      g.stroke();
+    };
+    drawLine(rehStats.rtt, "#5fd4ff");
+    drawLine(rehStats.jit, "#f59e0b");
+  }
+}
+
 function renderStage() {
   const stage = $("#stage");
   const call = voice.call;
@@ -4105,6 +4450,13 @@ function renderStage() {
     voice.lastSpeaker = "";
     if (callApp.kind) resetCallApp();
   } else {
+    if (call.connected && callApp.kind && callApp.host && callApp.host !== myCallUsername()
+      && call.participants.length > 0 && !call.participants.some((p) => p.username === callApp.host)) {
+      const hostName = profileOf(callApp.host).name || callApp.host;
+      const appTitle = callAppTitle();
+      resetCallApp();
+      toast(`${hostName} left the call — ended ${appTitle}`, false);
+    }
     const talker = call.participants.find((p) => !p.me && p.speaking) || call.participants.find((p) => p.speaking);
     if (talker) voice.lastSpeaker = talker.username;
     else if (!call.participants.some((p) => p.username === voice.lastSpeaker)) {
@@ -4144,6 +4496,7 @@ function renderStage() {
       <div id="call-app-stage" class="hidden"></div>
       <div class="stage-grid-wrap hidden"></div>
       <div class="stage-people"></div>
+      <div class="rehearsal-stats hidden" id="rehearsal-stats"></div>
       <div class="stage-controls"></div>
       <button type="button" class="stage-restore-ctrls hidden" id="stage-restore-ctrls" title="Show controls">Show controls</button>
       <div class="pip-overlay" id="pip-overlay">
@@ -4194,7 +4547,8 @@ function renderStage() {
 
   const ch = communities().find((x) => x.server === call.server)?.channels.find((c) => c.id === call.channel);
   const person = (slot) => call.participants.find((x) => x.slot === slot);
-  setHTML(stage.querySelector(".stage-head"), `<b>${ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock">${ic("lock")} end-to-end encrypted</span><span class="grow"></span>
+  const lat = call.rtt_ms >= 0 ? `<span class="lock" id="call-rtt" title="End-to-end encrypted round-trip latency / jitter">⚡ ${call.rtt_ms} ms${call.jitter_ms >= 0 ? ` (±${call.jitter_ms} ms)` : ""}</span>` : "";
+  setHTML(stage.querySelector(".stage-head"), `<b>${call.rehearsal ? ic("drum") : ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock">${ic("lock")} end-to-end encrypted</span>${call.rehearsal ? `<span class="lock" title="5 ms Opus frames, no voice gate/DSP, minimal jitter buffer">${ic("drum")} ultra-low-latency · audio priority</span>` : ""}${lat}<span class="grow"></span>
     ${callApp.kind && callApp.joined && callApp.hidden ? '<button type="button" class="ghost" id="show-call-app">Show ' + esc(callAppTitle()) + '</button>' : ""}
     <button type="button" class="ghost" data-stage="close" title="Back to the chat (you stay in the call)">Back to chat</button>`);
   const showBtn = $("#show-call-app");
@@ -4216,14 +4570,15 @@ function renderStage() {
     }).join("")}</div>` : "";
   }
   renderStagePeople(stage, call, cams, screens, appActive, who);
+  updateRehearsalStats(stage, call);
   updateShareBanner();
   // The call's controls, under the tiles (same buttons as the sidebar's call bar).
   setHTML(stage.querySelector(".stage-controls"), `
     <button type="button" data-call="mute" class="${call.muted ? "active" : ""}" title="${call.muted ? "Unmute" : "Mute"}">${ic(call.muted ? "mic-off" : "mic")}<small>${call.muted ? "Unmute" : "Mute"}</small></button>
     <button type="button" data-call="deafen" class="${call.deafened ? "active" : ""}" title="${call.deafened ? "Undeafen" : "Deafen"}">${ic(call.deafened ? "headphones-off" : "headphones")}<small>${call.deafened ? "Undeafen" : "Deafen"}</small></button>
     <button type="button" data-call="camera" class="${call.camera ? "active share-on" : ""}">${ic(call.camera ? "camera" : "camera-off")}<small>${call.camera ? "Camera off" : "Camera"}</small></button>
-    <button type="button" data-call="share" class="${call.sharing ? "active share-on" : ""}">${ic("screen")}<small>${call.sharing ? "Stop sharing" : "Share"}</small></button>
-    <button type="button" data-call="apps" class="${callApp.kind ? "active share-on" : ""}">${ic("tv")}<small>Apps</small></button>
+    ${call.rehearsal ? "" : `<button type="button" data-call="share" class="${call.sharing ? "active share-on" : ""}">${ic("screen")}<small>${call.sharing ? "Stop sharing" : "Share"}</small></button>
+    <button type="button" data-call="apps" class="${callApp.kind ? "active share-on" : ""}">${ic("tv")}<small>Apps</small></button>`}
     <button type="button" data-call="sound">${ic("settings")}<small>Settings</small></button>
     <button type="button" data-call="leave" class="leave">${ic("call-end")}<small>Leave</small></button>`);
   for (const k of keys) {
@@ -4329,7 +4684,7 @@ function mentionPicker(t) {
   const box = document.createElement("div");
   box.className = "mention-pick hidden";
   t.closest(".composer").appendChild(box);
-  let items = [], pick = 0;
+  let items = [], pick = 0, justPicked = false;
   const query = () => {
     const before = t.value.slice(0, t.selectionStart);
     const m = before.match(/(^|\s)@([\w.-]{0,32})$/);
@@ -4342,6 +4697,7 @@ function mentionPicker(t) {
     if (!items.length) { box.classList.add("hidden"); return; }
     pick = Math.min(pick, items.length - 1);
     box.innerHTML = items.map((x, i) => `<button type="button" class="${i === pick ? "on" : ""}" data-pick="${esc(x.username)}">${avatarHTML(x.username)}<b>${esc(profileOf(x.username).name || x.username)}</b><small>@${esc(x.username)}</small></button>`).join("");
+    applyColors(box);
     box.classList.remove("hidden");
   };
   const insert = (name) => {
@@ -4353,11 +4709,14 @@ function mentionPicker(t) {
     t.focus();
   };
   t.addEventListener("input", () => { pick = 0; show(); });
+  t.addEventListener("beforeinput", (e) => {
+    if (justPicked && e.inputType === "insertLineBreak") { justPicked = false; e.preventDefault(); }
+  });
   t.addEventListener("keydown", (e) => {
     if (box.classList.contains("hidden")) return;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); pick = (pick + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length; show(); }
-    else if (e.key === "Tab" || e.key === "Enter") { e.preventDefault(); insert(items[pick].username); }
-    else if (e.key === "Escape") { e.preventDefault(); box.classList.add("hidden"); }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopImmediatePropagation(); pick = (pick + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length; show(); }
+    else if (e.key === "Tab" || e.key === "Enter") { e.preventDefault(); e.stopImmediatePropagation(); justPicked = true; setTimeout(() => { justPicked = false; }, 50); insert(items[pick].username); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); box.classList.add("hidden"); }
   });
   box.addEventListener("mousedown", (e) => { const b = e.target.closest("[data-pick]"); if (b) { e.preventDefault(); insert(b.dataset.pick); } });
   t.addEventListener("blur", () => setTimeout(() => box.classList.add("hidden"), 150));

@@ -184,7 +184,7 @@ async fn me(State(app): State<Shared>, me: Auth) -> ApiResult<Json<Value>> {
 #[derive(Deserialize)]
 struct NameReq {
     name: String,
-    /// "text" (default), "voice", "forum", "announcement" or "media".
+    /// "text" (default), "voice", "rehearsal", "forum", "announcement" or "media".
     #[serde(default)]
     kind: Option<String>,
     /// Put the new channel in this category.
@@ -238,7 +238,7 @@ async fn get_community(State(app): State<Shared>, me: Auth, Path(community): Pat
                 continue;
             }
             // Who's in a voice channel right now (usernames), for the channel list.
-            let in_call = if kind == "voice" && readable { app.voice.usernames(&id) } else { Vec::new() };
+            let in_call = if (kind == "voice" || kind == "rehearsal") && readable { app.voice.usernames(&id) } else { Vec::new() };
             let mut ch = json!({ "id": id, "name": name, "epoch": epoch, "topic": topic, "kind": kind, "in_call": in_call, "category": category, "parent": parent, "post_rule": post_rule, "private": private, "share_history": share_history, "can_read": readable });
             if private {
                 let access: Vec<String> = c.prepare("SELECT a.username FROM channel_access x JOIN accounts a ON a.id = x.account WHERE x.channel = ?1 ORDER BY a.username")?.query_map([&id], |r| r.get(0))?.collect::<Result<_, _>>()?;
@@ -267,11 +267,16 @@ async fn get_community(State(app): State<Shared>, me: Auth, Path(community): Pat
 }
 
 async fn create_channel(State(app): State<Shared>, me: Auth, Path(community): Path<String>, Json(r): Json<NameReq>) -> ApiResult<Json<Value>> {
-    require_perm(&app, &community, &me, settings::Perm::ManageChannels)?;
-    let name = clean_name(&r.name)?;
     let kind = r.kind.clone().unwrap_or_else(|| "text".into());
-    if !["text", "voice", "forum", "announcement", "media"].contains(&kind.as_str()) {
-        return Err(ApiError::bad("kind must be text, voice, forum, announcement or media"));
+    if !["text", "voice", "rehearsal", "forum", "announcement", "media"].contains(&kind.as_str()) {
+        return Err(ApiError::bad("kind must be text, voice, rehearsal, forum, announcement or media"));
+    }
+    let name = clean_name(&r.name)?;
+    let is_dm = r.private && kind == "text" && name.starts_with("dm-") && r.access.len() == 1 && r.category.is_none() && r.parent.is_none();
+    if is_dm {
+        require_member(&app, &community, &me)?;
+    } else {
+        require_perm(&app, &community, &me, settings::Perm::ManageChannels)?;
     }
     // Announcement channels start as read-only for members (an owner or admin can change that).
     let post_rule = if kind == "announcement" { "admins" } else { "everyone" };

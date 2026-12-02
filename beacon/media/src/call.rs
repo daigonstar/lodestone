@@ -74,6 +74,7 @@ impl KeyRing {
 pub struct Controls {
     pub muted: AtomicBool,
     pub deafened: AtomicBool,
+    pub rehearsal: AtomicBool,
     pub stop: AtomicBool,
     pub connected: AtomicBool,
     pub keys: Mutex<KeyRing>,
@@ -197,7 +198,8 @@ fn run(mut rtc: Rtc, socket: UdpSocket, t: Tracks, mut audio: impl Audio, c: Arc
     let mut data_cid: Option<ChannelId> = None;
     let started = Instant::now();
     while !c.stop.load(Ordering::Relaxed) && rtc.is_alive() {
-        let mut timeout = Instant::now() + Duration::from_millis(10);
+        let max_wait = if c.rehearsal.load(Ordering::Relaxed) { 3 } else { 10 };
+        let mut timeout = Instant::now() + Duration::from_millis(max_wait);
         loop {
             match rtc.poll_output() {
                 Ok(Output::Timeout(t)) => {
@@ -366,7 +368,7 @@ fn run(mut rtc: Rtc, socket: UdpSocket, t: Tracks, mut audio: impl Audio, c: Arc
             }
         }
 
-        let wait = timeout.saturating_duration_since(Instant::now()).clamp(Duration::from_millis(1), Duration::from_millis(10));
+        let wait = timeout.saturating_duration_since(Instant::now()).clamp(Duration::from_millis(1), Duration::from_millis(max_wait));
         let _ = socket.set_read_timeout(Some(wait));
         if let (Ok((n, source)), Some(local)) = (socket.recv_from(&mut buf), local) {
             if let Ok(contents) = buf[..n].try_into() {

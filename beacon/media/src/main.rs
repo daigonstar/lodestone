@@ -207,7 +207,7 @@ fn voice(secs: u64, mic: Option<&String>, speakers: Option<&String>, open: bool,
     if open {
         levels.set_gate(Gate::Open);
     }
-    let opts = Options { mic: mic.cloned(), speakers: speakers.cloned(), silent };
+    let opts = Options { mic: mic.cloned(), speakers: speakers.cloned(), silent, rehearsal: false };
     let mut a = GstAudio::call(&opts, levels.clone())?;
     println!("Speak: you'll hear yourself as a caller would ({}), for {secs} s.", if open { "always sending" } else { "voice activity" });
     let t = Instant::now();
