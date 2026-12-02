@@ -26,6 +26,8 @@ modules:
       - cargo --offline build --release --locked -p lodestone-beacon -p lodestone-beacon-media
       - install -Dm755 target/release/lodestone-beacon /app/bin/lodestone-beacon
       - install -Dm755 target/release/lodestone-beacon-mediacheck /app/bin/lodestone-beacon-mediacheck
+      - install -Dm644 io.github.daigonstar.Lodestone.Beacon.desktop /app/share/applications/io.github.daigonstar.Lodestone.Beacon.desktop
+      - install -Dm644 branding/beacon-icon.svg /app/share/icons/hicolor/scalable/apps/io.github.daigonstar.Lodestone.Beacon.svg
       - install -Dm644 LICENSE /app/share/licenses/io.github.daigonstar.Lodestone.Beacon/LICENSE
     sources:
       # app-source-begin (build.sh uses this checkout)
@@ -37,6 +39,8 @@ modules:
           - flatpak/build-dir
           - flatpak/repo
       # app-source-end
+      - type: file
+        path: io.github.daigonstar.Lodestone.Beacon.desktop
       - type: file
         path: ../../LICENSE
       - cargo-sources.json

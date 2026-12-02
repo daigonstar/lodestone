@@ -2089,7 +2089,7 @@
       <h3>💣 Beacon Bombers — Deathmatch</h3>
       <p class="muted">Fighter: <b>${ctx.esc(myChar.name)}</b> (${ctx.esc(myChar.ability)}) · Players (${roster.length}/8): ${roster.map(fmtPlayer).join(", ")}</p>
       ${ctx.isHost ? `<div class="row">
-        <label class="bomber-map-pick" style="flex:1"><span>Map</span><select id="bomber-map">
+        <label class="bomber-map-pick"><span>Map</span><select id="bomber-map">
           <option value="random" ${state.selectedMap === "random" ? "selected" : ""}>🎲 Random Map (10 Arenas)</option>
           ${MAPS.map((m) => `<option value="${m.id}" ${state.selectedMap === m.id ? "selected" : ""}>${m.icon} ${ctx.esc(m.name)} — ${ctx.esc(m.hazard)}</option>`).join("")}
         </select></label>
@@ -2196,10 +2196,10 @@
       if (state.phase === "playing") {
         stepSim(1 / 60);
         const now = Date.now();
-        if (state.keys.size > 0 && now - state.lastInputSent > 100) {
+        if (state.keys.size > 0 && now - state.lastInputSent >= 15) {
           sendLocalInputNow();
         }
-        if (ctx.isHost && now - state.lastStateSent > 120) {
+        if (ctx.isHost && now - state.lastStateSent >= 15) {
           state.lastStateSent = now;
           ctx.sendApp({ app: "bomber", action: "state", host: ctx.host, snapshot: packSnapshot(true) });
         }

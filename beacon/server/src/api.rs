@@ -63,6 +63,7 @@ pub fn router(app: Shared) -> Router {
         .route("/v1/keypackages", post(upload_keypackages).get(count_keypackages))
         .route("/v1/keypackages/claim", post(claim_keypackages))
         .route("/v1/channels/{channel}/messages", post(send_message).get(list_messages))
+        .route("/v1/channels/{channel}/groupinfo", get(get_group_info).put(put_group_info))
         .route(
             "/v1/channels/{channel}/blobs",
             post(crate::blobs::upload).layer(axum::extract::DefaultBodyLimit::max(app.cfg.max_file as usize + 64 * 1024)),
@@ -184,7 +185,7 @@ async fn me(State(app): State<Shared>, me: Auth) -> ApiResult<Json<Value>> {
 #[derive(Deserialize)]
 struct NameReq {
     name: String,
-    /// "text" (default), "voice", "forum", "announcement" or "media".
+    /// "text" (default), "voice", "rehearsal", "forum", "announcement" or "media".
     #[serde(default)]
     kind: Option<String>,
     /// Put the new channel in this category.
@@ -238,7 +239,7 @@ async fn get_community(State(app): State<Shared>, me: Auth, Path(community): Pat
                 continue;
             }
             // Who's in a voice channel right now (usernames), for the channel list.
-            let in_call = if kind == "voice" && readable { app.voice.usernames(&id) } else { Vec::new() };
+            let in_call = if (kind == "voice" || kind == "rehearsal") && readable { app.voice.usernames(&id) } else { Vec::new() };
             let mut ch = json!({ "id": id, "name": name, "epoch": epoch, "topic": topic, "kind": kind, "in_call": in_call, "category": category, "parent": parent, "post_rule": post_rule, "private": private, "share_history": share_history, "can_read": readable });
             if private {
                 let access: Vec<String> = c.prepare("SELECT a.username FROM channel_access x JOIN accounts a ON a.id = x.account WHERE x.channel = ?1 ORDER BY a.username")?.query_map([&id], |r| r.get(0))?.collect::<Result<_, _>>()?;
@@ -267,11 +268,16 @@ async fn get_community(State(app): State<Shared>, me: Auth, Path(community): Pat
 }
 
 async fn create_channel(State(app): State<Shared>, me: Auth, Path(community): Path<String>, Json(r): Json<NameReq>) -> ApiResult<Json<Value>> {
-    require_perm(&app, &community, &me, settings::Perm::ManageChannels)?;
-    let name = clean_name(&r.name)?;
     let kind = r.kind.clone().unwrap_or_else(|| "text".into());
-    if !["text", "voice", "forum", "announcement", "media"].contains(&kind.as_str()) {
-        return Err(ApiError::bad("kind must be text, voice, forum, announcement or media"));
+    if !["text", "voice", "rehearsal", "forum", "announcement", "media"].contains(&kind.as_str()) {
+        return Err(ApiError::bad("kind must be text, voice, rehearsal, forum, announcement or media"));
+    }
+    let name = clean_name(&r.name)?;
+    let is_dm = r.private && kind == "text" && name.starts_with("dm-") && r.access.len() == 1 && r.category.is_none() && r.parent.is_none();
+    if is_dm {
+        require_member(&app, &community, &me)?;
+    } else {
+        require_perm(&app, &community, &me, settings::Perm::ManageChannels)?;
     }
     // Announcement channels start as read-only for members (an owner or admin can change that).
     let post_rule = if kind == "announcement" { "admins" } else { "everyone" };
@@ -547,6 +553,49 @@ async fn list_messages(State(app): State<Shared>, me: Auth, Path(channel): Path<
         .collect()
     })?;
     Ok(Json(json!({ "channel": channel, "messages": messages })))
+}
+
+// ---------- MLS group info (joining without anyone online) ----------
+
+#[derive(Deserialize)]
+struct GroupInfoReq {
+    epoch: i64,
+    body: String,
+}
+
+/// A member publishes the channel's GroupInfo for the current epoch. It's public data (signed by that member,
+/// with the group's external public key and member list), so anyone who may read the channel can use it to
+/// join by themselves. Only the current epoch is kept; older ones are useless for joining.
+async fn put_group_info(State(app): State<Shared>, me: Auth, Path(channel): Path<String>, Json(r): Json<GroupInfoReq>) -> ApiResult<Json<Value>> {
+    channel_community(&app, &channel, &me)?;
+    let body = b64_decode(&r.body).filter(|b| !b.is_empty() && b.len() <= MAX_BODY).ok_or_else(|| ApiError::bad("body must be base64, up to 64 KiB"))?;
+    app.db.with(|c| {
+        let epoch: i64 = c.query_row("SELECT epoch FROM channels WHERE id = ?1", [&channel], |r| r.get(0))?;
+        if r.epoch != epoch {
+            return Ok(Err(ApiError::conflict(format!("The channel is at epoch {epoch}"))));
+        }
+        c.execute(
+            "INSERT INTO group_infos (channel, epoch, body) VALUES (?1, ?2, ?3) ON CONFLICT(channel) DO UPDATE SET epoch = excluded.epoch, body = excluded.body",
+            params![channel, r.epoch, body],
+        )?;
+        Ok(Ok(()))
+    })??;
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// The channel's GroupInfo, if a member has published one for the current epoch.
+async fn get_group_info(State(app): State<Shared>, me: Auth, Path(channel): Path<String>) -> ApiResult<Json<Value>> {
+    channel_community(&app, &channel, &me)?;
+    let row: Option<(i64, Vec<u8>)> = app.db.with(|c| {
+        c.query_row(
+            "SELECT g.epoch, g.body FROM group_infos g JOIN channels ch ON ch.id = g.channel WHERE g.channel = ?1 AND g.epoch = ch.epoch",
+            [&channel],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+    })?;
+    let (epoch, body) = row.ok_or_else(|| ApiError::not_found("No group info for this channel yet"))?;
+    Ok(Json(json!({ "epoch": epoch, "body": b64(&body) })))
 }
 
 // ---------- MLS welcomes ----------

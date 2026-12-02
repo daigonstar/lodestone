@@ -384,27 +384,31 @@ fn relay(socket: UdpSocket, rx: mpsc::Receiver<Cmd>, calls: Calls) {
 
 // ---------- API ----------
 
-/// The voice channel's community, if you're a member and it is a voice channel.
-fn voice_channel(app: &Shared, channel: &str, me: &Auth) -> ApiResult<String> {
+/// The voice/rehearsal channel's (community, kind), if you're a member and it is a call channel.
+fn voice_channel_kind(app: &Shared, channel: &str, me: &Auth) -> ApiResult<(String, String)> {
     let row: Option<(String, String)> = app.db.with(|c| c.query_row("SELECT community, kind FROM channels WHERE id = ?1", [channel], |r| Ok((r.get(0)?, r.get(1)?))).optional())?;
     let (community, kind) = row.ok_or_else(|| ApiError::not_found("No such channel"))?;
     crate::api::require_member(app, &community, me).map_err(|_| ApiError::not_found("No such channel"))?;
     if !app.db.with(|c| crate::api::can_read(c, channel, me.account))? {
         return Err(ApiError::not_found("No such channel"));
     }
-    if kind != "voice" {
-        return Err(ApiError::bad("That isn't a voice channel"));
+    if kind != "voice" && kind != "rehearsal" {
+        return Err(ApiError::bad("That isn't a voice or rehearsal channel"));
     }
-    Ok(community)
+    Ok((community, kind))
+}
+
+fn voice_channel(app: &Shared, channel: &str, me: &Auth) -> ApiResult<String> {
+    Ok(voice_channel_kind(app, channel, me)?.0)
 }
 
 /// `GET /v1/channels/{channel}/voice`: who's in the call (members can look without joining).
 pub async fn state(State(app): State<Shared>, me: Auth, Path(channel): Path<String>) -> ApiResult<Json<Value>> {
-    voice_channel(&app, &channel, &me)?;
+    let (_, kind) = voice_channel_kind(&app, &channel, &me)?;
     // The relay's addresses as IPs (resolved now: a DDNS name may change), so a client can choose.
     let addrs = app.voice.addrs.clone();
     let relays: Vec<String> = tokio::task::spawn_blocking(move || addrs.iter().filter_map(|a| resolve(a)).map(|a| a.to_string()).collect()).await.unwrap_or_default();
-    Ok(Json(json!({ "enabled": app.voice.enabled(), "relay": relays.first(), "relays": relays, "participants": app.voice.participants(&channel) })))
+    Ok(Json(json!({ "enabled": app.voice.enabled(), "rehearsal": kind == "rehearsal", "relay": relays.first(), "relays": relays, "participants": app.voice.participants(&channel) })))
 }
 
 #[derive(Deserialize)]
@@ -422,7 +426,7 @@ pub struct JoinReq {
 /// `POST /v1/channels/{channel}/voice/join` with a WebRTC offer (one send-only audio track and up to
 /// SLOTS receive-only ones). Returns the answer, your slot and who's in the call.
 pub async fn join(State(app): State<Shared>, me: Auth, Path(channel): Path<String>, Json(r): Json<JoinReq>) -> ApiResult<Json<Value>> {
-    let community = voice_channel(&app, &channel, &me)?;
+    let (community, kind) = voice_channel_kind(&app, &channel, &me)?;
     if !app.voice.enabled() {
         return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE, "Voice isn't set up on this server yet (BEACON_MEDIA_ADDR)".into()));
     };
@@ -462,7 +466,7 @@ pub async fn join(State(app): State<Shared>, me: Auth, Path(channel): Path<Strin
     };
     app.voice.send(Cmd::Add(Box::new(Peer { addr: public, channel: channel.clone(), device: me.device.clone(), slot, rtc, from_client: None, to_client: Vec::new(), from_client_video: None, to_client_video: Vec::new(), watching: Vec::new(), from_client_cam: None, to_client_cam: Vec::new(), cameras: false, from_client_share: None, to_client_share: Vec::new(), data_cid: None, deafened: r.deafened })));
     voice_changed(&app, &community, &channel);
-    Ok(Json(json!({ "answer": answer, "slot": slot, "participants": app.voice.participants(&channel) })))
+    Ok(Json(json!({ "answer": answer, "slot": slot, "rehearsal": kind == "rehearsal", "participants": app.voice.participants(&channel) })))
 }
 
 #[derive(Deserialize)]

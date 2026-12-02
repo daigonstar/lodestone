@@ -83,8 +83,8 @@ impl Default for Settings {
 }
 
 impl Settings {
-    fn options(&self) -> Options {
-        Options { mic: Some(self.mic.clone()).filter(|s| !s.is_empty()), speakers: Some(self.speakers.clone()).filter(|s| !s.is_empty()), silent: false }
+    fn options(&self, rehearsal: bool) -> Options {
+        Options { mic: Some(self.mic.clone()).filter(|s| !s.is_empty()), speakers: Some(self.speakers.clone()).filter(|s| !s.is_empty()), silent: false, rehearsal }
     }
 }
 
@@ -97,6 +97,8 @@ struct Session {
     participants: Arc<Mutex<Value>>,
     slot: u64,
     video: Arc<Video>,
+    rtt_ms: Arc<std::sync::atomic::AtomicI64>,
+    jitter_ms: Arc<std::sync::atomic::AtomicI64>,
 }
 
 /// Your screen share and camera, the shares you're watching and the cameras you see.
@@ -227,7 +229,7 @@ pub fn mic_test(app: &Shared, on: bool) -> Result<(), String> {
         return Ok(());
     }
     let stop = Arc::new(AtomicBool::new(false));
-    let (opts, levels, s) = (v.settings().options(), v.levels.clone(), stop.clone());
+    let (opts, levels, s) = (v.settings().options(false), v.levels.clone(), stop.clone());
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::Builder::new()
         .name("beacon-mictest".into())
@@ -290,11 +292,13 @@ pub async fn join(app: &Shared, c: Arc<Client>, server: &str, channel: &str, mut
             }
         };
         let joined = c.voice_join(channel, &relay.to_string(), offer, muted, deafened).await.map_err(|e| e.to_string())?;
+        let rehearsal = joined["rehearsal"].as_bool().unwrap_or(false);
         let controls = Arc::new(Controls::default());
         controls.keys.lock().unwrap().set(epoch, leaf, base);
         controls.muted.store(muted, Ordering::Relaxed);
         controls.deafened.store(deafened, Ordering::Relaxed);
-        let audio = match GstAudio::call(&app.voice.settings().options(), app.voice.levels.clone()) {
+        controls.rehearsal.store(rehearsal, Ordering::Relaxed);
+        let audio = match GstAudio::call(&app.voice.settings().options(rehearsal), app.voice.levels.clone()) {
             Ok(a) => a,
             Err(e) => {
                 let _ = c.voice_leave(channel).await;
@@ -336,9 +340,31 @@ pub async fn join(app: &Shared, c: Arc<Client>, server: &str, channel: &str, mut
         }
     });
     let app_data = app.clone();
+    let call_epoch = std::time::Instant::now();
+    let my_slot = joined["slot"].as_u64().unwrap_or(0);
+    let rtt_ms = Arc::new(std::sync::atomic::AtomicI64::new(-1));
+    let jitter_ms = Arc::new(std::sync::atomic::AtomicI64::new(-1));
+    let (rtt2, jit2, ctl_ping) = (rtt_ms.clone(), jitter_ms.clone(), controls.clone());
     *controls.data_in.lock().unwrap() = Some(Box::new(move |bytes| {
         let Ok(v) = serde_json::from_slice::<Value>(&bytes) else { return };
-        if v["app"] == "emu_input" {
+        if v["app"] == "net-ping" {
+            let pong = json!({ "app": "net-pong", "t": v["t"], "to": v["from"], "from": my_slot }).to_string().into_bytes();
+            let mut q = ctl_ping.data_out.lock().unwrap();
+            if q.len() < 128 {
+                q.push_back(pong);
+            }
+        } else if v["app"] == "net-pong" && v["to"].as_u64() == Some(my_slot) {
+            if let Some(sent_at) = v["t"].as_i64() {
+                let rtt = (call_epoch.elapsed().as_millis() as i64 - sent_at).max(0);
+                let prev = rtt2.swap(rtt, Ordering::Relaxed);
+                if prev >= 0 {
+                    let diff = (rtt - prev).abs();
+                    let pj = jit2.load(Ordering::Relaxed);
+                    let j = if pj < 0 { diff } else { (pj * 3 + diff) / 4 };
+                    jit2.store(j, Ordering::Relaxed);
+                }
+            }
+        } else if v["app"] == "emu_input" {
             let _ = emu_tx.send(v);
         } else {
             let _ = app_data.events.send(json!({ "type": "call-app", "data": v }).to_string());
@@ -377,7 +403,9 @@ pub async fn join(app: &Shared, c: Arc<Client>, server: &str, channel: &str, mut
         client: c.clone(),
         call,
         participants: participants.clone(),
-        slot: joined["slot"].as_u64().unwrap_or(0),
+        slot: my_slot,
+        rtt_ms: rtt_ms.clone(),
+        jitter_ms: jitter_ms.clone(),
     };
     *app.voice.session.lock().await = Some(session);
 
@@ -430,6 +458,13 @@ pub async fn join(app: &Shared, c: Arc<Client>, server: &str, channel: &str, mut
         while !ctl.stop.load(Ordering::Relaxed) {
             tokio::time::sleep(Duration::from_secs(1)).await;
             tick += 1;
+            {
+                let ping = json!({ "app": "net-ping", "t": call_epoch.elapsed().as_millis() as i64, "from": slot3 }).to_string().into_bytes();
+                let mut q = ctl.data_out.lock().unwrap();
+                if q.len() < 128 {
+                    q.push_back(ping);
+                }
+            }
             if c.sync_channel(&ch).await.is_ok() {
                 if let Ok((e, l, b)) = c.voice_secret(&ch) {
                     ctl.keys.lock().unwrap().set(e, l, b);
@@ -600,6 +635,9 @@ pub async fn status(app: &Shared) -> Value {
             "connected": ctl.connected.load(Ordering::Relaxed),
             "muted": muted,
             "deafened": ctl.deafened.load(Ordering::Relaxed),
+            "rehearsal": ctl.rehearsal.load(Ordering::Relaxed),
+            "rtt_ms": sess.rtt_ms.load(Ordering::Relaxed),
+            "jitter_ms": sess.jitter_ms.load(Ordering::Relaxed),
             "participants": people,
             "sent": ctl.sent.load(Ordering::Relaxed),
             "received": ctl.received.load(Ordering::Relaxed),
@@ -622,6 +660,9 @@ pub async fn start_share(app: &Shared, source: Option<String>) -> Result<(), Str
     let (client, channel, controls, video) = {
         let g = app.voice.session.lock().await;
         let s = g.as_ref().ok_or("Join a voice channel first")?;
+        if s.call.controls.rehearsal.load(Ordering::Relaxed) {
+            return Err("Screen sharing is off in Rehearsal channels (audio priority)".into());
+        }
         if s.video.share.lock().unwrap().is_some() {
             return Ok(());
         }

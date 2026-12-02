@@ -1310,7 +1310,7 @@
         if (ctx.isHost) ctx.sendApp({ app: "brawl", action: "lobby", host: ctx.host });
         renderOverlay();
       };
-      ov.querySelector("#brawl-open-shop").onclick = () => { state.shopOpen = true; renderOverlay(); };
+      ov.querySelector("#brawl-open-shop").onclick = () => { state.previewChar = null; state.shopOpen = true; renderOverlay(); };
       return;
     }
     const roster = buildRoster();
@@ -1330,7 +1330,7 @@
       <h3>⚔️ Beacon Brawl — Smash Arena</h3>
       <p class="muted">Fighter: <b>${ctx.esc(myChar.name)}</b> (${ctx.esc(myChar.special)}) · Players (${roster.length}/8): ${roster.map(fmtPlayer).join(", ")}</p>
       ${ctx.isHost ? `<div class="row">
-        <label class="bomber-map-pick" style="flex:1"><span>Stage</span><select id="brawl-stage">
+        <label class="bomber-map-pick"><span>Stage</span><select id="brawl-stage">
           <option value="random" ${state.selectedStage === "random" ? "selected" : ""}>🎲 Random Stage (5 Arenas)</option>
           ${STAGES.map((s) => `<option value="${s.id}" ${state.selectedStage === s.id ? "selected" : ""}>${s.icon} ${ctx.esc(s.name)} — ${ctx.esc(s.gimmick)}</option>`).join("")}
         </select></label>
@@ -1364,7 +1364,7 @@
     if (addBot) addBot.onclick = () => { state.bots = Math.min(7, state.bots + 1); renderOverlay(); };
     const clrBot = ov.querySelector("#brawl-bot-clr");
     if (clrBot) clrBot.onclick = () => { state.bots = 0; renderOverlay(); };
-    ov.querySelector("#brawl-open-shop").onclick = () => { state.shopOpen = true; renderOverlay(); };
+    ov.querySelector("#brawl-open-shop").onclick = () => { state.previewChar = null; state.shopOpen = true; renderOverlay(); };
   }
 
   function sendLocalInputNow() {
@@ -1432,10 +1432,10 @@
       if (state.phase === "playing") {
         stepSim(1 / 60);
         const now = Date.now();
-        if (state.keys.size > 0 && now - state.lastInputSent > 100) {
+        if (state.keys.size > 0 && now - state.lastInputSent >= 15) {
           sendLocalInputNow();
         }
-        if (ctx.isHost && now - state.lastStateSent > 120) {
+        if (ctx.isHost && now - state.lastStateSent >= 15) {
           state.lastStateSent = now;
           ctx.sendApp({ app: "brawl", action: "state", host: ctx.host, snapshot: packSnapshot(true) });
         }
