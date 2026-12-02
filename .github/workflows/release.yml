@@ -1,13 +1,19 @@
-# Builds the release files and attaches them to the GitHub release for the tag:
+# Builds the release files and attaches them to the GitHub release:
 #   Lodestone_<v>_amd64.AppImage, Lodestone_<v>_amd64.deb, lodestone-<v>-x86_64.tar.gz,
 #   lodestone-<v>.flatpak, and Lodestone_<v>_x64-setup.exe.
-# Runs when a tag is pushed, or by hand (Actions → Release builds → Run workflow) for an existing tag.
+# Runs when:
+#   - Pushed to `test` (not on branch creation): builds a Nightly release (<next-patch>-nightly.YYYYMMDD.RUN),
+#     publishes it as a non-draft pre-release, pushes Flatpak to the `nightly` OSTree branch, and prunes
+#     old nightlies beyond the latest 5.
+#   - A Lodestone tag is pushed (`X.Y.Z-rc.N` -> pre-release + `beta` Flatpak branch; `X.Y.Z` -> stable).
+#   - Triggered manually via workflow_dispatch for an existing tag.
 # The AUR files are made locally with scripts/release.sh.
 name: Release builds
 
 on:
   push:
-    # Plug-in releases have their own workflows (kiln-release.yml) or are made by hand (scripts/release-beacon.sh);
+    branches: ['test']
+    # Plug-in releases have their own workflows (kiln-release.yml, beacon-release.yml);
     # this one builds Lodestone itself, so it skips their tags.
     tags: ['*', '!kiln-v*', '!beacon-v*', '!beacon-server-v*']
   workflow_dispatch:
@@ -20,18 +26,97 @@ permissions:
   contents: write
 
 jobs:
+  prepare:
+    if: github.event_name != 'push' || github.ref != 'refs/heads/test' || github.event.created != true
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      ref: ${{ steps.meta.outputs.ref }}
+      is_nightly: ${{ steps.meta.outputs.is_nightly }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      flatpak_branch: ${{ steps.meta.outputs.flatpak_branch }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.inputs.tag || github.sha }}
+
+      - name: Compute release metadata
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/test" ]; then
+            next_patch=$(python3 -c '
+          import json
+          v = json.load(open("src-tauri/tauri.conf.json"))["version"].split("-", 1)[0]
+          maj, min_, pat = (int(x) for x in v.split("."))
+          print(f"{maj}.{min_}.{pat + 1}")
+          ')
+            ver="${next_patch}-nightly.$(date -u +%Y%m%d).${GITHUB_RUN_NUMBER}"
+            tag="$ver"
+            ref="${{ github.sha }}"
+            is_nightly=true
+            is_prerelease=true
+            flatpak_branch=nightly
+          else
+            tag="${{ github.event.inputs.tag || github.ref_name }}"
+            ver="${tag#v}"
+            ref="$tag"
+            if [[ "$tag" == *-nightly.* ]] || [[ "$tag" == *-nightly ]]; then
+              is_nightly=true
+              is_prerelease=true
+              flatpak_branch=nightly
+            elif [[ "$tag" == *-* ]]; then
+              is_nightly=false
+              is_prerelease=true
+              flatpak_branch=beta
+            else
+              is_nightly=false
+              is_prerelease=false
+              flatpak_branch=stable
+            fi
+          fi
+          {
+            echo "tag=$tag"
+            echo "version=$ver"
+            echo "ref=$ref"
+            echo "is_nightly=$is_nightly"
+            echo "is_prerelease=$is_prerelease"
+            echo "flatpak_branch=$flatpak_branch"
+          } >> "$GITHUB_OUTPUT"
+
   linux:
+    needs: prepare
     # Ubuntu 22.04: an older glibc, so the files also run on older distributions.
     runs-on: ubuntu-22.04
     env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      REF: ${{ needs.prepare.outputs.ref }}
+      IS_NIGHTLY: ${{ needs.prepare.outputs.is_nightly }}
+      IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ env.REF }}
           # Older tags may not have packaging/linux/lodestone.desktop yet: it's taken from main then.
           fetch-depth: 0
+
+      - name: Patch nightly version
+        if: env.IS_NIGHTLY == 'true'
+        run: |
+          python3 - "$VERSION" <<'EOF'
+          import json, pathlib, re, sys
+          ver = sys.argv[1]
+          p = pathlib.Path("src-tauri/tauri.conf.json")
+          d = json.loads(p.read_text())
+          d["version"] = ver
+          p.write_text(json.dumps(d, indent=2) + "\n")
+          p = pathlib.Path("src-tauri/Cargo.toml")
+          p.write_text(re.sub(r'^version = ".*"', f'version = "{ver}"', p.read_text(), count=1, flags=re.M))
+          p = pathlib.Path("src-tauri/Cargo.lock")
+          p.write_text(re.sub(r'(name = "lodestone"\r?\nversion = )"[^"]*"', rf'\g<1>"{ver}"', p.read_text(), count=1))
+          EOF
 
       - name: System libraries
         run: |
@@ -72,21 +157,48 @@ jobs:
 
       - name: Attach to the release
         run: |
-          # Make the release when the tag doesn't have one yet (notes from the commits since the last tag).
           pre=""
-          case "$TAG" in *-*) pre="--prerelease" ;; esac
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "Lodestone $TAG" --generate-notes $pre || true
+          if [ "$IS_PRERELEASE" = "true" ]; then pre="--prerelease"; fi
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            if [ "$IS_NIGHTLY" = "true" ]; then
+              gh release create "$TAG" --target "$REF" --title "Lodestone $TAG" --generate-notes $pre || true
+            else
+              gh release create "$TAG" --verify-tag --title "Lodestone $TAG" --generate-notes $pre || true
+            fi
+          fi
           gh release upload "$TAG" dist/*.tar.gz dist/*.AppImage dist/*.deb dist/SHA256SUMS-linux --clobber
 
   windows:
+    needs: prepare
     runs-on: windows-latest
     env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      REF: ${{ needs.prepare.outputs.ref }}
+      IS_NIGHTLY: ${{ needs.prepare.outputs.is_nightly }}
+      IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ env.REF }}
+
+      - name: Patch nightly version
+        if: env.IS_NIGHTLY == 'true'
+        shell: pwsh
+        run: |
+          python - "$env:VERSION" -c @"
+          import json, pathlib, re, sys
+          ver = sys.argv[1]
+          p = pathlib.Path("src-tauri/tauri.conf.json")
+          d = json.loads(p.read_text())
+          d["version"] = ver
+          p.write_text(json.dumps(d, indent=2) + "\n")
+          p = pathlib.Path("src-tauri/Cargo.toml")
+          p.write_text(re.sub(r'^version = ".*"', f'version = "{ver}"', p.read_text(), count=1, flags=re.M))
+          p = pathlib.Path("src-tauri/Cargo.lock")
+          p.write_text(re.sub(r'(name = "lodestone"\r?\nversion = )"[^"]*"', rf'\g<1>"{ver}"', p.read_text(), count=1))
+          "@
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -120,28 +232,54 @@ jobs:
         run: |
           gh release view $env:TAG *> $null
           if ($LASTEXITCODE -ne 0) {
-            $pre = if ($env:TAG -match "-") { "--prerelease" } else { "" }
-            if ($pre) {
-              gh release create $env:TAG --verify-tag --title "Lodestone $env:TAG" --generate-notes --prerelease
+            $argsList = @("release", "create", $env:TAG, "--title", "Lodestone $env:TAG", "--generate-notes")
+            if ($env:IS_NIGHTLY -eq "true") {
+              $argsList += @("--target", $env:REF)
             } else {
-              gh release create $env:TAG --verify-tag --title "Lodestone $env:TAG" --generate-notes
+              $argsList += "--verify-tag"
             }
+            if ($env:IS_PRERELEASE -eq "true") {
+              $argsList += "--prerelease"
+            }
+            & gh @argsList
             if ($LASTEXITCODE -ne 0) { gh release view $env:TAG *> $null }
           }
           gh release upload $env:TAG dist\*.exe dist\SHA256SUMS-windows --clobber
 
   linux-flatpak:
+    needs: prepare
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      REF: ${{ needs.prepare.outputs.ref }}
+      IS_NIGHTLY: ${{ needs.prepare.outputs.is_nightly }}
+      IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
+      FLATPAK_BRANCH: ${{ needs.prepare.outputs.flatpak_branch }}
       GH_TOKEN: ${{ github.token }}
       FLATPAK_GPG_KEY: ${{ secrets.FLATPAK_GPG_KEY }}
       FLATPAK_GPG_PASSPHRASE: ${{ secrets.FLATPAK_GPG_PASSPHRASE }}
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ env.REF }}
+
+      - name: Patch nightly version
+        if: env.IS_NIGHTLY == 'true'
+        run: |
+          python3 - "$VERSION" <<'EOF'
+          import json, pathlib, re, sys
+          ver = sys.argv[1]
+          p = pathlib.Path("src-tauri/tauri.conf.json")
+          d = json.loads(p.read_text())
+          d["version"] = ver
+          p.write_text(json.dumps(d, indent=2) + "\n")
+          p = pathlib.Path("src-tauri/Cargo.toml")
+          p.write_text(re.sub(r'^version = ".*"', f'version = "{ver}"', p.read_text(), count=1, flags=re.M))
+          p = pathlib.Path("src-tauri/Cargo.lock")
+          p.write_text(re.sub(r'(name = "lodestone"\r?\nversion = )"[^"]*"', rf'\g<1>"{ver}"', p.read_text(), count=1))
+          EOF
 
       - name: Install Flatpak and Rust SDK
         run: |
@@ -213,7 +351,7 @@ jobs:
             echo "::warning::FLATPAK_GPG_KEY secret is not set; skipping Flatpak remote update."
           fi
 
-          flatpak-builder --user --force-clean --default-branch=stable "${sign_args[@]}" --repo=repo build-dir local.yml
+          flatpak-builder --user --force-clean --default-branch="$FLATPAK_BRANCH" "${sign_args[@]}" --repo=repo build-dir local.yml
 
           if [ -n "${FLATPAK_GPG_KEY:-}" ]; then
             flatpak build-update-repo "${sign_args[@]}" --prune --prune-depth=5 --generate-static-deltas repo
@@ -221,7 +359,7 @@ jobs:
 
           mkdir -p ../../dist
           flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-            repo "../../dist/lodestone-$v.flatpak" io.github.daigonstar.Lodestone stable
+            repo "../../dist/lodestone-$v.flatpak" io.github.daigonstar.Lodestone "$FLATPAK_BRANCH"
           (cd ../../dist && sha256sum -- "lodestone-$v.flatpak" > SHA256SUMS-flatpak)
 
       - name: Publish Flatpak remote to gh-pages
@@ -283,11 +421,36 @@ jobs:
           git -C /tmp/gh-pages config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git -C /tmp/gh-pages add -A
           if ! git -C /tmp/gh-pages diff --cached --quiet; then
-            git -C /tmp/gh-pages commit -m "Update Flatpak repo for ${TAG}"
+            git -C /tmp/gh-pages commit -m "Update Flatpak repo (${FLATPAK_BRANCH}) for ${TAG}"
             git -C /tmp/gh-pages push origin gh-pages
           fi
 
       - name: Attach to the release
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "Lodestone $TAG" --generate-notes || true
+          pre=""
+          if [ "$IS_PRERELEASE" = "true" ]; then pre="--prerelease"; fi
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            if [ "$IS_NIGHTLY" = "true" ]; then
+              gh release create "$TAG" --target "$REF" --title "Lodestone $TAG" --generate-notes $pre || true
+            else
+              gh release create "$TAG" --verify-tag --title "Lodestone $TAG" --generate-notes $pre || true
+            fi
+          fi
           gh release upload "$TAG" dist/*.flatpak dist/SHA256SUMS-flatpak --clobber
+
+  prune-nightlies:
+    needs: [prepare, linux, windows, linux-flatpak]
+    if: needs.prepare.outputs.is_nightly == 'true' && always() && (needs.linux.result == 'success' || needs.windows.result == 'success' || needs.linux-flatpak.result == 'success')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Prune old Lodestone nightly releases (keep latest 5)
+        run: |
+          gh release list --repo "${{ github.repository }}" --limit 100 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | contains("-nightly.")) | select(.tagName | startswith("beacon-") | not)] | sort_by(.createdAt) | reverse | .[5:] | .[].tagName' \
+          | while read -r tag; do
+            [ -n "$tag" ] || continue
+            echo "Deleting old nightly release $tag"
+            gh release delete "$tag" --repo "${{ github.repository }}" --yes --cleanup-tag
+          done

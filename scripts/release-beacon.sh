@@ -11,9 +11,9 @@
 # release file; Lodestone refuses Beacon files without one.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version=${1:?version, e.g. 0.2.0}
+version=${1:?version, e.g. 0.2.0 or 0.2.0-rc.1}
 winzip=${2:?the Windows zip built in the Windows VM}
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must look like 0.2.0" >&2; exit 1; }
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]] || { echo "version must look like 0.2.0 or 0.2.0-rc.1" >&2; exit 1; }
 [ -f "$winzip" ] || { echo "no such file: $winzip" >&2; exit 1; }
 have=$(sed -n 's/^version = "\(.*\)"/\1/p' beacon/app/Cargo.toml | head -1)
 [ "$have" = "$version" ] || { echo "beacon/app/Cargo.toml says $have, not $version: bump it first" >&2; exit 1; }
@@ -35,8 +35,10 @@ if ! git branch -r --contains "$commit" | grep -q "origin/"; then
     [ "$ok" = "y" ] || { echo "Stopped: nothing was pushed or released. Files are in $out." >&2; exit 1; }
     git push origin "$branch"
 fi
-gh release create "beacon-v$version" --draft --prerelease --target "$commit" \
+flags=(--draft)
+[[ $version == *-* ]] && flags+=(--prerelease)
+gh release create "beacon-v$version" "${flags[@]}" --target "$commit" \
     --title "Lodestone Beacon $version" \
-    --notes "Lodestone Beacon $version (test build). Install it from Lodestone's Plug-ins page, which checks every file against GitHub's published SHA-256. Linux: the Flatpak bundle. Windows: the zip." \
+    --notes "Lodestone Beacon $version. Install it from Lodestone's Plug-ins page, which checks every file against GitHub's published SHA-256. Linux: the Flatpak bundle. Windows: the zip." \
     "$out"/lodestone-beacon-* "$out/SHA256SUMS"
 echo "Draft release beacon-v$version created. Review it on GitHub, then publish it."
