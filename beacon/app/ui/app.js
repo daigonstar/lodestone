@@ -2555,11 +2555,12 @@ function pickScreen(sources, prefer) {
       if (!grid) return;
       if (hasNativeSources) {
         const list = sources.filter((x) => x.kind === tab);
-        grid.innerHTML = list.length ? list.map((x) => `
+        const hint = tab === "window" ? '<p class="muted" style="grid-column:1/-1;font-size:12px;margin:4px 0 0">Tip: If your mouse cursor disappears in a fullscreen game, share its Screen instead.</p>' : "";
+        grid.innerHTML = (list.length ? list.map((x) => `
           <button type="button" class="share-card ${selectedSource === x.id ? "on" : ""}" data-src="${esc(x.id)}">
             <span class="share-card-ic">${tab === "monitor" ? "🖥️" : "🪟"}</span>
             <span class="share-card-b"><b>${esc(x.label)}</b><small>${tab === "monitor" ? "Display" : "Application window"}</small></span>
-          </button>`).join("") : `<p class="muted">No ${tab === "monitor" ? "screens" : "windows"} found.</p>`;
+          </button>`).join("") : `<p class="muted">No ${tab === "monitor" ? "screens" : "windows"} found.</p>`) + hint;
       } else if (tab === "monitor") {
         grid.innerHTML = `
           <button type="button" class="share-card ${selectedSource === "portal:monitor" ? "on" : ""}" data-src="portal:monitor">
