@@ -92,11 +92,6 @@
     { id: "magma",   name: "Volcanic Caldera",icon: "🌋", tileSet: "volcano",    hazard: "Lava Geysers",      desc: "Brawl-themed volcano with erupting magma vents!",      f1: "#261419", f2: "#201014", wall: "#431c24", wallTop: "#5e2530", crate: "#9a3412", crateTop: "#ea580c" },
     { id: "factory", name: "Military Base",   icon: "🪖", tileSet: "military",   hazard: "Bomb Droppers",     desc: "Brawl-themed fortified hangar with live bomb chutes.", f1: "#1f2229", f2: "#191c22", wall: "#374151", wallTop: "#4b5563", crate: "#b91c1c", crateTop: "#ef4444" },
     { id: "void",    name: "Secret Bio-Lab",  icon: "🧪", tileSet: "lab",        hazard: "Warp Portals",      desc: "Brawl-themed bio-lab with corner warp portals.",       f1: "#0f0d1f", f2: "#0b0918", wall: "#241b4b", wallTop: "#3b2d7a", crate: "#4338ca", crateTop: "#818cf8" },
-    { id: "dojo",    name: "Spark Dojo",      icon: "🥋", hazard: "Classic Arena",     desc: "Balanced training grounds with dense crates.",        f1: "#1b2138", f2: "#181d32", wall: "#2b3354", wallTop: "#3a4570", crate: "#c27838", crateTop: "#e89b4f" },
-    { id: "frost",   name: "Frost Citadel",   icon: "❄️", hazard: "Slippery Ice",      desc: "Players and bombs glide with icy momentum.",          f1: "#16263a", f2: "#132032", wall: "#274363", wallTop: "#3b6591", crate: "#0284c7", crateTop: "#38bdf8" },
-    { id: "shrine",  name: "Sakura Shrine",   icon: "🌸", hazard: "Spirit Gusts",      desc: "Wind gusts periodically shove active bombs.",         f1: "#241926", f2: "#1f1521", wall: "#4c263d", wallTop: "#703457", crate: "#9d4edd", crateTop: "#ff7eb6" },
-    { id: "thunder", name: "Thunder Spire",   icon: "🌩️", hazard: "Lightning Strikes", desc: "Charged rings strike random tiles from above.",       f1: "#1a1f2e", f2: "#151a27", wall: "#2e364f", wallTop: "#475569", crate: "#a16207", crateTop: "#eab308" },
-    { id: "ruins",   name: "Shadow Ruins",    icon: "🏚️", hazard: "Cursed Totems",     desc: "Extra power-ups & skulls spawn mid-match.",           f1: "#181d1b", f2: "#131816", wall: "#28362e", wallTop: "#3f5749", crate: "#581c87", crateTop: "#9333ea" },
   ];
 
   const STAGE_TILES = {};
@@ -206,7 +201,7 @@
     bots: 2,
     botDiff: "normal",
     selectedMap: "random",
-    mapId: "dojo",
+    mapId: "cyber",
     hazards: [],
     hazardTimer: 0,
     phase: "lobby", // "lobby" | "playing" | "round_end"
