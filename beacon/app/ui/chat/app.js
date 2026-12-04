@@ -2499,7 +2499,7 @@ async function listen() {
 // ---------- calls ----------
 // One call at a time. The call's sound runs in the Beacon program, not in this page; the page shows who's
 // there and who's speaking, and holds push-to-talk while it has focus.
-const voice = { call: null, audio: null, timer: null, busy: false, ptt: false, view: false, camsOn: false, lastSpeaker: "", askedSync: "" };
+const voice = { call: null, audio: null, timer: null, busy: false, ptt: false, view: false, pipStream: false, camsOn: false, lastSpeaker: "", askedSync: "" };
 async function pollVoice() {
   try {
     const v = await api("/api/voice");
@@ -4462,6 +4462,7 @@ function initStageControls(stage) {
   if (expandBtn) expandBtn.onclick = (e) => {
     e.stopPropagation();
     voice.view = true;
+    voice.pipStream = false;
     callApp.hidden = false;
     stage.classList.remove("pip-active");
     renderStage();
@@ -4645,13 +4646,16 @@ function renderStage() {
       voice.lastSpeaker = fallback ? fallback.username : "";
     }
   }
-  if (call && call.watching.length) voice.view = true;
+  if (!call || !call.watching.length) voice.pipStream = false;
+  if (call && call.watching.length && !voice.pipStream) voice.view = true;
   const show = !!(call && voice.view);
   const appActive = !!(call && callApp.kind && callApp.joined && !callApp.hidden);
   const isPip = !show && !!call;
   if (call) seeCameras(show); else voice.camsOn = false;
   // Screens: shares you watch, and the preview of your own. Cameras: everyone's that is on.
-  const screens = show ? [...(call.sharing ? [call.slot] : []), ...call.watching] : [];
+  // Minimized with a stream open: the stream keeps playing in the small floating card.
+  const pipShare = isPip && voice.pipStream && !appActive ? call.watching[0] : undefined;
+  const screens = show ? [...(call.sharing ? [call.slot] : []), ...call.watching] : pipShare !== undefined ? [pipShare] : [];
   const cams = show ? call.participants.filter((p) => p.me ? call.camera : p.camera && call.cameras.includes(p.slot)).map((p) => p.slot) : [];
   const keys = [...screens.map((x) => `s${x}`), ...cams.map((x) => `c${x}`)];
   for (const key of [...streams.keys()]) if (!keys.includes(key)) stopStream(key);
@@ -4714,13 +4718,36 @@ function renderStage() {
   if (isPip) {
     stage.classList.remove("focus", "hide-controls", "app-active", "controls-awake");
     stage.classList.add("pip");
-    stage.classList.toggle("pip-users", !appActive);
-    if (!appActive) renderStagePeople(stage, call, cams, screens, appActive, who);
+    stage.classList.toggle("pip-users", !appActive && pipShare === undefined);
+    stage.classList.toggle("pip-stream", pipShare !== undefined);
+    const gridWrap = stage.querySelector(".stage-grid-wrap");
+    if (pipShare !== undefined) {
+      if (stage.dataset.screens !== screens.join()) {
+        stage.dataset.screens = screens.join();
+        gridWrap.classList.remove("hidden");
+        gridWrap.innerHTML = `<img data-stream="s${pipShare}" alt="Screen share">`;
+      }
+      for (const k of keys) {
+        if (!streams.has(k)) readStream(k);
+        else { const u = streams.get(k).url; if (u) for (const img of document.querySelectorAll(`img[data-stream="${k}"]`)) if (!img.src) img.src = u; }
+      }
+      // The share ended: stop watching it and drop the card.
+      if (!call.participants.some((q) => q.slot === pipShare && q.sharing) && !ending.has(pipShare)) {
+        ending.add(pipShare);
+        watchShare(pipShare, false).finally(() => ending.delete(pipShare));
+      }
+    } else if (stage.dataset.screens) {
+      stage.dataset.screens = "";
+      gridWrap.innerHTML = "";
+      gridWrap.classList.add("hidden");
+    }
+    if (!appActive && pipShare === undefined) renderStagePeople(stage, call, cams, screens, appActive, who);
     applyPipPos(stage);
     return;
   }
 
-  stage.classList.remove("pip", "pip-active", "pip-users");
+  if (stage.classList.contains("pip-stream")) stage.dataset.screens = ""; // rebuild the full-size view
+  stage.classList.remove("pip", "pip-active", "pip-users", "pip-stream");
   clearPipStyle(stage);
   stage.classList.toggle("app-active", appActive);
   if (!appActive) stage.classList.remove("controls-awake");
@@ -4785,9 +4812,9 @@ function renderStage() {
 }
 document.addEventListener("click", (e) => {
   if (!e.target.closest('[data-stage="close"]')) return;
+  // Back to the chat: a stream you're watching keeps playing in the small card (expand brings it back).
   voice.view = false;
-  for (const slot of voice.call?.watching || []) watchShare(slot, false);
-  if (voice.call) voice.call.watching = [];
+  voice.pipStream = !!voice.call?.watching?.length;
   renderStage();
 });
 document.addEventListener("click", (e) => {

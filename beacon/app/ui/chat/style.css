@@ -1025,3 +1025,6 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .head-ctrls button.active { background: color-mix(in srgb, var(--danger) 25%, var(--bg-2)); }
 .head-ctrls button.share-on { background: color-mix(in srgb, #3ddc97 30%, var(--bg-2)); }
 .head-ctrls button.leave { background: color-mix(in srgb, var(--danger) 70%, var(--bg-2)); }
+/* Minimized with a stream open: the stream plays in the floating card. */
+.stage.pip.pip-stream .stage-grid-wrap { display: flex; width: 100%; height: 100%; }
+.stage.pip.pip-stream .stage-grid-wrap img { width: 100%; height: 100%; object-fit: contain; background: #000; }
