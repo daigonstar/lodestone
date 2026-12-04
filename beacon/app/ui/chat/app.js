@@ -2679,6 +2679,7 @@ async function soundDialog() {
       <option value="ptt" ${s.mode === "ptt" ? "selected" : ""}>While I hold \` (push to talk, while Beacon has focus)</option>
       <option value="open" ${s.mode === "open" ? "selected" : ""}>All the time</option></select></label>
     <label>Camera<span class="row"><select name="camera" id="cam-select"><option value="${esc(s.camera || "")}">${s.camera ? "Chosen camera" : "First camera"}</option></select><button type="button" class="ghost" id="cam-find" title="Lists your cameras (your desktop may ask to allow camera access)">Find cameras</button></span></label>
+    <label>Camera brightness: <b id="bri-val">${s.camera_brightness ?? 25}</b><input type="range" name="camera_brightness" min="-100" max="100" step="5" value="${s.camera_brightness ?? 25}"></label>
     <label>Sound with your screen share<select name="share_sound">${shareSoundOpts([], s.share_sound ?? "default")}</select></label>
     <p class="muted small">Beacon's own sound (your friends' voices and chimes) isn't sent. On Linux you can also share just one app that's playing, such as a game or a DAW. A whole output is everything on it: on Linux the call is taken out by echo cancelling, which may not be perfect; on Windows the call is included.</p>
     <label>When I start a game during a call<select name="game_share">
@@ -2697,15 +2698,17 @@ async function soundDialog() {
   const form = $("#dlg-form");
   const save = async () => {
     const f = new FormData(form);
-    const body = { mic: f.get("mic"), speakers: f.get("speakers"), mode: f.get("mode"), threshold: Number(f.get("threshold")), share_quality: f.get("share_quality"), camera: f.get("camera") || "", volume: Number(f.get("volume")), share_sound: f.get("share_sound") || "default", game_share: f.get("game_share") || "ask", user_volumes: voice.audio?.settings?.user_volumes || {} };
+    const body = { mic: f.get("mic"), speakers: f.get("speakers"), mode: f.get("mode"), threshold: Number(f.get("threshold")), share_quality: f.get("share_quality"), camera: f.get("camera") || "", camera_brightness: Number(f.get("camera_brightness")), volume: Number(f.get("volume")), share_sound: f.get("share_sound") || "default", game_share: f.get("game_share") || "ask", user_volumes: voice.audio?.settings?.user_volumes || {} };
     $("#vol-val").textContent = `${body.volume}%`;
     $("#thr-val").textContent = `${body.threshold} dB`;
+    $("#bri-val").textContent = body.camera_brightness;
     try { await api("/api/voice/settings", body); if (voice.audio) voice.audio.settings = body; } catch (e) { toast(e.message, true); }
     soundMeter();
   };
   form.querySelectorAll("#sound-dlg select").forEach((el) => (el.onchange = save));
   form.querySelector("[name=threshold]").oninput = save;
   form.querySelector("[name=volume]").oninput = save;
+  form.querySelector("[name=camera_brightness]").oninput = save;
   api("/api/voice/devices").then(({ devices, apps }) => {
     if (!$("#sound-dlg")) return;
     const mic = form.querySelector("[name=mic]"), spk = form.querySelector("[name=speakers]");
