@@ -9,6 +9,7 @@
 // No console window on Windows.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod pad;
 mod bridge;
 mod local;
 mod servers;
@@ -36,6 +37,8 @@ pub struct App {
     pub identity: std::sync::Mutex<Option<(lodestone_beacon_client::identity::Identity, String)>>,
     /// The key for a pairing in progress, by server: it travels in the QR code, never through a server.
     pub pair_keys: std::sync::Mutex<std::collections::HashMap<String, [u8; 32]>>,
+    /// Controllers read natively, for pages whose web view can't see any (see pad.rs).
+    pub pads: pad::Pads,
 }
 
 pub type Shared = Arc<App>;
@@ -113,6 +116,7 @@ async fn run(ready: Option<std::sync::mpsc::Sender<String>>) {
         mentions: Default::default(),
         identity: std::sync::Mutex::new(lodestone_beacon_client::identity::Identity::load(&data_dir().join("identity.json"))),
         pair_keys: Default::default(),
+        pads: pad::start(),
         bridge: bridge::Bridge::default(),
         token: token.clone(),
         authority: format!("127.0.0.1:{port}"),

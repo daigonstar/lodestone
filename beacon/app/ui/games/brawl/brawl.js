@@ -1319,32 +1319,53 @@
       const ok = p.username === ctx.host || state.readyUsers.has(p.username);
       return `${ctx.esc(p.name)} ${ok ? "✓" : "⏳"}`;
     };
-    ov.innerHTML = `<div class="bomber-card">
-      <h3>⚔️ Beacon Brawl — Smash Arena</h3>
-      <p class="muted">Fighter: <b>${ctx.esc(myChar.name)}</b> (${ctx.esc(myChar.special)}) · Players (${roster.length}/8): ${roster.map(fmtPlayer).join(", ")}</p>
-      ${ctx.isHost ? `<div class="row">
-        <label class="bomber-map-pick"><span>Stage</span><select id="brawl-stage">
-          <option value="random" ${state.selectedStage === "random" ? "selected" : ""}>🎲 Random Stage (5 Arenas)</option>
-          ${STAGES.map((s) => `<option value="${s.id}" ${state.selectedStage === s.id ? "selected" : ""}>${s.icon} ${ctx.esc(s.name)} — ${ctx.esc(s.gimmick)}</option>`).join("")}
-        </select></label>
-        <label class="bomber-map-pick"><span>AI</span><select id="brawl-diff">
-          ${Object.entries(DIFFS).map(([k, d]) => `<option value="${k}" ${state.botDiff === k ? "selected" : ""}>${d.label}</option>`).join("")}
-        </select></label>
-      </div>` : ""}
-      <p class="bomber-keys">${selSt ? `<b>${selSt.icon} ${ctx.esc(selSt.name)} (${ctx.esc(selSt.gimmick)}):</b> ${ctx.esc(selSt.desc)}<br>` : ""}${window.BeaconInput ? window.BeaconInput.summaryHtml("brawl") : "<b>Move:</b> A/D or ◀/▶ · <b>Jump (x2):</b> Space · <b>Drop:</b> S/▼ · <b>Light:</b> E · <b>Heavy:</b> Q · <b>Special:</b> C · <b>Guard:</b> Shift"}</p>
-      <div class="row">
-        ${ctx.isHost ? `<button type="button" class="primary" id="brawl-start" ${allReady ? "" : "disabled"}>${remoteHumans.length ? (allReady ? `Start Brawl (${readyCount}/${totalHumans} Ready)` : `Waiting (${readyCount}/${totalHumans} Ready)`) : "Start Brawl"}</button>
+    const ownedB = (id) => state.save.unlockedBrawl.includes(id);
+    ov.innerHTML = `
+      <div class="arcade-menu-card">
+        <h2 class="arcade-title">⚔️ BEACON BRAWL</h2>
+        <p class="arcade-sub">SMASH ARENA · PLAYERS ${roster.length}/8</p>
+        <div class="brawl-roster">
+          ${CHARACTERS.map((c) => `<button type="button" class="brawl-char ${state.save.brawlChar === c.id ? "sel" : ""} ${ownedB(c.id) ? "" : "locked"}" data-char="${c.id}">
+            <img src="/portraits/${c.id}.png" alt="${c.name}">
+            <b>${c.name}</b>
+            <small>${ownedB(c.id) ? c.title : `🔒 ✦${c.cost}`}</small>
+          </button>`).join("")}
+        </div>
+        <div class="arcade-costume-bar"><span><b>${ctx.esc(myChar.name)}</b> · ⚡ <b>${ctx.esc(myChar.special)}</b></span></div>
+        <p class="muted m-0">${roster.map(fmtPlayer).join(", ")}</p>
+        ${ctx.isHost ? `<div class="streets-row">
+          <button type="button" class="${state.selectedStage === "random" ? "primary" : "ghost"}" data-stage="random">🎲 Random</button>
+          ${STAGES.map((s) => `<button type="button" class="${state.selectedStage === s.id ? "primary" : "ghost"}" data-stage="${s.id}">${s.icon} ${ctx.esc(s.name)}</button>`).join("")}
+        </div>
+        <div class="streets-row">
+          ${Object.entries(DIFFS).map(([k, d]) => `<button type="button" class="${state.botDiff === k ? "primary" : "ghost"}" data-diff="${k}">AI: ${d.label}</button>`).join("")}
+        </div>` : ""}
+        <p class="muted m-0 streets-keys">${selSt ? `<b>${selSt.icon} ${ctx.esc(selSt.name)} (${ctx.esc(selSt.gimmick)}):</b> ${ctx.esc(selSt.desc)}<br>` : ""}${window.BeaconInput ? window.BeaconInput.summaryHtml("brawl") : ""}</p>
+        <div class="streets-row">
+          ${ctx.isHost ? `<button type="button" class="primary" id="brawl-start" ${allReady ? "" : "disabled"}>${remoteHumans.length ? (allReady ? `Start Brawl (${readyCount}/${totalHumans} Ready)` : `Waiting (${readyCount}/${totalHumans} Ready)`) : "Start Brawl"}</button>
           <button type="button" class="ghost" id="brawl-bot-add">+ Bot (${state.bots})</button>
           <button type="button" class="ghost" id="brawl-bot-clr">0 Bots</button>` : `<button type="button" class="${iAmReady ? "ghost" : "primary"}" id="brawl-ready">${iAmReady ? "✓ Ready (Click to unready)" : "Ready to Play"}</button>`}
-        <button type="button" class="ghost" id="brawl-open-shop">✦ Fighters (${state.save.unlockedBrawl.length}/${CHARACTERS.length})</button>
-      </div>
-    </div>`;
-    const stSel = ov.querySelector("#brawl-stage");
-    if (stSel) stSel.onchange = (e) => { state.selectedStage = e.target.value; renderOverlay(); };
-    const dfSel = ov.querySelector("#brawl-diff");
-    if (dfSel) dfSel.onchange = (e) => { state.botDiff = e.target.value; };
+          <button type="button" class="ghost" id="brawl-open-shop">✦ Armory</button>
+          <button type="button" class="ghost" id="brawl-open-controls"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
+          <button type="button" class="ghost" id="brawl-open-audio"><img class="kit-ic" src="/menu/kit/icon_sound.png" alt="">Audio</button>
+        </div>
+      </div>`;
+    ov.querySelectorAll("[data-char]").forEach((b) => {
+      b.onclick = () => {
+        const cid = b.dataset.char;
+        if (!ownedB(cid)) return openSharedShop();
+        state.save.brawlChar = cid;
+        writeSave(state.save);
+        if (!ctx.isHost) ctx.sendApp({ app: "brawl", action: "join", user: ctx.me, charId: cid });
+        renderOverlay();
+      };
+    });
+    ov.querySelectorAll("[data-stage]").forEach((b) => { b.onclick = () => { state.selectedStage = b.dataset.stage; renderOverlay(); }; });
+    ov.querySelectorAll("[data-diff]").forEach((b) => { b.onclick = () => { state.botDiff = b.dataset.diff; renderOverlay(); }; });
     const startBtn = ov.querySelector("#brawl-start");
     if (startBtn) startBtn.onclick = startMatch;
+    ov.querySelector("#brawl-open-controls").onclick = () => window.BeaconInput?.openModal("brawl", () => renderOverlay());
+    ov.querySelector("#brawl-open-audio").onclick = () => window.BeaconSfx?.openMixer?.();
     const readyBtn = ov.querySelector("#brawl-ready");
     if (readyBtn) readyBtn.onclick = () => {
       const next = !state.readyUsers.has(ctx.me);

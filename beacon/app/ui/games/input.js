@@ -114,13 +114,42 @@
   function padHasInput(g) {
     return g.buttons.some((b) => b && b.pressed) || Math.abs(g.axes[0] || 0) > 0.5 || Math.abs(g.axes[1] || 0) > 0.5;
   }
+  // Some web views (Lodestone's own on Linux) show the page no controllers at all. Beacon then reads them
+  // itself and the page asks /api/pad, so everything below still sees a normal Gamepad-shaped object.
+  let nativePad = null;
+  let nativeEmpty = 0;
+  function nativeAsGamepad(p) {
+    const btn = (v) => ({ pressed: v > 0.5, touched: v > 0.05, value: v });
+    return { id: p.id, index: 1000, connected: true, mapping: "standard", buttons: p.buttons.map(btn), axes: p.axes, native: true };
+  }
+  async function pollNative() {
+    let wait = 500;
+    try {
+      const browserSees = navigator.getGamepads && [...navigator.getGamepads()].some((g) => g && g.connected);
+      const token = typeof TOKEN !== "undefined" ? TOKEN : "";
+      if (!browserSees && token) {
+        const r = await fetch("/api/pad", { headers: { "x-beacon-token": token } });
+        const j = r.ok ? await r.json() : { pads: [] };
+        const list = (j.pads || []).filter((p) => p.buttons && p.buttons.length >= 4);
+        // The pad being pressed wins, like the browser ones; otherwise the first.
+        const used = list.find((p) => p.buttons.some((v) => v > 0.5) || Math.abs(p.axes[0]) > 0.5 || Math.abs(p.axes[1]) > 0.5) || list[0];
+        nativePad = used ? nativeAsGamepad(used) : null;
+        nativeEmpty = used ? 0 : nativeEmpty + 1;
+        wait = used ? 16 : (nativeEmpty > 10 ? 1000 : 250);
+      } else {
+        nativePad = null;
+      }
+    } catch { nativePad = null; wait = 1000; }
+    setTimeout(pollNative, wait);
+  }
+
   function activeGamepad() {
     const list = navigator.getGamepads ? navigator.getGamepads() : [];
     const pads = [];
     for (let i = 0; i < list.length; i++) {
       if (list[i] && list[i].connected && list[i].buttons.length >= 4) pads.push(list[i]);
     }
-    if (!pads.length) { stickyPad = -1; return null; }
+    if (!pads.length) { stickyPad = -1; return nativePad; }
     const used = pads.find((g) => g.index === stickyPad && padHasInput(g)) || pads.find(padHasInput);
     if (used) stickyPad = used.index;
     return pads.find((g) => g.index === stickyPad) || pads.find((g) => g.mapping === "standard") || pads[0];
@@ -216,7 +245,7 @@
       const raw = navigator.getGamepads ? [...navigator.getGamepads()].filter((g) => g && g.connected) : [];
       const down = gp ? gp.buttons.map((b, i) => (b && b.pressed ? i : -1)).filter((i) => i >= 0).join(",") : "";
       status.textContent = gp
-        ? `🎮 Connected: ${gp.id.slice(0, 42)} · mapping: ${gp.mapping || "none (non-standard)"} · pressed: ${down || "-"}`
+        ? `🎮 Connected${gp.native ? " (read by Beacon)" : ""}: ${gp.id.slice(0, 42)} · mapping: ${gp.mapping || "none (non-standard)"} · pressed: ${down || "-"}`
         : `🎮 No controller detected (press any button on your gamepad). This window sees ${raw.length} device(s)${typeof navigator.getGamepads !== "function" ? ", and its web engine has no gamepad support" : ""}.`;
       status.className = gp ? "bi-status bi-pad-on" : "bi-status muted";
     }
@@ -385,4 +414,5 @@
     isOpen: () => !!modalEl, padStart, activeGamepad,
   };
   startNav();
+  pollNative();
 })();

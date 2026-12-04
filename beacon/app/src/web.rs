@@ -166,6 +166,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/delete", post(delete_msg))
         .route("/api/react", post(react))
         .route("/api/status", post(set_status))
+        .route("/api/pad", get(pads))
         .route("/api/devices", get(devices))
         .route("/api/devices/remove", post(remove_device))
         .route("/api/pair/start", post(pair_start))
@@ -993,6 +994,11 @@ async fn news(State(app): State<Shared>, Query(q): Query<NewsQuery>) -> R {
         "current_version": env!("CARGO_PKG_VERSION"),
         "releases": releases,
     })))
+}
+
+/// Controllers Beacon reads itself (the page uses them when its web view shows none).
+async fn pads(State(app): State<Shared>) -> R {
+    Ok(Json(json!({ "pads": app.pads.snapshot() })))
 }
 
 /// Your devices on a server, this device's fingerprint, and devices waiting for your approval.
