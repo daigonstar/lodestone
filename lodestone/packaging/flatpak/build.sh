@@ -11,12 +11,12 @@ python3 -I - "$app.yml" local.yml <<'EOF'
 import re, sys
 text = open(sys.argv[1]).read()
 local = """      - type: dir
-        path: ../..
+        path: ../../..
         skip:
-          - src-tauri/target
-          - packaging/flatpak/.flatpak-builder
-          - packaging/flatpak/build-dir
-          - packaging/flatpak/repo
+          - lodestone/src-tauri/target
+          - lodestone/packaging/flatpak/.flatpak-builder
+          - lodestone/packaging/flatpak/build-dir
+          - lodestone/packaging/flatpak/repo
           - .git
 """
 text, n = re.subn(r"(# app-source-begin[^\n]*\n).*?(\s*# app-source-end)", lambda m: m.group(1) + local + m.group(2).lstrip("\n"), text, flags=re.S)

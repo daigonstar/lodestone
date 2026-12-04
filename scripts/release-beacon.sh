@@ -17,7 +17,7 @@ winzip=${2:?the Windows zip built in the Windows VM}
 [ -f "$winzip" ] || { echo "no such file: $winzip" >&2; exit 1; }
 have=$(sed -n 's/^version = "\(.*\)"/\1/p' beacon/app/Cargo.toml | head -1)
 [ "$have" = "$version" ] || { echo "beacon/app/Cargo.toml says $have, not $version: bump it first" >&2; exit 1; }
-[ -z "$(git status --porcelain -- beacon src-tauri ui)" ] || { echo "commit your changes first" >&2; exit 1; }
+[ -z "$(git status --porcelain -- beacon lodestone)" ] || { echo "commit your changes first" >&2; exit 1; }
 
 out=dist/beacon-release-$version
 rm -rf "$out"; mkdir -p "$out"

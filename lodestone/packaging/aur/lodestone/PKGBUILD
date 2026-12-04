@@ -24,13 +24,13 @@ sha256sums=('79af62df05d3f9f483d33644b830525b2492318f88539bf35bffdc119a095119'
             '4ef274f902d4a9cc2a2b0ea5d8a4473f421b80eb6f0f40535d8d1b30e5f7d622')
 
 prepare() {
-  cd "$pkgname-$pkgver/src-tauri"
+  cd "$pkgname-$pkgver/lodestone/src-tauri"
   export RUSTUP_TOOLCHAIN=stable
   cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
 }
 
 build() {
-  cd "$pkgname-$pkgver/src-tauri"
+  cd "$pkgname-$pkgver/lodestone/src-tauri"
   export RUSTUP_TOOLCHAIN=stable
   export CARGO_TARGET_DIR=target
   # custom-protocol: serve the bundled UI (what `cargo tauri build` turns on).
@@ -38,18 +38,18 @@ build() {
 }
 
 check() {
-  cd "$pkgname-$pkgver/src-tauri"
+  cd "$pkgname-$pkgver/lodestone/src-tauri"
   export RUSTUP_TOOLCHAIN=stable
   cargo test --frozen --release --features tauri/custom-protocol
 }
 
 package() {
   cd "$pkgname-$pkgver"
-  install -Dm755 src-tauri/target/release/lodestone "$pkgdir/usr/bin/lodestone"
+  install -Dm755 lodestone/src-tauri/target/release/lodestone "$pkgdir/usr/bin/lodestone"
   install -Dm644 "$srcdir/lodestone.desktop" "$pkgdir/usr/share/applications/lodestone.desktop"
-  install -Dm644 assets/lodestone.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/lodestone.svg"
-  install -Dm644 src-tauri/icons/32x32.png "$pkgdir/usr/share/icons/hicolor/32x32/apps/lodestone.png"
-  install -Dm644 src-tauri/icons/128x128.png "$pkgdir/usr/share/icons/hicolor/128x128/apps/lodestone.png"
-  install -Dm644 src-tauri/icons/128x128@2x.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/lodestone.png"
+  install -Dm644 lodestone/assets/lodestone.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/lodestone.svg"
+  install -Dm644 lodestone/src-tauri/icons/32x32.png "$pkgdir/usr/share/icons/hicolor/32x32/apps/lodestone.png"
+  install -Dm644 lodestone/src-tauri/icons/128x128.png "$pkgdir/usr/share/icons/hicolor/128x128/apps/lodestone.png"
+  install -Dm644 lodestone/src-tauri/icons/128x128@2x.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/lodestone.png"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

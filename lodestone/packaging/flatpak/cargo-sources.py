@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Write cargo-sources.json for an offline Flatpak build (Flathub builds without network access).
 
-Every crate in src-tauri/Cargo.lock becomes a flatpak-builder source: the .crate archive from
+Every crate in lodestone/src-tauri/Cargo.lock becomes a flatpak-builder source: the .crate archive from
 crates.io (checked against the lock file's sha256), unpacked into cargo/vendor/<name>-<version>,
 plus the .cargo-checksum.json cargo expects there. The last source is a cargo config that points
 crates.io at that vendor folder.
 
-Run it again whenever Cargo.lock changes:  packaging/flatpak/cargo-sources.py
+Run it again whenever Cargo.lock changes:  lodestone/packaging/flatpak/cargo-sources.py
 Another lock file (Lodestone Beacon):  cargo-sources.py <Cargo.lock> <output.json>
 """
 import json

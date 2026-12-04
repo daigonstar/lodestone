@@ -7,7 +7,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 bin="$root/src-tauri/target/release/lodestone"
-svg="$root/assets/lodestone.svg"
+svg="$root/lodestone/assets/lodestone.svg"
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 dest_bin="$HOME/.local/bin/lodestone"
 

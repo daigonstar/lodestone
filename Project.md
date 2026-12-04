@@ -97,6 +97,7 @@ look too, moving away from Discord's look. Plan and inventory: `beacon/NAMING-PL
 | Community banners | Done: owners and admins can set a banner (PNG, JPEG, GIF or WebP, up to 512 KiB) in community settings; it shows on the community's home-page card, with a colour fallback. New server route `/v1/communities/{id}/banner` (tested), documented in PROTOCOL.md. Existing servers add the column on start-up |
 | Guided server setup | Done: "Set up your own server" opens a step-by-step page (this device or another device, who will use it, how to start it, an address check, admin account, first community). "Just me, to try it" has a **Start it for me** button that runs a Beacon server inside the app on 127.0.0.1:8080 only (data in Beacon's own folder `local-server`, voice off, comes back up when Beacon starts). Friends-over-the-internet and other-device paths show the Docker steps from the README with copy buttons; they were not run here. Tested end to end against the in-app server, including a restart |
 | Beacon Streets hero sprites: backgrounds removed, one scale and baseline, idle poses split from walk (branch `claude/project-thread-odxst1`, from `beat_em_up_game`) | Done for 41 raw sheets (cut by script, idle count chosen by eye). Checked in a headless browser only, not in a real call. **Open:** no raw `ignis.jpg` (Ignis base still uses the old sheet); the raw walk poses do not alternate legs, so a real walk cycle needs new art (`walk_pose_guide.png`); `renji_samurai` fills Renji's armor slot; not built with Cargo, not merged into `test` |
+| Tidy the repository layout | Done on branch `claude/project-thread-odxst1` (2026-12-04): Lodestone moved into `lodestone/` (src-tauri, ui, packaging, assets), Beacon's UI split into `ui/chat/` and `ui/games/{streets,brawl,bomber}` with shared art in `ui/games/`. Only paths changed; the app's web addresses are unchanged. CI paths, release scripts, Flatpak and AUR files were updated but NOT yet run (checks.yml runs on the PR; release workflows only run on a real release). Old Lodestone tags (0.3.2 and earlier) have the old layout, so the new release workflow can't rebuild them. Robb's untracked raw sprites must move to `beacon/app/ui/games/sprites/raw/` |
 | Channel menus, categories, child channels, posting rules | Built on a new branch (PR into `comms`): right-click a channel for Edit, Manage permissions, New child channel, Delete; right-click a category or the empty list for New channel and New category; categories collapse; child channels (one level, under a text channel) sit indented; "Who can post" per channel (everyone or admins only, enforced by the server; members can't react in admins-only channels). Server routes tested. Checked in a headless browser with the in-app server only. **Not built yet: drag-to-reorder of channels and categories** |
 | Private channels | Built (PR into `comms`): when creating a channel or in Manage permissions, choose "Only chosen people" and tick members. Hidden from everyone else (admins see it dimmed so they can manage it); server refuses messages, files, welcomes, voice and live events for anyone off the list; apps only add listed people's devices to the encrypted group, so removal is enforced by keys. Taken off the list: can't read anything new, keeps what they already read. Server and client tests (including remove and add back) and a two-app headless check. **Not done:** warning to admins who aren't on the list that they can't read it, private categories, private categories |
 | Channel types: forum, announcement, media | Built (PR into `comms`), Robb chose all three. Pick the type when creating a channel. **Forum:** list of posts with titles, open one to read and reply (titles and threads are inside the encrypted message). **Announcement:** starts admins-only, members read (can't react, the server can't tell reactions from messages). **Media:** gallery of pictures and files with captions. New icons for each. Tested end-to-end (client) and in two app instances in a headless browser. **Not done:** attach a picture to a forum post or reply, edit or delete messages/posts, pinned posts, forum posts older than the last 300 messages |
@@ -160,8 +161,8 @@ Paused on 2026-11-26: the AUR account can't be created yet.
 
 | Item | Status |
 | --- | --- |
-| `packaging/aur/lodestone` (builds from source) PKGBUILD and `.SRCINFO` | Done, at 0.2.2 |
-| `packaging/aur/lodestone-bin` (prebuilt) PKGBUILD and `.SRCINFO` | Done, at 0.2.2 |
+| `lodestone/packaging/aur/lodestone` (builds from source) PKGBUILD and `.SRCINFO` | Done, at 0.2.2 |
+| `lodestone/packaging/aur/lodestone-bin` (prebuilt) PKGBUILD and `.SRCINFO` | Done, at 0.2.2 |
 | `scripts/release.sh` updates both AUR packages each release | Done |
 | Test-build both packages on Arch (clean chroot, `namcap`) | Not done, needs an Arch machine |
 | Create an AUR account | **Blocked**, can't create one yet |
@@ -174,8 +175,8 @@ To resume: create the account, add an SSH key to it, then follow step 4 of `RELE
 ## Other channels that can go ahead meanwhile
 
 - **GitHub releases:** already working. Arch users can use the AppImage or the binary tarball, or
-  build `packaging/aur/lodestone` themselves with `makepkg -si` from a clone of this repository.
-- **Flathub:** the manifest, metainfo and screenshots in `packaging/flatpak/` already exist and point
+  build `lodestone/packaging/aur/lodestone` themselves with `makepkg -si` from a clone of this repository.
+- **Flathub:** the manifest, metainfo and screenshots in `lodestone/packaging/flatpak/` already exist and point
   at 0.2.2 (manifest not test-built from the tag source). Submitting it needs a GitHub account only. Flathub reviewers may question the host access
   the Flatpak needs (`--filesystem=host`, `--talk-name=org.freedesktop.Flatpak`).
 - **Debian and Ubuntu:** the `.deb` is built each release. A PPA or other apt repository could come
