@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Make beacon/app/ui/emoji.js, the emoji picker's list, from Unicode's emoji-test.txt.
+"""Make beacon/app/ui/chat/emoji.js, the emoji picker's list, from Unicode's emoji-test.txt.
 
 Download the data file yourself (https://unicode.org/Public/emoji/latest/emoji-test.txt), then:
-    python3 beacon/tools/gen-emoji.py emoji-test.txt beacon/app/ui/emoji.js
+    python3 beacon/tools/gen-emoji.py emoji-test.txt beacon/app/ui/chat/emoji.js
 Only fully-qualified emoji are kept, without skin-tone variants (the picker offers the default ones).
 """
 import json

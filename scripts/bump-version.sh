@@ -33,7 +33,7 @@ if [ "$version" = "hotfix" ] || [ "$version" = "patch" ]; then
 import json, pathlib, re, sys
 t = sys.argv[1]
 if t == "lodestone":
-    cur = json.loads(pathlib.Path("src-tauri/tauri.conf.json").read_text())["version"]
+    cur = json.loads(pathlib.Path("lodestone/src-tauri/tauri.conf.json").read_text())["version"]
 elif t == "beacon":
     m = re.search(r'^version = "([^"]+)"', pathlib.Path("beacon/app/Cargo.toml").read_text(), re.M)
     cur = m.group(1)
@@ -56,18 +56,18 @@ case "$target" in
     python3 - "$version" <<'EOF'
 import json, pathlib, re, sys
 ver = sys.argv[1]
-p = pathlib.Path("src-tauri/tauri.conf.json")
+p = pathlib.Path("lodestone/src-tauri/tauri.conf.json")
 d = json.loads(p.read_text())
 d["version"] = ver
 p.write_text(json.dumps(d, indent=2) + "\n")
 
-p = pathlib.Path("src-tauri/Cargo.toml")
+p = pathlib.Path("lodestone/src-tauri/Cargo.toml")
 p.write_text(re.sub(r'^version = ".*"', f'version = "{ver}"', p.read_text(), count=1, flags=re.M))
 
-p = pathlib.Path("src-tauri/Cargo.lock")
+p = pathlib.Path("lodestone/src-tauri/Cargo.lock")
 p.write_text(re.sub(r'(name = "lodestone"\r?\nversion = )"[^"]*"', rf'\g<1>"{ver}"', p.read_text(), count=1))
 EOF
-    files=(src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock)
+    files=(lodestone/src-tauri/tauri.conf.json lodestone/src-tauri/Cargo.toml lodestone/src-tauri/Cargo.lock)
     ;;
   beacon)
     tag="beacon-v$version"

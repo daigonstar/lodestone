@@ -119,7 +119,7 @@ jobs:
       - name: Build Flatpak bundle
         working-directory: beacon/flatpak
         run: |
-          python3 -I ../../packaging/flatpak/cargo-sources.py ../Cargo.lock cargo-sources.json
+          python3 -I ../../lodestone/packaging/flatpak/cargo-sources.py ../Cargo.lock cargo-sources.json
           flatpak-builder --user --force-clean --repo=repo build-dir io.github.daigonstar.Lodestone.Beacon.yml
           mkdir -p ../../dist/beacon-artifacts
           flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
@@ -246,7 +246,7 @@ jobs:
           if (-not (Test-Path $makensis)) { Write-Error "makensis.exe not found"; exit 1 }
           $setup = (Resolve-Path "dist\beacon-artifacts").Path + "\lodestone-beacon-$ver-windows-x86_64-setup.exe"
           $srcAbs = (Resolve-Path $out).Path
-          $icoAbs = (Resolve-Path "src-tauri\icons\icon.ico").Path
+          $icoAbs = (Resolve-Path "lodestone\src-tauri\icons\icon.ico").Path
           & $makensis "/DVERSION=$ver" "/DSRC_DIR=$srcAbs" "/DOUT_FILE=$setup" "/DICON_FILE=$icoAbs" "beacon\packaging\windows\beacon.nsi"
           if ($LASTEXITCODE -ne 0) { Write-Error "makensis failed"; exit $LASTEXITCODE }
 
