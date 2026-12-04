@@ -93,12 +93,17 @@ pub struct Levels {
     volume: AtomicI32,
     /// Each slot's volume in percent (per person: the app maps people to slots).
     slot_volume: Mutex<[i32; SLOTS]>,
+    /// Volume of the screen shares' sound in percent, on top of each person's volume.
+    stream_volume: AtomicI32,
     /// A sound to play: 1 = someone joined, 2 = someone left.
     tone: AtomicU8,
     error: Mutex<Option<String>>,
     /// The current call's echo reference (so a screen share's sound can have the call removed from it).
     probe: Mutex<String>,
     pub frames_in: AtomicU64,
+    /// A device change waiting to be applied to the running call or mic test: (mic, speakers), `None`
+    /// inside meaning the system default.
+    devices: Mutex<Option<(Option<String>, Option<String>)>>,
 }
 
 impl Default for Levels {
@@ -112,15 +117,23 @@ impl Default for Levels {
             heard: Mutex::new([None; SLOTS]),
             volume: AtomicI32::new(100),
             slot_volume: Mutex::new([100; SLOTS]),
+            stream_volume: AtomicI32::new(100),
             tone: AtomicU8::new(0),
             error: Mutex::new(None),
             probe: Mutex::new(String::new()),
             frames_in: AtomicU64::new(0),
+            devices: Mutex::new(None),
         }
     }
 }
 
 impl Levels {
+    /// Switch the running call (or mic test) to these devices; empty or `None` is the system default.
+    pub fn set_devices(&self, mic: Option<String>, speakers: Option<String>) {
+        let f = |d: Option<String>| d.filter(|s| !s.is_empty());
+        *self.devices.lock().unwrap() = Some((f(mic), f(speakers)));
+    }
+
     pub fn set_gate(&self, g: Gate) {
         self.gate.store(g as u8, Ordering::Relaxed);
     }
@@ -141,6 +154,10 @@ impl Levels {
     /// Speaker volume, 0 to 200 percent. Applies at once, also during a call.
     pub fn set_volume(&self, percent: f64) {
         self.volume.store(percent.clamp(0.0, 200.0) as i32, Ordering::Relaxed);
+    }
+    /// The volume of the sound of the shares you watch, 0 to 200 percent.
+    pub fn set_stream_volume(&self, percent: f64) {
+        self.stream_volume.store(percent.clamp(0.0, 200.0) as i32, Ordering::Relaxed);
     }
     /// One slot's volume, 0 to 200 percent (the person in it).
     pub fn set_slot_volume(&self, slot: usize, percent: f64) {
@@ -243,6 +260,20 @@ fn set_device(p: &gst::Pipeline, el: &str, name: Option<&str>) -> Result<(), Str
     }
 }
 
+/// Point the running element `el` at another device (or the default): stop it, change it, start it again.
+fn switch_device(p: &gst::Pipeline, el: &str, name: Option<&str>) -> Result<(), String> {
+    if name.is_some_and(|n| !valid_device(n)) {
+        return Err("That isn't a sound device name".into());
+    }
+    let e = p.by_name(el).ok_or("sound setup failed")?;
+    let _ = e.set_state(gst::State::Null);
+    match name {
+        Some(n) => e.set_property_from_str("device", n),
+        None => e.set_property("device", None::<String>),
+    }
+    e.sync_state_with_parent().map_err(|_| "the device didn't open".to_string())
+}
+
 fn pipeline(desc: &str) -> Result<gst::Pipeline, String> {
     gst::parse::launch(desc).map_err(|e| format!("sound setup failed: {e}"))?.downcast::<gst::Pipeline>().map_err(|_| "sound setup failed".to_string())
 }
@@ -274,6 +305,7 @@ pub struct GstAudio {
     applied_volume: i32,
     slot_vols: Vec<gst::Element>,
     applied_slots: [i32; SLOTS],
+    applied_stream: i32,
     tone_src: Option<AppSrc>,
     levels: Arc<Levels>,
     rehearsal: bool,
@@ -394,7 +426,22 @@ impl GstAudio {
         // A person's volume applies to their voice and their share's sound (inputs i and SLOTS + i).
         let slot_vols: Vec<gst::Element> = playback.as_ref().map(|(p, _)| (0..SLOTS).filter_map(|i| p.by_name(&format!("v{i}"))).chain((0..SLOTS).filter_map(|i| p.by_name(&format!("hv{i}")))).collect()).unwrap_or_default();
         let tone_src = playback.as_ref().and_then(|(p, _)| p.by_name("tone")).and_then(|e| e.downcast::<AppSrc>().ok());
-        Ok(Self { capture, pcm, encoder, playback, outvol, applied_volume: -1, slot_vols, applied_slots: [100; SLOTS], tone_src, levels, rehearsal, frame_samples, frame_ms, pending: Vec::new(), preroll: VecDeque::new(), open_for: 0, encoded: 0, next_pts: [None; 2 * SLOTS] })
+        Ok(Self { capture, pcm, encoder, playback, outvol, applied_volume: -1, slot_vols, applied_slots: [100; SLOTS], applied_stream: 100, tone_src, levels, rehearsal, frame_samples, frame_ms, pending: Vec::new(), preroll: VecDeque::new(), open_for: 0, encoded: 0, next_pts: [None; 2 * SLOTS] })
+    }
+
+    /// Move the microphone and speakers to newly chosen devices without ending the call.
+    fn apply_device_change(&mut self) {
+        let Some((mic, speakers)) = self.levels.devices.lock().unwrap().take() else { return };
+        if let Err(e) = switch_device(&self.capture, "mic", mic.as_deref()) {
+            self.levels.error.lock().unwrap().get_or_insert(format!("Couldn't switch microphone: {e}"));
+        }
+        if let Some((p, _)) = &self.playback {
+            if p.by_name("speakers").is_some_and(|e| e.has_property("device")) {
+                if let Err(e) = switch_device(p, "speakers", speakers.as_deref()) {
+                    self.levels.error.lock().unwrap().get_or_insert(format!("Couldn't switch speakers: {e}"));
+                }
+            }
+        }
     }
 
     /// Note the first pipeline error for the interface.
@@ -463,16 +510,19 @@ impl GstAudio {
 
 impl Audio for GstAudio {
     fn take_captured(&mut self) -> Vec<Vec<u8>> {
+        self.apply_device_change();
         self.check_bus();
         let v = self.levels.volume.load(Ordering::Relaxed);
         let wanted = *self.levels.slot_volume.lock().unwrap();
-        if wanted != self.applied_slots {
+        let stream = self.levels.stream_volume.load(Ordering::Relaxed);
+        if wanted != self.applied_slots || stream != self.applied_stream {
+            // Elements 0..SLOTS are voices, SLOTS..2*SLOTS the sound of shares.
             for (i, e) in self.slot_vols.iter().enumerate() {
-                if wanted[i % SLOTS] != self.applied_slots[i % SLOTS] {
-                    e.set_property("volume", wanted[i % SLOTS] as f64 / 100.0);
-                }
+                let percent = if i >= SLOTS { wanted[i % SLOTS] * stream / 100 } else { wanted[i] };
+                e.set_property("volume", percent as f64 / 100.0);
             }
             self.applied_slots = wanted;
+            self.applied_stream = stream;
         }
         match self.levels.tone.swap(0, Ordering::Relaxed) {
             0 => {}
