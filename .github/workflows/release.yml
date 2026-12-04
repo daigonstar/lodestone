@@ -299,7 +299,7 @@ jobs:
           import re, sys
           text = open(sys.argv[1]).read()
           local = """      - type: dir
-                  path: ../..
+                  path: ../../..
                   skip:
                     - lodestone/src-tauri/target
                     - lodestone/packaging/flatpak/.flatpak-builder
