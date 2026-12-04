@@ -18,6 +18,8 @@ getrandom = "0.2"
 base64 = "0.22"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+# Controllers, read natively (the page's web view can't see them everywhere). No network, no data collection.
+gilrs = "0.11"
 
 # Windows: Beacon' own window (there's no Lodestone there). The same window libraries Tauri uses.
 [target.'cfg(windows)'.dependencies]
