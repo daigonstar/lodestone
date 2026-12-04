@@ -49,6 +49,7 @@ process list, Beacon plug-in install, update checks for installed programs.
 | Steam friends, achievements, RetroAchievements, ROM scanning | Low | Shared code, should work, untested on Windows |
 | Flatpak, MangoHud, Proton, umu, GOG setup in Wine | n/a | Linux only by design |
 | Beacon on Windows: a new member's messages and voice don't work (reported 2026-12-02) | High | Fixed in code (PR #26), not yet re-tried with the user. Not Windows-specific: new members only got channel keys from a member whose Beacon was online. Now (Robb chose this, 2026-12-02) members publish each channel's public MLS group info to the server and newcomers join by themselves (external commit), still end-to-end encrypted. Also: one failing channel no longer stops the key hand-out for the rest. Needs the new server image on beacon.daigonstar.com and the new Beacon on both sides |
+| Rehearsal room not reachable in the UI (2026-12-04) | Medium | Fixed in code (PR #34 into `test`): Rehearsal appears in New channel and the sidebar only when Beacon's update channel is Test builds; hidden on Stable. Not run in the app yet, needs a pre-release test |
 
 Suggested order, all on `comms`: add a Windows build to CI and releases; test the Epic/GOG and Steam
 changes on a Windows PC; then the Medium items. Merge `comms` to `main` only for the 0.3.0 release.
