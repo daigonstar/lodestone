@@ -2552,8 +2552,8 @@ function renderVoice() {
     <div class="call-btns">
       <button type="button" data-call="mute" class="${call.muted ? "active" : ""}" title="${call.muted ? "Unmute" : "Mute"}">${ic(call.muted ? "mic-off" : "mic")}</button>
       <button type="button" data-call="deafen" class="${call.deafened ? "active" : ""}" title="${call.deafened ? "Undeafen" : "Deafen (hear no one, and mute)"}">${ic(call.deafened ? "headphones-off" : "headphones")}</button>
-      <button type="button" data-call="camera" class="${call.camera ? "active share-on" : ""}" title="${call.camera ? "Turn your camera off" : "Turn your camera on"}">${ic(call.camera ? "camera" : "camera-off")}</button>
-      ${call.rehearsal ? "" : `<button type="button" data-call="share" class="${call.sharing ? "active share-on" : ""}" title="${call.sharing ? "Stop sharing your screen" : "Share your screen"}">${ic("screen")}</button>
+      <button type="button" data-call="camera" title="Camera" class="${call.camera ? "active share-on" : ""}" title="${call.camera ? "Turn your camera off" : "Turn your camera on"}">${ic(call.camera ? "camera" : "camera-off")}</button>
+      ${call.rehearsal ? "" : `<button type="button" data-call="share" title="Share your screen" class="${call.sharing ? "active share-on" : ""}" title="${call.sharing ? "Stop sharing your screen" : "Share your screen"}">${ic("screen")}</button>
       <button type="button" data-call="apps" class="${callApp.kind ? "active share-on" : ""}" title="Call apps (YouTube, Jellyfin, Play Together)">${ic("tv")}</button>`}
       <button type="button" data-call="sound" title="Sound and sharing settings">${ic("settings")}</button>
       <button type="button" data-call="leave" class="leave" title="Leave the call">${ic("call-end")}</button>
@@ -4731,7 +4731,10 @@ function renderStage() {
   const ch = communities().find((x) => x.server === call.server)?.channels.find((c) => c.id === call.channel);
   const person = (slot) => call.participants.find((x) => x.slot === slot);
   const lat = call.rtt_ms >= 0 ? `<span class="lock" id="call-rtt" title="End-to-end encrypted round-trip latency / jitter">⚡ ${call.rtt_ms} ms${call.jitter_ms >= 0 ? ` (±${call.jitter_ms} ms)` : ""}</span>` : "";
-  setHTML(stage.querySelector(".stage-head"), `<b>${call.rehearsal ? ic("drum") : ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock">${ic("lock")} end-to-end encrypted</span>${call.rehearsal ? `<span class="lock" title="5 ms Opus frames, no voice gate/DSP, minimal jitter buffer">${ic("drum")} ultra-low-latency · audio priority</span>` : ""}${lat}<span class="grow"></span>
+  // With a stream or app open, the call's controls move up into the title bar's empty space.
+  const inHead = screens.length > 0 || appActive;
+  stage.classList.toggle("head-ctrls-on", inHead);
+  setHTML(stage.querySelector(".stage-head"), `<b>${call.rehearsal ? ic("drum") : ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock">${ic("lock")} end-to-end encrypted</span>${call.rehearsal ? `<span class="lock" title="5 ms Opus frames, no voice gate/DSP, minimal jitter buffer">${ic("drum")} ultra-low-latency · audio priority</span>` : ""}${lat}<span class="grow"></span><span class="head-ctrls"></span>
     ${callApp.kind && callApp.joined && callApp.hidden ? '<button type="button" class="ghost" id="show-call-app">Show ' + esc(callAppTitle()) + '</button>' : ""}
     <button type="button" class="ghost" data-stage="close" title="Back to the chat (you stay in the call)">Back to chat</button>`);
   const showBtn = $("#show-call-app");
@@ -4758,14 +4761,17 @@ function renderStage() {
   updateRehearsalStats(stage, call);
   updateShareBanner();
   // The call's controls, under the tiles (same buttons as the sidebar's call bar).
-  setHTML(stage.querySelector(".stage-controls"), `
-    <button type="button" data-call="mute" class="${call.muted ? "active" : ""}" title="${call.muted ? "Unmute" : "Mute"}">${ic(call.muted ? "mic-off" : "mic")}<small>${call.muted ? "Unmute" : "Mute"}</small></button>
-    <button type="button" data-call="deafen" class="${call.deafened ? "active" : ""}" title="${call.deafened ? "Undeafen" : "Deafen"}">${ic(call.deafened ? "headphones-off" : "headphones")}<small>${call.deafened ? "Undeafen" : "Deafen"}</small></button>
-    <button type="button" data-call="camera" class="${call.camera ? "active share-on" : ""}">${ic(call.camera ? "camera" : "camera-off")}<small>${call.camera ? "Camera off" : "Camera"}</small></button>
-    ${call.rehearsal ? "" : `<button type="button" data-call="share" class="${call.sharing ? "active share-on" : ""}">${ic("screen")}<small>${call.sharing ? "Stop sharing" : "Share"}</small></button>
-    <button type="button" data-call="apps" class="${callApp.kind ? "active share-on" : ""}">${ic("tv")}<small>Apps</small></button>`}
-    <button type="button" data-call="sound">${ic("settings")}<small>Settings</small></button>
-    <button type="button" data-call="leave" class="leave">${ic("call-end")}<small>Leave</small></button>`);
+  const lbl = (t) => (inHead ? "" : `<small>${t}</small>`);
+  const ctrlHTML = () => `
+    <button type="button" data-call="mute" class="${call.muted ? "active" : ""}" title="${call.muted ? "Unmute" : "Mute"}">${ic(call.muted ? "mic-off" : "mic")}${lbl(`${call.muted ? "Unmute" : "Mute"}`)}</button>
+    <button type="button" data-call="deafen" class="${call.deafened ? "active" : ""}" title="${call.deafened ? "Undeafen" : "Deafen"}">${ic(call.deafened ? "headphones-off" : "headphones")}${lbl(`${call.deafened ? "Undeafen" : "Deafen"}`)}</button>
+    <button type="button" data-call="camera" class="${call.camera ? "active share-on" : ""}">${ic(call.camera ? "camera" : "camera-off")}${lbl(`${call.camera ? "Camera off" : "Camera"}`)}</button>
+    ${call.rehearsal ? "" : `<button type="button" data-call="share" class="${call.sharing ? "active share-on" : ""}">${ic("screen")}${lbl(`${call.sharing ? "Stop sharing" : "Share"}`)}</button>
+    <button type="button" data-call="apps" title="Apps" class="${callApp.kind ? "active share-on" : ""}">${ic("tv")}${lbl(`Apps`)}</button>`}
+    <button type="button" data-call="sound" title="Settings">${ic("settings")}${lbl(`Settings`)}</button>
+    <button type="button" data-call="leave" class="leave" title="Leave the call">${ic("call-end")}${lbl(`Leave`)}</button>`;
+  setHTML(stage.querySelector(".stage-controls"), ctrlHTML());
+  setHTML(stage.querySelector(".head-ctrls"), inHead ? ctrlHTML() : "");
   for (const k of keys) {
     if (!streams.has(k)) readStream(k);
     else { const u = streams.get(k).url; if (u) for (const img of document.querySelectorAll(`img[data-stream="${k}"]`)) if (!img.src) img.src = u; }
