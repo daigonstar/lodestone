@@ -11,7 +11,7 @@ Lodestone and Lodestone Beacon use a 3-channel release pipeline (`dev` → `test
 
 ## Releasing Lodestone
 
-1. Bump the version (`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`), and for stable releases add a `<release>` entry to `packaging/flatpak/io.github.daigonstar.Lodestone.metainfo.xml`:
+1. Bump the version (`lodestone/src-tauri/tauri.conf.json`, `lodestone/src-tauri/Cargo.toml`, `lodestone/src-tauri/Cargo.lock`), and for stable releases add a `<release>` entry to `lodestone/packaging/flatpak/io.github.daigonstar.Lodestone.metainfo.xml`:
    ```sh
    scripts/bump-version.sh lodestone 0.3.2-rc.1 --tag --push
    # or for stable:
@@ -19,9 +19,9 @@ Lodestone and Lodestone Beacon use a 3-channel release pipeline (`dev` → `test
    ```
    GitHub Actions (`.github/workflows/release.yml`) builds the AppImage, `.deb`, binary tarball, Windows installer, and Flatpak (`.flatpak` bundle + updates the GitHub Pages Flatpak remote on `gh-pages`), creates the GitHub release and attaches them.
    - **One-time setup for the Flatpak remote**: enable GitHub Pages from the `gh-pages` branch in the repository settings, generate a GPG signing key (`gpg --quick-generate-key "Lodestone Flatpak" default default never`), and add the exported private key (`gpg --export-secret-keys --armor <KEY_ID>`) as the `FLATPAK_GPG_KEY` repository secret (and `FLATPAK_GPG_PASSPHRASE` if the key has a passphrase).
-2. For stable releases, when CI finishes, run `scripts/release.sh <version> --upload`: it builds the Flatpak bundle from the tag, attaches it to the release, and updates both AUR packages in `packaging/aur/` (version, checksums, `.SRCINFO`). Commit those.
-3. Copy `PKGBUILD`, `.SRCINFO` and `lodestone.desktop` from each `packaging/aur/<package>` folder into its AUR repository and push.
-4. For Flathub: point the `tag` and `commit` in `packaging/flatpak/io.github.daigonstar.Lodestone.yml` at the new tag, and if `Cargo.lock` changed, run `packaging/flatpak/cargo-sources.py`.
+2. For stable releases, when CI finishes, run `scripts/release.sh <version> --upload`: it builds the Flatpak bundle from the tag, attaches it to the release, and updates both AUR packages in `lodestone/packaging/aur/` (version, checksums, `.SRCINFO`). Commit those.
+3. Copy `PKGBUILD`, `.SRCINFO` and `lodestone.desktop` from each `lodestone/packaging/aur/<package>` folder into its AUR repository and push.
+4. For Flathub: point the `tag` and `commit` in `lodestone/packaging/flatpak/io.github.daigonstar.Lodestone.yml` at the new tag, and if `Cargo.lock` changed, run `lodestone/packaging/flatpak/cargo-sources.py`.
 
 ## Releasing Lodestone Beacon
 

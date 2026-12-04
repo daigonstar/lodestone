@@ -32,7 +32,7 @@ def latest_stable_tag(pattern):
     return None
 
 def current_lodestone_version():
-    return json.loads(pathlib.Path("src-tauri/tauri.conf.json").read_text())["version"]
+    return json.loads(pathlib.Path("lodestone/src-tauri/tauri.conf.json").read_text())["version"]
 
 def current_beacon_version():
     m = re.search(r'^version = "([^"]+)"', pathlib.Path("beacon/app/Cargo.toml").read_text(), re.M)
@@ -110,7 +110,7 @@ lodestone_tag = latest_stable_tag(r"^v?[0-9]+\.[0-9]+\.[0-9]+$")
 beacon_tag = latest_stable_tag(r"^beacon-v[0-9]+\.[0-9]+\.[0-9]+$")
 
 results = [
-    analyze("lodestone", current_lodestone_version(), lodestone_tag, ["src-tauri", "ui", "packaging", "assets"]),
+    analyze("lodestone", current_lodestone_version(), lodestone_tag, ["lodestone"]),
     analyze("beacon", current_beacon_version(), beacon_tag, ["beacon"]),
 ]
 

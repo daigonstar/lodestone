@@ -51,15 +51,15 @@ with their store sign-ins and let it start programs on their PC. Every change ha
 
 Call these out in the commit message, so a reviewer can check them closely:
 
-- sign-in flows and token storage (`src-tauri/src/stores/*_api.rs`, `epic.rs`, `gog.rs`, `main.rs` `store_login*`)
+- sign-in flows and token storage (`lodestone/src-tauri/src/stores/*_api.rs`, `epic.rs`, `gog.rs`, `main.rs` `store_login*`)
 - anything that downloads and runs files (`tools.rs`, `mangohud.rs`, `stores/winapps.rs` setup, `downloads.rs`)
 - running programs on the host (`host.rs`, `launcher.rs`) and the Flatpak permissions
 - new network addresses (`network-hosts.txt`)
 
 ## Working on the code
 
-- App: Rust + Tauri in `src-tauri/`, plain HTML/JS UI in `ui/` (no build step).
-- Build and test: `cd src-tauri && cargo build --release && cargo test --release`. Tests marked
+- App: Rust + Tauri in `lodestone/src-tauri/`, plain HTML/JS UI in `lodestone/ui/` (no build step).
+- Build and test: `cd lodestone/src-tauri && cargo build --release && cargo test --release`. Tests marked
   `#[ignore]` touch the real system (stores, prefixes, network); run them only on purpose.
 - Network check: `scripts/check-network.py` (add `--list` to see every address and where it is).
 - Releases: see `RELEASING.md`.
