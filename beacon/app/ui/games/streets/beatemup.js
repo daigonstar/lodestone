@@ -1430,9 +1430,9 @@
             }).join("")}
           </div>
           <div class="arcade-costume-bar">
-            <button type="button" class="ghost" id="streets-cos-prev" title="Previous owned costume">◀</button>
+            ${window.BeaconCosmetics?.COSTUMES_ENABLED ? `<button type="button" class="ghost" id="streets-cos-prev" title="Previous owned costume">◀</button>` : ""}
             <span><b>${cd.name}</b> · ${spInfo?.label || "Signature"} · ⚡ <b>${spInfo?.specialName || cd.special}</b></span>
-            <button type="button" class="ghost" id="streets-cos-next" title="Next owned costume">▶</button>
+            ${window.BeaconCosmetics?.COSTUMES_ENABLED ? `<button type="button" class="ghost" id="streets-cos-next" title="Next owned costume">▶</button>` : ""}
           </div>
           <div class="streets-row">
             ${STAGES.map((s) => `<button type="button" class="${state.startStage === s.id ? "primary" : "ghost"}" data-stage="${s.id}">${s.icon} ${s.short}</button>`).join("")}
@@ -1440,7 +1440,7 @@
           <p class="muted m-0 streets-keys">${window.BeaconInput ? window.BeaconInput.summaryHtml("streets") : "Move: WASD / Arrows · Light: J/Z · Heavy: K/X · Special: L/C · Jump: Space · Dash: Shift"}</p>
           <div class="streets-row">
             ${state.ctx?.isHost !== false ? `<button type="button" class="primary arcade-btn-start" id="streets-start">▶ START RUN</button>` : `<span class="muted">Waiting for host to start...</span>`}
-            <button type="button" class="ghost" id="streets-open-shop">✦ Armory &amp; Costumes</button>
+            <button type="button" class="ghost" id="streets-open-shop">✦ ${window.BeaconCosmetics?.COSTUMES_ENABLED ? "Armory &amp; Costumes" : "Armory"}</button>
             <button type="button" class="ghost" id="streets-open-controls">🎮 Controls</button>
             <button type="button" class="ghost" id="streets-open-audio">🔊 Audio</button>
           </div>
@@ -1459,8 +1459,8 @@
         window.BeaconSfx?.play("click");
         renderOverlay();
       };
-      ov.querySelector("#streets-cos-prev").onclick = () => cycleCostume(-1);
-      ov.querySelector("#streets-cos-next").onclick = () => cycleCostume(1);
+      ov.querySelector("#streets-cos-prev") && (ov.querySelector("#streets-cos-prev").onclick = () => cycleCostume(-1));
+      ov.querySelector("#streets-cos-next") && (ov.querySelector("#streets-cos-next").onclick = () => cycleCostume(1));
       ov.querySelector("#streets-open-audio").onclick = () => window.BeaconSfx?.openMixer?.();
 
       ov.querySelectorAll("[data-char]").forEach((b) => {
