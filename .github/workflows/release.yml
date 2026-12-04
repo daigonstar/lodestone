@@ -36,10 +36,23 @@ jobs:
       is_nightly: ${{ steps.meta.outputs.is_nightly }}
       is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
       flatpak_branch: ${{ steps.meta.outputs.flatpak_branch }}
+      build: ${{ steps.changed.outputs.build }}
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.inputs.tag || github.sha }}
+
+      - name: Check whether this push changes the files this release is built from
+        id: changed
+        run: |
+          build=true
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/test" ]; then
+            before="${{ github.event.before }}"
+            if git fetch -q --no-tags --depth=1 origin "$before" 2>/dev/null; then
+              if ! git diff --name-only "$before" "${{ github.sha }}" | grep -qE '^(lodestone/|\.github/workflows/release\.yml$)'; then build=false; fi
+            fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
 
       - name: Compute release metadata
         id: meta
@@ -86,6 +99,7 @@ jobs:
 
   linux:
     needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     # Ubuntu 22.04: an older glibc, so the files also run on older distributions.
     runs-on: ubuntu-22.04
     env:
@@ -170,6 +184,7 @@ jobs:
 
   windows:
     needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     runs-on: windows-latest
     env:
       TAG: ${{ needs.prepare.outputs.tag }}
@@ -248,6 +263,7 @@ jobs:
 
   linux-flatpak:
     needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -440,7 +456,7 @@ jobs:
 
   prune-nightlies:
     needs: [prepare, linux, windows, linux-flatpak]
-    if: needs.prepare.outputs.is_nightly == 'true' && always() && (needs.linux.result == 'success' || needs.windows.result == 'success' || needs.linux-flatpak.result == 'success')
+    if: needs.prepare.outputs.is_nightly == 'true' && needs.prepare.outputs.build == 'true' && always() && (needs.linux.result == 'success' || needs.windows.result == 'success' || needs.linux-flatpak.result == 'success')
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
