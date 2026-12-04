@@ -276,7 +276,7 @@
       const mx = inp.dx || 0;
       if (mx !== 0) {
         p.dir = mx > 0 ? 1 : -1;
-        p.vx += (mx * ch.speed - p.vx) * Math.min(1, dt * (p.grounded ? 14 : 7));
+        p.vx += (mx * ch.speed - p.vx) * Math.min(1, dt * (p.grounded ? 14 : 10));
       } else {
         p.vx *= Math.pow(p.grounded ? 0.002 : 0.35, dt);
       }
@@ -298,7 +298,7 @@
       // Attacks
       if (p.atkTimer <= 0) {
         if (inp.light) {
-          p.atkTimer = 0.24;
+          p.atkTimer = 0.36;
           p.atkKind = "light";
           if (!p.isBot) window.BeaconSfx?.play("light");
           for (const o of state.players) {
@@ -310,7 +310,7 @@
             if (Math.abs(cr.x - (p.x + p.dir * 34)) < 36 && Math.abs(cr.y - p.y) < 36) { cr.hp -= 1; window.BeaconSfx?.play("crate"); }
           }
         } else if (inp.heavy) {
-          p.atkTimer = 0.42;
+          p.atkTimer = 0.6;
           p.atkKind = "heavy";
           if (!p.isBot) window.BeaconSfx?.play("heavy");
           for (const o of state.players) {
@@ -322,7 +322,7 @@
             if (Math.abs(cr.x - (p.x + p.dir * 40)) < 44 && Math.abs(cr.y - p.y) < 44) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
           }
         } else if (inp.special && p.specCd <= 0) {
-          p.atkTimer = 0.34;
+          p.atkTimer = 0.5;
           p.atkKind = "special";
           p.specCd = 2.6;
           window.BeaconSfx?.play("special");
@@ -353,7 +353,7 @@
     }
 
     // Physics + Gravity + Wind
-    p.vy += 1250 * state.gravityScale * dt;
+    p.vy += 960 * state.gravityScale * dt;
     p.vx += state.windX * dt;
     const prevY = p.y;
     p.x += p.vx * dt;
@@ -992,13 +992,13 @@
         const wStart = Math.min(cos?.idleN || Math.max(1, frames[0].length - 3), frames[0].length - 1);
         const wLen = Math.max(1, frames[0].length - wStart);
         const seq = wLen === 3 ? [0, 1, 2, 1] : Array.from({ length: wLen }, (_, i) => i);
-        frameIdx = wStart + (seq[Math.floor(now / 120) % seq.length] % wLen);
+        frameIdx = wStart + (seq[Math.floor(now / 170) % seq.length] % wLen);
       } else if (p.pose === "jump") {
         rowIdx = 0;
         frameIdx = frames[0].length - 1;
       } else if (p.pose === "attack" || p.pose === "special") {
         rowIdx = p.atkKind === "special" || p.pose === "special" ? 3 : p.atkKind === "heavy" ? 2 : 1;
-        const dur = p.atkKind === "heavy" ? 0.42 : p.atkKind === "special" ? 0.34 : 0.24;
+        const dur = p.atkKind === "heavy" ? 0.6 : p.atkKind === "special" ? 0.5 : 0.36;
         const frac = 1 - Math.max(0, p.atkTimer) / dur;
         const rowLen = frames[rowIdx].length;
         frameIdx = Math.min(rowLen - 1, Math.max(0, Math.floor(frac * rowLen)));
@@ -1202,6 +1202,18 @@
     }
   }
 
+  // One shared shop (cosmetics.js) for every game; the old per-game shop is only a fallback.
+  function openSharedShop() {
+    if (window.BeaconCosmetics?.openShop) {
+      window.BeaconCosmetics.openShop({ hero: state.save.brawlChar }, () => {
+        state.save = loadSave();
+        const btn = state.box?.querySelector("#brawl-beacons");
+        if (btn) btn.textContent = `✦ ${state.save.beacons}`;
+        renderOverlay();
+      });
+    } else { state.previewChar = null; state.shopOpen = true; renderOverlay(); }
+  }
+
   function renderOverlay() {
     const ov = state.box?.querySelector("#brawl-overlay");
     if (!ov) return;
@@ -1291,7 +1303,7 @@
         if (ctx.isHost) ctx.sendApp({ app: "brawl", action: "lobby", host: ctx.host });
         renderOverlay();
       };
-      ov.querySelector("#brawl-open-shop").onclick = () => { state.previewChar = null; state.shopOpen = true; renderOverlay(); };
+      ov.querySelector("#brawl-open-shop").onclick = openSharedShop;
       return;
     }
     const roster = buildRoster();
@@ -1345,7 +1357,7 @@
     if (addBot) addBot.onclick = () => { state.bots = Math.min(7, state.bots + 1); renderOverlay(); };
     const clrBot = ov.querySelector("#brawl-bot-clr");
     if (clrBot) clrBot.onclick = () => { state.bots = 0; renderOverlay(); };
-    ov.querySelector("#brawl-open-shop").onclick = () => { state.previewChar = null; state.shopOpen = true; renderOverlay(); };
+    ov.querySelector("#brawl-open-shop").onclick = openSharedShop;
   }
 
   function sendLocalInputNow() {

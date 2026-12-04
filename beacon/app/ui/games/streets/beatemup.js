@@ -1476,7 +1476,7 @@
       ov.querySelectorAll("[data-char]").forEach((b) => {
         b.onclick = () => {
           const cid = b.dataset.char;
-          if (!state.save.unlocked.includes(cid)) { state.shopOpen = true; renderOverlay(); return; }
+          if (!state.save.unlocked.includes(cid)) { window.BeaconCosmetics?.openShop?.({ hero: cid }, () => { state.save = loadSave(); renderOverlay(); }); return; }
           state.save.streetsChar = cid;
           persistSave(state.save);
           if (!state.ctx?.isHost) state.ctx?.sendApp?.({ app: "streets", action: "join", user: state.ctx.me, charId: cid });

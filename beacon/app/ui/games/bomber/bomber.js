@@ -21,6 +21,12 @@
     PORTRAITS[id] = img;
   }
 
+  // Pickup art from the provided Bomber HUD kit (kinds without art keep their emoji).
+  const PU_ART = { bomb: "bomb", fire: "fire", maxfire: "fire", speed: "boots", kick: "boots", glove: "glove", remote: "remote", shield: "shield", line: "chain", skull: "skull" };
+  const PU_IMG = {};
+  for (const n of new Set(Object.values(PU_ART))) { const im = new Image(); im.src = `/menu/kit/pu_${n}.png`; PU_IMG[n] = im; }
+  function puImg(kind) { const im = PU_IMG[PU_ART[kind]]; return im && im.complete && im.naturalWidth > 0 ? im : null; }
+
   const POWERUPS = {
     fire:    { name: "Fire Up",    icon: "🔥", color: "#ff7a3d", desc: "+1 blast range" },
     bomb:    { name: "Bomb Up",    icon: "💣", color: "#5fd4ff", desc: "+1 max bomb" },
@@ -1732,6 +1738,13 @@
       const cx = (it.x + 0.5) * TILE;
       const cy = (it.y + 0.5) * TILE + Math.sin(now / 220 + (it.bob || 0)) * 3;
       c.save();
+      const art = puImg(it.kind);
+      if (art) {
+        const sc = Math.min(34 / art.naturalWidth, 32 / art.naturalHeight);
+        c.drawImage(art, cx - art.naturalWidth * sc / 2, cy - art.naturalHeight * sc / 2, art.naturalWidth * sc, art.naturalHeight * sc);
+        c.restore();
+        continue;
+      }
       c.fillStyle = info.color; c.strokeStyle = "#0f1220"; c.lineWidth = 2.5;
       drawRoundRect(c, cx - 16, cy - 16, 32, 32, 9); c.fill(); c.stroke();
       c.fillStyle = "rgba(255,255,255,0.35)";
@@ -1816,10 +1829,21 @@
       if (meP) {
         const ch = CHARACTERS.find((x) => x.id === (meP.cosmetics?.charId || "renji")) || CHARACTERS[0];
         const cdTxt = meP.abilityCd > 0 ? `${Math.ceil(meP.abilityCd)}s` : "READY";
-        const stats = `🔥${meP.flame}  💣${meP.maxBombs}  ⚡${meP.speed}${meP.kick ? " 🥾" : ""}${meP.glove ? " 🥊" : ""}${meP.remote ? " 🔴" : ""}${meP.pierce ? " 💠" : ""}${meP.line ? " 🌀" : ""}${meP.shield ? " 🛡️" : ""}${meP.skull ? " 💀" : ""}  |  [C] ${ch.ability}: ${cdTxt}`;
         c.fillStyle = meP.abilityCd > 0 ? "#cbd5e1" : ch.color;
         c.textAlign = "center";
-        c.fillText(stats, W / 2, 23);
+        const parts = [["fire", meP.flame], ["bomb", meP.maxBombs], ["speed", meP.speed]];
+        for (const [k2, on] of [["kick", meP.kick], ["glove", meP.glove], ["remote", meP.remote], ["line", meP.line], ["shield", meP.shield], ["skull", meP.skull]]) if (on) parts.push([k2, ""]);
+        let hx = W / 2 - parts.length * 21;
+        c.font = "bold 13px sans-serif"; c.textAlign = "left";
+        for (const [k2, v] of parts) {
+          const art = puImg(k2);
+          if (art) c.drawImage(art, hx, 11, 22 * art.naturalWidth / art.naturalHeight > 36 ? 36 : 22 * art.naturalWidth / art.naturalHeight, 22);
+          hx += 26;
+          if (v !== "") { c.fillStyle = "#e2e8f0"; c.fillText(String(v), hx, 23); hx += 18; } else hx += 6;
+        }
+        c.fillStyle = meP.abilityCd > 0 ? "#cbd5e1" : ch.color;
+        c.fillText(`|  [C] ${ch.ability}: ${cdTxt}`, hx + 4, 23);
+        c.textAlign = "center";
       }
       c.textAlign = "right"; c.fillStyle = "#ffd24c";
       c.fillText(`Alive: ${state.players.filter((p) => p.alive).length}/${state.players.length}`, W - 22, 23);
@@ -1984,6 +2008,18 @@
     }
   }
 
+  // One shared shop (cosmetics.js) for every game; the old per-game shop is only a fallback.
+  function openSharedShop() {
+    if (window.BeaconCosmetics?.openShop) {
+      window.BeaconCosmetics.openShop({ hero: state.save.charId }, () => {
+        state.save = loadSave();
+        const btn = state.box?.querySelector("#bomber-beacons");
+        if (btn) btn.textContent = `✦ ${state.save.beacons}`;
+        renderOverlay();
+      });
+    } else { state.shopOpen = true; renderOverlay(); }
+  }
+
   function renderOverlay() {
     const ov = state.box?.querySelector("#bomber-overlay");
     if (!ov) return;
@@ -2140,7 +2176,7 @@
         if (ctx.isHost) ctx.sendApp({ app: "bomber", action: "lobby", host: ctx.host });
         renderOverlay();
       };
-      ov.querySelector("#bomber-open-shop").onclick = () => { state.shopOpen = true; renderOverlay(); };
+      ov.querySelector("#bomber-open-shop").onclick = openSharedShop;
       ov.querySelector("#bomber-open-lb").onclick = () => { state.lbOpen = true; renderOverlay(); };
       return;
     }
@@ -2196,7 +2232,7 @@
     if (addBot) addBot.onclick = () => { state.bots = Math.min(7, state.bots + 1); renderOverlay(); };
     const clrBot = ov.querySelector("#bomber-bot-clr");
     if (clrBot) clrBot.onclick = () => { state.bots = 0; renderOverlay(); };
-    ov.querySelector("#bomber-open-shop").onclick = () => { state.shopOpen = true; renderOverlay(); };
+    ov.querySelector("#bomber-open-shop").onclick = openSharedShop;
     ov.querySelector("#bomber-open-lb").onclick = () => { state.lbOpen = true; renderOverlay(); };
   }
 
