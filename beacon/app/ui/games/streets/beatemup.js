@@ -974,6 +974,10 @@
       const row = rows[clamp(p.atkKind, 1, 3)] || rows[1] || rows[0];
       const prog = clamp(1 - p.atkTimer / Math.max(0.01, p.atkDur), 0, 0.99);
       frame = row[Math.floor(prog * row.length)];
+    } else if (p.y > 2 && rows[4] && rows[4].length) {
+      // airborne: jump row (frames: crouch, launch, apex, fall, land); pick by vertical speed
+      const jr = rows[4], vy = p.vy || 0, n = jr.length;
+      frame = jr[clamp(vy > 60 ? Math.min(1, n - 1) : vy > -60 ? Math.min(2, n - 1) : Math.min(3, n - 1), 0, n - 1)];
     } else {
       const r0 = rows[0];
       const idleN = cos?.idleN || 1;
