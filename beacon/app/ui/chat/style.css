@@ -990,5 +990,23 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 /* controller / keyboard focus: the kit's cyan corner frame */
 .pad-focus, .bomber-overlay button:focus-visible, .bi-backdrop button:focus-visible { position: relative; outline: none; }
 .pad-focus::after, .bomber-overlay button:focus-visible::after, .bi-backdrop button:focus-visible::after { content: ""; position: absolute; inset: -9px; pointer-events: none; border: 18px solid transparent; border-image: url("/menu/kit/sel_cyan.png") 44 / 18px; }
+
+/* Direct messages: unread badge on a person, and pop-out windows */
+.dm-badge { background: var(--danger); color: #fff; border-radius: 999px; font-size: 11px; font-weight: 700; padding: 0 6px; margin-left: 6px; line-height: 16px; flex: none; }
+.dm-win { position: fixed; width: 320px; height: 400px; display: flex; flex-direction: column; background: var(--bg-2); border: 1px solid var(--bg-3); border-radius: 12px; box-shadow: 0 10px 40px rgba(0,0,0,.5); overflow: hidden; }
+.dm-win.min { height: auto; }
+.dm-win.min .dm-msgs, .dm-win.min .dm-form { display: none; }
+.dm-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--bg-3); cursor: move; touch-action: none; user-select: none; }
+.dm-head .av-wrap { width: 24px; height: 24px; }
+.dm-head small { color: var(--muted); font-size: 11px; }
+.dm-head .grow { flex: 1; }
+.dm-head button { background: none; border: 0; color: inherit; font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.dm-msgs { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.dm-msg { max-width: 85%; align-self: flex-start; background: var(--bg-3); border-radius: 12px; padding: 6px 10px; overflow-wrap: anywhere; }
+.dm-msg.mine { align-self: flex-end; background: var(--accent, #5865f2); color: #fff; }
+.dm-msg time { display: block; font-size: 10px; opacity: .6; margin-top: 2px; }
+.dm-form { padding: 8px; border-top: 1px solid var(--bg-3); }
+.dm-form textarea { width: 100%; resize: none; box-sizing: border-box; }
+
 .stage-grid figcaption .svol { display: flex; align-items: center; gap: 6px; font-size: 11px; margin: 0; }
 .stage-grid figcaption .svol input { width: 90px; padding: 0; background: none; border: 0; accent-color: var(--accent); }

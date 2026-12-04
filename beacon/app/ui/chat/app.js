@@ -128,7 +128,7 @@ function channelRowHTML(sp, c, child) {
 }
 function channelListHTML(sp) {
   const catIds = new Set((sp.categories || []).map((c) => c.id));
-  const top = sp.channels.filter((c) => !c.parent || !sp.channels.some((p) => p.id === c.parent));
+  const top = sp.channels.filter((c) => !dmPeer(sp, c) && (!c.parent || !sp.channels.some((p) => p.id === c.parent)));
   const loose = top.filter((c) => !c.category || !catIds.has(c.category));
   let html = `<div class="loose-drop" data-drop-loose>${loose.filter((c) => !isCallKind(c.kind)).map((c) => channelRowHTML(sp, c)).join("")}</div>`;
   if (loose.some((c) => isCallKind(c.kind))) html += '<h4 class="chhead">Voice</h4>' + loose.filter((c) => isCallKind(c.kind)).map((c) => channelRowHTML(sp, c)).join("");
@@ -136,6 +136,13 @@ function channelListHTML(sp) {
     const open = !collapsedCats.has(cat.id);
     html += `<button type="button" class="cat-head ${open ? "open" : ""}" data-cat="${esc(cat.id)}" data-ctx-cat="${esc(cat.id)}" data-drag-cat="${esc(cat.id)}"><span class="chev" aria-hidden="true"></span><span>${esc(cat.name)}</span></button>`;
     if (open) html += top.filter((c) => c.category === cat.id).map((c) => channelRowHTML(sp, c)).join("");
+  }
+  const dms = sp.channels.filter((c) => c.can_read !== false && dmPeer(sp, c));
+  if (dms.length) {
+    html += '<h4 class="chhead">Direct messages</h4>' + dms.map((c) => {
+      const u = dmPeer(sp, c);
+      return `<button class="ch ${c.id === state.sel.channel ? "on" : ""}" data-channel="${esc(c.id)}" data-dm-user="${esc(u)}" title="Double-click to open in a small window">${ic("lock")} ${esc(profileOf(u, sp.server).name || u)}${c.ready ? "" : ' <span class="wait">(waiting for keys)</span>'}${mentionBadge(sp.server, c.id)}</button>`;
+    }).join("");
   }
   return html;
 }
@@ -601,7 +608,7 @@ function render() {
   const chatKey = JSON.stringify([state.sel.server, ch.id, ch.name, ch.topic || "", !!ch.ready, ch.post_rule, canAnnounce, ch.kind, !!srv.giphy_enabled]);
   if ($("#chat").dataset.key === chatKey && $("#msgs")) return;
   $("#chat").dataset.key = chatKey;
-  $("#chat").innerHTML = `<header><h3>${kindMark(ch)} ${esc(ch.name)}${ch.topic ? `<span class="topic">${esc(ch.topic)}</span>` : ""}</h3><button class="gear" id="search-msgs" title="Search messages (Ctrl+K)">🔍</button><button class="gear" id="toggle-members" title="Show or hide members">${ic("users")}</button><span class="lock" title="Only members' devices can read this channel; the server stores ciphertext.">${ic("lock")} end-to-end encrypted</span></header>
+  $("#chat").innerHTML = `<header><h3>${kindMark(ch)} ${esc(dmPeer(sp, ch) ? "Direct message with " + (profileOf(dmPeer(sp, ch), sp.server).name || dmPeer(sp, ch)) : ch.name)}${ch.topic ? `<span class="topic">${esc(ch.topic)}</span>` : ""}</h3><button class="gear" id="search-msgs" title="Search messages (Ctrl+K)">🔍</button><button class="gear" id="toggle-members" title="Show or hide members">${ic("users")}</button><span class="lock" title="Only members' devices can read this channel; the server stores ciphertext.">${ic("lock")} end-to-end encrypted</span></header>
     <div class="msgs ${ch.kind === "media" ? "gallery" : ""}" id="msgs"></div><button type="button" class="new-msgs hidden" id="new-msgs">New messages ↓</button>
     <div class="composer">${ch.ready && ch.post_rule === "admins" && !canAnnounce
       ? `<p class="muted read-only">${ic("lock")} Only admins can post in this channel.</p>`
@@ -1033,7 +1040,7 @@ function renderMembers(sp) {
   const row = (m) => {
     const prof = profileOf(m.username);
     return `<div class="member ${m.presence}" data-member="${esc(m.username)}" title="Click or right-click for options · ${esc(STATUS_WORDS[m.presence] || m.presence)}${m.status_text ? " · " + esc(m.status_text) : ""}">
-      <span class="av-wrap" data-avatar-user="${esc(m.username)}">${avatarHTML(m.username)}<span class="dot ${esc(m.presence)}"></span></span><span class="grow"><span class="mline"><span class="mname" ${prof.color ? `data-color="${esc(prof.color)}"` : ""}>${esc(prof.name || m.username)}</span>${m.role === "owner" ? '<span class="badge" title="Owner">' + ic("crown") + '</span>' : m.role === "admin" ? '<span class="badge" title="Admin">' + ic("shield") + '</span>' : ""}</span>
+      <span class="av-wrap" data-avatar-user="${esc(m.username)}">${avatarHTML(m.username)}<span class="dot ${esc(m.presence)}"></span></span><span class="grow"><span class="mline"><span class="mname" ${prof.color ? `data-color="${esc(prof.color)}"` : ""}>${esc(prof.name || m.username)}</span>${dmBadge(sp, m.username)}${m.role === "owner" ? '<span class="badge" title="Owner">' + ic("crown") + '</span>' : m.role === "admin" ? '<span class="badge" title="Admin">' + ic("shield") + '</span>' : ""}</span>
       <small>${prof.name && prof.name !== m.username ? "@" + esc(m.username) + (m.status_text ? " · " : "") : ""}${esc(m.status_text || "")}</small>${prof.playing && m.presence !== "offline" ? `<small class="playing" title="Playing ${esc(prof.playing)}">${ic("gamepad")} ${esc(prof.playing)}</small>` : ""}${m.presence !== "offline" ? spotifyHTML(prof.spotify) : ""}</span></div>`;
   };
   el.innerHTML = `<div class="members-head"><span>Members (${sp.members.length})</span><button type="button" class="ghost" id="close-members" title="Close members list">×</button></div><h4>Online — ${on.length}</h4>${on.map(row).join("")}<h4>Offline — ${off.length}</h4>${off.map(row).join("")}`;
@@ -1060,25 +1067,125 @@ function viewMemberProfile(sp, m) {
   `, null);
 }
 
-async function openDmWith(sp, targetUser) {
-  const dmName = "dm-" + [sp.me, targetUser].sort().join("-");
-  const existing = (sp.channels || []).find((c) => c.private && c.kind === "text" && c.name === dmName);
-  if (existing) {
-    state.sel.channel = existing.id;
-    render();
-    return;
-  }
+const dmNameFor = (a, b) => "dm-" + [a, b].sort().join("-");
+const dmChannelFor = (sp, user) => (sp.channels || []).find((c) => c.private && c.kind === "text" && c.name === dmNameFor(sp.me, user));
+// A direct message is a private two-person channel named dm-<a>-<b>. Returns its id, creating it first if needed.
+async function ensureDm(sp, targetUser) {
+  const existing = dmChannelFor(sp, targetUser);
+  if (existing) return existing.id;
   const r = await api("/api/channels", {
     server: sp.server,
     community: sp.id,
-    name: dmName,
+    name: dmNameFor(sp.me, targetUser),
     kind: "text",
     private: true,
     access: [targetUser],
   });
-  state.sel.channel = r.channel;
   await loadState();
+  return r.channel;
 }
+async function openDmWith(sp, targetUser) {
+  state.sel.channel = await ensureDm(sp, targetUser);
+  voice.view = false;
+  clearMentions(sp.server, state.sel.channel);
+  render();
+}
+// Who a DM channel is with (null if it isn't a DM of yours).
+function dmPeer(sp, c) {
+  if (!c.private || c.kind !== "text" || !c.name.startsWith("dm-")) return null;
+  return (sp.members || []).map((m) => m.username).find((u) => u !== sp.me && c.name === dmNameFor(sp.me, u)) || null;
+}
+// Red unread count for a person, from the unread count of your DM channel with them.
+function dmBadge(sp, user) {
+  const c = dmChannelFor(sp, user);
+  const n = c ? (state.mentions || {})[`${sp.server}|${c.id}`] : 0;
+  return n ? `<span class="dm-badge" title="${n} unread direct message${n > 1 ? "s" : ""}">${n > 9 ? "9+" : n}</span>` : "";
+}
+
+// ---------- pop-out DM windows: double-click a person ----------
+const dmWins = new Map(); // "server|channel" -> { el, sp, user, channel }
+async function openDmPopout(sp, user) {
+  if (user === sp.me) return;
+  let id;
+  try { id = await ensureDm(sp, user); } catch (e) { return toast(e.message, true); }
+  const key = `${sp.server}|${id}`;
+  if (dmWins.has(key)) { const w = dmWins.get(key); w.el.classList.remove("min"); w.el.style.zIndex = ++dmWins.z; w.el.querySelector("textarea")?.focus(); return; }
+  dmWins.z = (dmWins.z || 50) + 1;
+  const el = document.createElement("div");
+  el.className = "dm-win";
+  el.style.zIndex = dmWins.z;
+  el.style.right = 20 + dmWins.size * 24 + "px";
+  el.style.bottom = 20 + dmWins.size * 24 + "px";
+  const prof = profileOf(user, sp.server);
+  el.innerHTML = `<div class="dm-head"><span class="av-wrap">${avatarHTML(user)}</span><b>${esc(prof.name || user)}</b><small>@${esc(user)}</small><span class="grow"></span><button type="button" data-dm="min" title="Minimise">–</button><button type="button" data-dm="close" title="Close">×</button></div>
+    <div class="dm-msgs"></div>
+    <form class="dm-form"><textarea rows="1" placeholder="Message ${esc(prof.name || user)}…"></textarea></form>`;
+  document.body.append(el);
+  const w = { el, server: sp.server, user, channel: id, key };
+  dmWins.set(key, w);
+  // Drag by the header.
+  const head = el.querySelector(".dm-head");
+  head.onpointerdown = (e) => {
+    if (e.target.closest("button")) return;
+    const r = el.getBoundingClientRect();
+    const dx = e.clientX - r.left, dy = e.clientY - r.top;
+    el.style.zIndex = ++dmWins.z;
+    head.setPointerCapture(e.pointerId);
+    head.onpointermove = (m) => {
+      el.style.left = Math.max(0, Math.min(window.innerWidth - 80, m.clientX - dx)) + "px";
+      el.style.top = Math.max(0, Math.min(window.innerHeight - 40, m.clientY - dy)) + "px";
+      el.style.right = el.style.bottom = "auto";
+    };
+    head.onpointerup = () => { head.onpointermove = head.onpointerup = null; };
+  };
+  el.onclick = (e) => {
+    const b = e.target.closest("[data-dm]");
+    if (b?.dataset.dm === "close") { el.remove(); dmWins.delete(key); }
+    else if (b?.dataset.dm === "min") el.classList.toggle("min");
+    else { el.style.zIndex = ++dmWins.z; if (!el.classList.contains("min")) clearMentions(sp.server, id); }
+  };
+  const ta = el.querySelector("textarea");
+  ta.onkeydown = async (e) => {
+    if (e.key !== "Enter" || e.shiftKey) return;
+    e.preventDefault();
+    const text = ta.value.trim();
+    if (!text) return;
+    try { await api("/api/send", { server: sp.server, channel: id, text }); ta.value = ""; refreshDmWin(w); }
+    catch (err) { toast(err.message, true); }
+  };
+  await refreshDmWin(w);
+  ta.focus();
+}
+async function refreshDmWin(w) {
+  const box = w.el.querySelector(".dm-msgs");
+  try {
+    const r = await api(`/api/messages?server=${encodeURIComponent(w.server)}&channel=${encodeURIComponent(w.channel)}`);
+    if (!w.el.isConnected) return;
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    box.replaceChildren();
+    if (!r.messages.length) {
+      const p = document.createElement("p");
+      p.className = "muted small";
+      p.textContent = "No messages yet. Say hello! Only the two of you can read this.";
+      box.append(p);
+    }
+    for (const m of r.messages) {
+      const row = document.createElement("div");
+      row.className = "dm-msg" + (m.sender === r.me ? " mine" : "");
+      const body = document.createElement("span");
+      body.className = "body";
+      body.append(renderMarkdown(m.body, r.me));
+      const t = document.createElement("time");
+      t.textContent = new Date(m.sent_at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      row.append(body, t);
+      box.append(row);
+    }
+    if (atBottom || !box.dataset.seen) box.scrollTop = box.scrollHeight;
+    box.dataset.seen = "1";
+    if (!w.el.classList.contains("min") && document.visibilityState === "visible") clearMentions(w.server, w.channel);
+  } catch (e) { box.textContent = e.message; }
+}
+function dmWinFor(server, channel) { return dmWins.get(`${server}|${channel}`); }
 
 function openMemberMenu(e, username) {
   const { sp } = current();
@@ -1098,7 +1205,7 @@ function openMemberMenu(e, username) {
   menu.innerHTML = `
     <div class="menu-title">${esc(prof.name || m.username)}<small>@${esc(m.username)} · ${esc(m.role)}</small></div>
     <button type="button" data-mm="profile">View profile</button>
-    ${!me ? `<button type="button" data-mm="dm">Direct message</button>` : ""}
+    ${!me ? `<button type="button" data-mm="dm">Direct message</button><button type="button" data-mm="dmwin">Open in a small window</button>` : ""}
     ${(canRoles || canKick || canBan) ? "<hr>" : ""}
     ${canRoles && m.role === "member" && roles.some((r) => r.name === "admin") ? `<button type="button" data-mm="promote">Promote to Admin</button>` : ""}
     ${canRoles ? `<button type="button" data-mm="role">Change role…</button>` : ""}
@@ -1120,6 +1227,7 @@ function openMemberMenu(e, username) {
     try {
       if (act === "profile") viewMemberProfile(sp, m);
       else if (act === "dm") await openDmWith(sp, u);
+      else if (act === "dmwin") await openDmPopout(sp, u);
       else if (act === "promote") {
         await api("/api/manage", { server: sp.server, method: "PUT", path: `/v1/communities/${sp.id}/members/${encodeURIComponent(u)}/role`, body: { role: "admin" } });
         toast(`Promoted ${u} to admin`);
@@ -1150,6 +1258,13 @@ $("#members").addEventListener("click", (e) => {
   if (e.target.closest("#close-members") || e.target.closest("[data-listen]")) return;
   const row = e.target.closest(".member[data-member]");
   if (row) { e.stopPropagation(); openMemberMenu(e, row.dataset.member); }
+});
+$("#members").addEventListener("dblclick", (e) => {
+  const row = e.target.closest(".member[data-member]");
+  if (!row) return;
+  $("#member-menu")?.classList.add("hidden");
+  const { sp } = current();
+  if (sp) openDmPopout(sp, row.dataset.member);
 });
 $("#members").addEventListener("contextmenu", (e) => {
   const row = e.target.closest(".member[data-member]");
@@ -2356,9 +2471,19 @@ async function listen() {
           else if (ev.type === "voice") setTimeout(pollVoice, 300);
           else if (ev.type === "game-started") gameStarted(ev.title, ev.emulated);
           else if (ev.type === "mention") {
-            const here = ev.server === state.sel.server && ev.channel === state.sel.channel && !voice.view && !state.home && document.visibilityState === "visible";
+            const win = dmWinFor(ev.server, ev.channel);
+            const winOpen = win && !win.el.classList.contains("min") && document.visibilityState === "visible";
+            const here = winOpen || (ev.server === state.sel.server && ev.channel === state.sel.channel && !voice.view && !state.home && document.visibilityState === "visible");
             if (here) clearMentions(ev.server, ev.channel);
-            else { state.mentions[`${ev.server}|${ev.channel}`] = (state.mentions[`${ev.server}|${ev.channel}`] || 0) + 1; render(); toast(`${profileOf(ev.from, ev.server).name || ev.from} mentioned you`); }
+            else {
+              state.mentions[`${ev.server}|${ev.channel}`] = (state.mentions[`${ev.server}|${ev.channel}`] || 0) + 1;
+              render();
+              const who = profileOf(ev.from, ev.server).name || ev.from;
+              toast(ev.dm ? `${who} sent you a direct message` : `${who} mentioned you`);
+              notifyOS(ev.dm ? who : `${who} mentioned you`, ev.dm ? "Sent you a direct message" : "");
+            }
+            if (ev.dm && win) refreshDmWin(win);
+            updateTitleCount();
           }
           else if (ev.type === "theme") applyTheme(ev.data);
           else if (ev.type === "call-app") handleCallApp(ev.data);
@@ -4662,6 +4787,8 @@ document.addEventListener("click", (e) => {
   if (e.target.closest('[data-stage="focus"]')) $("#stage").classList.toggle("focus");
 });
 document.addEventListener("dblclick", (e) => {
+  const dmRow = e.target.closest("[data-dm-user]");
+  if (dmRow) { const { sp } = current(); if (sp) openDmPopout(sp, dmRow.dataset.dmUser); return; }
   const img = e.target.closest("#stage img");
   if (!img) return;
   if (document.fullscreenElement) document.exitFullscreen?.();
@@ -4700,6 +4827,23 @@ document.addEventListener("input", (e) => {
   clearTimeout(pvolTimer);
   pvolTimer = setTimeout(() => api("/api/voice/user-volume", { server: voice.call?.server, username: r.dataset.pvol, volume: Number(r.value) }).catch((err) => toast(err.message, true)), 150);
 });
+
+// ---------- unread alerts ----------
+// A desktop notification when Beacon isn't in front (only if the system allows it), and the unread total in
+// the window title. Message text is never put in a notification.
+function notifyOS(title, body) {
+  if (document.visibilityState === "visible" && document.hasFocus()) return;
+  try {
+    if (!("Notification" in window)) return;
+    const send = () => new Notification(title, { body, silent: false });
+    if (Notification.permission === "granted") send();
+    else if (Notification.permission !== "denied") Notification.requestPermission().then((p) => p === "granted" && send());
+  } catch {}
+}
+function updateTitleCount() {
+  const n = Object.values(state.mentions || {}).reduce((a, b) => a + b, 0);
+  document.title = (n ? `(${n}) ` : "") + document.title.replace(/^\(\d+\) /, "");
+}
 
 // The stream volume slider (on a screen share you watch): applied at once, saved with the sound settings.
 let svolTimer = null;
