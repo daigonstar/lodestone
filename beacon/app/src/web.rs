@@ -48,6 +48,12 @@ const KIT_ICON_PAUSE: &[u8] = include_bytes!("../ui/games/menu/kit/icon_pause.pn
 const KIT_ICON_SOUND: &[u8] = include_bytes!("../ui/games/menu/kit/icon_sound.png");
 const KIT_ICON_TROPHY: &[u8] = include_bytes!("../ui/games/menu/kit/icon_trophy.png");
 const KIT_SEL_CYAN: &[u8] = include_bytes!("../ui/games/menu/kit/sel_cyan.png");
+const BOMB_BEACON: &[u8] = include_bytes!("../ui/games/bomber/bombs/beacon.png");
+const BOMB_CYBER: &[u8] = include_bytes!("../ui/games/bomber/bombs/cyber.png");
+const BOMB_SAKURA: &[u8] = include_bytes!("../ui/games/bomber/bombs/sakura.png");
+const BOMB_MAGMA: &[u8] = include_bytes!("../ui/games/bomber/bombs/magma.png");
+const BOMB_VOID: &[u8] = include_bytes!("../ui/games/bomber/bombs/void.png");
+const BOMB_KUNAI: &[u8] = include_bytes!("../ui/games/bomber/bombs/kunai.png");
 const KIT_PU_BOMB: &[u8] = include_bytes!("../ui/games/menu/kit/pu_bomb.png");
 const KIT_PU_FIRE: &[u8] = include_bytes!("../ui/games/menu/kit/pu_fire.png");
 const KIT_PU_BOOTS: &[u8] = include_bytes!("../ui/games/menu/kit/pu_boots.png");
@@ -268,6 +274,12 @@ pub fn router(app: Shared) -> Router {
         .route("/menu/kit/icon_sound.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_ICON_SOUND) }))
         .route("/menu/kit/icon_trophy.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_ICON_TROPHY) }))
         .route("/menu/kit/sel_cyan.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_SEL_CYAN) }))
+        .route("/bombs/beacon.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_BEACON) }))
+        .route("/bombs/cyber.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_CYBER) }))
+        .route("/bombs/sakura.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_SAKURA) }))
+        .route("/bombs/magma.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_MAGMA) }))
+        .route("/bombs/void.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_VOID) }))
+        .route("/bombs/kunai.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_KUNAI) }))
         .route("/menu/kit/pu_bomb.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_BOMB) }))
         .route("/menu/kit/pu_fire.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_FIRE) }))
         .route("/menu/kit/pu_boots.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_BOOTS) }))

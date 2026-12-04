@@ -25,6 +25,10 @@
   const PU_ART = { bomb: "bomb", fire: "fire", maxfire: "fire", speed: "boots", kick: "boots", glove: "glove", remote: "remote", shield: "shield", line: "chain", skull: "skull" };
   const PU_IMG = {};
   for (const n of new Set(Object.values(PU_ART))) { const im = new Image(); im.src = `/menu/kit/pu_${n}.png`; PU_IMG[n] = im; }
+  const BOMB_FRAMES = { beacon: [4, 4], cyber: [4, 4], sakura: [5, 4], magma: [5, 4], void: [5, 3], kunai: [5, 3] };
+  const BOMB_IMG = {};
+  for (const id of Object.keys(BOMB_FRAMES)) { const im = new Image(); im.src = `/bombs/${id}.png`; BOMB_IMG[id] = im; }
+  function bombImg(id) { const im = BOMB_IMG[id]; return im && im.complete && im.naturalWidth > 0 ? im : null; }
   function puImg(kind) { const im = PU_IMG[PU_ART[kind]]; return im && im.complete && im.naturalWidth > 0 ? im : null; }
 
   const POWERUPS = {
@@ -419,13 +423,14 @@
     state.bombs.splice(idx, 1);
     window.BeaconSfx?.play("explode");
     const bx = Math.floor(b.x), by = Math.floor(b.y);
+    const flameStyle = b.style;
     const flameColor = b.overcharged ? "#fde047" : b.style === "void" ? "#c084fc" : b.style === "slime" ? "#38bdf8" : "#ff6b3d";
     addBurst(b.x * TILE, b.y * TILE, flameColor, 16);
 
     const addFlame = (fx, fy) => {
       const existing = state.flames.find((f) => f.x === fx && f.y === fy);
       if (existing) { existing.life = Math.max(existing.life, 0.48); existing.owner = b.owner; }
-      else state.flames.push({ x: fx, y: fy, life: 0.48, max: 0.48, owner: b.owner, color: flameColor });
+      else state.flames.push({ x: fx, y: fy, life: 0.48, max: 0.48, owner: b.owner, color: flameColor, style: flameStyle });
     };
     addFlame(bx, by);
 
@@ -1125,8 +1130,20 @@
     };
   }
 
-  function drawBombSprite(c, style, now, overcharged) {
+  function drawBombSprite(c, style, now, overcharged, fuse) {
     const st = BOMBS.find((s) => s.id === style) || BOMBS[0];
+    const img = bombImg(style);
+    if (img) {
+      const n = BOMB_FRAMES[style][0];
+      let fr = Math.floor(now / (fuse !== undefined && fuse < 0.8 ? 90 : 220)) % (n - 1);
+      if (fuse !== undefined && fuse < 0.35) fr = n - 1;
+      c.save();
+      c.imageSmoothingEnabled = false;
+      if (overcharged) { c.shadowColor = "#fde047"; c.shadowBlur = 12; }
+      c.drawImage(img, fr * 80, 0, 80, 80, -22, -26, 46, 46);
+      c.restore();
+      return;
+    }
     const px = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x * 2, y * 2, w * 2, h * 2); };
     const out = overcharged ? "#fde047" : "#120f1a";
     c.save();
@@ -1759,6 +1776,17 @@
       const cx = px + TILE / 2, cy = py + TILE / 2;
       const t = Math.max(0, f.life / (f.max || 0.48));
       const pad = 4 + (1 - Math.sin(t * Math.PI)) * 6;
+      const fimg = f.style ? bombImg(f.style) : null;
+      if (fimg) {
+        const n = BOMB_FRAMES[f.style][1];
+        const fr = Math.min(n - 1, Math.floor((1 - t) * n));
+        c.save();
+        c.imageSmoothingEnabled = false;
+        c.globalAlpha = Math.min(1, t * 2.5);
+        c.drawImage(fimg, fr * 80, 80, 80, 80, cx - 30, cy - 30, 60, 60);
+        c.restore();
+        continue;
+      }
       c.save();
       c.globalAlpha = Math.min(1, t * 1.5);
       c.fillStyle = f.color || "#ff6b3d";
@@ -1780,7 +1808,7 @@
       c.scale(pulse, pulse);
       c.fillStyle = "rgba(0,0,0,0.4)";
       c.beginPath(); c.ellipse(0, 15 + arc * 0.4, 15, 6, 0, 0, Math.PI * 2); c.fill();
-      drawBombSprite(c, b.style, now, b.overcharged);
+      drawBombSprite(c, b.style, now, b.overcharged, b.fuse);
       c.restore();
     }
 
