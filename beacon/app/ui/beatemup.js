@@ -978,7 +978,7 @@
       const r0 = rows[0];
       const idleN = cos?.idleN || 1;
       if (cos?.hover) {
-        frame = r0[Math.floor(now / (Math.abs(p.vx) > 12 || Math.abs(p.vz) > 12 ? 200 : 320)) % idleN];   // floaters glide on their idle poses
+        { const hv = Array.isArray(cos.hover) ? cos.hover : null, t = Math.floor(now / (Math.abs(p.vx) > 12 || Math.abs(p.vz) > 12 ? 200 : 320)); frame = hv ? r0[hv[t % hv.length]] : r0[t % idleN]; }   // floaters glide on their idle poses
       } else if (Math.abs(p.vx) > 12 || Math.abs(p.vz) > 12) {
         const wFrames = r0.slice(idleN);
         const seq = wFrames.length === 3 ? [0, 1, 2, 1] : wFrames.map((_, i) => i);
