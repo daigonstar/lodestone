@@ -55,7 +55,7 @@ pub async fn install() -> Result<String, String> {
 
 #[cfg(not(windows))]
 async fn install_file(version: &str, bytes: &[u8]) -> Result<(), String> {
-    plugin_sources::install_flatpak("Beacon", version, bytes).await
+    plugin_sources::install_flatpak("Beacon", Some("io.github.daigonstar.Lodestone.Beacon"), true, version, bytes).await
 }
 
 /// Windows: Beacon' folders, %LOCALAPPDATA%\Lodestone\Beacon.
