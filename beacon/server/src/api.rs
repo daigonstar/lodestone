@@ -63,6 +63,7 @@ pub fn router(app: Shared) -> Router {
         .route("/v1/keypackages", post(upload_keypackages).get(count_keypackages))
         .route("/v1/keypackages/claim", post(claim_keypackages))
         .route("/v1/channels/{channel}/messages", post(send_message).get(list_messages))
+        .route("/v1/channels/{channel}/groupinfo", get(get_group_info).put(put_group_info))
         .route(
             "/v1/channels/{channel}/blobs",
             post(crate::blobs::upload).layer(axum::extract::DefaultBodyLimit::max(app.cfg.max_file as usize + 64 * 1024)),
@@ -552,6 +553,49 @@ async fn list_messages(State(app): State<Shared>, me: Auth, Path(channel): Path<
         .collect()
     })?;
     Ok(Json(json!({ "channel": channel, "messages": messages })))
+}
+
+// ---------- MLS group info (joining without anyone online) ----------
+
+#[derive(Deserialize)]
+struct GroupInfoReq {
+    epoch: i64,
+    body: String,
+}
+
+/// A member publishes the channel's GroupInfo for the current epoch. It's public data (signed by that member,
+/// with the group's external public key and member list), so anyone who may read the channel can use it to
+/// join by themselves. Only the current epoch is kept; older ones are useless for joining.
+async fn put_group_info(State(app): State<Shared>, me: Auth, Path(channel): Path<String>, Json(r): Json<GroupInfoReq>) -> ApiResult<Json<Value>> {
+    channel_community(&app, &channel, &me)?;
+    let body = b64_decode(&r.body).filter(|b| !b.is_empty() && b.len() <= MAX_BODY).ok_or_else(|| ApiError::bad("body must be base64, up to 64 KiB"))?;
+    app.db.with(|c| {
+        let epoch: i64 = c.query_row("SELECT epoch FROM channels WHERE id = ?1", [&channel], |r| r.get(0))?;
+        if r.epoch != epoch {
+            return Ok(Err(ApiError::conflict(format!("The channel is at epoch {epoch}"))));
+        }
+        c.execute(
+            "INSERT INTO group_infos (channel, epoch, body) VALUES (?1, ?2, ?3) ON CONFLICT(channel) DO UPDATE SET epoch = excluded.epoch, body = excluded.body",
+            params![channel, r.epoch, body],
+        )?;
+        Ok(Ok(()))
+    })??;
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// The channel's GroupInfo, if a member has published one for the current epoch.
+async fn get_group_info(State(app): State<Shared>, me: Auth, Path(channel): Path<String>) -> ApiResult<Json<Value>> {
+    channel_community(&app, &channel, &me)?;
+    let row: Option<(i64, Vec<u8>)> = app.db.with(|c| {
+        c.query_row(
+            "SELECT g.epoch, g.body FROM group_infos g JOIN channels ch ON ch.id = g.channel WHERE g.channel = ?1 AND g.epoch = ch.epoch",
+            [&channel],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+    })?;
+    let (epoch, body) = row.ok_or_else(|| ApiError::not_found("No group info for this channel yet"))?;
+    Ok(Json(json!({ "epoch": epoch, "body": b64(&body) })))
 }
 
 // ---------- MLS welcomes ----------

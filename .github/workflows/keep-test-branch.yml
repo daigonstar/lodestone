@@ -1,0 +1,25 @@
+# Automatically recreates the `test` branch from `main` whenever `test` is deleted
+# (for example, by GitHub's "Delete branch" button after merging a `test -> main` PR).
+# Note: creating a branch sets `github.event.created == true` on the push event, which
+# release.yml and beacon-release.yml skip so no redundant nightly build runs.
+name: Keep test branch
+
+on:
+  delete:
+
+permissions:
+  contents: write
+
+jobs:
+  recreate-test:
+    if: github.event.ref == 'test' && github.event.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Recreate test branch from main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api "repos/${{ github.repository }}/git/ref/heads/main" --jq .object.sha)
+          gh api "repos/${{ github.repository }}/git/refs" \
+            -f ref="refs/heads/test" \
+            -f sha="$sha"

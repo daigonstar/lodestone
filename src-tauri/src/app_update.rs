@@ -2,7 +2,8 @@
 //! GitHub releases, verified against GitHub's published SHA-256 checksum).
 
 use crate::net;
-use crate::plugin_sources::{clean_version, newer};
+use crate::plugin_sources::{allows_release, clean_version, newer};
+use crate::settings::UpdateChannel;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -40,11 +41,11 @@ fn asset_suffix(kind: &str) -> Option<&'static str> {
     }
 }
 
-/// Pick the newest non-draft Lodestone release (ignoring plugin tags like `beacon-v*` / `kiln-v*`).
-/// Includes pre-releases only when `test_releases` is enabled.
-fn pick_app_release(list: &Value, test_releases: bool) -> Option<(String, Value)> {
+/// Pick the newest non-draft Lodestone release (ignoring plugin tags like `beacon-v*` / `kiln-v*`),
+/// filtered by `channel` (`Stable`, `Prerelease`, `Nightly`).
+fn pick_app_release(list: &Value, channel: UpdateChannel) -> Option<(String, Value)> {
     let mut best: Option<(String, Value)> = None;
-    for rel in list.as_array()?.iter().filter(|r| r["draft"] != json!(true) && (test_releases || r["prerelease"] != json!(true))) {
+    for rel in list.as_array()?.iter().filter(|r| allows_release(r, channel)) {
         let tag = rel["tag_name"].as_str().unwrap_or_default();
         let rest = tag.strip_prefix('v').unwrap_or(tag);
         if !rest.as_bytes().first().is_some_and(|b| b.is_ascii_digit()) {
@@ -68,10 +69,10 @@ fn find_asset<'a>(rel: &'a Value, suffix: &str) -> Option<&'a Value> {
 }
 
 pub async fn check() -> Result<Value, String> {
-    let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=30");
+    let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=100");
     let list = net::get_json(&url, &[("accept", "application/vnd.github+json")]).await?;
-    let test_releases = crate::settings::load().plugin_test_releases;
-    let (latest, rel) = pick_app_release(&list, test_releases).ok_or("No Lodestone release found on GitHub")?;
+    let channel = crate::settings::load().channel();
+    let (latest, rel) = pick_app_release(&list, channel).ok_or("No Lodestone release found on GitHub")?;
     let current = current_version();
     let update = newer(&latest, current);
     let kind = install_kind();
@@ -94,10 +95,10 @@ pub async fn install(app: tauri::AppHandle) -> Result<String, String> {
         _ => "Automatic updates aren't available for this package type; download the new release from GitHub.".to_string(),
     })?;
 
-    let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=30");
+    let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=100");
     let list = net::get_json(&url, &[("accept", "application/vnd.github+json")]).await?;
-    let test_releases = crate::settings::load().plugin_test_releases;
-    let (version, rel) = pick_app_release(&list, test_releases).ok_or("No Lodestone release found on GitHub")?;
+    let channel = crate::settings::load().channel();
+    let (version, rel) = pick_app_release(&list, channel).ok_or("No Lodestone release found on GitHub")?;
     if !newer(&version, current_version()) {
         return Ok(format!("Lodestone {version} is already up to date."));
     }
@@ -138,7 +139,7 @@ pub async fn install(app: tauri::AppHandle) -> Result<String, String> {
     {
         let _ = app;
         if kind == "flatpak" {
-            crate::plugin_sources::install_flatpak("Lodestone", &version, &bytes).await?;
+            crate::plugin_sources::install_flatpak("Lodestone", None, false, &version, &bytes).await?;
             return Ok(format!("Updated to Lodestone {version}. Restart Lodestone to use the new version."));
         }
         if kind == "appimage" {
@@ -165,13 +166,16 @@ mod tests {
         let list = json!([
             { "tag_name": "beacon-v9.9.9", "draft": false, "prerelease": false, "assets": [] },
             { "tag_name": "kiln-v8.8.8", "draft": false, "prerelease": false, "assets": [] },
+            { "tag_name": "0.2.4-nightly.20261201.3", "draft": false, "prerelease": true, "assets": [] },
             { "tag_name": "0.2.3-rc.1", "draft": false, "prerelease": true, "assets": [] },
             { "tag_name": "0.2.2", "draft": false, "prerelease": false, "assets": [] },
             { "tag_name": "0.2.1", "draft": false, "prerelease": false, "assets": [] }
         ]);
-        let (v, _) = pick_app_release(&list, false).unwrap();
+        let (v, _) = pick_app_release(&list, UpdateChannel::Stable).unwrap();
         assert_eq!(v, "0.2.2");
-        let (v_rc, _) = pick_app_release(&list, true).unwrap();
+        let (v_rc, _) = pick_app_release(&list, UpdateChannel::Prerelease).unwrap();
         assert_eq!(v_rc, "0.2.3-rc.1");
+        let (v_nightly, _) = pick_app_release(&list, UpdateChannel::Nightly).unwrap();
+        assert_eq!(v_nightly, "0.2.4-nightly.20261201.3");
     }
 }

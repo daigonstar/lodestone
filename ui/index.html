@@ -469,6 +469,15 @@
       <div id="prog-list" class="prog-list"></div>
       <h3>Plug-ins</h3>
       <div class="row-line"><span class="muted">Installed plug-ins, their permissions, and stopping them.</span><button type="button" class="ghost" id="open-plugins">Manage plug-ins…</button></div>
+      <h3>Updates</h3>
+      <label>Update channel
+        <select name="updatechannel" id="update-channel">
+          <option value="stable">Stable</option>
+          <option value="prerelease">Pre-release</option>
+          <option value="nightly">Nightly</option>
+        </select>
+      </label>
+      <p class="hint">Applies to Lodestone, Beacon, and plug-ins. Pre-release and Nightly builds may be unfinished or broken.</p>
       <h3>Mods</h3>
       <label class="check"><input type="checkbox" id="kiln-play" /> Play modded games through Kiln (checks mods are deployed and loaders set up first)</label>
       <h3>Games</h3>

@@ -1,0 +1,20 @@
+# Runs on every push to `main` and posts a version recommendation for Lodestone and Beacon
+# in the GitHub Actions job summary (no commits or repo clutter).
+name: Version helper
+
+on:
+  push:
+    branches: ['main']
+
+permissions:
+  contents: read
+
+jobs:
+  suggest-version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Recommend next version
+        run: bash scripts/suggest-version.sh --markdown >> "$GITHUB_STEP_SUMMARY"

@@ -106,7 +106,7 @@ const KILN_SUFFIX: &str = "-linux-any.zip";
 const KILN_SUFFIX: &str = "-windows-x86_64.zip";
 
 fn release_url(repo: &str) -> String {
-    format!("https://api.github.com/repos/{repo}/releases?per_page=30")
+    format!("https://api.github.com/repos/{repo}/releases?per_page=100")
 }
 
 fn download_prefix(repo: &str) -> String {
@@ -118,12 +118,31 @@ pub(crate) fn clean_version(v: &str) -> Option<String> {
     (!v.is_empty() && v.len() <= 40 && v.chars().all(|c| c.is_ascii_alphanumeric() || ".-".contains(c))).then(|| v.to_string())
 }
 
+pub(crate) fn is_nightly_tag(tag: &str) -> bool {
+    tag.contains("-nightly.") || tag.ends_with("-nightly")
+}
+
+pub(crate) fn allows_release(rel: &Value, channel: crate::settings::UpdateChannel) -> bool {
+    if rel["draft"] == json!(true) {
+        return false;
+    }
+    let prerelease = rel["prerelease"] == json!(true);
+    match channel {
+        crate::settings::UpdateChannel::Stable => !prerelease,
+        crate::settings::UpdateChannel::Prerelease => {
+            !prerelease || !is_nightly_tag(rel["tag_name"].as_str().unwrap_or_default())
+        }
+        crate::settings::UpdateChannel::Nightly => true,
+    }
+}
+
 /// Pick the newest usable release from GitHub's list (by version, since GitHub sorts stable releases
-/// before pre-releases): not a draft, and not a pre-release unless `test_releases` (an opt-in on the
-/// Plug-ins page), with the tag prefix and a file for this system.
-pub fn pick(list: &Value, tag_prefix: &str, suffix: &str, test_releases: bool) -> Option<(String, Value, Value)> {
+/// before pre-releases): not a draft, filtered by `channel` (`Stable`: non-prerelease only;
+/// `Prerelease`: non-nightly pre-releases + stable; `Nightly`: all non-draft releases), with the tag
+/// prefix and a file for this system.
+pub fn pick(list: &Value, tag_prefix: &str, suffix: &str, channel: crate::settings::UpdateChannel) -> Option<(String, Value, Value)> {
     let mut best: Option<(String, Value, Value)> = None;
-    for rel in list.as_array()?.iter().filter(|r| r["draft"] != json!(true) && (test_releases || r["prerelease"] != json!(true))) {
+    for rel in list.as_array()?.iter().filter(|r| allows_release(r, channel)) {
         let tag = rel["tag_name"].as_str().unwrap_or_default();
         let Some(rest) = tag.strip_prefix(tag_prefix) else { continue };
         let rest = if tag_prefix.is_empty() { rest.strip_prefix('v').unwrap_or(rest) } else { rest };
@@ -140,7 +159,7 @@ pub fn pick(list: &Value, tag_prefix: &str, suffix: &str, test_releases: bool) -
 
 pub async fn latest(src: &Source) -> Result<Release, String> {
     let list = net::get_json(&release_url(&src.repo), &[("accept", "application/vnd.github+json")]).await?;
-    let (version, asset, assets) = pick(&list, src.tag_prefix, src.suffix, crate::settings::load().plugin_test_releases).ok_or_else(|| format!("{} has no release for this system yet", src.repo))?;
+    let (version, asset, assets) = pick(&list, src.tag_prefix, src.suffix, crate::settings::load().channel()).ok_or_else(|| format!("{} has no release for this system yet", src.repo))?;
     // The optional description of the plug-in (small, and only read as text).
     let mut manifest = None;
     if let Some(m) = assets.as_array().into_iter().flatten().find(|a| a["name"].as_str() == Some("lodestone-plugin.json")) {
@@ -169,14 +188,55 @@ pub async fn fetch_verified(src: &Source, rel: &Release) -> Result<Vec<u8>, Stri
     Ok(bytes.to_vec())
 }
 
-/// "0.2.10" > "0.2.9": compare the numbers, not the text. A finished version is newer than its own test
-/// builds ("0.3.0" > "0.3.0-rc.2").
+#[derive(PartialEq, Eq)]
+enum PreId<'a> {
+    Num(u64),
+    Str(&'a str),
+}
+
+impl Ord for PreId<'_> {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        use std::cmp::Ordering;
+        match (self, other) {
+            (PreId::Num(a), PreId::Num(b)) => a.cmp(b),
+            (PreId::Num(_), PreId::Str(_)) => Ordering::Less,
+            (PreId::Str(_), PreId::Num(_)) => Ordering::Greater,
+            (PreId::Str(a), PreId::Str(b)) => a.cmp(b),
+        }
+    }
+}
+
+impl PartialOrd for PreId<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+/// Compare two versions using SemVer 2.0.0 ordering:
+/// - Core numeric components (`0.2.10 > 0.2.9`).
+/// - Normal release > pre-release (`0.3.0 > 0.3.0-rc.2`).
+/// - Pre-release identifiers compared dot-by-dot: numeric numerically, alphanumeric lexically in ASCII
+///   (`X.Y.Z-nightly.* < X.Y.Z-rc.* < X.Y.Z`, `test1 < test2`), numeric < non-numeric, shorter < longer.
 pub fn newer(a: &str, b: &str) -> bool {
-    let numbers = |v: &str| v.split(['.', '-']).map(|p| p.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
-    let parse = |v: &str| {
-        let (core, test) = v.split_once('-').map_or((v, None), |(c, t)| (c, Some(t)));
-        (numbers(core), test.is_none(), test.map(numbers))
-    };
+    fn pre_id(p: &str) -> PreId<'_> {
+        if !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) {
+            if let Ok(n) = p.parse::<u64>() {
+                return PreId::Num(n);
+            }
+        }
+        PreId::Str(p)
+    }
+    fn core(c: &str) -> Vec<u64> {
+        c.split('.').map(|p| p.parse::<u64>().unwrap_or(0)).collect()
+    }
+    fn parse(v: &str) -> (Vec<u64>, bool, Option<Vec<PreId<'_>>>) {
+        let (c, p) = v.split_once('-').map_or((v, None), |(c, p)| (c, Some(p)));
+        (
+            core(c),
+            p.is_none(),
+            p.map(|s| s.split('.').map(pre_id).collect::<Vec<_>>()),
+        )
+    }
     parse(a) > parse(b)
 }
 
@@ -224,13 +284,21 @@ async fn install_file(src: &Source, version: &str, bytes: &[u8]) -> Result<(), S
     if src.suffix.ends_with(".zip") {
         return unzip_version(&src.id, version, bytes);
     }
-    install_flatpak(&src.id, version, bytes).await
+    install_flatpak(&src.id, None, false, version, bytes).await
 }
 
 /// Install a Flatpak bundle for your user (its runtime comes from Flathub); inside Lodestone's own
 /// Flatpak this runs on the host, like Lodestone's other Flatpak commands.
+///
+/// A bundle install leaves a remote behind (like `beacon1-origin`) that has no repository to update from, so
+/// a plain `flatpak update` fails with "Update is older than current version" whenever a later bundle was
+/// built earlier than the installed one (stable after a pre-release, say). When the app's id is known it is
+/// therefore masked after the install, so `flatpak update` leaves it alone: Lodestone updates it itself from
+/// GitHub's releases. The mask is lifted before each install. `uninstall_first` removes the old copy first
+/// (its data is kept) so Flatpak never compares the new bundle's date with the old one; only for apps that
+/// aren't the running Lodestone.
 #[cfg(not(windows))]
-pub async fn install_flatpak(label: &str, version: &str, bytes: &[u8]) -> Result<(), String> {
+pub async fn install_flatpak(label: &str, app_id: Option<&str>, uninstall_first: bool, version: &str, bytes: &[u8]) -> Result<(), String> {
     use std::process::{Command, Stdio};
     if !bytes.starts_with(b"flatpak") {
         return Err("That download isn't a Flatpak bundle".into());
@@ -239,6 +307,23 @@ pub async fn install_flatpak(label: &str, version: &str, bytes: &[u8]) -> Result
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let file = dir.join(format!("plugin-{}-{version}.flatpak", safe_name(label)));
     fs::write(&file, bytes).map_err(|e| e.to_string())?;
+    let app_id = app_id.filter(|a| a.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-'));
+    let run = |args: Vec<String>| {
+        let mut c = Command::new("flatpak");
+        c.args(args);
+        crate::host::wrap(c).stdin(Stdio::null()).output()
+    };
+    if let Some(app) = app_id {
+        let (a, uninstall) = (app.to_string(), uninstall_first);
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            let _ = run(vec!["mask".into(), "--user".into(), "--remove".into(), a.clone()]);
+            if uninstall {
+                // Keeps the app's own data (no --delete-data).
+                let _ = run(vec!["uninstall".into(), "--user".into(), "-y".into(), "--noninteractive".into(), a]);
+            }
+        })
+        .await;
+    }
     let mut c = Command::new("flatpak");
     // --reinstall: without it flatpak refuses a bundle for an app that's already installed, so an update would
     // fail. The app's own data is kept.
@@ -251,6 +336,11 @@ pub async fn install_flatpak(label: &str, version: &str, bytes: &[u8]) -> Result
     if !out.status.success() {
         let why = String::from_utf8_lossy(&out.stderr);
         return Err(format!("Flatpak couldn't install {label}: {}", why.lines().last().unwrap_or("unknown error")));
+    }
+    if let Some(app) = app_id {
+        let mut c = Command::new("flatpak");
+        c.args(["mask", "--user", app]);
+        let _ = tauri::async_runtime::spawn_blocking(move || crate::host::wrap(c).stdin(Stdio::null()).output()).await;
     }
     Ok(())
 }
@@ -341,28 +431,41 @@ mod tests {
         assert!(!newer("0.3.0-rc.2", "0.3.0"));
         assert!(newer("0.3.0-rc.10", "0.3.0-rc.9"));
         assert!(newer("0.3.0-rc.1", "0.2.9"));
+        // SemVer 2.0.0 pre-release ordering
+        assert!(newer("0.3.0-rc.1", "0.3.0-nightly.20261201.99"));
+        assert!(!newer("0.3.0-nightly.20261201.99", "0.3.0-rc.1"));
+        assert!(newer("0.3.0-test2", "0.3.0-test1"));
+        assert!(!newer("0.3.0-test1", "0.3.0-test2"));
+        assert!(newer("0.3.0-alpha", "0.3.0-1"));
+        assert!(newer("0.3.0-alpha.1", "0.3.0-alpha"));
+        assert!(newer("0.3.0-nightly.20261201.10", "0.3.0-nightly.20261201.2"));
     }
 
     #[test]
     fn picks_the_newest_usable_release() {
+        use crate::settings::UpdateChannel;
         let asset = |n: &str| json!({ "name": n });
         const SUFFIX: &str = DEFAULT_SUFFIX;
         let list = json!([
             { "tag_name": "beacon-v0.4.0", "draft": true, "assets": [asset(&format!("x-0.4.0{SUFFIX}"))] },
+            { "tag_name": "beacon-v0.3.1-nightly.20261201.5", "prerelease": true, "assets": [asset(&format!("x-0.3.1-nightly{SUFFIX}"))] },
             { "tag_name": "v9.9.9", "assets": [asset(&format!("lodestone{SUFFIX}"))] },
-            { "tag_name": "beacon-v0.3.0", "prerelease": true, "assets": [asset(&format!("x-0.3.0{SUFFIX}"))] },
+            { "tag_name": "beacon-v0.3.0-rc.1", "prerelease": true, "assets": [asset(&format!("x-0.3.0-rc.1{SUFFIX}"))] },
             { "tag_name": "beacon-v0.2.0", "assets": [asset("notes.txt")] },
             { "tag_name": "beacon-v0.1.0", "assets": [asset(&format!("x-0.1.0{SUFFIX}"))] },
             { "tag_name": "beacon-v../../x", "assets": [asset(&format!("y{SUFFIX}"))] },
         ]);
-        let (v, a, _) = pick(&list, "beacon-v", SUFFIX, false).unwrap();
+        let (v, a, _) = pick(&list, "beacon-v", SUFFIX, UpdateChannel::Stable).unwrap();
         assert_eq!((v.as_str(), a["name"].as_str().unwrap()), ("0.1.0", format!("x-0.1.0{SUFFIX}").as_str()));
         // No prefix (a third-party repo): the leading "v" is dropped.
-        assert_eq!(pick(&list, "", SUFFIX, false).unwrap().0, "9.9.9");
-        assert!(pick(&list, "kiln-v", SUFFIX, false).is_none());
-        // With test releases switched on, the pre-release is offered; drafts never are.
-        let (v, _, _) = pick(&list, "beacon-v", SUFFIX, true).unwrap();
-        assert_eq!(v, "0.3.0");
+        assert_eq!(pick(&list, "", SUFFIX, UpdateChannel::Stable).unwrap().0, "9.9.9");
+        assert!(pick(&list, "kiln-v", SUFFIX, UpdateChannel::Stable).is_none());
+        // Pre-release channel includes non-nightly pre-releases + stable, skips nightlies and drafts.
+        let (v, _, _) = pick(&list, "beacon-v", SUFFIX, UpdateChannel::Prerelease).unwrap();
+        assert_eq!(v, "0.3.0-rc.1");
+        // Nightly channel includes all non-draft releases.
+        let (v, _, _) = pick(&list, "beacon-v", SUFFIX, UpdateChannel::Nightly).unwrap();
+        assert_eq!(v, "0.3.1-nightly.20261201.5");
     }
 
     fn make_zip(names: &[&str]) -> Vec<u8> {

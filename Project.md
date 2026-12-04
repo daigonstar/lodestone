@@ -43,11 +43,13 @@ process list, Beacon plug-in install, update checks for installed programs.
 | Play time from Lutris/Heroic/Battle.net files: Linux paths | Medium | Not started |
 | Kiln integration: looks for a Linux `.desktop` file | Medium | Not started (becomes a plugin in roadmap item 3) |
 | Store browser placed with GTK overlay on Linux, plain webview position elsewhere | Medium | Needs a look on Windows |
-| `assetProtocol` scope allows only `$HOME`, `/mnt`, `/media`: games on other drives get no artwork | Medium | Not started |
+| `assetProtocol` scope allows only `$HOME`, `/mnt`, `/media`: Steam's artwork cache (`C:\Program Files (x86)\Steam`) and games on other drives got no artwork (reported 2026-12-02: "no metadata") | High | Fixed in code: each local cover/hero is allowed by exact path at scan time (no drive globs). Compile-checked on Linux CI only; needs a try on a Windows PC. Descriptions/ratings (network) were not changed; if those are also missing, send the log |
 | Packaging: no Windows installer or release build in `release.yml`, no Windows CI check | High | Not started |
 | README, install table and wording are Linux-only | Medium | Not started |
 | Steam friends, achievements, RetroAchievements, ROM scanning | Low | Shared code, should work, untested on Windows |
 | Flatpak, MangoHud, Proton, umu, GOG setup in Wine | n/a | Linux only by design |
+| Beacon on Windows: a new member's messages and voice don't work (reported 2026-12-02) | High | Fixed in code (PR #26), not yet re-tried with the user. Not Windows-specific: new members only got channel keys from a member whose Beacon was online. Now (Robb chose this, 2026-12-02) members publish each channel's public MLS group info to the server and newcomers join by themselves (external commit), still end-to-end encrypted. Also: one failing channel no longer stops the key hand-out for the rest. Needs the new server image on beacon.daigonstar.com and the new Beacon on both sides |
+| Beacon Flatpak: `flatpak update` fails with "Update is older than current version" (remote `beacon1-origin`, reported 2026-12-04) | High | Fixed in code, **not built or run** (no GTK libraries in the cloud session). Lodestone's bundle install leaves a remote with nothing to update from, so Flatpak compares commit dates and refuses when a later bundle is older (stable after a pre-release). Now Beacon is uninstalled first (data kept) and masked after install so `flatpak update` skips it; Lodestone updates it itself. Needs trying on a Linux PC with a pre-release then a stable bundle |
 
 Suggested order, all on `comms`: add a Windows build to CI and releases; test the Epic/GOG and Steam
 changes on a Windows PC; then the Medium items. Merge `comms` to `main` only for the 0.3.0 release.
