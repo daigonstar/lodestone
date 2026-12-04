@@ -191,6 +191,12 @@
     const fl = new Image(); fl.src = `/beatemup/backgrounds/${st.floor}.jpg`; IMGS.bgs[st.floor] = fl;
     const pr = new Image(); pr.src = `/beatemup/props/${st.props}.png`; IMGS.props[st.props] = pr;
   }
+  // HUD art from the UI kits (menu/kit/*.png, sliced from menu/ui_hud_kit.png and ui_menu_kit.png)
+  const KIT = {};
+  for (const k of ["hud_player_empty", "hud_boss_empty", "go_arrow", "warn", "star", "header"]) {
+    const im = new Image(); im.src = `/menu/kit/${k}.png`; KIT[k] = im;
+  }
+  const kitReady = (k) => KIT[k] && KIT[k].complete && KIT[k].naturalWidth > 0;
   const PICKUP_IMG = new Image(); PICKUP_IMG.src = "/beatemup/props/pickups.png";
   IMGS.props.pickups = PICKUP_IMG;
 
@@ -1230,90 +1236,91 @@
   }
 
   function drawHud(ctx, st, now) {
-    // Player HUD cards (top-left)
+    // Player HUD cards (top-left), drawn on the kit's player bar art; plain boxes if the art has not loaded
     state.players.forEach((p, idx) => {
       const x = 14 + idx * 215;
-      const y = 12;
-      ctx.fillStyle = "rgba(8, 12, 24, 0.78)";
-      ctx.fillRect(x, y, 204, 56);
-      ctx.strokeStyle = p.color;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(x, y, 204, 56);
-
+      const y = 10;
+      const sc = 205 / 439;                    // kit art is 439 x 107
       const port = IMGS.portraits[p.charId];
-      if (port?.complete) ctx.drawImage(port, x + 4, y + 4, 48, 48);
-
+      const hpF = clamp(p.hp / p.maxHp, 0, 1), spF = clamp(p.sp / p.maxSp, 0, 1);
+      if (kitReady("hud_player_empty")) {
+        const k = KIT.hud_player_empty;
+        ctx.drawImage(k, x, y, 439 * sc, 107 * sc);
+        if (port?.complete) ctx.drawImage(port, x + 23 * sc, y + 27 * sc, 60 * sc, 58 * sc);
+        // HP track (kit coords x 110..417, y 29..50) and energy track (x 110..281, y 68..77)
+        ctx.fillStyle = p.hp / p.maxHp < 0.28 ? "#ef4444" : "#22d3ee";
+        ctx.fillRect(x + 110 * sc, y + 29 * sc, 307 * sc * hpF, 21 * sc);
+        ctx.fillStyle = p.sp >= 35 ? "#7dd3fc" : "#64748b";
+        ctx.fillRect(x + 110 * sc, y + 68 * sc, 171 * sc * spF, 9 * sc);
+      } else {
+        ctx.fillStyle = "rgba(8, 12, 24, 0.78)"; ctx.fillRect(x, y, 204, 56);
+        ctx.strokeStyle = p.color; ctx.lineWidth = 2; ctx.strokeRect(x, y, 204, 56);
+        if (port?.complete) ctx.drawImage(port, x + 4, y + 4, 48, 48);
+        ctx.fillStyle = p.hp / p.maxHp < 0.28 ? "#ef4444" : "#22c55e"; ctx.fillRect(x + 58, y + 22, 138 * hpF, 12);
+        ctx.fillStyle = p.sp >= 35 ? "#38bdf8" : "#64748b"; ctx.fillRect(x + 58, y + 38, 138 * spF, 8);
+      }
       ctx.font = "bold 12px system-ui, sans-serif";
       ctx.textAlign = "left";
-      ctx.fillStyle = "#fff";
-      ctx.fillText(`${p.name}  x${Math.max(0, p.lives)}`, x + 58, y + 16);
-
-      // HP Bar
-      ctx.fillStyle = "#1e293b";
-      ctx.fillRect(x + 58, y + 22, 138, 12);
-      ctx.fillStyle = p.hp / p.maxHp < 0.28 ? "#ef4444" : "#22c55e";
-      ctx.fillRect(x + 58, y + 22, 138 * clamp(p.hp / p.maxHp, 0, 1), 12);
-
-      // SP Bar
-      ctx.fillStyle = "#1e293b";
-      ctx.fillRect(x + 58, y + 38, 138, 8);
-      ctx.fillStyle = p.sp >= 35 ? "#38bdf8" : "#64748b";
-      ctx.fillRect(x + 58, y + 38, 138 * clamp(p.sp / p.maxSp, 0, 1), 8);
+      ctx.fillStyle = "#fff"; ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.lineWidth = 3;
+      const label = `${p.name}  x${Math.max(0, p.lives)}`;
+      ctx.strokeText(label, x + 8, y + 70); ctx.fillText(label, x + 8, y + 70);
 
       // Combo badge
       if (p.comboCount >= 2) {
         ctx.font = "900 18px system-ui, sans-serif";
         ctx.fillStyle = "#facc15";
-        ctx.fillText(`${p.comboCount} HIT!`, x + 6, y + 76);
+        ctx.fillText(`${p.comboCount} HIT!`, x + 6, y + 92);
       }
     });
 
-    // Top-right Score & Stage Progress
-    ctx.fillStyle = "rgba(8, 12, 24, 0.78)";
-    ctx.fillRect(W - 216, 12, 202, 50);
-    ctx.strokeStyle = st.accent;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(W - 216, 12, 202, 50);
+    // Top-right Score & Stage Progress, on the kit's header bar
+    if (kitReady("header")) ctx.drawImage(KIT.header, W - 236, 8, 224, 52);
+    else {
+      ctx.fillStyle = "rgba(8, 12, 24, 0.78)"; ctx.fillRect(W - 216, 12, 202, 50);
+      ctx.strokeStyle = st.accent; ctx.lineWidth = 2; ctx.strokeRect(W - 216, 12, 202, 50);
+    }
     ctx.textAlign = "right";
-    ctx.font = "bold 11px system-ui, sans-serif";
-    ctx.fillStyle = st.accent;
-    ctx.fillText(`${st.icon} ${st.short.toUpperCase()}  (${state.stageIdx + 1}/4)`, W - 24, 29);
-    ctx.font = "900 18px system-ui, sans-serif";
-    ctx.fillStyle = "#fff";
-    ctx.fillText(`SCORE ${String(state.score).padStart(6, "0")}`, W - 24, 52);
+    ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.lineWidth = 3;
+    ctx.font = "bold 10px system-ui, sans-serif";
+    const stl = `${st.icon} ${st.short.toUpperCase()}  (${state.stageIdx + 1}/4)`;
+    ctx.fillStyle = st.accent; ctx.strokeText(stl, W - 40, 29); ctx.fillText(stl, W - 40, 29);
+    ctx.font = "900 15px system-ui, sans-serif";
+    const scl = `SCORE ${String(state.score).padStart(6, "0")}`;
+    ctx.fillStyle = "#fff"; ctx.strokeText(scl, W - 40, 47); ctx.fillText(scl, W - 40, 47);
 
-    // Classic flashing "GO ->" arrow
+    // Classic flashing "GO ->" arrow (kit art, text if it has not loaded)
     if (state.goTimer > 0 && Math.floor(now / 220) % 2 === 0) {
       ctx.save();
-      ctx.fillStyle = "#facc15";
-      ctx.strokeStyle = "#000";
-      ctx.lineWidth = 4;
-      ctx.font = "900 32px system-ui, sans-serif";
-      ctx.textAlign = "right";
-      ctx.strokeText("GO ➔", W - 28, 118);
-      ctx.fillText("GO ➔", W - 28, 118);
+      if (kitReady("go_arrow")) ctx.drawImage(KIT.go_arrow, W - 118, 66, 96, 74);
+      else {
+        ctx.fillStyle = "#facc15"; ctx.strokeStyle = "#000"; ctx.lineWidth = 4;
+        ctx.font = "900 32px system-ui, sans-serif"; ctx.textAlign = "right";
+        ctx.strokeText("GO ➔", W - 28, 118); ctx.fillText("GO ➔", W - 28, 118);
+      }
       ctx.restore();
     }
 
-    // Active Boss HP Bar (bottom center)
+    // Active Boss HP Bar (bottom center), on the kit's skull bar
     const boss = state.enemies.find((e) => e.boss && !e.dead);
     if (boss) {
-      const bw = 500;
-      const bx = (W - bw) / 2;
-      const by = H - 36;
-      ctx.fillStyle = "rgba(8, 12, 24, 0.85)";
-      ctx.fillRect(bx - 6, by - 18, bw + 12, 34);
-      ctx.strokeStyle = boss.color;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(bx - 6, by - 18, bw + 12, 34);
-      ctx.font = "900 12px system-ui, sans-serif";
-      ctx.textAlign = "left";
-      ctx.fillStyle = boss.color;
-      ctx.fillText(`☠ ${boss.name}`, bx, by - 4);
-      ctx.fillStyle = "#1e293b";
-      ctx.fillRect(bx, by, bw, 11);
-      ctx.fillStyle = boss.color;
-      ctx.fillRect(bx, by, bw * clamp(boss.hp / boss.maxHp, 0, 1), 11);
+      const bf = clamp(boss.hp / boss.maxHp, 0, 1);
+      if (kitReady("hud_boss_empty")) {
+        const bw = 520, sc = bw / 701, bx = (W - bw) / 2, by = H - 64;   // kit art is 701 x 124
+        ctx.drawImage(KIT.hud_boss_empty, bx, by, bw, 124 * sc);
+        ctx.fillStyle = "#ef4444";
+        ctx.fillRect(bx + 107 * sc, by + 50 * sc, 533 * sc * bf, 22 * sc);   // track x 107..640, y 50..72
+        ctx.font = "900 12px system-ui, sans-serif"; ctx.textAlign = "left";
+        ctx.fillStyle = "#fff"; ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.lineWidth = 3;
+        ctx.strokeText(boss.name, bx + 112 * sc, by + 44 * sc); ctx.fillText(boss.name, bx + 112 * sc, by + 44 * sc);
+      } else {
+        const bw = 500, bx = (W - bw) / 2, by = H - 36;
+        ctx.fillStyle = "rgba(8, 12, 24, 0.85)"; ctx.fillRect(bx - 6, by - 18, bw + 12, 34);
+        ctx.strokeStyle = boss.color; ctx.lineWidth = 2; ctx.strokeRect(bx - 6, by - 18, bw + 12, 34);
+        ctx.font = "900 12px system-ui, sans-serif"; ctx.textAlign = "left";
+        ctx.fillStyle = boss.color; ctx.fillText(`☠ ${boss.name}`, bx, by - 4);
+        ctx.fillStyle = "#1e293b"; ctx.fillRect(bx, by, bw, 11);
+        ctx.fillStyle = boss.color; ctx.fillRect(bx, by, bw * bf, 11);
+      }
     }
 
     // Stage / Boss Warning Banner
@@ -1328,6 +1335,9 @@
       ctx.fillRect(0, H * 0.36 + 83, W, 3);
       ctx.textAlign = "center";
       ctx.font = "900 28px system-ui, sans-serif";
+      if (kitReady("warn") && /WARNING/i.test(state.banner.text)) {
+        ctx.drawImage(KIT.warn, 40, H * 0.36 + 8, 70, 62); ctx.drawImage(KIT.warn, W - 110, H * 0.36 + 8, 70, 62);
+      }
       ctx.fillStyle = "#fff";
       ctx.fillText(state.banner.text, W / 2, H * 0.36 + 40);
       ctx.font = "bold 14px system-ui, sans-serif";
@@ -1391,12 +1401,12 @@
     if (state.phase === "playing" && state.paused) {
       ov.innerHTML = `
         <div class="bomber-card">
-          <h3>⏸ PAUSED</h3>
+          <h3><img class="kit-ic" src="/menu/kit/icon_pause.png" alt="">PAUSED</h3>
           <p class="muted m-0">${STAGES[state.stageIdx]?.name || "Beacon Streets"}</p>
           <div class="streets-row mt-sm">
-            <button type="button" class="primary" id="streets-resume">▶ Resume</button>
-            <button type="button" class="ghost" id="streets-pause-audio">🔊 Audio Mixer</button>
-            <button type="button" class="ghost" id="streets-pause-ctrl">🎮 Controls</button>
+            <button type="button" class="primary" id="streets-resume" data-pad-back="1">▶ Resume</button>
+            <button type="button" class="ghost" id="streets-pause-audio"><img class="kit-ic" src="/menu/kit/icon_sound.png" alt="">Audio Mixer</button>
+            <button type="button" class="ghost" id="streets-pause-ctrl"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
             <button type="button" class="ghost" id="streets-pause-lobby">Quit to Lobby</button>
           </div>
         </div>`;
@@ -1441,8 +1451,8 @@
           <div class="streets-row">
             ${state.ctx?.isHost !== false ? `<button type="button" class="primary arcade-btn-start" id="streets-start">▶ START RUN</button>` : `<span class="muted">Waiting for host to start...</span>`}
             <button type="button" class="ghost" id="streets-open-shop">✦ ${window.BeaconCosmetics?.COSTUMES_ENABLED ? "Armory &amp; Costumes" : "Armory"}</button>
-            <button type="button" class="ghost" id="streets-open-controls">🎮 Controls</button>
-            <button type="button" class="ghost" id="streets-open-audio">🔊 Audio</button>
+            <button type="button" class="ghost" id="streets-open-controls"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
+            <button type="button" class="ghost" id="streets-open-audio"><img class="kit-ic" src="/menu/kit/icon_sound.png" alt="">Audio</button>
           </div>
         </div>`;
 
@@ -1496,7 +1506,7 @@
       const nextSt = STAGES[state.stageIdx + 1];
       ov.innerHTML = `
         <div class="bomber-card">
-          <h3>🏆 STAGE ${state.stageIdx + 1} CLEAR!</h3>
+          <h3><img class="kit-ic" src="/menu/kit/icon_trophy.png" alt="">STAGE ${state.stageIdx + 1} CLEAR!</h3>
           <p class="muted">Score: <b>${state.score}</b> · Max Combo: <b>${state.maxCombo}</b> · Next: <b>${nextSt.icon} ${nextSt.short}</b></p>
           ${state.ctx?.isHost !== false ? `<button type="button" class="primary" id="streets-next">Continue to ${nextSt.short} ➔</button>` : `<span class="muted">Waiting for host...</span>`}
         </div>`;
@@ -1592,7 +1602,7 @@
       <div class="app-bar">
         <b>🥊 Beacon Streets</b> <small class="muted">hosted by ${ctx.esc(ctx.profileOf?.(ctx.host)?.name || ctx.host)}</small>
         <span class="grow"></span>
-        <button type="button" class="ghost" id="streets-controls" title="Controls &amp; Controller">🎮 Controls</button>
+        <button type="button" class="ghost" id="streets-controls" title="Controls &amp; Controller"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
         <button type="button" class="ghost" id="streets-mute" title="Toggle game sound">${window.BeaconSfx?.label?.() || "🔊"}</button>
         <button type="button" class="ghost" id="streets-beacons">✦ ${state.save.beacons}</button>
         <button type="button" class="ghost" id="app-hide-ctrls">Hide controls</button>
@@ -1654,6 +1664,10 @@
 
     const loop = (now) => {
       if (!state.mounted) return;
+      // Controller Start button pauses and resumes (the pause screen's buttons work with D-pad + A)
+      if (window.BeaconInput?.padStart?.() && state.phase === "playing" && !window.BeaconInput.isOpen?.() && !window.BeaconCosmetics?.isOpen?.()) {
+        state.paused = !state.paused; renderOverlay();
+      }
       renderCanvas(now);
       state.rafId = requestAnimationFrame(loop);
     };

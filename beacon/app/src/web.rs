@@ -32,6 +32,24 @@ const MN_UI_HUD_KIT: &[u8] = include_bytes!("../ui/games/menu/ui_hud_kit.png");
 const MN_UI_MENU_KIT: &[u8] = include_bytes!("../ui/games/menu/ui_menu_kit.png");
 const MN_UI_SELECTORS_KIT: &[u8] = include_bytes!("../ui/games/menu/ui_selectors_kit.png");
 const MN_UI_SHOP_BG: &[u8] = include_bytes!("../ui/games/menu/ui_shop_bg.jpg");
+const KIT_ARROW_LEFT: &[u8] = include_bytes!("../ui/games/menu/kit/arrow_left.png");
+const KIT_ARROW_RIGHT: &[u8] = include_bytes!("../ui/games/menu/kit/arrow_right.png");
+const KIT_BTN_CYAN: &[u8] = include_bytes!("../ui/games/menu/kit/btn_cyan.png");
+const KIT_BTN_GREY: &[u8] = include_bytes!("../ui/games/menu/kit/btn_grey.png");
+const KIT_BTN_RED: &[u8] = include_bytes!("../ui/games/menu/kit/btn_red.png");
+const KIT_GO_ARROW: &[u8] = include_bytes!("../ui/games/menu/kit/go_arrow.png");
+const KIT_HEADER: &[u8] = include_bytes!("../ui/games/menu/kit/header.png");
+const KIT_HUD_BOSS_EMPTY: &[u8] = include_bytes!("../ui/games/menu/kit/hud_boss_empty.png");
+const KIT_HUD_PLAYER_EMPTY: &[u8] = include_bytes!("../ui/games/menu/kit/hud_player_empty.png");
+const KIT_ICON_GEAR: &[u8] = include_bytes!("../ui/games/menu/kit/icon_gear.png");
+const KIT_ICON_MUTE: &[u8] = include_bytes!("../ui/games/menu/kit/icon_mute.png");
+const KIT_ICON_PAD: &[u8] = include_bytes!("../ui/games/menu/kit/icon_pad.png");
+const KIT_ICON_PAUSE: &[u8] = include_bytes!("../ui/games/menu/kit/icon_pause.png");
+const KIT_ICON_SOUND: &[u8] = include_bytes!("../ui/games/menu/kit/icon_sound.png");
+const KIT_ICON_TROPHY: &[u8] = include_bytes!("../ui/games/menu/kit/icon_trophy.png");
+const KIT_SEL_CYAN: &[u8] = include_bytes!("../ui/games/menu/kit/sel_cyan.png");
+const KIT_STAR: &[u8] = include_bytes!("../ui/games/menu/kit/star.png");
+const KIT_WARN: &[u8] = include_bytes!("../ui/games/menu/kit/warn.png");
 const CS_ASTRELLA_ARMOR: &[u8] = include_bytes!("../ui/games/sprites/astrella_armor.png");
 const CS_ASTRELLA_CYBER: &[u8] = include_bytes!("../ui/games/sprites/astrella_cyber.png");
 const CS_ASTRELLA_LEGEND: &[u8] = include_bytes!("../ui/games/sprites/astrella_legend.png");
@@ -225,6 +243,24 @@ pub fn router(app: Shared) -> Router {
         .route("/menu/ui_menu_kit.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], MN_UI_MENU_KIT) }))
         .route("/menu/ui_selectors_kit.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], MN_UI_SELECTORS_KIT) }))
         .route("/menu/ui_shop_bg.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], MN_UI_SHOP_BG) }))
+        .route("/menu/kit/arrow_left.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_ARROW_LEFT) }))
+        .route("/menu/kit/arrow_right.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_ARROW_RIGHT) }))
+        .route("/menu/kit/btn_cyan.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_BTN_CYAN) }))
+        .route("/menu/kit/btn_grey.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_BTN_GREY) }))
+        .route("/menu/kit/btn_red.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_BTN_RED) }))
+        .route("/menu/kit/go_arrow.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_GO_ARROW) }))
+        .route("/menu/kit/header.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_HEADER) }))
+        .route("/menu/kit/hud_boss_empty.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_HUD_BOSS_EMPTY) }))
+        .route("/menu/kit/hud_player_empty.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_HUD_PLAYER_EMPTY) }))
+        .route("/menu/kit/icon_gear.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_ICON_GEAR) }))
+        .route("/menu/kit/icon_mute.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_ICON_MUTE) }))
+        .route("/menu/kit/icon_pad.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_ICON_PAD) }))
+        .route("/menu/kit/icon_pause.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_ICON_PAUSE) }))
+        .route("/menu/kit/icon_sound.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_ICON_SOUND) }))
+        .route("/menu/kit/icon_trophy.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_ICON_TROPHY) }))
+        .route("/menu/kit/sel_cyan.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_SEL_CYAN) }))
+        .route("/menu/kit/star.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_STAR) }))
+        .route("/menu/kit/warn.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_WARN) }))
         .route("/sprites/astrella_armor.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_ASTRELLA_ARMOR) }))
         .route("/sprites/astrella_cyber.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_ASTRELLA_CYBER) }))
         .route("/sprites/astrella_legend.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_ASTRELLA_LEGEND) }))

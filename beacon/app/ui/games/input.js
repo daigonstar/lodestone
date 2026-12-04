@@ -286,8 +286,89 @@
     padPollRaf = requestAnimationFrame(pollPadCapture);
   }
 
+
+  // ---- Controller navigation for menus and dialogs ----
+  // D-pad / left stick moves between buttons, A (0) presses, B (1) goes back (the dialog's close or [data-pad-back]),
+  // left/right on a slider changes it. Works on any open dialog (.bi-backdrop) or game overlay (.bomber-overlay).
+  const nav = { prev: {}, last: 0, raf: 0, cur: null };
+  function navRoot() {
+    const dialogs = document.querySelectorAll(".bi-backdrop");
+    if (dialogs.length) return dialogs[dialogs.length - 1];
+    const ov = [...document.querySelectorAll(".bomber-overlay:not(.hidden)")].find((o) => o.getBoundingClientRect().width > 0);
+    return ov || null;
+  }
+  function navItems(root) {
+    return [...root.querySelectorAll("button:not([disabled]), input[type=range]:not([disabled])")].filter((el) => {
+      const r = el.getBoundingClientRect(); return r.width > 2 && r.height > 2;
+    });
+  }
+  function navMove(root, dx, dy) {
+    const items = navItems(root); if (!items.length) return;
+    let cur = nav.cur && root.contains(nav.cur) && items.includes(nav.cur) ? nav.cur : null;
+    if (!cur) { setFocus(items.find((e) => e.classList.contains("primary")) || items[0]); return; }
+    const c = cur.getBoundingClientRect(), cx = c.left + c.width / 2, cy = c.top + c.height / 2;
+    let best = null, bestScore = Infinity;
+    for (const el of items) {
+      if (el === cur) continue;
+      const r = el.getBoundingClientRect(), ex = r.left + r.width / 2 - cx, ey = r.top + r.height / 2 - cy;
+      const along = dx ? ex * dx : ey * dy, across = dx ? Math.abs(ey) : Math.abs(ex);
+      if (along <= 4) continue;
+      const score = along + across * 2.2;
+      if (score < bestScore) { bestScore = score; best = el; }
+    }
+    if (best) setFocus(best);
+  }
+  function setFocus(el) {
+    if (nav.cur && nav.cur !== el) nav.cur.classList.remove("pad-focus");
+    nav.cur = el; if (!el) return;
+    el.classList.add("pad-focus");
+    try { el.focus({ preventScroll: true }); } catch {}
+    try { el.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch {}
+  }
+  function navTick(now) {
+    nav.raf = requestAnimationFrame(navTick);
+    const gp = activeGamepad(); const root = navRoot();
+    if (!gp || !root || listenState) { if (nav.cur && (!root || !gp)) { nav.cur.classList.remove("pad-focus"); nav.cur = null; } nav.prev = {}; return; }
+    const b = (i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5));
+    const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+    const dirs = { left: b(14) || ax < -0.55, right: b(15) || ax > 0.55, up: b(12) || ay < -0.55, down: b(13) || ay > 0.55 };
+    for (const k of Object.keys(dirs)) {
+      const down = dirs[k], was = nav.prev[k];
+      // fire on press, then repeat while held
+      if (down && (!was || now - (nav.prev[k + "At"] || 0) > (nav.prev[k + "Rep"] ? 140 : 380))) {
+        nav.prev[k + "Rep"] = !!was; nav.prev[k + "At"] = now;
+        if (nav.cur && nav.cur.type === "range" && (k === "left" || k === "right")) {
+          const r = nav.cur, step = Number(r.step) || 1, v = Number(r.value) + (k === "right" ? step : -step);
+          r.value = String(Math.min(Number(r.max), Math.max(Number(r.min), v)));
+          r.dispatchEvent(new Event("input", { bubbles: true })); r.dispatchEvent(new Event("change", { bubbles: true }));
+        } else navMove(root, k === "right" ? 1 : k === "left" ? -1 : 0, k === "down" ? 1 : k === "up" ? -1 : 0);
+      }
+      if (!down) { nav.prev[k + "Rep"] = false; }
+      nav.prev[k] = down;
+    }
+    const a = b(0), back = b(1);
+    if (a && !nav.prev.a) {
+      const items = navItems(root);
+      const el = nav.cur && items.includes(nav.cur) ? nav.cur : null;
+      if (el) el.click(); else navMove(root, 0, 0);
+    }
+    if (back && !nav.prev.back) {
+      const el = root.querySelector("[data-pad-back], #bi-done, #bi-close, #bm-done, #bm-close, #bc-close");
+      if (el) el.click();
+    }
+    nav.prev.a = a; nav.prev.back = back;
+  }
+  function startNav() { if (!nav.raf) nav.raf = requestAnimationFrame(navTick); }
+  // Rising edge of the Start button (pad button 9), for pause / resume in games.
+  let startPrev = false;
+  function padStart() {
+    const gp = activeGamepad(); const d = !!(gp && gp.buttons[9] && gp.buttons[9].pressed);
+    const edge = d && !startPrev; startPrev = d; return edge;
+  }
+
   window.BeaconInput = {
     getBinds, isBoundKey, poll, clear, summaryHtml, openModal, closeModal, resetBinds,
-    isOpen: () => !!modalEl,
+    isOpen: () => !!modalEl, padStart,
   };
+  startNav();
 })();
