@@ -51,6 +51,9 @@ pub struct Settings {
     /// Screen share quality: "1080p" (the default) or "720p".
     #[serde(default = "full")]
     pub share_quality: String,
+    /// Volume of the screen shares you watch, in percent (up to 200).
+    #[serde(default = "hundred")]
+    pub stream_volume: f64,
 }
 
 fn hundred() -> f64 {
@@ -78,7 +81,7 @@ fn threshold() -> f64 {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { mic: String::new(), speakers: String::new(), mode: voice(), threshold: threshold(), camera: String::new(), volume: hundred(), user_volumes: HashMap::new(), share_sound: default_sound(), game_share: ask(), share_quality: full() }
+        Self { mic: String::new(), speakers: String::new(), mode: voice(), threshold: threshold(), camera: String::new(), volume: hundred(), user_volumes: HashMap::new(), share_sound: default_sound(), game_share: ask(), share_quality: full(), stream_volume: hundred() }
     }
 }
 
@@ -139,9 +142,10 @@ impl Voice {
         self.settings.lock().unwrap().clone()
     }
 
-    /// Save new settings. Mode and threshold apply at once; devices from the next call (or mic test).
+    /// Save new settings. Mode, threshold and devices apply at once, in a call or mic test too.
     pub fn set_settings(&self, mut s: Settings) -> Result<(), String> {
         s.volume = if s.volume.is_finite() { s.volume.clamp(0.0, 200.0) } else { 100.0 };
+        s.stream_volume = if s.stream_volume.is_finite() { s.stream_volume.clamp(0.0, 200.0) } else { 100.0 };
         s.threshold = if s.threshold.is_finite() { s.threshold.clamp(-80.0, 0.0) } else { -45.0 };
         s.user_volumes.retain(|k, v| k.len() <= 300 && v.is_finite());
         for v in s.user_volumes.values_mut() {
@@ -172,6 +176,13 @@ impl Voice {
             }
         }
         apply(&self.levels, &s);
+        let changed = {
+            let old = self.settings.lock().unwrap();
+            old.mic != s.mic || old.speakers != s.speakers
+        };
+        if changed {
+            self.levels.set_devices(Some(s.mic.clone()), Some(s.speakers.clone()));
+        }
         std::fs::write(&self.file, serde_json::to_string(&s).unwrap_or_default()).map_err(|e| e.to_string())?;
         *self.settings.lock().unwrap() = s;
         Ok(())
@@ -182,6 +193,7 @@ fn apply(levels: &Levels, s: &Settings) {
     levels.set_gate(Gate::parse(&s.mode).unwrap_or(Gate::VoiceActivity));
     levels.set_threshold(s.threshold);
     levels.set_volume(s.volume);
+    levels.set_stream_volume(s.stream_volume);
 }
 
 /// Sound devices, from a list kept up to date in the background: opening the settings never waits on

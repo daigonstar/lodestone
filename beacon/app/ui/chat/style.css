@@ -1007,3 +1007,6 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .dm-msg time { display: block; font-size: 10px; opacity: .6; margin-top: 2px; }
 .dm-form { padding: 8px; border-top: 1px solid var(--bg-3); }
 .dm-form textarea { width: 100%; resize: none; box-sizing: border-box; }
+
+.stage-grid figcaption .svol { display: flex; align-items: center; gap: 6px; font-size: 11px; margin: 0; }
+.stage-grid figcaption .svol input { width: 90px; padding: 0; background: none; border: 0; accent-color: var(--accent); }

@@ -48,6 +48,14 @@ const KIT_ICON_PAUSE: &[u8] = include_bytes!("../ui/games/menu/kit/icon_pause.pn
 const KIT_ICON_SOUND: &[u8] = include_bytes!("../ui/games/menu/kit/icon_sound.png");
 const KIT_ICON_TROPHY: &[u8] = include_bytes!("../ui/games/menu/kit/icon_trophy.png");
 const KIT_SEL_CYAN: &[u8] = include_bytes!("../ui/games/menu/kit/sel_cyan.png");
+const KIT_PU_BOMB: &[u8] = include_bytes!("../ui/games/menu/kit/pu_bomb.png");
+const KIT_PU_FIRE: &[u8] = include_bytes!("../ui/games/menu/kit/pu_fire.png");
+const KIT_PU_BOOTS: &[u8] = include_bytes!("../ui/games/menu/kit/pu_boots.png");
+const KIT_PU_GLOVE: &[u8] = include_bytes!("../ui/games/menu/kit/pu_glove.png");
+const KIT_PU_REMOTE: &[u8] = include_bytes!("../ui/games/menu/kit/pu_remote.png");
+const KIT_PU_SHIELD: &[u8] = include_bytes!("../ui/games/menu/kit/pu_shield.png");
+const KIT_PU_CHAIN: &[u8] = include_bytes!("../ui/games/menu/kit/pu_chain.png");
+const KIT_PU_SKULL: &[u8] = include_bytes!("../ui/games/menu/kit/pu_skull.png");
 const KIT_STAR: &[u8] = include_bytes!("../ui/games/menu/kit/star.png");
 const KIT_WARN: &[u8] = include_bytes!("../ui/games/menu/kit/warn.png");
 const CS_ASTRELLA_ARMOR: &[u8] = include_bytes!("../ui/games/sprites/astrella_armor.png");
@@ -259,6 +267,14 @@ pub fn router(app: Shared) -> Router {
         .route("/menu/kit/icon_sound.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_ICON_SOUND) }))
         .route("/menu/kit/icon_trophy.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_ICON_TROPHY) }))
         .route("/menu/kit/sel_cyan.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_SEL_CYAN) }))
+        .route("/menu/kit/pu_bomb.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_BOMB) }))
+        .route("/menu/kit/pu_fire.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_FIRE) }))
+        .route("/menu/kit/pu_boots.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_BOOTS) }))
+        .route("/menu/kit/pu_glove.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_GLOVE) }))
+        .route("/menu/kit/pu_remote.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_REMOTE) }))
+        .route("/menu/kit/pu_shield.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_SHIELD) }))
+        .route("/menu/kit/pu_chain.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_CHAIN) }))
+        .route("/menu/kit/pu_skull.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_SKULL) }))
         .route("/menu/kit/star.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_STAR) }))
         .route("/menu/kit/warn.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_WARN) }))
         .route("/sprites/astrella_armor.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_ASTRELLA_ARMOR) }))

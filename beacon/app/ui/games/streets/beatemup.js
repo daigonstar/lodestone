@@ -1476,7 +1476,7 @@
       ov.querySelectorAll("[data-char]").forEach((b) => {
         b.onclick = () => {
           const cid = b.dataset.char;
-          if (!state.save.unlocked.includes(cid)) { state.shopOpen = true; renderOverlay(); return; }
+          if (!state.save.unlocked.includes(cid)) { window.BeaconCosmetics?.openShop?.({ hero: cid }, () => { state.save = loadSave(); renderOverlay(); }); return; }
           state.save.streetsChar = cid;
           persistSave(state.save);
           if (!state.ctx?.isHost) state.ctx?.sendApp?.({ app: "streets", action: "join", user: state.ctx.me, charId: cid });
@@ -1566,11 +1566,42 @@
     if (s.stageIdx !== state.stageIdx) initWeather(STAGES[s.stageIdx] || STAGES[0]);
     state.phase = s.phase; state.stageIdx = s.stageIdx; state.camX = s.camX;
     state.lockX = s.lockX; state.waveIdx = s.waveIdx; state.score = s.score; state.goTimer = s.goTimer;
-    state.players = s.players || [];
-    state.enemies = s.enemies || [];
+    // Keep the objects we already show and only move their targets, so non-hosts see smooth
+    // motion between snapshots instead of position jumps (see smoothRemote).
+    state.players = mergeSmooth(state.players, s.players || [], "id");
+    state.enemies = mergeSmooth(state.enemies, s.enemies || [], "eid");
     state.props = s.props || [];
-    state.pickups = s.pickups || [];
+    state.pickups = mergeSmooth(state.pickups, s.pickups || [], "id");
     state.projs = s.projs || [];
+  }
+
+  // Non-host smoothing: the host sends snapshots about every 33 ms; we ease what is drawn toward the
+  // latest one each frame. Big jumps (stage change, respawn) snap straight away.
+  function mergeSmooth(cur, next, key) {
+    const old = new Map(cur.map((o) => [o[key], o]));
+    return next.map((n) => {
+      const o = old.get(n[key]);
+      if (!o) return n;
+      const far = Math.abs(n.x - o.x) > 160 || Math.abs(n.z - o.z) > 160;
+      const { x, y, z } = o;
+      Object.assign(o, n);
+      o._tx = n.x; o._ty = n.y; o._tz = n.z;
+      if (far) { o._tx = undefined; return o; }
+      o.x = x; o.y = y; o.z = z;
+      return o;
+    });
+  }
+
+  function smoothRemote(dt) {
+    const k = 1 - Math.exp(-dt * 22);
+    for (const list of [state.players, state.enemies, state.pickups]) {
+      for (const o of list) {
+        if (o._tx === undefined) continue;
+        o.x += (o._tx - o.x) * k;
+        o.y += (o._ty - o.y) * k;
+        o.z += (o._tz - o.z) * k;
+      }
+    }
   }
 
   function onKeyDown(e) {
@@ -1651,11 +1682,11 @@
         const now = Date.now();
         if (ctx.isHost !== false) {
           stepSim(1 / 60);
-          if (state.joinedUsers.size > 0 && now - state.lastStateSent >= 45) {
+          if (state.joinedUsers.size > 0 && now - state.lastStateSent >= 33) {
             state.lastStateSent = now;
             ctx.sendApp?.({ app: "streets", action: "state", host: ctx.host, snapshot: packSnapshot() });
           }
-        } else if (now - state.lastInputSent >= 30) {
+        } else if (now - state.lastInputSent >= 20) {
           state.lastInputSent = now;
           ctx.sendApp?.({ app: "streets", action: "input", user: ctx.me, inp: readLocalInput() });
         }
@@ -1668,6 +1699,10 @@
       if (window.BeaconInput?.padStart?.() && state.phase === "playing" && !window.BeaconInput.isOpen?.() && !window.BeaconCosmetics?.isOpen?.()) {
         state.paused = !state.paused; renderOverlay();
       }
+      if (ctx.isHost === false && state.phase === "playing") {
+        smoothRemote(Math.min(0.1, (now - (state.lastFrame || now)) / 1000));
+      }
+      state.lastFrame = now;
       renderCanvas(now);
       state.rafId = requestAnimationFrame(loop);
     };
