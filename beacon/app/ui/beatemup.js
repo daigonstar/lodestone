@@ -977,7 +977,9 @@
     } else {
       const r0 = rows[0];
       const idleN = cos?.idleN || 1;
-      if (Math.abs(p.vx) > 12 || Math.abs(p.vz) > 12) {
+      if (cos?.hover) {
+        frame = r0[Math.floor(now / (Math.abs(p.vx) > 12 || Math.abs(p.vz) > 12 ? 200 : 320)) % idleN];   // floaters glide on their idle poses
+      } else if (Math.abs(p.vx) > 12 || Math.abs(p.vz) > 12) {
         const wFrames = r0.slice(idleN);
         const seq = wFrames.length === 3 ? [0, 1, 2, 1] : wFrames.map((_, i) => i);
         frame = wFrames[seq[Math.floor(p.walkAnim * 1.15) % seq.length]] || r0[0];
@@ -985,7 +987,7 @@
         frame = r0[Math.floor(now / 320) % idleN];   // idle loop
       }
     }
-    return { img, frame, baseH, scale: cos?.scale || (p.charId === "kuro" ? 0.78 : 1) };
+    return { img, frame, baseH, hover: !!cos?.hover, scale: cos?.scale || (p.charId === "kuro" ? 0.78 : 1) };
   }
 
   function selectEnemyFrame(e, now) {
@@ -1167,7 +1169,7 @@
         const isIdle = p.atkKind === 0 && !isWalking && p.y <= 0;
         const br = isIdle ? 1 + Math.sin(now / 250) * 0.028 : 1;
         const walkPhase = null;   // real walk frames now; no hip-split swing
-        const walkBob = isWalking ? Math.abs(Math.sin(p.walkAnim * 1.35)) * 3 : 0;
+        const walkBob = hs.hover ? 14 + Math.sin(now / 260) * 5 : (isWalking ? Math.abs(Math.sin(p.walkAnim * 1.35)) * 3 : 0);
         drawSpriteFrame(ctx, hs.img, hs.frame, sx, p.z + 4, p.y + walkBob, p.face, Math.round(126 * (hs.scale || 1)), p.hurtTimer > 0.15, br, hs.baseH, walkPhase);
         // Player indicator tag
         ctx.font = "bold 11px system-ui, sans-serif";
