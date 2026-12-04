@@ -4147,7 +4147,7 @@ function startEmuInputLoop() {
   let lastSent = 0;
   emuTimer = setInterval(() => {
     if (callApp.kind !== "emu" || !callApp.emuMySlot || !voice.call) return stopEmuInput();
-    const gp = navigator.getGamepads?.().find((g) => g && g.connected);
+    const gp = window.BeaconInput?.activeGamepad?.() || navigator.getGamepads?.().find((g) => g && g.connected);
     const buttons = Array(17).fill(false);
     const axes = [0, 0, 0, 0];
     let lt = 0, rt = 0;
