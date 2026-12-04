@@ -33,6 +33,9 @@ pub struct Settings {
     /// Your camera's id (from the camera list); the first camera if empty.
     #[serde(default)]
     pub camera: String,
+    /// Camera brightness, -100 to 100 (applies at once, on a running camera too).
+    #[serde(default = "brightness")]
+    pub camera_brightness: i32,
     /// Speaker volume in percent (100 = as received; up to 200).
     #[serde(default = "hundred")]
     pub volume: f64,
@@ -60,6 +63,10 @@ fn hundred() -> f64 {
     100.0
 }
 
+fn brightness() -> i32 {
+    video::DEFAULT_CAMERA_BRIGHTNESS
+}
+
 fn ask() -> String {
     "ask".into()
 }
@@ -81,7 +88,7 @@ fn threshold() -> f64 {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { mic: String::new(), speakers: String::new(), mode: voice(), threshold: threshold(), camera: String::new(), volume: hundred(), user_volumes: HashMap::new(), share_sound: default_sound(), game_share: ask(), share_quality: full(), stream_volume: hundred() }
+        Self { mic: String::new(), speakers: String::new(), mode: voice(), threshold: threshold(), camera: String::new(), camera_brightness: brightness(), volume: hundred(), user_volumes: HashMap::new(), share_sound: default_sound(), game_share: ask(), share_quality: full(), stream_volume: hundred() }
     }
 }
 
@@ -147,6 +154,7 @@ impl Voice {
         s.volume = if s.volume.is_finite() { s.volume.clamp(0.0, 200.0) } else { 100.0 };
         s.stream_volume = if s.stream_volume.is_finite() { s.stream_volume.clamp(0.0, 200.0) } else { 100.0 };
         s.threshold = if s.threshold.is_finite() { s.threshold.clamp(-80.0, 0.0) } else { -45.0 };
+        s.camera_brightness = s.camera_brightness.clamp(-100, 100);
         s.user_volumes.retain(|k, v| k.len() <= 300 && v.is_finite());
         for v in s.user_volumes.values_mut() {
             *v = v.clamp(0.0, 200.0);
@@ -194,6 +202,7 @@ fn apply(levels: &Levels, s: &Settings) {
     levels.set_threshold(s.threshold);
     levels.set_volume(s.volume);
     levels.set_stream_volume(s.stream_volume);
+    video::set_camera_brightness(s.camera_brightness);
 }
 
 /// Sound devices, from a list kept up to date in the background: opening the settings never waits on
