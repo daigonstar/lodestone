@@ -1010,3 +1010,16 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 
 .stage-grid figcaption .svol { display: flex; align-items: center; gap: 6px; font-size: 11px; margin: 0; }
 .stage-grid figcaption .svol input { width: 90px; padding: 0; background: none; border: 0; accent-color: var(--accent); }
+.stage figure { position: relative; }
+.stream-full { position: absolute; top: 8px; right: 8px; z-index: 2; display: none; width: 34px; height: 34px; padding: 0; align-items: center; justify-content: center; border-radius: 8px; border: 0; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; }
+.stream-full svg { width: 18px; height: 18px; }
+.stage figure:hover .stream-full, .stream-full:focus-visible { display: flex; }
+/* Stream or app open: the call controls sit in the title bar, the bottom bar is hidden. */
+.head-ctrls { display: none; gap: 6px; align-items: center; }
+.stage.head-ctrls-on:not(.pip) .head-ctrls { display: flex; }
+.stage.head-ctrls-on:not(.pip) .stage-controls { display: none; }
+.head-ctrls button { display: flex; align-items: center; justify-content: center; min-width: 34px; height: 34px; padding: 0 8px; background: var(--bg-2); border: 1px solid var(--line); }
+.head-ctrls button .i { width: 18px; height: 18px; }
+.head-ctrls button.active { background: color-mix(in srgb, var(--danger) 25%, var(--bg-2)); }
+.head-ctrls button.share-on { background: color-mix(in srgb, #3ddc97 30%, var(--bg-2)); }
+.head-ctrls button.leave { background: color-mix(in srgb, var(--danger) 70%, var(--bg-2)); }
