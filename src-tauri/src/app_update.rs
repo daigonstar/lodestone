@@ -139,7 +139,7 @@ pub async fn install(app: tauri::AppHandle) -> Result<String, String> {
     {
         let _ = app;
         if kind == "flatpak" {
-            crate::plugin_sources::install_flatpak("Lodestone", &version, &bytes).await?;
+            crate::plugin_sources::install_flatpak("Lodestone", None, false, &version, &bytes).await?;
             return Ok(format!("Updated to Lodestone {version}. Restart Lodestone to use the new version."));
         }
         if kind == "appimage" {

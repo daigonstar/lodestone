@@ -284,13 +284,21 @@ async fn install_file(src: &Source, version: &str, bytes: &[u8]) -> Result<(), S
     if src.suffix.ends_with(".zip") {
         return unzip_version(&src.id, version, bytes);
     }
-    install_flatpak(&src.id, version, bytes).await
+    install_flatpak(&src.id, None, false, version, bytes).await
 }
 
 /// Install a Flatpak bundle for your user (its runtime comes from Flathub); inside Lodestone's own
 /// Flatpak this runs on the host, like Lodestone's other Flatpak commands.
+///
+/// A bundle install leaves a remote behind (like `beacon1-origin`) that has no repository to update from, so
+/// a plain `flatpak update` fails with "Update is older than current version" whenever a later bundle was
+/// built earlier than the installed one (stable after a pre-release, say). When the app's id is known it is
+/// therefore masked after the install, so `flatpak update` leaves it alone: Lodestone updates it itself from
+/// GitHub's releases. The mask is lifted before each install. `uninstall_first` removes the old copy first
+/// (its data is kept) so Flatpak never compares the new bundle's date with the old one; only for apps that
+/// aren't the running Lodestone.
 #[cfg(not(windows))]
-pub async fn install_flatpak(label: &str, version: &str, bytes: &[u8]) -> Result<(), String> {
+pub async fn install_flatpak(label: &str, app_id: Option<&str>, uninstall_first: bool, version: &str, bytes: &[u8]) -> Result<(), String> {
     use std::process::{Command, Stdio};
     if !bytes.starts_with(b"flatpak") {
         return Err("That download isn't a Flatpak bundle".into());
@@ -299,6 +307,23 @@ pub async fn install_flatpak(label: &str, version: &str, bytes: &[u8]) -> Result
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let file = dir.join(format!("plugin-{}-{version}.flatpak", safe_name(label)));
     fs::write(&file, bytes).map_err(|e| e.to_string())?;
+    let app_id = app_id.filter(|a| a.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-'));
+    let run = |args: Vec<String>| {
+        let mut c = Command::new("flatpak");
+        c.args(args);
+        crate::host::wrap(c).stdin(Stdio::null()).output()
+    };
+    if let Some(app) = app_id {
+        let (a, uninstall) = (app.to_string(), uninstall_first);
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            let _ = run(vec!["mask".into(), "--user".into(), "--remove".into(), a.clone()]);
+            if uninstall {
+                // Keeps the app's own data (no --delete-data).
+                let _ = run(vec!["uninstall".into(), "--user".into(), "-y".into(), "--noninteractive".into(), a]);
+            }
+        })
+        .await;
+    }
     let mut c = Command::new("flatpak");
     // --reinstall: without it flatpak refuses a bundle for an app that's already installed, so an update would
     // fail. The app's own data is kept.
@@ -311,6 +336,11 @@ pub async fn install_flatpak(label: &str, version: &str, bytes: &[u8]) -> Result
     if !out.status.success() {
         let why = String::from_utf8_lossy(&out.stderr);
         return Err(format!("Flatpak couldn't install {label}: {}", why.lines().last().unwrap_or("unknown error")));
+    }
+    if let Some(app) = app_id {
+        let mut c = Command::new("flatpak");
+        c.args(["mask", "--user", app]);
+        let _ = tauri::async_runtime::spawn_blocking(move || crate::host::wrap(c).stdin(Stdio::null()).output()).await;
     }
     Ok(())
 }
