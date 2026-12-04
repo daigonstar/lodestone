@@ -108,12 +108,22 @@
     return getBinds(gameId).some((b) => b.keys.includes(code));
   }
 
+  // Several devices can show up as "gamepads" (virtual pads, Steam Input, mice or keyboards that
+  // expose buttons). Take the first real controller, but follow whichever one is actually being used.
+  let stickyPad = -1;
+  function padHasInput(g) {
+    return g.buttons.some((b) => b && b.pressed) || Math.abs(g.axes[0] || 0) > 0.5 || Math.abs(g.axes[1] || 0) > 0.5;
+  }
   function activeGamepad() {
     const list = navigator.getGamepads ? navigator.getGamepads() : [];
+    const pads = [];
     for (let i = 0; i < list.length; i++) {
-      if (list[i] && list[i].connected) return list[i];
+      if (list[i] && list[i].connected && list[i].buttons.length >= 4) pads.push(list[i]);
     }
-    return null;
+    if (!pads.length) { stickyPad = -1; return null; }
+    const used = pads.find((g) => g.index === stickyPad && padHasInput(g)) || pads.find(padHasInput);
+    if (used) stickyPad = used.index;
+    return pads.find((g) => g.index === stickyPad) || pads.find((g) => g.mapping === "standard") || pads[0];
   }
 
   // Per-game previous button state for clean edge-triggered presses
@@ -368,7 +378,7 @@
 
   window.BeaconInput = {
     getBinds, isBoundKey, poll, clear, summaryHtml, openModal, closeModal, resetBinds,
-    isOpen: () => !!modalEl, padStart,
+    isOpen: () => !!modalEl, padStart, activeGamepad,
   };
   startNav();
 })();
