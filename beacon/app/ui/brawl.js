@@ -28,48 +28,13 @@
   // Exact [x, y, w, h, footAnchorX] frames:
   // Row 0 = Idle (0..1) & Walk (2..end), Row 1 = Light Attack, Row 2 = Heavy Attack, Row 3 = Special Attack
   const SPRITE_FRAMES = {
-    renji: [
-      [[145, 22, 104, 224, 54], [346, 22, 109, 224, 56], [506, 22, 108, 224, 54], [648, 22, 135, 224, 68], [812, 22, 169, 224, 88]],
-      [[136, 277, 138, 216, 63], [275, 277, 223, 216, 120], [499, 277, 184, 216, 76], [692, 277, 205, 216, 65]],
-      [[147, 523, 206, 218, 68], [386, 523, 260, 218, 68], [682, 523, 139, 218, 69]],
-      [[125, 771, 255, 224, 70], [397, 770, 360, 225, 104], [815, 771, 142, 224, 70]],
-    ],
-    sakura: [
-      [[70, 39, 102, 193, 56], [225, 39, 103, 193, 56], [395, 39, 127, 192, 70], [542, 39, 108, 192, 68], [687, 39, 108, 192, 66], [830, 39, 111, 193, 64]],
-      [[91, 281, 124, 184, 68], [230, 281, 121, 184, 66], [404, 282, 283, 183, 67], [721, 281, 219, 184, 66]],
-      [[81, 543, 199, 167, 57], [281, 488, 421, 221, 153], [766, 527, 143, 183, 74]],
-      [[29, 791, 262, 215, 81], [362, 744, 347, 265, 102], [725, 804, 227, 203, 112]],
-    ],
-    kuro: [
-      [[15, 41, 100, 183, 64], [158, 41, 74, 183, 38], [264, 41, 115, 183, 65], [407, 41, 122, 183, 70], [550, 41, 122, 183, 70], [695, 41, 130, 183, 74]],
-      [[68, 275, 162, 170, 63], [244, 275, 149, 170, 64], [407, 275, 148, 170, 68], [560, 275, 189, 170, 74]],
-      [[67, 512, 141, 163, 73], [256, 498, 148, 177, 75], [423, 471, 381, 204, 120]],
-      [[26, 740, 199, 195, 100], [260, 714, 535, 221, 156], [821, 744, 199, 191, 78]],
-    ],
-    volt: [
-      [[47, 21, 95, 227, 50], [188, 21, 100, 227, 50], [325, 21, 114, 227, 56], [470, 21, 120, 225, 60], [623, 21, 117, 227, 58], [774, 21, 138, 226, 68]],
-      [[66, 288, 258, 210, 74], [382, 288, 219, 210, 74], [655, 290, 227, 208, 74]],
-      [[70, 544, 154, 206, 76], [329, 528, 311, 222, 114], [707, 540, 168, 209, 84]],
-      [[39, 791, 224, 221, 105], [321, 791, 412, 221, 78], [760, 791, 143, 221, 71]],
-    ],
-    astrella: [
-      [[23, 52, 130, 195, 72], [210, 52, 119, 195, 64], [386, 52, 163, 193, 60], [591, 53, 203, 192, 84], [809, 52, 174, 194, 67]],
-      [[20, 312, 135, 194, 74], [208, 312, 215, 194, 68], [452, 312, 243, 194, 68], [739, 312, 243, 194, 72]],
-      [[82, 576, 245, 186, 94], [407, 566, 241, 196, 84], [718, 573, 164, 189, 98]],
-      [[35, 830, 339, 193, 98], [437, 839, 266, 183, 65], [771, 823, 191, 199, 64]],
-    ],
-    ignis: [
-      [[27, 35, 110, 196, 52], [184, 35, 108, 196, 52], [327, 35, 106, 196, 50], [451, 35, 115, 195, 54], [584, 35, 125, 195, 62], [733, 35, 121, 195, 57]],
-      [[15, 282, 164, 184, 62], [249, 281, 310, 185, 130], [589, 255, 124, 211, 62]],
-      [[21, 530, 132, 183, 65], [326, 511, 211, 202, 68], [591, 530, 208, 181, 102]],
-      [[17, 820, 203, 189, 64], [230, 768, 483, 241, 78], [732, 820, 130, 189, 64]],
-    ],
-    chrono: [
-      [[27, 25, 131, 223, 50], [193, 25, 95, 223, 45], [332, 25, 93, 223, 46], [456, 25, 92, 223, 47], [581, 25, 95, 223, 48], [705, 25, 111, 223, 55]],
-      [[45, 283, 141, 217, 66], [296, 283, 218, 216, 72], [575, 283, 135, 217, 67]],
-      [[45, 536, 197, 215, 76], [288, 536, 286, 214, 83], [607, 536, 149, 214, 74]],
-      [[40, 810, 196, 190, 76], [285, 783, 297, 219, 76], [608, 781, 194, 221, 95]],
-    ],
+    renji: [[[15, 14, 154, 127, 94], [180, 15, 137, 126, 82], [331, 15, 167, 126, 108], [528, 14, 118, 126, 52], [647, 14, 121, 126, 55], [769, 14, 114, 126, 50]], [[67, 171, 106, 110, 61], [208, 171, 232, 110, 76], [487, 152, 198, 129, 131], [707, 171, 128, 110, 82]], [[243, 294, 123, 131, 73], [444, 281, 106, 144, 47], [617, 319, 162, 107, 92]], [[196, 468, 147, 89, 60], [417, 444, 210, 114, 113], [655, 463, 145, 95, 71]]],
+    sakura: [[[28, 17, 105, 121, 55], [183, 17, 145, 121, 56], [329, 17, 169, 121, 65], [526, 18, 123, 118, 56], [695, 18, 118, 118, 57], [858, 18, 111, 118, 57]], [[94, 163, 104, 111, 57], [252, 163, 192, 111, 49], [488, 151, 226, 124, 104], [747, 163, 162, 112, 55]], [[223, 300, 111, 109, 62], [405, 289, 192, 120, 71], [627, 328, 144, 81, 65]], [[228, 437, 161, 106, 51], [413, 422, 385, 121, 221]]],
+    kuro: [[[28, 34, 104, 95, 65], [187, 33, 110, 96, 66], [356, 29, 104, 100, 68], [520, 44, 121, 85, 75], [705, 18, 123, 111, 68], [875, 21, 122, 108, 66]], [[61, 167, 134, 98, 69], [294, 162, 164, 102, 53], [521, 148, 233, 118, 107], [820, 162, 105, 102, 56]], [[159, 274, 90, 141, 33], [273, 274, 91, 136, 21], [432, 280, 164, 120, 81], [638, 303, 168, 105, 78]], [[96, 439, 282, 101, 123], [417, 425, 302, 114, 151], [779, 434, 131, 105, 53]]],
+    volt: [[[30, 22, 86, 142, 47], [193, 16, 142, 148, 54], [378, 22, 148, 142, 52], [596, 24, 98, 139, 49], [740, 24, 102, 139, 54], [893, 24, 101, 139, 53]], [[16, 204, 185, 128, 46], [275, 204, 188, 128, 46], [511, 200, 255, 132, 46]], [[17, 345, 141, 168, 52], [278, 354, 157, 159, 88], [547, 349, 180, 164, 49]], [[19, 542, 281, 134, 47], [348, 537, 363, 139, 46], [733, 542, 211, 134, 55]]],
+    astrella: [[[34, 13, 78, 131, 45], [197, 13, 115, 131, 51], [369, 13, 115, 131, 51], [534, 29, 125, 123, 61], [704, 29, 127, 123, 62], [876, 29, 125, 123, 61]], [[56, 156, 205, 163, 45], [296, 156, 162, 163, 44], [566, 225, 27, 59, 15], [604, 211, 116, 86, 66], [803, 194, 149, 125, 44]], [[228, 338, 138, 166, 69], [432, 348, 155, 156, 65], [637, 378, 173, 126, 85]], [[73, 540, 168, 128, 45], [351, 528, 315, 140, 159], [769, 540, 195, 128, 101]]],
+    ignis: [[[12, 7, 94, 129, 47], [128, 7, 91, 129, 45], [237, 7, 103, 129, 50], [366, 22, 112, 112, 70], [503, 23, 112, 111, 70], [637, 23, 112, 111, 69]], [[12, 148, 203, 123, 71], [227, 148, 408, 122, 156]], [[15, 316, 166, 93, 59], [257, 272, 153, 141, 75], [478, 276, 101, 138, 45]], [[55, 415, 110, 134, 50], [232, 452, 248, 99, 134], [521, 428, 483, 122, 254]]],
+    chrono: [[[11, 19, 123, 145, 79], [184, 19, 123, 145, 78], [356, 19, 122, 145, 78], [548, 19, 107, 145, 51], [713, 19, 107, 145, 51], [878, 19, 107, 145, 51]], [[223, 197, 121, 138, 42], [392, 188, 173, 147, 47], [593, 198, 159, 137, 48]], [[219, 357, 99, 130, 11], [412, 353, 191, 155, 94], [635, 402, 195, 109, 98]], [[196, 541, 127, 128, 80], [385, 550, 179, 122, 109], [662, 551, 145, 119, 81]]],
   };
 
   // 3 unlocked initially (renji, sakura, kuro); 4 unlockable with Beacons
@@ -646,6 +611,18 @@
   }
 
   function readLocalInput(consume = true) {
+    if (window.BeaconInput) {
+      const p = window.BeaconInput.poll("brawl", state.keys, consume);
+      return {
+        dx: (p.held.right ? 1 : 0) - (p.held.left ? 1 : 0),
+        down: !!p.held.down,
+        shield: !!p.held.shield,
+        jump: !!p.pressed.jump,
+        light: !!p.pressed.light,
+        heavy: !!p.pressed.heavy,
+        special: !!p.pressed.special,
+      };
+    }
     const k = state.keys;
     let dx = 0;
     if (k.has("ArrowLeft") || k.has("KeyA")) dx -= 1;
@@ -1003,16 +980,19 @@
       if (p.stocks <= 0) continue;
       if (p.invuln > 0 && Math.floor(now / 80) % 2 === 0) continue;
       const cid = SPRITE_SHEETS[p.charId] ? p.charId : "renji";
-      const sheet = SPRITE_SHEETS[cid];
-      const frames = SPRITE_FRAMES[cid];
+      const cos = window.BeaconCosmetics?.getSprite?.(cid, p.costumeId || (p.id === state.ctx?.me ? window.BeaconCosmetics?.getEquippedCostume?.(cid) : "default"));
+      const sheet = cos?.img || SPRITE_SHEETS[cid];
+      const frames = cos?.frames || SPRITE_FRAMES[cid];
       const baseH = frames[0][0][3];
-      const scale = 88 / baseH;
+      const scale = (88 * (cos?.scale || (cid === "kuro" ? 0.78 : 1))) / baseH;
       let rowIdx = 0;
-      let frameIdx = Math.floor(now / 320) % 2;
+      let frameIdx = 0;
       if (p.pose === "run") {
         rowIdx = 0;
-        const walkLen = Math.max(1, frames[0].length - 2);
-        frameIdx = 2 + (Math.floor(now / 100) % walkLen);
+        const wStart = Math.max(1, frames[0].length - 3);
+        const wLen = Math.max(1, frames[0].length - wStart);
+        const seq = wLen === 3 ? [0, 1, 2, 1] : [0, 1];
+        frameIdx = wStart + (seq[Math.floor(now / 120) % seq.length] % wLen);
       } else if (p.pose === "jump") {
         rowIdx = 0;
         frameIdx = frames[0].length - 1;
@@ -1225,6 +1205,7 @@
   function renderOverlay() {
     const ov = state.box?.querySelector("#brawl-overlay");
     if (!ov) return;
+    ov.classList.toggle("menu-bg-brawl", state.phase === "lobby" && !state.shopOpen);
     const ctx = state.ctx;
     if (state.shopOpen) {
       ov.classList.remove("hidden");
@@ -1338,7 +1319,7 @@
           ${Object.entries(DIFFS).map(([k, d]) => `<option value="${k}" ${state.botDiff === k ? "selected" : ""}>${d.label}</option>`).join("")}
         </select></label>
       </div>` : ""}
-      <p class="bomber-keys">${selSt ? `<b>${selSt.icon} ${ctx.esc(selSt.name)} (${ctx.esc(selSt.gimmick)}):</b> ${ctx.esc(selSt.desc)}<br>` : ""}<b>Move:</b> A/D or ◀/▶ · <b>Jump (x2):</b> Space (or W/▲) · <b>Drop:</b> S/▼ · <b>Light:</b> E · <b>Heavy:</b> Q · <b>Special:</b> C · <b>Guard:</b> Shift</p>
+      <p class="bomber-keys">${selSt ? `<b>${selSt.icon} ${ctx.esc(selSt.name)} (${ctx.esc(selSt.gimmick)}):</b> ${ctx.esc(selSt.desc)}<br>` : ""}${window.BeaconInput ? window.BeaconInput.summaryHtml("brawl") : "<b>Move:</b> A/D or ◀/▶ · <b>Jump (x2):</b> Space · <b>Drop:</b> S/▼ · <b>Light:</b> E · <b>Heavy:</b> Q · <b>Special:</b> C · <b>Guard:</b> Shift"}</p>
       <div class="row">
         ${ctx.isHost ? `<button type="button" class="primary" id="brawl-start" ${allReady ? "" : "disabled"}>${remoteHumans.length ? (allReady ? `Start Brawl (${readyCount}/${totalHumans} Ready)` : `Waiting (${readyCount}/${totalHumans} Ready)`) : "Start Brawl"}</button>
           <button type="button" class="ghost" id="brawl-bot-add">+ Bot (${state.bots})</button>
@@ -1374,9 +1355,10 @@
   }
 
   function onKeyDown(e) {
-    if (!state.mounted || state.phase !== "playing" || state.shopOpen) return;
+    if (!state.mounted || state.phase !== "playing" || state.shopOpen || window.BeaconInput?.isOpen?.()) return;
     if (document.activeElement && ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
-    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "KeyC", "ShiftLeft", "ShiftRight"].includes(e.code)) {
+    const bound = window.BeaconInput ? window.BeaconInput.isBoundKey("brawl", e.code) : ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "KeyC", "ShiftLeft", "ShiftRight"].includes(e.code);
+    if (bound) {
       e.preventDefault();
       const had = state.keys.has(e.code);
       state.keys.add(e.code);
@@ -1399,6 +1381,7 @@
       <div class="app-bar">
         <b>⚔️ Beacon Brawl</b> <small class="muted">hosted by ${ctx.esc(ctx.profileOf?.(ctx.host)?.name || ctx.host)}</small>
         <span class="grow"></span>
+        <button type="button" class="ghost" id="brawl-controls" title="Controls &amp; Controller">🎮 Controls</button>
         <button type="button" class="ghost" id="brawl-mute" title="Toggle game sound">${window.BeaconSfx?.label?.() || "🔊"}</button>
         <button type="button" class="ghost" id="brawl-beacons">✦ ${state.save.beacons}</button>
         <button type="button" class="ghost" id="app-hide-ctrls">Hide controls</button>
@@ -1410,12 +1393,26 @@
       </div>`;
 
     state.canvas = box.querySelector("#brawl-canvas");
+    box.querySelector("#brawl-controls").onclick = () => window.BeaconInput?.openModal("brawl", () => renderOverlay());
     const muteBtn = box.querySelector("#brawl-mute");
     if (muteBtn) muteBtn.onclick = () => {
-      window.BeaconSfx?.toggleMute();
-      muteBtn.textContent = window.BeaconSfx?.label?.() || "🔊";
+      if (window.BeaconSfx?.openMixer) {
+        window.BeaconSfx.openMixer(() => { muteBtn.textContent = window.BeaconSfx?.label?.() || "🔊"; });
+      } else {
+        window.BeaconSfx?.toggleMute();
+        muteBtn.textContent = window.BeaconSfx?.label?.() || "🔊";
+      }
     };
-    box.querySelector("#brawl-beacons").onclick = () => { state.shopOpen = !state.shopOpen; renderOverlay(); };
+    box.querySelector("#brawl-beacons").onclick = () => {
+      if (window.BeaconCosmetics) {
+        window.BeaconCosmetics.openShop({ hero: state.save.brawlChar }, () => {
+          state.save = loadSave();
+          const btn = state.box?.querySelector("#brawl-beacons");
+          if (btn) btn.textContent = `✦ ${state.save.beacons}`;
+          renderOverlay();
+        });
+      } else { state.shopOpen = !state.shopOpen; renderOverlay(); }
+    };
     const hideBtn = box.querySelector("#app-hide");
     if (hideBtn) hideBtn.onclick = () => ctx.onHide?.();
     const hideCtrls = box.querySelector("#app-hide-ctrls");
@@ -1432,7 +1429,7 @@
       if (state.phase === "playing") {
         stepSim(1 / 60);
         const now = Date.now();
-        if (state.keys.size > 0 && now - state.lastInputSent >= 15) {
+        if ((state.keys.size > 0 || window.BeaconInput?.poll?.("brawl", state.keys, false)?.padActive) && now - state.lastInputSent >= 15) {
           sendLocalInputNow();
         }
         if (ctx.isHost && now - state.lastStateSent >= 15) {

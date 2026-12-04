@@ -77,17 +77,24 @@
   ];
 
   const MAPS = [
-    { id: "dojo",    name: "Spark Dojo",     icon: "🥋", hazard: "Classic Arena",     desc: "Balanced training grounds with dense crates.",        f1: "#1b2138", f2: "#181d32", wall: "#2b3354", wallTop: "#3a4570", crate: "#c27838", crateTop: "#e89b4f" },
-    { id: "magma",   name: "Magma Core",     icon: "🌋", hazard: "Lava Geysers",      desc: "Marked vents telegraph and erupt in flames!",         f1: "#261419", f2: "#201014", wall: "#431c24", wallTop: "#5e2530", crate: "#9a3412", crateTop: "#ea580c" },
-    { id: "frost",   name: "Frost Citadel",  icon: "❄️", hazard: "Slippery Ice",      desc: "Players and bombs glide with icy momentum.",          f1: "#16263a", f2: "#132032", wall: "#274363", wallTop: "#3b6591", crate: "#0284c7", crateTop: "#38bdf8" },
-    { id: "cyber",   name: "Cyber Grid",     icon: "⚡", hazard: "Laser Sweeps",      desc: "Neon beams sweep across the center lanes.",           f1: "#121226", f2: "#0e0e1e", wall: "#251c4a", wallTop: "#4c1d95", crate: "#be185d", crateTop: "#f43f5e" },
-    { id: "shrine",  name: "Sakura Shrine",  icon: "🌸", hazard: "Spirit Gusts",      desc: "Wind gusts periodically shove active bombs.",         f1: "#241926", f2: "#1f1521", wall: "#4c263d", wallTop: "#703457", crate: "#9d4edd", crateTop: "#ff7eb6" },
-    { id: "thunder", name: "Thunder Spire",  icon: "🌩️", hazard: "Lightning Strikes", desc: "Charged rings strike random tiles from above.",       f1: "#1a1f2e", f2: "#151a27", wall: "#2e364f", wallTop: "#475569", crate: "#a16207", crateTop: "#eab308" },
-    { id: "ruins",   name: "Shadow Ruins",   icon: "🏚️", hazard: "Cursed Totems",     desc: "Extra power-ups & skulls spawn mid-match.",           f1: "#181d1b", f2: "#131816", wall: "#28362e", wallTop: "#3f5749", crate: "#581c87", crateTop: "#9333ea" },
-    { id: "sky",     name: "Sky Fortress",   icon: "☁️", hazard: "Conveyor Belts",    desc: "Sky bridges push players & bombs along lanes.",       f1: "#1b2838", f2: "#162230", wall: "#334e68", wallTop: "#486581", crate: "#b45309", crateTop: "#fbbf24" },
-    { id: "factory", name: "Mecha Factory",  icon: "⚙️", hazard: "Bomb Droppers",     desc: "Center chute drops live bombs every few seconds.",    f1: "#1f2229", f2: "#191c22", wall: "#374151", wallTop: "#4b5563", crate: "#b91c1c", crateTop: "#ef4444" },
-    { id: "void",    name: "Astral Void",    icon: "🌌", hazard: "Warp Portals",      desc: "Corner portals teleport players across the arena.",   f1: "#0f0d1f", f2: "#0b0918", wall: "#241b4b", wallTop: "#3b2d7a", crate: "#4338ca", crateTop: "#818cf8" },
+    { id: "cyber",   name: "Cyber Rooftop",   icon: "🌃", tileSet: "cyber_roof", hazard: "Laser Sweeps",      desc: "Brawl-themed neon rooftop with sweeping laser lanes.", f1: "#121226", f2: "#0e0e1e", wall: "#251c4a", wallTop: "#4c1d95", crate: "#be185d", crateTop: "#f43f5e" },
+    { id: "sky",     name: "Sky Airship",     icon: "🚢", tileSet: "airship",    hazard: "Conveyor Gusts",    desc: "Brawl-themed sky deck pushing players & bombs.",       f1: "#1b2838", f2: "#162230", wall: "#334e68", wallTop: "#486581", crate: "#b45309", crateTop: "#fbbf24" },
+    { id: "magma",   name: "Volcanic Caldera",icon: "🌋", tileSet: "volcano",    hazard: "Lava Geysers",      desc: "Brawl-themed volcano with erupting magma vents!",      f1: "#261419", f2: "#201014", wall: "#431c24", wallTop: "#5e2530", crate: "#9a3412", crateTop: "#ea580c" },
+    { id: "factory", name: "Military Base",   icon: "🪖", tileSet: "military",   hazard: "Bomb Droppers",     desc: "Brawl-themed fortified hangar with live bomb chutes.", f1: "#1f2229", f2: "#191c22", wall: "#374151", wallTop: "#4b5563", crate: "#b91c1c", crateTop: "#ef4444" },
+    { id: "void",    name: "Secret Bio-Lab",  icon: "🧪", tileSet: "lab",        hazard: "Warp Portals",      desc: "Brawl-themed bio-lab with corner warp portals.",       f1: "#0f0d1f", f2: "#0b0918", wall: "#241b4b", wallTop: "#3b2d7a", crate: "#4338ca", crateTop: "#818cf8" },
+    { id: "dojo",    name: "Spark Dojo",      icon: "🥋", hazard: "Classic Arena",     desc: "Balanced training grounds with dense crates.",        f1: "#1b2138", f2: "#181d32", wall: "#2b3354", wallTop: "#3a4570", crate: "#c27838", crateTop: "#e89b4f" },
+    { id: "frost",   name: "Frost Citadel",   icon: "❄️", hazard: "Slippery Ice",      desc: "Players and bombs glide with icy momentum.",          f1: "#16263a", f2: "#132032", wall: "#274363", wallTop: "#3b6591", crate: "#0284c7", crateTop: "#38bdf8" },
+    { id: "shrine",  name: "Sakura Shrine",   icon: "🌸", hazard: "Spirit Gusts",      desc: "Wind gusts periodically shove active bombs.",         f1: "#241926", f2: "#1f1521", wall: "#4c263d", wallTop: "#703457", crate: "#9d4edd", crateTop: "#ff7eb6" },
+    { id: "thunder", name: "Thunder Spire",   icon: "🌩️", hazard: "Lightning Strikes", desc: "Charged rings strike random tiles from above.",       f1: "#1a1f2e", f2: "#151a27", wall: "#2e364f", wallTop: "#475569", crate: "#a16207", crateTop: "#eab308" },
+    { id: "ruins",   name: "Shadow Ruins",    icon: "🏚️", hazard: "Cursed Totems",     desc: "Extra power-ups & skulls spawn mid-match.",           f1: "#181d1b", f2: "#131816", wall: "#28362e", wallTop: "#3f5749", crate: "#581c87", crateTop: "#9333ea" },
   ];
+
+  const STAGE_TILES = {};
+  for (const tid of ["cyber_roof", "airship", "volcano", "military", "lab"]) {
+    const im = new Image();
+    im.src = `/bomber_stages/${tid}.jpg`;
+    STAGE_TILES[tid] = im;
+  }
 
   const SPAWNS = [
     [1, 1], [19, 13], [19, 1], [1, 13],
@@ -1059,6 +1066,19 @@
   }
 
   function readLocalInput(consume = true) {
+    if (window.BeaconInput) {
+      const p = window.BeaconInput.poll("bomber", state.keys, consume);
+      return {
+        dx: (p.held.right ? 1 : 0) - (p.held.left ? 1 : 0),
+        dy: (p.held.down ? 1 : 0) - (p.held.up ? 1 : 0),
+        bomb: !!p.pressed.bomb,
+        throw: !!p.pressed.throw,
+        detonate: !!p.pressed.detonate,
+        line: !!p.pressed.line,
+        ability: !!p.pressed.ability,
+        cosmetics: equippedCosmetics(state.save),
+      };
+    }
     const k = state.keys;
     let dx = 0, dy = 0;
     if (k.has("ArrowLeft") || k.has("KeyA")) dx -= 1;
@@ -1219,6 +1239,41 @@
       c.strokeStyle = "#fde047"; c.lineWidth = 2; c.setLineDash([4, 4]);
       c.beginPath(); c.arc(0, -2, 21, now / 200, now / 200 + Math.PI * 2); c.stroke();
       c.setLineDash([]);
+    }
+
+    // 32-bit Shared Hero & Full Costume Sprite Sheet Renderer (unified with Brawl & Streets)
+    const cos = window.BeaconCosmetics?.getSprite?.(cid, p.cosmetics?.skin || (p.id === state.ctx?.me ? window.BeaconCosmetics?.getEquippedCostume?.(cid) : "default"));
+    if (cos && cos.img?.complete && cos.img.naturalWidth > 0 && cos.frames?.[0]?.length) {
+      const r0 = cos.frames[0];
+      const useSpecial = (p.petalTimer > 0 || p.overchargeTimer > 0) && cos.frames[3]?.length;
+      const row = useSpecial ? cos.frames[3] : r0;
+      let f;
+      if (useSpecial) {
+        f = row[Math.floor(now / 120) % row.length];
+      } else if (p.moving && r0.length > 2) {
+        const wFrames = r0.length >= 4 ? r0.slice(Math.max(1, r0.length - 3)) : r0;
+        const seq = wFrames.length === 3 ? [0, 1, 2, 1] : wFrames.map((_, i) => i);
+        f = wFrames[seq[Math.floor(p.anim * 1.3) % seq.length]] || r0[0];
+      } else {
+        f = r0[0];
+      }
+      if (f) {
+        const [sx, sy, sw, sh, ax] = f;
+        const baseH = r0[0][3] || sh;
+        const th = Math.round(50 * (cos.scale || (cid === "kuro" ? 0.78 : 1)));
+        const br = (!p.moving && !useSpecial) ? 1 + Math.sin(now / 260) * 0.028 : 1;
+        const sc = th / baseH;
+        const dw = sw * sc * (2 - br);
+        const dh = sh * sc * br;
+        const anchor = (ax != null ? ax : sw * 0.5) * sc * (2 - br);
+        const flipLeft = p.dir === 3;
+        c.save();
+        if (flipLeft) c.scale(-1, 1);
+        c.drawImage(cos.img, sx, sy, sw, sh, -anchor, 20 - dh, dw, dh);
+        c.restore();
+        c.restore();
+        return;
+      }
     }
 
     const row = CHAR_ROW[cid];
@@ -1512,12 +1567,28 @@
     }
 
     const m = activeMap();
+    const tsImg = m.tileSet ? STAGE_TILES[m.tileSet] : null;
+    const hasTiles = !!(tsImg && tsImg.complete && tsImg.naturalWidth >= 384);
     c.fillStyle = "#0e111d";
     c.fillRect(0, 0, W, H);
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {
         const px = x * TILE, py = y * TILE;
         const cell = state.grid[y]?.[x] ?? 0;
+        if (hasTiles) {
+          // 2x2 192x192 tileset: TL=Floor, TR=Wall, BL=Crate, BR=Hazard
+          const isHazardTile = (m.id === "magma" || m.id === "cyber" || m.id === "sky" || m.id === "void" || m.id === "factory") && (x === Math.floor(COLS / 2) && y === Math.floor(ROWS / 2));
+          if (cell === 1 || cell === 3) {
+            c.drawImage(tsImg, 192, 0, 192, 192, px, py, TILE, TILE);
+          } else if (cell === 2) {
+            c.drawImage(tsImg, 0, 192, 192, 192, px, py, TILE, TILE);
+          } else if (isHazardTile) {
+            c.drawImage(tsImg, 192, 192, 192, 192, px, py, TILE, TILE);
+          } else {
+            c.drawImage(tsImg, 0, 0, 192, 192, px, py, TILE, TILE);
+          }
+          continue;
+        }
         c.fillStyle = (x + y) % 2 === 0 ? m.f1 : m.f2;
         c.fillRect(px, py, TILE, TILE);
         // 16-bit themed floor details per map
@@ -1916,6 +1987,7 @@
   function renderOverlay() {
     const ov = state.box?.querySelector("#bomber-overlay");
     if (!ov) return;
+    ov.classList.toggle("menu-bg-bomber", state.phase === "lobby" && !state.shopOpen && !state.lbOpen);
     const ctx = state.ctx;
     if (state.lbOpen) {
       ov.classList.remove("hidden");
@@ -2097,7 +2169,7 @@
           ${Object.entries(BOT_DIFFS).map(([k, d]) => `<option value="${k}" ${state.botDiff === k ? "selected" : ""}>${d.label}</option>`).join("")}
         </select></label>
       </div>` : ""}
-      <p class="bomber-keys">${selMap ? `<b>${selMap.icon} ${ctx.esc(selMap.name)} (${ctx.esc(selMap.hazard)}):</b> ${ctx.esc(selMap.desc)}<br>` : ""}<b>Move:</b> WASD / Arrows · <b>Bomb:</b> Space · <b>Ability:</b> C / X · <b>Throw:</b> E / Shift · <b>Detonate:</b> Q / R · <b>Line:</b> F</p>
+      <p class="bomber-keys">${selMap ? `<b>${selMap.icon} ${ctx.esc(selMap.name)} (${ctx.esc(selMap.hazard)}):</b> ${ctx.esc(selMap.desc)}<br>` : ""}${window.BeaconInput ? window.BeaconInput.summaryHtml("bomber") : "<b>Move:</b> WASD / Arrows · <b>Bomb:</b> Space · <b>Ability:</b> C / X · <b>Throw:</b> E / Shift · <b>Detonate:</b> Q / R · <b>Line:</b> F"}</p>
       <div class="row">
         ${ctx.isHost ? `<button type="button" class="primary" id="bomber-start" ${allReady ? "" : "disabled"}>${remoteHumans.length ? (allReady ? `Start Match (${readyCount}/${totalHumans} Ready)` : `Waiting (${readyCount}/${totalHumans} Ready)`) : "Start Match"}</button>
           <button type="button" class="ghost" id="bomber-bot-add">+ Bot (${state.bots})</button>
@@ -2135,9 +2207,10 @@
   }
 
   function onKeyDown(e) {
-    if (!state.mounted || state.phase !== "playing" || state.shopOpen || state.lbOpen) return;
+    if (!state.mounted || state.phase !== "playing" || state.shopOpen || state.lbOpen || window.BeaconInput?.isOpen?.()) return;
     if (document.activeElement && ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
-    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "KeyW", "KeyA", "KeyS", "KeyD", "KeyE", "KeyQ", "KeyR", "KeyF", "KeyC", "KeyX", "ShiftLeft", "ShiftRight"].includes(e.code)) {
+    const bound = window.BeaconInput ? window.BeaconInput.isBoundKey("bomber", e.code) : ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "KeyW", "KeyA", "KeyS", "KeyD", "KeyE", "KeyQ", "KeyR", "KeyF", "KeyC", "KeyX", "ShiftLeft", "ShiftRight"].includes(e.code);
+    if (bound) {
       e.preventDefault();
       const had = state.keys.has(e.code);
       state.keys.add(e.code);
@@ -2161,6 +2234,7 @@
       <div class="app-bar">
         <b>💣 Beacon Bombers</b> <small class="muted">hosted by ${ctx.esc(ctx.profileOf?.(ctx.host)?.name || ctx.host)}</small>
         <span class="grow"></span>
+        <button type="button" class="ghost" id="bomber-controls" title="Controls &amp; Controller">🎮 Controls</button>
         <button type="button" class="ghost" id="bomber-mute" title="Toggle game sound">${window.BeaconSfx?.label?.() || "🔊"}</button>
         <button type="button" class="ghost" id="bomber-lb-btn" title="Server Leaderboard">🏆 Leaderboard</button>
         <button type="button" class="ghost" id="bomber-beacons" title="Characters &amp; Cosmetics">✦ ${state.save.beacons}</button>
@@ -2173,12 +2247,26 @@
       </div>`;
 
     state.canvas = box.querySelector("#bomber-canvas");
+    box.querySelector("#bomber-controls").onclick = () => window.BeaconInput?.openModal("bomber", () => renderOverlay());
     const muteBtn = box.querySelector("#bomber-mute");
     if (muteBtn) muteBtn.onclick = () => {
-      window.BeaconSfx?.toggleMute();
-      muteBtn.textContent = window.BeaconSfx?.label?.() || "🔊";
+      if (window.BeaconSfx?.openMixer) {
+        window.BeaconSfx.openMixer(() => { muteBtn.textContent = window.BeaconSfx?.label?.() || "🔊"; });
+      } else {
+        window.BeaconSfx?.toggleMute();
+        muteBtn.textContent = window.BeaconSfx?.label?.() || "🔊";
+      }
     };
-    box.querySelector("#bomber-beacons").onclick = () => { state.lbOpen = false; state.shopOpen = !state.shopOpen; renderOverlay(); };
+    box.querySelector("#bomber-beacons").onclick = () => {
+      if (window.BeaconCosmetics) {
+        window.BeaconCosmetics.openShop({ hero: state.save.charId }, () => {
+          state.save = loadSave();
+          const btn = state.box?.querySelector("#bomber-beacons");
+          if (btn) btn.textContent = `✦ ${state.save.beacons}`;
+          renderOverlay();
+        });
+      } else { state.lbOpen = false; state.shopOpen = !state.shopOpen; renderOverlay(); }
+    };
     box.querySelector("#bomber-lb-btn").onclick = () => { state.shopOpen = false; state.lbOpen = !state.lbOpen; renderOverlay(); };
     const hideBtn = box.querySelector("#app-hide");
     if (hideBtn) hideBtn.onclick = () => ctx.onHide?.();
@@ -2196,7 +2284,7 @@
       if (state.phase === "playing") {
         stepSim(1 / 60);
         const now = Date.now();
-        if (state.keys.size > 0 && now - state.lastInputSent >= 15) {
+        if ((state.keys.size > 0 || window.BeaconInput?.poll?.("bomber", state.keys, false)?.padActive) && now - state.lastInputSent >= 15) {
           sendLocalInputNow();
         }
         if (ctx.isHost && now - state.lastStateSent >= 15) {

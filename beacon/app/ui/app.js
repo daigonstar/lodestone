@@ -2880,6 +2880,7 @@ function resetCallApp() {
   ytTimer = null;
   window.BeaconBomber?.reset();
   window.BeaconBrawl?.reset();
+  window.BeaconStreets?.reset();
   Object.assign(callApp, { kind: "", host: "", id: "", title: "", playing: false, time: 0, updatedAt: 0, joined: false, hidden: false, hideControls: false, ytQueue: [], jfItem: null, jfSubIndex: -1, jfStreamOffset: 0, emuPlayers: {}, emuMySlot: 0, emuCaptureKeys: false });
 }
 
@@ -2889,6 +2890,7 @@ function callAppTitle() {
   if (callApp.kind === "emu") return callApp.title || "Play Together";
   if (callApp.kind === "bomber") return "Beacon Bombers";
   if (callApp.kind === "brawl") return "Beacon Brawl";
+  if (callApp.kind === "streets") return "Beacon Streets";
   return "App";
 }
 
@@ -2925,31 +2927,43 @@ function callAppsDialog() {
       <button type="button" class="app-card" id="app-yt"><span class="app-card-ic">📺</span><span class="app-card-body"><b>YouTube Watch Together</b><small>Browse &amp; search YouTube ad-free; anyone in the call can queue videos</small></span></button>
       <button type="button" class="app-card" id="app-jf"><span class="app-card-ic">🎬</span><span class="app-card-body"><b>Jellyfin Watch Together</b><small>Stream from your Jellyfin server with per-user volume and subtitles</small></span></button>
       <button type="button" class="app-card" id="app-emu"><span class="app-card-ic">🎮</span><span class="app-card-body"><b>Play Together (Emulator)</b><small>Pick an emulator system &amp; game from Lodestone and play with friends (P2–P4)</small></span></button>
-      <button type="button" class="app-card" id="app-bomber"><span class="app-card-ic">💣</span><span class="app-card-body"><b>Beacon Bombers (Deathmatch)</b><small>2D anime-stylized Bomberman arena for everyone in the call; earn Beacons by winning</small></span></button>
-      <button type="button" class="app-card" id="app-brawl"><span class="app-card-ic">⚔️</span><span class="app-card-body"><b>Beacon Brawl (Platform Fighter)</b><small>32-bit Smash-style fighter across 5 gimmick stages; knock rivals out of the arena</small></span></button>
+      <button type="button" class="app-card" id="app-beacon-games"><span class="app-card-ic">🕹️</span><span class="app-card-body"><b>Beacon Games</b><small>Built-in multiplayer &amp; co-op arcade games: Bombers, Brawl, and Streets</small></span></button>
     </div>
   `, null);
   $("#app-yt").onclick = () => { $("#dlg").close(); youtubePickerDialog(false); };
   $("#app-jf").onclick = () => { $("#dlg").close(); jellyfinDialog(); };
   $("#app-emu").onclick = () => { $("#dlg").close(); emuPickerDialog(); };
-  $("#app-bomber").onclick = async () => {
+  $("#app-beacon-games").onclick = () => { $("#dlg").close(); beaconGamesDialog(); };
+}
+
+function beaconGamesDialog() {
+  if (!voice.call) return toast("Join a voice channel first", true);
+  ask("Beacon Games", `
+    <p class="muted">Built-in arcade games sharing your Beacon heroes, controller support &amp; Beacons currency.</p>
+    <div class="app-cards">
+      <button type="button" class="app-card" id="app-bomber"><span class="app-card-ic">💣</span><span class="app-card-body"><b>Beacon Bombers (Deathmatch)</b><small>2D anime-stylized Bomberman arena for everyone in the call; earn Beacons by winning</small></span></button>
+      <button type="button" class="app-card" id="app-brawl"><span class="app-card-ic">⚔️</span><span class="app-card-body"><b>Beacon Brawl (Platform Fighter)</b><small>32-bit Smash-style fighter across 5 gimmick stages; knock rivals out of the arena</small></span></button>
+      <button type="button" class="app-card" id="app-streets"><span class="app-card-ic">🥊</span><span class="app-card-body"><b>Beacon Streets (Beat 'Em Up)</b><small>32-bit 4-stage scrolling co-op brawler: Rooftop, Volcano, Military Base &amp; Lab</small></span></button>
+      <button type="button" class="app-card" id="app-beacon-shop"><span class="app-card-ic">✦</span><span class="app-card-body"><b>Beacon Shop &amp; Costumes</b><small>Unlock &amp; equip heroes, full costumes (with ability variants) &amp; bomb skins across all 3 games</small></span></button>
+    </div>
+    <div class="row mt-sm">
+      <button type="button" class="ghost" id="app-games-back">← Back to Call Apps</button>
+    </div>
+  `, null);
+  $("#app-games-back").onclick = () => { $("#dlg").close(); callAppsDialog(); };
+  $("#app-beacon-shop").onclick = () => { $("#dlg").close(); window.BeaconCosmetics?.openShop?.(); };
+  const launchGame = async (kind, title) => {
     $("#dlg").close();
     const me = myCallUsername();
-    Object.assign(callApp, { kind: "bomber", host: me, id: "bomber", title: "Beacon Bombers", joined: true, hidden: false });
+    Object.assign(callApp, { kind, host: me, id: kind, title, joined: true, hidden: false });
     voice.view = true;
-    await sendCallApp({ app: "bomber", action: "lobby", host: me });
+    await sendCallApp({ app: kind, action: "lobby", host: me });
     renderStage();
     renderVoice();
   };
-  $("#app-brawl").onclick = async () => {
-    $("#dlg").close();
-    const me = myCallUsername();
-    Object.assign(callApp, { kind: "brawl", host: me, id: "brawl", title: "Beacon Brawl", joined: true, hidden: false });
-    voice.view = true;
-    await sendCallApp({ app: "brawl", action: "lobby", host: me });
-    renderStage();
-    renderVoice();
-  };
+  $("#app-bomber").onclick = () => launchGame("bomber", "Beacon Bombers");
+  $("#app-brawl").onclick = () => launchGame("brawl", "Beacon Brawl");
+  $("#app-streets").onclick = () => launchGame("streets", "Beacon Streets");
 }
 
 function youtubeSignInDialog(cfg, returnToPicker) {
@@ -3383,7 +3397,29 @@ function mountCallAppStage() {
     window.BeaconBomber?.mount(box, bomberCtx(isHost, me));
   } else if (callApp.kind === "brawl") {
     window.BeaconBrawl?.mount(box, brawlCtx(isHost, me));
+  } else if (callApp.kind === "streets") {
+    window.BeaconStreets?.mount(box, streetsCtx(isHost, me));
   }
+}
+
+function streetsCtx(isHost, me) {
+  return {
+    me,
+    isHost,
+    host: callApp.host,
+    sendApp: sendCallApp,
+    profileOf,
+    esc,
+    toast,
+    onHide: () => { callApp.hidden = true; renderStage(); },
+    onHideControls: () => { callApp.hideControls = true; renderStage(); },
+    onStop: async () => {
+      await sendCallApp({ app: "streets", action: "stop", host: me });
+      resetCallApp();
+      renderStage();
+      renderVoice();
+    },
+  };
 }
 
 function brawlCtx(isHost, me) {
@@ -3498,7 +3534,21 @@ function handleCallApp(d) {
     handleBomberApp(d, me);
   } else if (d.app === "brawl") {
     handleBrawlApp(d, me);
+  } else if (d.app === "streets") {
+    handleStreetsApp(d, me);
   }
+}
+
+function handleStreetsApp(d, me) {
+  if (d.action === "stop") {
+    if (callApp.kind === "streets") { resetCallApp(); renderStage(); renderVoice(); }
+    return;
+  }
+  if (d.host && d.host !== me && callApp.kind !== "streets") {
+    Object.assign(callApp, { kind: "streets", host: d.host, id: "streets", title: "Beacon Streets" });
+  }
+  if (!callApp.joined) { updateShareBanner(); renderVoice(); return; }
+  window.BeaconStreets?.handleMessage(d, streetsCtx(callApp.host === me, me));
 }
 
 function handleBrawlApp(d, me) {
@@ -4482,6 +4532,7 @@ function renderStage() {
     if (appBox) { appBox.className = "hidden"; appBox.innerHTML = ""; }
     window.BeaconBomber?.unmount();
     window.BeaconBrawl?.unmount();
+    window.BeaconStreets?.unmount();
     stage.dataset.appKey = "";
     stage.dataset.screens = "";
     clearInterval(ytTimer);
@@ -4521,6 +4572,7 @@ function renderStage() {
     appBox.innerHTML = "";
     window.BeaconBomber?.unmount();
     window.BeaconBrawl?.unmount();
+    window.BeaconStreets?.unmount();
     stage.dataset.appKey = "";
     clearInterval(ytTimer);
     ytTimer = null;
