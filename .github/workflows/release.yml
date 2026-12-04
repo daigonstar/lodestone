@@ -357,10 +357,10 @@ jobs:
             flatpak build-update-repo "${sign_args[@]}" --prune --prune-depth=5 --generate-static-deltas repo
           fi
 
-          mkdir -p ../../dist
+          mkdir -p ../../../dist
           flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-            repo "../../dist/lodestone-$v.flatpak" io.github.daigonstar.Lodestone "$FLATPAK_BRANCH"
-          (cd ../../dist && sha256sum -- "lodestone-$v.flatpak" > SHA256SUMS-flatpak)
+            repo "../../../dist/lodestone-$v.flatpak" io.github.daigonstar.Lodestone "$FLATPAK_BRANCH"
+          (cd ../../../dist && sha256sum -- "lodestone-$v.flatpak" > SHA256SUMS-flatpak)
 
       - name: Publish Flatpak remote to gh-pages
         if: env.FLATPAK_GPG_KEY != ''
