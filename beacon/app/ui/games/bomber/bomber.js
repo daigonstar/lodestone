@@ -25,6 +25,10 @@
   const PU_ART = { bomb: "bomb", fire: "fire", maxfire: "fire", speed: "boots", kick: "boots", glove: "glove", remote: "remote", shield: "shield", line: "chain", skull: "skull" };
   const PU_IMG = {};
   for (const n of new Set(Object.values(PU_ART))) { const im = new Image(); im.src = `/menu/kit/pu_${n}.png`; PU_IMG[n] = im; }
+  const BOMB_FRAMES = { beacon: [4, 4], cyber: [4, 4], sakura: [5, 4], magma: [5, 4], void: [5, 3], kunai: [5, 3] };
+  const BOMB_IMG = {};
+  for (const id of Object.keys(BOMB_FRAMES)) { const im = new Image(); im.src = `/bombs/${id}.png`; BOMB_IMG[id] = im; }
+  function bombImg(id) { const im = BOMB_IMG[id]; return im && im.complete && im.naturalWidth > 0 ? im : null; }
   function puImg(kind) { const im = PU_IMG[PU_ART[kind]]; return im && im.complete && im.naturalWidth > 0 ? im : null; }
 
   const POWERUPS = {
@@ -88,11 +92,6 @@
     { id: "magma",   name: "Volcanic Caldera",icon: "🌋", tileSet: "volcano",    hazard: "Lava Geysers",      desc: "Brawl-themed volcano with erupting magma vents!",      f1: "#261419", f2: "#201014", wall: "#431c24", wallTop: "#5e2530", crate: "#9a3412", crateTop: "#ea580c" },
     { id: "factory", name: "Military Base",   icon: "🪖", tileSet: "military",   hazard: "Bomb Droppers",     desc: "Brawl-themed fortified hangar with live bomb chutes.", f1: "#1f2229", f2: "#191c22", wall: "#374151", wallTop: "#4b5563", crate: "#b91c1c", crateTop: "#ef4444" },
     { id: "void",    name: "Secret Bio-Lab",  icon: "🧪", tileSet: "lab",        hazard: "Warp Portals",      desc: "Brawl-themed bio-lab with corner warp portals.",       f1: "#0f0d1f", f2: "#0b0918", wall: "#241b4b", wallTop: "#3b2d7a", crate: "#4338ca", crateTop: "#818cf8" },
-    { id: "dojo",    name: "Spark Dojo",      icon: "🥋", hazard: "Classic Arena",     desc: "Balanced training grounds with dense crates.",        f1: "#1b2138", f2: "#181d32", wall: "#2b3354", wallTop: "#3a4570", crate: "#c27838", crateTop: "#e89b4f" },
-    { id: "frost",   name: "Frost Citadel",   icon: "❄️", hazard: "Slippery Ice",      desc: "Players and bombs glide with icy momentum.",          f1: "#16263a", f2: "#132032", wall: "#274363", wallTop: "#3b6591", crate: "#0284c7", crateTop: "#38bdf8" },
-    { id: "shrine",  name: "Sakura Shrine",   icon: "🌸", hazard: "Spirit Gusts",      desc: "Wind gusts periodically shove active bombs.",         f1: "#241926", f2: "#1f1521", wall: "#4c263d", wallTop: "#703457", crate: "#9d4edd", crateTop: "#ff7eb6" },
-    { id: "thunder", name: "Thunder Spire",   icon: "🌩️", hazard: "Lightning Strikes", desc: "Charged rings strike random tiles from above.",       f1: "#1a1f2e", f2: "#151a27", wall: "#2e364f", wallTop: "#475569", crate: "#a16207", crateTop: "#eab308" },
-    { id: "ruins",   name: "Shadow Ruins",    icon: "🏚️", hazard: "Cursed Totems",     desc: "Extra power-ups & skulls spawn mid-match.",           f1: "#181d1b", f2: "#131816", wall: "#28362e", wallTop: "#3f5749", crate: "#581c87", crateTop: "#9333ea" },
   ];
 
   const STAGE_TILES = {};
@@ -202,7 +201,7 @@
     bots: 2,
     botDiff: "normal",
     selectedMap: "random",
-    mapId: "dojo",
+    mapId: "cyber",
     hazards: [],
     hazardTimer: 0,
     phase: "lobby", // "lobby" | "playing" | "round_end"
@@ -419,13 +418,14 @@
     state.bombs.splice(idx, 1);
     window.BeaconSfx?.play("explode");
     const bx = Math.floor(b.x), by = Math.floor(b.y);
+    const flameStyle = b.style;
     const flameColor = b.overcharged ? "#fde047" : b.style === "void" ? "#c084fc" : b.style === "slime" ? "#38bdf8" : "#ff6b3d";
     addBurst(b.x * TILE, b.y * TILE, flameColor, 16);
 
     const addFlame = (fx, fy) => {
       const existing = state.flames.find((f) => f.x === fx && f.y === fy);
       if (existing) { existing.life = Math.max(existing.life, 0.48); existing.owner = b.owner; }
-      else state.flames.push({ x: fx, y: fy, life: 0.48, max: 0.48, owner: b.owner, color: flameColor });
+      else state.flames.push({ x: fx, y: fy, life: 0.48, max: 0.48, owner: b.owner, color: flameColor, style: flameStyle });
     };
     addFlame(bx, by);
 
@@ -1125,8 +1125,20 @@
     };
   }
 
-  function drawBombSprite(c, style, now, overcharged) {
+  function drawBombSprite(c, style, now, overcharged, fuse) {
     const st = BOMBS.find((s) => s.id === style) || BOMBS[0];
+    const img = bombImg(style);
+    if (img) {
+      const n = BOMB_FRAMES[style][0];
+      let fr = Math.floor(now / (fuse !== undefined && fuse < 0.8 ? 90 : 220)) % (n - 1);
+      if (fuse !== undefined && fuse < 0.35) fr = n - 1;
+      c.save();
+      c.imageSmoothingEnabled = false;
+      if (overcharged) { c.shadowColor = "#fde047"; c.shadowBlur = 12; }
+      c.drawImage(img, fr * 80, 0, 80, 80, -22, -26, 46, 46);
+      c.restore();
+      return;
+    }
     const px = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x * 2, y * 2, w * 2, h * 2); };
     const out = overcharged ? "#fde047" : "#120f1a";
     c.save();
@@ -1759,6 +1771,17 @@
       const cx = px + TILE / 2, cy = py + TILE / 2;
       const t = Math.max(0, f.life / (f.max || 0.48));
       const pad = 4 + (1 - Math.sin(t * Math.PI)) * 6;
+      const fimg = f.style ? bombImg(f.style) : null;
+      if (fimg) {
+        const n = BOMB_FRAMES[f.style][1];
+        const fr = Math.min(n - 1, Math.floor((1 - t) * n));
+        c.save();
+        c.imageSmoothingEnabled = false;
+        c.globalAlpha = Math.min(1, t * 2.5);
+        c.drawImage(fimg, fr * 80, 80, 80, 80, cx - 30, cy - 30, 60, 60);
+        c.restore();
+        continue;
+      }
       c.save();
       c.globalAlpha = Math.min(1, t * 1.5);
       c.fillStyle = f.color || "#ff6b3d";
@@ -1780,7 +1803,7 @@
       c.scale(pulse, pulse);
       c.fillStyle = "rgba(0,0,0,0.4)";
       c.beginPath(); c.ellipse(0, 15 + arc * 0.4, 15, 6, 0, 0, Math.PI * 2); c.fill();
-      drawBombSprite(c, b.style, now, b.overcharged);
+      drawBombSprite(c, b.style, now, b.overcharged, b.fuse);
       c.restore();
     }
 

@@ -80,14 +80,12 @@
   };
 
   const BOMBS = [
-    { id: "beacon", name: "Beacon Core", cost: 0,   c1: "#252942", c2: "#5fd4ff" },
-    { id: "slime",  name: "Star Slime",  cost: 90,  c1: "#38bdf8", c2: "#fef08a" },
-    { id: "kunai",  name: "Ninja Seal",  cost: 170, c1: "#3f2e26", c2: "#f43f5e" },
-    { id: "magma",  name: "Magma Orb",   cost: 250, c1: "#450a0a", c2: "#ff5500" },
-    { id: "prism",  name: "Frost Prism", cost: 330, c1: "#0c4a6e", c2: "#bae6fd" },
-    { id: "cyber",  name: "Cyber Cube",  cost: 420, c1: "#1e1b4b", c2: "#f43f5e" },
-    { id: "dragon", name: "Dragon Egg",  cost: 520, c1: "#14532d", c2: "#fbbf24" },
-    { id: "void",   name: "Black Hole",  cost: 660, c1: "#09090f", c2: "#c084fc" },
+    { id: "beacon", name: "Classic Bomb", cost: 0,   c1: "#252942", c2: "#5fd4ff", art: true },
+    { id: "sakura", name: "Sakura Bomb", cost: 120, c1: "#f9a8d4", c2: "#fde047", art: true },
+    { id: "kunai",  name: "Samurai Bomb", cost: 170, c1: "#3f2e26", c2: "#f43f5e", art: true },
+    { id: "magma",  name: "Infernal Bomb", cost: 250, c1: "#450a0a", c2: "#ff5500", art: true },
+    { id: "cyber",  name: "Cyber Bomb",  cost: 420, c1: "#1e1b4b", c2: "#f43f5e", art: true },
+    { id: "void",   name: "Starfall Bomb", cost: 660, c1: "#09090f", c2: "#c084fc", art: true },
   ];
 
   // Base hero frames (1024x1024 base PNGs)
@@ -376,7 +374,7 @@
           const owned = bm.cost === 0 || s.ownedBombs.includes(bm.id);
           const equipped = s.bomb === bm.id;
           return `<button type="button" class="bc-card ${equipped ? "sel" : ""} ${owned ? "" : "locked"}" data-buy-bomb="${bm.id}">
-            <span class="bc-bomb-ic">💣</span>
+            <span class="bc-bomb-ic ${bm.art ? `bomb-art bomb-art-${bm.id}` : ""}">${bm.art ? "" : "💣"}</span>
             <b>${bm.name}</b>
             <span class="bc-tag">${equipped ? "✓ Equipped" : (owned ? "Equip" : `✦ ${bm.cost}`)}</span>
           </button>`;
