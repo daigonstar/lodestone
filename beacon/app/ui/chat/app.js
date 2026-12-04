@@ -4747,6 +4747,7 @@ function renderStage() {
       const p = person(slot);
       return `<figure data-slot="${slot}">
       <img data-stream="s${slot}" alt="${mine ? "Preview of your screen share" : "Screen share"}">
+      <button type="button" class="stream-full" data-fullscreen title="Full screen (Esc to leave)">${ic("expand")}</button>
       <figcaption><span class="live">LIVE</span> <b>${mine ? "Your screen" : p ? who(p) : "Someone"}</b>${mine ? '<small class="muted">preview: what others see, smaller</small>' : ""}<span class="grow"></span>
         ${mine ? "" : `<label class="svol" title="Stream volume"><span>${ic("volume")}</span><input type="range" min="0" max="200" step="5" value="${voice.audio?.settings?.stream_volume ?? 100}" data-svol><span>${voice.audio?.settings?.stream_volume ?? 100}%</span></label>`}
         <button type="button" class="ghost" data-stage="focus" title="Fill the Beacon window (double-click the picture for full screen)">${ic("expand")}</button>
@@ -4784,6 +4785,13 @@ document.addEventListener("click", (e) => {
   renderStage();
 });
 document.addEventListener("click", (e) => {
+  const full = e.target.closest("[data-fullscreen]");
+  if (full) {
+    const img = full.closest("figure")?.querySelector("img");
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else img?.requestFullscreen?.().catch(() => $("#stage").classList.add("focus"));
+    return;
+  }
   if (e.target.closest('[data-stage="focus"]')) $("#stage").classList.toggle("focus");
 });
 document.addEventListener("dblclick", (e) => {
