@@ -4620,6 +4620,7 @@ function renderStage() {
       return `<figure data-slot="${slot}">
       <img data-stream="s${slot}" alt="${mine ? "Preview of your screen share" : "Screen share"}">
       <figcaption><span class="live">LIVE</span> <b>${mine ? "Your screen" : p ? who(p) : "Someone"}</b>${mine ? '<small class="muted">preview: what others see, smaller</small>' : ""}<span class="grow"></span>
+        ${mine ? "" : `<label class="svol" title="Stream volume"><span>${ic("volume")}</span><input type="range" min="0" max="200" step="5" value="${voice.audio?.settings?.stream_volume ?? 100}" data-svol><span>${voice.audio?.settings?.stream_volume ?? 100}%</span></label>`}
         <button type="button" class="ghost" data-stage="focus" title="Fill the Beacon window (double-click the picture for full screen)">${ic("expand")}</button>
         ${mine ? '<button type="button" class="ghost" data-call="share" title="Stop sharing">Stop sharing</button>' : `<button type="button" class="ghost" data-watch="${slot}" title="Stop watching">${ic("close")}</button>`}</figcaption></figure>`;
     }).join("")}</div>` : "";
@@ -4695,6 +4696,24 @@ document.addEventListener("input", (e) => {
   r.nextElementSibling.textContent = `${r.value}%`;
   clearTimeout(pvolTimer);
   pvolTimer = setTimeout(() => api("/api/voice/user-volume", { server: voice.call?.server, username: r.dataset.pvol, volume: Number(r.value) }).catch((err) => toast(err.message, true)), 150);
+});
+
+// The stream volume slider (on a screen share you watch): applied at once, saved with the sound settings.
+let svolTimer = null;
+document.addEventListener("input", (e) => {
+  const r = e.target.closest?.("[data-svol]");
+  if (!r) return;
+  const volume = Number(r.value);
+  for (const o of document.querySelectorAll("[data-svol]")) { o.value = r.value; o.nextElementSibling.textContent = `${volume}%`; }
+  clearTimeout(svolTimer);
+  svolTimer = setTimeout(async () => {
+    try {
+      if (!voice.audio?.settings) return;
+      const body = { ...voice.audio.settings, stream_volume: volume };
+      await api("/api/voice/settings", body);
+      if (voice.audio) voice.audio.settings = body;
+    } catch (err) { toast(err.message, true); }
+  }, 150);
 });
 
 // ---------- mentions ----------

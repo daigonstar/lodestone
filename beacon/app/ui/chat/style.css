@@ -990,3 +990,5 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 /* controller / keyboard focus: the kit's cyan corner frame */
 .pad-focus, .bomber-overlay button:focus-visible, .bi-backdrop button:focus-visible { position: relative; outline: none; }
 .pad-focus::after, .bomber-overlay button:focus-visible::after, .bi-backdrop button:focus-visible::after { content: ""; position: absolute; inset: -9px; pointer-events: none; border: 18px solid transparent; border-image: url("/menu/kit/sel_cyan.png") 44 / 18px; }
+.stage-grid figcaption .svol { display: flex; align-items: center; gap: 6px; font-size: 11px; margin: 0; }
+.stage-grid figcaption .svol input { width: 90px; padding: 0; background: none; border: 0; accent-color: var(--accent); }
