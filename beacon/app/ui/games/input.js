@@ -213,7 +213,11 @@
     const gp = activeGamepad();
     const status = modalEl.querySelector("#bi-pad-status");
     if (status) {
-      status.textContent = gp ? `🎮 Connected: ${gp.id.slice(0, 42)}` : "🎮 No controller detected (press any button on your gamepad)";
+      const raw = navigator.getGamepads ? [...navigator.getGamepads()].filter((g) => g && g.connected) : [];
+      const down = gp ? gp.buttons.map((b, i) => (b && b.pressed ? i : -1)).filter((i) => i >= 0).join(",") : "";
+      status.textContent = gp
+        ? `🎮 Connected: ${gp.id.slice(0, 42)} · mapping: ${gp.mapping || "none (non-standard)"} · pressed: ${down || "-"}`
+        : `🎮 No controller detected (press any button on your gamepad). This window sees ${raw.length} device(s)${typeof navigator.getGamepads !== "function" ? ", and its web engine has no gamepad support" : ""}.`;
       status.className = gp ? "bi-status bi-pad-on" : "bi-status muted";
     }
     if (listenState && listenState.mode === "pad" && gp) {
