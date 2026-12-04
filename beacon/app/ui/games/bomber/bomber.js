@@ -2193,33 +2193,54 @@
       const ok = p.username === ctx.host || state.readyUsers.has(p.username);
       return `${ctx.esc(p.name)} ${ok ? "✓" : "⏳"}`;
     };
-    ov.innerHTML = `<div class="bomber-card">
-      <h3>💣 Beacon Bombers — Deathmatch</h3>
-      <p class="muted">Fighter: <b>${ctx.esc(myChar.name)}</b> (${ctx.esc(myChar.ability)}) · Players (${roster.length}/8): ${roster.map(fmtPlayer).join(", ")}</p>
-      ${ctx.isHost ? `<div class="row">
-        <label class="bomber-map-pick"><span>Map</span><select id="bomber-map">
-          <option value="random" ${state.selectedMap === "random" ? "selected" : ""}>🎲 Random Map (10 Arenas)</option>
-          ${MAPS.map((m) => `<option value="${m.id}" ${state.selectedMap === m.id ? "selected" : ""}>${m.icon} ${ctx.esc(m.name)} — ${ctx.esc(m.hazard)}</option>`).join("")}
-        </select></label>
-        <label class="bomber-map-pick"><span>AI</span><select id="bomber-diff">
-          ${Object.entries(BOT_DIFFS).map(([k, d]) => `<option value="${k}" ${state.botDiff === k ? "selected" : ""}>${d.label}</option>`).join("")}
-        </select></label>
-      </div>` : ""}
-      <p class="bomber-keys">${selMap ? `<b>${selMap.icon} ${ctx.esc(selMap.name)} (${ctx.esc(selMap.hazard)}):</b> ${ctx.esc(selMap.desc)}<br>` : ""}${window.BeaconInput ? window.BeaconInput.summaryHtml("bomber") : "<b>Move:</b> WASD / Arrows · <b>Bomb:</b> Space · <b>Ability:</b> C / X · <b>Throw:</b> E / Shift · <b>Detonate:</b> Q / R · <b>Line:</b> F"}</p>
-      <div class="row">
-        ${ctx.isHost ? `<button type="button" class="primary" id="bomber-start" ${allReady ? "" : "disabled"}>${remoteHumans.length ? (allReady ? `Start Match (${readyCount}/${totalHumans} Ready)` : `Waiting (${readyCount}/${totalHumans} Ready)`) : "Start Match"}</button>
+    const ownedBm = (id) => state.save.unlockedChars.includes(id);
+    ov.innerHTML = `
+      <div class="arcade-menu-card">
+        <h2 class="arcade-title">💣 BEACON BOMBERS</h2>
+        <p class="arcade-sub">DEATHMATCH · PLAYERS ${roster.length}/8</p>
+        <div class="brawl-roster">
+          ${CHARACTERS.map((c) => `<button type="button" class="brawl-char ${state.save.charId === c.id ? "sel" : ""} ${ownedBm(c.id) ? "" : "locked"}" data-char="${c.id}">
+            <img src="/portraits/${c.id}.png" alt="${c.name}">
+            <b>${c.name}</b>
+            <small>${ownedBm(c.id) ? c.title : `🔒 ✦${c.cost}`}</small>
+          </button>`).join("")}
+        </div>
+        <div class="arcade-costume-bar"><span><b>${ctx.esc(myChar.name)}</b> · ⚡ <b>${ctx.esc(myChar.ability)}</b></span></div>
+        <p class="muted m-0">${roster.map(fmtPlayer).join(", ")}</p>
+        ${ctx.isHost ? `<div class="streets-row">
+          <button type="button" class="${state.selectedMap === "random" ? "primary" : "ghost"}" data-map="random">🎲 Random</button>
+          ${MAPS.map((m) => `<button type="button" class="${state.selectedMap === m.id ? "primary" : "ghost"}" data-map="${m.id}">${m.icon} ${ctx.esc(m.name)}</button>`).join("")}
+        </div>
+        <div class="streets-row">
+          ${Object.entries(BOT_DIFFS).map(([k, d]) => `<button type="button" class="${state.botDiff === k ? "primary" : "ghost"}" data-diff="${k}">AI: ${d.label}</button>`).join("")}
+        </div>` : ""}
+        <p class="muted m-0 streets-keys">${selMap ? `<b>${selMap.icon} ${ctx.esc(selMap.name)} (${ctx.esc(selMap.hazard)}):</b> ${ctx.esc(selMap.desc)}<br>` : ""}${window.BeaconInput ? window.BeaconInput.summaryHtml("bomber") : ""}</p>
+        <div class="streets-row">
+          ${ctx.isHost ? `<button type="button" class="primary" id="bomber-start" ${allReady ? "" : "disabled"}>${remoteHumans.length ? (allReady ? `Start Match (${readyCount}/${totalHumans} Ready)` : `Waiting (${readyCount}/${totalHumans} Ready)`) : "Start Match"}</button>
           <button type="button" class="ghost" id="bomber-bot-add">+ Bot (${state.bots})</button>
           <button type="button" class="ghost" id="bomber-bot-clr">0 Bots</button>` : `<button type="button" class="${iAmReady ? "ghost" : "primary"}" id="bomber-ready">${iAmReady ? "✓ Ready (Click to unready)" : "Ready to Play"}</button>`}
-        <button type="button" class="ghost" id="bomber-open-shop">✦ Characters (${state.save.beacons})</button>
-        <button type="button" class="ghost" id="bomber-open-lb">🏆 Leaderboard</button>
-      </div>
-    </div>`;
-    const mapSel = ov.querySelector("#bomber-map");
-    if (mapSel) mapSel.onchange = (e) => { state.selectedMap = e.target.value; renderOverlay(); };
-    const diffSel = ov.querySelector("#bomber-diff");
-    if (diffSel) diffSel.onchange = (e) => { state.botDiff = e.target.value; };
+          <button type="button" class="ghost" id="bomber-open-shop">✦ Armory</button>
+          <button type="button" class="ghost" id="bomber-open-lb">🏆 Leaderboard</button>
+          <button type="button" class="ghost" id="bomber-open-controls"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
+          <button type="button" class="ghost" id="bomber-open-audio"><img class="kit-ic" src="/menu/kit/icon_sound.png" alt="">Audio</button>
+        </div>
+      </div>`;
+    ov.querySelectorAll("[data-char]").forEach((b) => {
+      b.onclick = () => {
+        const cid = b.dataset.char;
+        if (!ownedBm(cid)) return openSharedShop();
+        state.save.charId = cid;
+        writeSave(state.save);
+        if (!ctx.isHost) ctx.sendApp({ app: "bomber", action: "join", user: ctx.me, cosmetics: equippedCosmetics(state.save) });
+        renderOverlay();
+      };
+    });
+    ov.querySelectorAll("[data-map]").forEach((b) => { b.onclick = () => { state.selectedMap = b.dataset.map; renderOverlay(); }; });
+    ov.querySelectorAll("[data-diff]").forEach((b) => { b.onclick = () => { state.botDiff = b.dataset.diff; renderOverlay(); }; });
     const startBtn = ov.querySelector("#bomber-start");
     if (startBtn) startBtn.onclick = startMatch;
+    ov.querySelector("#bomber-open-controls").onclick = () => window.BeaconInput?.openModal("bomber", () => renderOverlay());
+    ov.querySelector("#bomber-open-audio").onclick = () => window.BeaconSfx?.openMixer?.();
     const readyBtn = ov.querySelector("#bomber-ready");
     if (readyBtn) readyBtn.onclick = () => {
       const next = !state.readyUsers.has(ctx.me);
