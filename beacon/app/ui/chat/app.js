@@ -110,9 +110,12 @@ async function loadState() {
 // ---------- channel list: categories, child channels, right-click menus ----------
 const collapsedCats = new Set();
 const KIND_NAMES = { text: "Text", voice: "Voice", rehearsal: "Rehearsal", forum: "Forum", announcement: "Announcement", media: "Media" };
+// Rehearsal rooms are still being tested: only shown and creatable on the "Test builds" update channel.
+const rehearsalEnabled = () => state.prefs.update_channel === "test";
 const isCallKind = (k) => k === "voice" || k === "rehearsal";
 const kindMark = (c) => ({ forum: ic("forum"), announcement: ic("megaphone"), media: ic("image"), voice: ic("volume"), rehearsal: ic("drum") })[c.kind] || "#";
 function channelRowHTML(sp, c, child) {
+  if (c.kind === "rehearsal" && !rehearsalEnabled()) return "";
   const kids = child ? [] : sp.channels.filter((k) => k.parent === c.id);
   const lockNote = (c.private ? `<span class="rule" title="Private: only chosen people can read it">${ic("lock")}</span>` : "") + (c.post_rule === "admins" ? `<span class="rule" title="Only admins can post here">${ic("lock")}</span>` : "");
   // A private channel you manage but aren't on the list for: shown dimmed, can't be opened.
@@ -2273,7 +2276,7 @@ function channelDialog(opts = {}) {
   const { sp } = current();
   const under = opts.parent && sp.channels.find((c) => c.id === opts.parent);
   ask(under ? `New child channel of # ${under.name}` : "New channel", `<label>Name<input name="name" maxlength="64" required placeholder="raids"></label>
-    <label>Kind<select name="kind"><option value="text">Text: messages, files, reactions</option><option value="forum">Forum: posts with titles, each with its own replies</option><option value="announcement">Announcement: only admins post, everyone reads</option><option value="media">Media: a gallery of pictures and files</option><option value="voice">Voice: calls (end-to-end encrypted)</option></select></label>
+    <label>Kind<select name="kind"><option value="text">Text: messages, files, reactions</option><option value="forum">Forum: posts with titles, each with its own replies</option><option value="announcement">Announcement: only admins post, everyone reads</option><option value="media">Media: a gallery of pictures and files</option><option value="voice">Voice: calls (end-to-end encrypted)</option>${rehearsalEnabled() ? '<option value="rehearsal">Rehearsal: low-latency music room (test builds)</option>' : ""}</select></label>
     ${under ? "" : `<label>Category<select name="category">${catOptions(sp, opts.category)}</select></label>`}
     ${readFields(sp, null)}`, "Create", async (f) => {
     const kind = f.get("kind");
