@@ -1251,7 +1251,7 @@
       if (useSpecial) {
         f = row[Math.floor(now / 120) % row.length];
       } else if (p.moving && r0.length > 2) {
-        const wFrames = r0.length >= 4 ? r0.slice(Math.max(1, r0.length - 3)) : r0;
+        const wFrames = cos.idleN && r0.length - cos.idleN >= 2 ? r0.slice(cos.idleN) : (r0.length >= 4 ? r0.slice(Math.max(1, r0.length - 3)) : r0);
         const seq = wFrames.length === 3 ? [0, 1, 2, 1] : wFrames.map((_, i) => i);
         f = wFrames[seq[Math.floor(p.anim * 1.3) % seq.length]] || r0[0];
       } else {

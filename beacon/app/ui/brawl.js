@@ -989,9 +989,9 @@
       let frameIdx = 0;
       if (p.pose === "run") {
         rowIdx = 0;
-        const wStart = Math.max(1, frames[0].length - 3);
+        const wStart = Math.min(cos?.idleN || Math.max(1, frames[0].length - 3), frames[0].length - 1);
         const wLen = Math.max(1, frames[0].length - wStart);
-        const seq = wLen === 3 ? [0, 1, 2, 1] : [0, 1];
+        const seq = wLen === 3 ? [0, 1, 2, 1] : Array.from({ length: wLen }, (_, i) => i);
         frameIdx = wStart + (seq[Math.floor(now / 120) % seq.length] % wLen);
       } else if (p.pose === "jump") {
         rowIdx = 0;
