@@ -409,7 +409,7 @@ function renderNav() {
   const PLUGIN_VIEW = { beacon: "beacon" };
   $("#nav-plugins").innerHTML = (state.plugins || []).filter((p) => p.installed && PLUGIN_VIEW[p.id]).map((p) =>
     `<button data-view="${PLUGIN_VIEW[p.id]}" class="${state.view === PLUGIN_VIEW[p.id] ? "active" : ""}"><span class="dot" style="background:${p.running ? "#3ddc97" : "#5b5f6a"}"></span>${esc(p.name.replace(/^Lodestone /, ""))}</button>`).join("")
-    + `<button data-view="plugins" class="${state.view === "plugins" ? "active" : ""}"><span class="dot" style="background:transparent;border:1px solid #5b5f6a"></span>Manage plug-ins</button>`;
+    + `<button data-view="plugins" class="${state.view === "plugins" ? "active" : ""}"><span class="dot" style="background:transparent;border:1px solid #5b5f6a"></span>Manage plug-ins${pluginUpdateCount() ? `<span class="update-badge" title="A newer plug-in release is available">${pluginUpdateCount()} update${pluginUpdateCount() > 1 ? "s" : ""}</span>` : ""}</button>`;
 }
 
 function cardHTML(g) {
@@ -1845,8 +1845,19 @@ $("#btn-plugins-check").onclick = async () => {
 
 // Beacon releases: looked up when you open Plug-ins (or Beacon while it isn't installed), never in the
 // background. Installing or updating only happens when you press the button.
+// Installed plug-ins that have a newer release (Beacon, Kiln, or an added repository), for the sidebar badge.
+function pluginUpdateCount() {
+  const inst = new Set((state.plugins || []).filter((p) => p.installed).map((p) => p.id));
+  let n = inst.has("beacon") && state.beaconRelease && state.beaconRelease.update ? 1 : 0;
+  for (const [id, r] of Object.entries(state.pluginReleases || {})) {
+    if (id === "beacon" || !r || !r.update) continue;
+    if (inst.has(id) || r.installed || state.pluginRepos?.includes(id)) n++;
+  }
+  return n;
+}
 async function checkBeaconRelease() {
   try { state.beaconRelease = await invoke("beacon_check_update"); } catch (e) { state.beaconRelease = { error: String(e) }; }
+  renderNav();
   if (state.view === "plugins") renderPluginsPage();
 }
 // Other plug-ins' releases (Kiln, and repositories you added): looked up when you open Plug-ins, never in the background.
@@ -1858,6 +1869,7 @@ async function checkPluginReleases() {
   await Promise.all(["kiln", ...state.pluginRepos].map(async (id) => {
     try { state.pluginReleases[id] = await invoke("plugin_release_check", { id }); } catch (e) { state.pluginReleases[id] = { error: String(e) }; }
   }));
+  renderNav();
   if (state.view === "plugins") renderPluginsPage();
 }
 function releaseHTML(id, p) {
@@ -2329,6 +2341,8 @@ invoke("app_version").then((v) => {
   };
   $("#settings-version").innerHTML = `Lodestone ${esc(v)} · <a href="#" data-href="${esc(rel)}">release notes</a> · <a href="#" data-href="https://github.com/daigonstar/lodestone">source</a>`;
   checkAppUpdate(false);
+  // Same GitHub lookups as the Plug-ins page, once at start, so "Manage plug-ins" can show an update badge.
+  setTimeout(() => { checkBeaconRelease(); checkPluginReleases(); }, 3000);
 }).catch(() => {});
 
 $("#btn-app-check").onclick = () => checkAppUpdate(true);
