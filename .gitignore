@@ -1,17 +1,17 @@
-src-tauri/target/
-src-tauri/gen/
+lodestone/src-tauri/target/
+lodestone/src-tauri/gen/
 node_modules/
-src-tauri/*.blob
-packaging/flatpak/.flatpak-builder/
-packaging/flatpak/build-dir/
-packaging/flatpak/repo/
-packaging/flatpak/*.flatpak
-packaging/flatpak/local.yml
+lodestone/src-tauri/*.blob
+lodestone/packaging/flatpak/.flatpak-builder/
+lodestone/packaging/flatpak/build-dir/
+lodestone/packaging/flatpak/repo/
+lodestone/packaging/flatpak/*.flatpak
+lodestone/packaging/flatpak/local.yml
 dist/
-packaging/aur/*/src/
-packaging/aur/*/pkg/
-packaging/aur/*/*.tar.gz
-packaging/aur/*/*.pkg.tar.*
+lodestone/packaging/aur/*/src/
+lodestone/packaging/aur/*/pkg/
+lodestone/packaging/aur/*/*.tar.gz
+lodestone/packaging/aur/*/*.pkg.tar.*
 kiln/dist/
 
 # The Android project of the phone app is source, unlike the desktop app's generated files

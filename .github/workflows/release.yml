@@ -2,7 +2,7 @@
 #   Lodestone_<v>_amd64.AppImage, Lodestone_<v>_amd64.deb, lodestone-<v>-x86_64.tar.gz,
 #   lodestone-<v>.flatpak, and Lodestone_<v>_x64-setup.exe.
 # Runs when:
-#   - Pushed to `test` (not on branch creation): builds a Nightly release (<next-patch>-nightly.YYYYMMDD.RUN),
+#   - Run manually (workflow_dispatch) on the `test` branch with no tag: builds a Nightly release (<next-patch>-nightly.YYYYMMDD.RUN),
 #     publishes it as a non-draft pre-release, pushes Flatpak to the `nightly` OSTree branch, and prunes
 #     old nightlies beyond the latest 5.
 #   - A Lodestone tag is pushed (`X.Y.Z-rc.N` -> pre-release + `beta` Flatpak branch; `X.Y.Z` -> stable).
@@ -12,22 +12,20 @@ name: Release builds
 
 on:
   push:
-    branches: ['test']
     # Plug-in releases have their own workflows (kiln-release.yml, beacon-release.yml);
     # this one builds Lodestone itself, so it skips their tags.
     tags: ['*', '!kiln-v*', '!beacon-v*', '!beacon-server-v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag to build (its GitHub release must exist)
-        required: true
+        description: Tag to build. Leave empty to publish a Nightly from the `test` branch (run the workflow on `test`)
+        required: false
 
 permissions:
   contents: write
 
 jobs:
   prepare:
-    if: github.event_name != 'push' || github.ref != 'refs/heads/test' || github.event.created != true
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
@@ -36,18 +34,23 @@ jobs:
       is_nightly: ${{ steps.meta.outputs.is_nightly }}
       is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
       flatpak_branch: ${{ steps.meta.outputs.flatpak_branch }}
+      build: ${{ steps.changed.outputs.build }}
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.inputs.tag || github.sha }}
 
+      - name: Decide whether to build
+        id: changed
+        run: echo "build=true" >> "$GITHUB_OUTPUT"
+
       - name: Compute release metadata
         id: meta
         run: |
-          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/test" ]; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -z "${{ github.event.inputs.tag }}" ] && [ "${{ github.ref }}" = "refs/heads/test" ]; then
             next_patch=$(python3 -c '
           import json
-          v = json.load(open("src-tauri/tauri.conf.json"))["version"].split("-", 1)[0]
+          v = json.load(open("lodestone/src-tauri/tauri.conf.json"))["version"].split("-", 1)[0]
           maj, min_, pat = (int(x) for x in v.split("."))
           print(f"{maj}.{min_}.{pat + 1}")
           ')
@@ -59,6 +62,7 @@ jobs:
             flatpak_branch=nightly
           else
             tag="${{ github.event.inputs.tag || github.ref_name }}"
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -z "${{ github.event.inputs.tag }}" ]; then echo "Run this workflow on the test branch to publish a Nightly, or give a tag." >&2; exit 1; fi
             ver="${tag#v}"
             ref="$tag"
             if [[ "$tag" == *-nightly.* ]] || [[ "$tag" == *-nightly ]]; then
@@ -86,6 +90,7 @@ jobs:
 
   linux:
     needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     # Ubuntu 22.04: an older glibc, so the files also run on older distributions.
     runs-on: ubuntu-22.04
     env:
@@ -99,7 +104,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ env.REF }}
-          # Older tags may not have packaging/linux/lodestone.desktop yet: it's taken from main then.
+          # Older tags may not have lodestone/packaging/linux/lodestone.desktop yet: it's taken from main then.
           fetch-depth: 0
 
       - name: Patch nightly version
@@ -108,13 +113,13 @@ jobs:
           python3 - "$VERSION" <<'EOF'
           import json, pathlib, re, sys
           ver = sys.argv[1]
-          p = pathlib.Path("src-tauri/tauri.conf.json")
+          p = pathlib.Path("lodestone/src-tauri/tauri.conf.json")
           d = json.loads(p.read_text())
           d["version"] = ver
           p.write_text(json.dumps(d, indent=2) + "\n")
-          p = pathlib.Path("src-tauri/Cargo.toml")
+          p = pathlib.Path("lodestone/src-tauri/Cargo.toml")
           p.write_text(re.sub(r'^version = ".*"', f'version = "{ver}"', p.read_text(), count=1, flags=re.M))
-          p = pathlib.Path("src-tauri/Cargo.lock")
+          p = pathlib.Path("lodestone/src-tauri/Cargo.lock")
           p.write_text(re.sub(r'(name = "lodestone"\r?\nversion = )"[^"]*"', rf'\g<1>"{ver}"', p.read_text(), count=1))
           EOF
 
@@ -128,30 +133,30 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: lodestone/src-tauri
 
       - name: Tauri CLI
         run: cargo install tauri-cli --version '^2' --locked
 
       - name: Build AppImage and .deb
-        working-directory: src-tauri
+        working-directory: lodestone/src-tauri
         run: cargo tauri build --bundles appimage,deb
 
       - name: Binary tarball
         run: |
-          v=$(python3 -c 'import json;print(json.load(open("src-tauri/tauri.conf.json"))["version"])')
+          v=$(python3 -c 'import json;print(json.load(open("lodestone/src-tauri/tauri.conf.json"))["version"])')
           d=dist/lodestone-$v-x86_64
           mkdir -p "$d/icons"
-          install -m755 src-tauri/target/release/lodestone "$d/lodestone"
-          install -m644 packaging/linux/lodestone.desktop "$d/lodestone.desktop" 2>/dev/null \
-            || git show origin/main:packaging/linux/lodestone.desktop > "$d/lodestone.desktop"
-          install -m644 assets/lodestone.svg "$d/icons/lodestone.svg"
-          install -m644 src-tauri/icons/32x32.png "$d/icons/32x32.png"
-          install -m644 src-tauri/icons/128x128.png "$d/icons/128x128.png"
-          install -m644 src-tauri/icons/128x128@2x.png "$d/icons/256x256.png"
+          install -m755 lodestone/src-tauri/target/release/lodestone "$d/lodestone"
+          install -m644 lodestone/packaging/linux/lodestone.desktop "$d/lodestone.desktop" 2>/dev/null \
+            || git show origin/main:lodestone/packaging/linux/lodestone.desktop > "$d/lodestone.desktop"
+          install -m644 lodestone/assets/lodestone.svg "$d/icons/lodestone.svg"
+          install -m644 lodestone/src-tauri/icons/32x32.png "$d/icons/32x32.png"
+          install -m644 lodestone/src-tauri/icons/128x128.png "$d/icons/128x128.png"
+          install -m644 lodestone/src-tauri/icons/128x128@2x.png "$d/icons/256x256.png"
           install -m644 LICENSE "$d/LICENSE"
           tar -C dist -czf "$d.tar.gz" "lodestone-$v-x86_64"
-          cp src-tauri/target/release/bundle/appimage/*.AppImage src-tauri/target/release/bundle/deb/*.deb dist/
+          cp lodestone/src-tauri/target/release/bundle/appimage/*.AppImage lodestone/src-tauri/target/release/bundle/deb/*.deb dist/
           (cd dist && sha256sum -- *.tar.gz *.AppImage *.deb > SHA256SUMS-linux)
           ls -la dist
 
@@ -170,6 +175,7 @@ jobs:
 
   windows:
     needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     runs-on: windows-latest
     env:
       TAG: ${{ needs.prepare.outputs.tag }}
@@ -190,13 +196,13 @@ jobs:
           python - "$env:VERSION" -c @"
           import json, pathlib, re, sys
           ver = sys.argv[1]
-          p = pathlib.Path("src-tauri/tauri.conf.json")
+          p = pathlib.Path("lodestone/src-tauri/tauri.conf.json")
           d = json.loads(p.read_text())
           d["version"] = ver
           p.write_text(json.dumps(d, indent=2) + "\n")
-          p = pathlib.Path("src-tauri/Cargo.toml")
+          p = pathlib.Path("lodestone/src-tauri/Cargo.toml")
           p.write_text(re.sub(r'^version = ".*"', f'version = "{ver}"', p.read_text(), count=1, flags=re.M))
-          p = pathlib.Path("src-tauri/Cargo.lock")
+          p = pathlib.Path("lodestone/src-tauri/Cargo.lock")
           p.write_text(re.sub(r'(name = "lodestone"\r?\nversion = )"[^"]*"', rf'\g<1>"{ver}"', p.read_text(), count=1))
           "@
 
@@ -204,14 +210,14 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: lodestone/src-tauri
 
       - name: Tauri CLI
         shell: pwsh
         run: cargo install tauri-cli --version '^2' --locked
 
       - name: Build NSIS installer
-        working-directory: src-tauri
+        working-directory: lodestone/src-tauri
         shell: pwsh
         run: cargo tauri build --bundles nsis
 
@@ -219,7 +225,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item src-tauri\target\release\bundle\nsis\*.exe dist\
+          Copy-Item lodestone\src-tauri\target\release\bundle\nsis\*.exe dist\
           $sums = Get-ChildItem dist\*.exe | ForEach-Object {
             $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
             "$h  $($_.Name)"
@@ -248,6 +254,7 @@ jobs:
 
   linux-flatpak:
     needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -271,13 +278,13 @@ jobs:
           python3 - "$VERSION" <<'EOF'
           import json, pathlib, re, sys
           ver = sys.argv[1]
-          p = pathlib.Path("src-tauri/tauri.conf.json")
+          p = pathlib.Path("lodestone/src-tauri/tauri.conf.json")
           d = json.loads(p.read_text())
           d["version"] = ver
           p.write_text(json.dumps(d, indent=2) + "\n")
-          p = pathlib.Path("src-tauri/Cargo.toml")
+          p = pathlib.Path("lodestone/src-tauri/Cargo.toml")
           p.write_text(re.sub(r'^version = ".*"', f'version = "{ver}"', p.read_text(), count=1, flags=re.M))
-          p = pathlib.Path("src-tauri/Cargo.lock")
+          p = pathlib.Path("lodestone/src-tauri/Cargo.lock")
           p.write_text(re.sub(r'(name = "lodestone"\r?\nversion = )"[^"]*"', rf'\g<1>"{ver}"', p.read_text(), count=1))
           EOF
 
@@ -292,19 +299,19 @@ jobs:
             org.freedesktop.Sdk.Extension.rust-stable//26.08
 
       - name: Build Flatpak bundle and OSTree repo
-        working-directory: packaging/flatpak
+        working-directory: lodestone/packaging/flatpak
         run: |
           v=$(python3 -c 'import json;print(json.load(open("../../src-tauri/tauri.conf.json"))["version"])')
           python3 -I - io.github.daigonstar.Lodestone.yml local.yml <<'EOF'
           import re, sys
           text = open(sys.argv[1]).read()
           local = """      - type: dir
-                  path: ../..
+                  path: ../../..
                   skip:
-                    - src-tauri/target
-                    - packaging/flatpak/.flatpak-builder
-                    - packaging/flatpak/build-dir
-                    - packaging/flatpak/repo
+                    - lodestone/src-tauri/target
+                    - lodestone/packaging/flatpak/.flatpak-builder
+                    - lodestone/packaging/flatpak/build-dir
+                    - lodestone/packaging/flatpak/repo
                     - .git
           """
           text, n = re.subn(r"(# app-source-begin[^\n]*\n).*?(\s*# app-source-end)", lambda m: m.group(1) + local + m.group(2).lstrip("\n"), text, flags=re.S)
@@ -357,10 +364,10 @@ jobs:
             flatpak build-update-repo "${sign_args[@]}" --prune --prune-depth=5 --generate-static-deltas repo
           fi
 
-          mkdir -p ../../dist
+          mkdir -p ../../../dist
           flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-            repo "../../dist/lodestone-$v.flatpak" io.github.daigonstar.Lodestone "$FLATPAK_BRANCH"
-          (cd ../../dist && sha256sum -- "lodestone-$v.flatpak" > SHA256SUMS-flatpak)
+            repo "../../../dist/lodestone-$v.flatpak" io.github.daigonstar.Lodestone "$FLATPAK_BRANCH"
+          (cd ../../../dist && sha256sum -- "lodestone-$v.flatpak" > SHA256SUMS-flatpak)
 
       - name: Publish Flatpak remote to gh-pages
         if: env.FLATPAK_GPG_KEY != ''
@@ -380,11 +387,11 @@ jobs:
           fi
 
           rm -rf /tmp/gh-pages/repo
-          cp -a packaging/flatpak/repo /tmp/gh-pages/repo
-          cp assets/lodestone.svg /tmp/gh-pages/icon.svg
+          cp -a lodestone/packaging/flatpak/repo /tmp/gh-pages/repo
+          cp lodestone/assets/lodestone.svg /tmp/gh-pages/icon.svg
           touch /tmp/gh-pages/.nojekyll
 
-          if [ ! -f packaging/flatpak/lodestone.flatpakrepo.in ]; then
+          if [ ! -f lodestone/packaging/flatpak/lodestone.flatpakrepo.in ]; then
             git fetch origin main --depth=1
           fi
 
@@ -392,8 +399,8 @@ jobs:
           import subprocess, sys
           key = sys.argv[1]
           for src, dst in [
-              ("packaging/flatpak/lodestone.flatpakrepo.in", "/tmp/gh-pages/lodestone.flatpakrepo"),
-              ("packaging/flatpak/io.github.daigonstar.Lodestone.flatpakref.in", "/tmp/gh-pages/io.github.daigonstar.Lodestone.flatpakref"),
+              ("lodestone/packaging/flatpak/lodestone.flatpakrepo.in", "/tmp/gh-pages/lodestone.flatpakrepo"),
+              ("lodestone/packaging/flatpak/io.github.daigonstar.Lodestone.flatpakref.in", "/tmp/gh-pages/io.github.daigonstar.Lodestone.flatpakref"),
           ]:
               try:
                   with open(src) as f:
@@ -440,7 +447,7 @@ jobs:
 
   prune-nightlies:
     needs: [prepare, linux, windows, linux-flatpak]
-    if: needs.prepare.outputs.is_nightly == 'true' && always() && (needs.linux.result == 'success' || needs.windows.result == 'success' || needs.linux-flatpak.result == 'success')
+    if: needs.prepare.outputs.is_nightly == 'true' && needs.prepare.outputs.build == 'true' && always() && (needs.linux.result == 'success' || needs.windows.result == 'success' || needs.linux-flatpak.result == 'success')
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}

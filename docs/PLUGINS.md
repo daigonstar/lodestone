@@ -115,7 +115,7 @@ This part is how Beacon works today; see "What isn't built yet" for what a secon
 Be aware of these before you start; they are why Beacon is "the only plug-in so far":
 
 - **Lodestone only knows Beacon.** The plug-in id, its Flatpak ID, its release tag and its list of
-  permissions are written into Lodestone (`src-tauri/src/plugins.rs` and `beacon_install.rs`). A second
+  permissions are written into Lodestone (`lodestone/src-tauri/src/plugins.rs` and `beacon_install.rs`). A second
   plug-in can run with the same bridge, but Lodestone can't list, install or approve it until that code is
   made general. This is planned, with an official list of plug-ins built into Lodestone (reviewed, with
   checksums) and, separately, a way for a user to add a third-party source from their own settings. A

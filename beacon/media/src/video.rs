@@ -61,6 +61,21 @@ fn fit(size: Option<(i32, i32)>, q: Quality) -> (i32, i32) {
 const CAMERA_SIZE: (i32, i32) = (1280, 720);
 const CAMERA_BITRATE: u32 = 1_500_000;
 
+/// Camera brightness, -100 to 100 (0 = as the camera sends it). Webcams send a fairly dark picture and
+/// leave brightening to the app, so this lifts the picture with a gamma curve (which doesn't wash out
+/// the highlights). It is read for every frame, so a change shows at once, on a running camera too.
+static CAMERA_BRIGHTNESS: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(DEFAULT_CAMERA_BRIGHTNESS);
+pub const DEFAULT_CAMERA_BRIGHTNESS: i32 = 25;
+
+pub fn set_camera_brightness(v: i32) {
+    CAMERA_BRIGHTNESS.store(v.clamp(-100, 100), Ordering::Relaxed);
+}
+
+/// The gamma for a brightness: 1.0 at 0, about 1.3 at 25, 2.8 at 100, 0.35 at -100.
+fn gamma_for(brightness: i32) -> f64 {
+    2f64.powf(brightness as f64 / 66.0)
+}
+
 fn pipeline(desc: &str) -> Result<gst::Pipeline, String> {
     gst::parse::launch(desc).map_err(|e| format!("video setup failed: {e}"))?.downcast::<gst::Pipeline>().map_err(|_| "video setup failed".to_string())
 }
@@ -165,8 +180,9 @@ impl Capture {
         // Your own preview: a camera at 640x360 and 30 pictures a second (it's your own face: it should
         // look smooth); a screen share half size at 10 a second (just to check what you're sharing).
         let ((pw, ph), pfps) = if camera { ((640, 360), 30) } else { (((w / 4 * 2).max(2), (h / 4 * 2).max(2)), 10) };
+        let lift = if camera { "gamma name=lift ! " } else { "" };
         let p = pipeline(&format!(
-            "{source} ! videoconvert n-threads=4 ! videoscale n-threads=4 add-borders=true ! \
+            "{source} ! videoconvert n-threads=4 ! {lift}videoscale n-threads=4 add-borders=true ! \
              video/x-raw,width={w},height={h},pixel-aspect-ratio=1/1 ! videorate drop-only=true ! video/x-raw,framerate={fps}/1 ! tee name=t \
              t. ! queue leaky=downstream max-size-buffers=1 ! videorate drop-only=true ! video/x-raw,framerate={pfps}/1 ! videoscale ! \
              video/x-raw,width={pw},height={ph} ! jpegenc quality=75 ! appsink name=preview sync=false max-buffers=1 drop=true \
@@ -178,6 +194,19 @@ impl Capture {
             p.by_name(el).ok_or("video setup failed")?.set_property_from_str(prop, value);
         }
         let encoder = p.by_name("enc").ok_or("video setup failed")?;
+        if let Some(lift) = p.by_name("lift") {
+            let shown = std::sync::atomic::AtomicI32::new(i32::MIN);
+            if let Some(pad) = lift.static_pad("sink") {
+                let el = lift.clone();
+                pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+                    let b = CAMERA_BRIGHTNESS.load(Ordering::Relaxed);
+                    if shown.swap(b, Ordering::Relaxed) != b {
+                        el.set_property("gamma", gamma_for(b));
+                    }
+                    gst::PadProbeReturn::Ok
+                });
+            }
+        }
         let sink = p.by_name("out").and_then(|e| e.downcast::<AppSink>().ok()).ok_or("video setup failed")?;
         let preview = Arc::new(Picture::default());
         let (pv, pic) = (p.by_name("preview").and_then(|e| e.downcast::<AppSink>().ok()).ok_or("video setup failed")?, preview.clone());

@@ -28,7 +28,7 @@ jobs:
         with:
           tool: cargo-audit
       - name: Known vulnerabilities in dependencies
-        working-directory: src-tauri
+        working-directory: lodestone/src-tauri
         run: cargo audit
 
   test:
@@ -42,7 +42,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: lodestone/src-tauri
       - name: Build and test
-        working-directory: src-tauri
+        working-directory: lodestone/src-tauri
         run: cargo test --release --locked

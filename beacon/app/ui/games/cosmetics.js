@@ -1,0 +1,545 @@
+// BeaconCosmetics — Unified Hero Roster, Full Costumes, Ability Variants & Shared Shop
+// Shared across Beacon Streets, Beacon Brawl, and Beacon Bombers.
+(function () {
+  const SAVE_KEY = "beacon_bomber_save_v1";
+  // Costumes are switched off until every hero's base walk and attack videos are done (Robb, 2026-12-04).
+  // Saves keep owned/equipped costumes; they just are not shown or used while this is false.
+  const COSTUMES_ENABLED = false;
+
+  const HEROES = [
+    { id: "renji",    name: "Renji",    title: "Beacon Striker",  cost: 0,   color: "#ff8426", special: "Flame Dash",   desc: "Blazing sword dash through crowds.",   speed: 255, hp: 130, atk: 16, jump: 500, brawlSpd: 330, weight: 1.00, brawlJump: 540, bomberAbility: "Flame Dash",   bomberCd: 11, scale: 1.00 },
+    { id: "sakura",   name: "Sakura",   title: "Blossom Ronin",   cost: 0,   color: "#f472b6", special: "Sakura Wave",  desc: "Piercing petal blade shockwave.",      speed: 275, hp: 118, atk: 15, jump: 525, brawlSpd: 350, weight: 0.92, brawlJump: 560, bomberAbility: "Petal Gust",   bomberCd: 10, scale: 0.98 },
+    { id: "kuro",     name: "Kuro",     title: "Shadow Shinobi",  cost: 0,   color: "#f43f5e", special: "Shadow Wolf",  desc: "Crimson phantom fang slash.",          speed: 295, hp: 112, atk: 17, jump: 540, brawlSpd: 380, weight: 0.88, brawlJump: 575, bomberAbility: "Smoke Vanish", bomberCd: 12, scale: 0.78 },
+    { id: "volt",     name: "Volt",     title: "Cyber Valkyrie",  cost: 150, color: "#38bdf8", special: "Plasma Beam",  desc: "High-voltage piercing laser blast.",   speed: 265, hp: 125, atk: 16, jump: 515, brawlSpd: 345, weight: 0.98, brawlJump: 550, bomberAbility: "EMP Pulse",    bomberCd: 13, scale: 1.00 },
+    { id: "astrella", name: "Astrella", title: "Astral Mage",     cost: 280, color: "#c084fc", special: "Starburst",    desc: "Volley of exploding astral stars.",    speed: 250, hp: 115, atk: 18, jump: 520, brawlSpd: 320, weight: 0.90, brawlJump: 565, bomberAbility: "Star Shield",  bomberCd: 14, scale: 1.00 },
+    { id: "ignis",    name: "Ignis",    title: "Inferno Brawler", cost: 420, color: "#fbbf24", special: "Magma Surge",  desc: "Massive roaring inferno wave.",        speed: 235, hp: 150, atk: 20, jump: 485, brawlSpd: 315, weight: 1.15, brawlJump: 530, bomberAbility: "Magma Ring",   bomberCd: 13, scale: 1.05 },
+    { id: "chrono",   name: "Chrono",   title: "Time Phantom",    cost: 750, color: "#34d399", special: "Time Surge",   desc: "Blink-strike shockwave through foes.", speed: 270, hp: 126, atk: 18, jump: 515, brawlSpd: 340, weight: 0.96, brawlJump: 555, bomberAbility: "Phase Blink",  bomberCd: 15, scale: 1.00 },
+  ];
+
+  // Costume tiers & shared gameplay/ability modifiers
+  const COSTUME_TIERS = [
+    { id: "default", name: "Signature",       cost: 0,   perk: "Balanced baseline abilities",             mods: { spdMult: 1.00, hpMult: 1.00, atkMult: 1.00, specialMult: 1.00, projScale: 1.00, projSpeed: 1.00, spMult: 1.00, cdMult: 1.00 } },
+    { id: "street",  name: "Streetwear",      cost: 120, perk: "+10% Speed & faster ability cooldown",    mods: { spdMult: 1.10, hpMult: 1.00, atkMult: 1.00, specialMult: 1.00, projScale: 1.00, projSpeed: 1.08, spMult: 1.05, cdMult: 0.86 } },
+    { id: "armor",   name: "Battle Armor",    cost: 240, perk: "+15% Max HP & heavy knockback guard",     mods: { spdMult: 0.97, hpMult: 1.15, atkMult: 1.05, specialMult: 1.05, projScale: 1.05, projSpeed: 1.00, spMult: 1.00, cdMult: 1.00 } },
+    { id: "yukata",  name: "Festival Yukata", cost: 360, perk: "+25% Special Wave size & +18% SP gain",   mods: { spdMult: 1.02, hpMult: 1.00, atkMult: 1.02, specialMult: 1.08, projScale: 1.25, projSpeed: 1.05, spMult: 1.18, cdMult: 0.94 } },
+    { id: "cyber",   name: "Cyber Suit",      cost: 480, perk: "+10% Attack & +25% Projectile velocity",  mods: { spdMult: 1.04, hpMult: 1.00, atkMult: 1.10, specialMult: 1.10, projScale: 1.08, projSpeed: 1.25, spMult: 1.08, cdMult: 0.92 } },
+    { id: "legend",  name: "Legend Variant",  cost: 680, perk: "Elemental Ability Shift + 20% Special",   mods: { spdMult: 1.05, hpMult: 1.08, atkMult: 1.12, specialMult: 1.20, projScale: 1.20, projSpeed: 1.15, spMult: 1.15, cdMult: 0.90 } },
+  ];
+
+  // Per-hero costume display names, elemental FX colors, and modified Special names
+  const COSTUME_INFO = {
+    renji: {
+      street: { label: "Flame Hoodie",       fxColor: "#ff8426", special: "Street Flame Dash" },
+      armor:  { label: "Neon Samurai",       fxColor: "#ff6b1a", special: "Ember Iaido Slash" },
+      yukata: { label: "Festival Samurai",   fxColor: "#ef4444", special: "Crimson Blaze Dash" },
+      cyber:  { label: "Holo-Plasma Suit",   fxColor: "#fb923c", special: "Overdrive Plasma Dash" },
+      legend: { label: "Solar Champion",     fxColor: "#facc15", special: "Golden Phoenix Dash" },
+    },
+    sakura: {
+      street: { label: "Cyber Streetwear",   fxColor: "#f472b6", special: "Neon Petal Wave" },
+      armor:  { label: "Blossom Valkyrie",   fxColor: "#fb7185", special: "Rose-Gold Crescent" },
+      yukata: { label: "Spring Kimono",      fxColor: "#f9a8d4", special: "Sakura Storm Wave" },
+      cyber:  { label: "Mecha-Blade Suit",   fxColor: "#e879f9", special: "Laser Petal Beam" },
+      legend: { label: "Midnight Empress",   fxColor: "#c026d3", special: "Moonlit Blossom Storm" },
+    },
+    kuro: {
+      street: { label: "Shadow Techwear",    fxColor: "#f43f5e", special: "Street Fang Rush" },
+      armor:  { label: "Obsidian Oni",       fxColor: "#dc2626", special: "Oni Crimson Rend" },
+      yukata: { label: "Crimson Haori",      fxColor: "#fb7185", special: "Demon Fang Dash" },
+      cyber:  { label: "Stealth Cyber-Ops",  fxColor: "#ef4444", special: "Holo-Wolf Strike" },
+      legend: { label: "White Ghost",        fxColor: "#e2e8f0", special: "Spectral Phantom Fang" },
+    },
+    volt: {
+      street: { label: "Electric Bomber",    fxColor: "#38bdf8", special: "Spark Surge Beam" },
+      armor:  { label: "Valkyrie Paladin",   fxColor: "#60a5fa", special: "Aegis Thunder Lance" },
+      yukata: { label: "Thunder Shrine",     fxColor: "#7dd3fc", special: "Stormcloud Bolt" },
+      cyber:  { label: "Overdrive Exosuit",  fxColor: "#06b6d4", special: "Twin-Core Plasma" },
+      legend: { label: "Arctic Valkyrie",    fxColor: "#bae6fd", special: "Glacial Aurora Beam" },
+    },
+    astrella: {
+      street: { label: "Cosmic Hoodie",      fxColor: "#c084fc", special: "Galaxy Starburst" },
+      armor:  { label: "Celestial Paladin",  fxColor: "#fde047", special: "Radiant Nova Volley" },
+      yukata: { label: "Starlight Yukata",   fxColor: "#a855f7", special: "Festival Star Shower" },
+      cyber:  { label: "Holo-Astral Suit",   fxColor: "#22d3ee", special: "Digital Nova Burst" },
+      legend: { label: "Eclipse Sorceress",  fxColor: "#eab308", special: "Eclipse Meteor Storm" },
+    },
+    ignis: {
+      street: { label: "Magma Sleeveless",   fxColor: "#fbbf24", special: "Street Inferno Wave" },
+      armor:  { label: "Volcanic Titan",     fxColor: "#f97316", special: "Titan Magma Quake" },
+      yukata: { label: "Fire Demon Haori",   fxColor: "#ef4444", special: "Blazing Festival Slam" },
+      cyber:  { label: "Heavy Mech-Brawler", fxColor: "#f59e0b", special: "Hydraulic Core Surge" },
+      legend: { label: "Glacial Frost-Giant",fxColor: "#38bdf8", special: "Frostbite Ice Quake" },
+    },
+    chrono: {
+      street: { label: "Time Hacker",        fxColor: "#34d399", special: "Circuit Blink Strike" },
+      armor:  { label: "Clockwork Knight",   fxColor: "#10b981", special: "Gear-Rift Surge" },
+      yukata: { label: "Jade Hourglass",     fxColor: "#6ee7b7", special: "Jade Time Slash" },
+      cyber:  { label: "Quantum Exosuit",    fxColor: "#4ade80", special: "Quantum Glitch Blink" },
+      legend: { label: "Steampunk Time-Lord",fxColor: "#facc15", special: "Golden Chronos Rift" },
+    },
+  };
+
+  const BOMBS = [
+    { id: "beacon", name: "Classic Bomb", cost: 0,   c1: "#252942", c2: "#5fd4ff", art: true },
+    { id: "sakura", name: "Sakura Bomb", cost: 120, c1: "#f9a8d4", c2: "#fde047", art: true },
+    { id: "kunai",  name: "Samurai Bomb", cost: 170, c1: "#3f2e26", c2: "#f43f5e", art: true },
+    { id: "magma",  name: "Infernal Bomb", cost: 250, c1: "#450a0a", c2: "#ff5500", art: true },
+    { id: "cyber",  name: "Cyber Bomb",  cost: 420, c1: "#1e1b4b", c2: "#f43f5e", art: true },
+    { id: "void",   name: "Starfall Bomb", cost: 660, c1: "#09090f", c2: "#c084fc", art: true },
+  ];
+
+  // Base hero frames (1024x1024 base PNGs)
+  const BASE_FRAMES = {
+    renji: [[[6,6,156,128,72],[168,7,138,127,52],[312,6,170,128,86],[6,559,107,129,36],[119,559,107,129,36],[232,559,107,129,36],[345,559,107,129,36],[458,559,107,129,36],[571,559,107,129,36],[684,559,107,129,36],[797,559,107,129,36]],[[0,715,157,129,73],[161,715,121,129,63],[286,716,192,128,74],[482,690,194,154,76],[680,694,194,150,76],[878,715,158,129,73]],[[0,910,158,129,74],[162,846,116,193,70],[282,855,194,184,83],[480,854,197,185,77],[681,910,178,129,77],[863,910,158,129,73]],[[0,1087,162,129,75],[166,1097,237,119,150],[407,1081,176,135,118],[587,1041,238,175,81],[829,1070,249,146,82],[1082,1088,158,128,73]],[[0,1265,105,113,58],[109,1230,111,148,57],[224,1219,156,159,75],[384,1218,126,160,79],[514,1269,149,109,73],[667,1250,156,128,72]]],
+    sakura: [[[6,6,111,128,68],[123,6,154,128,70],[283,6,172,128,70],[6,556,96,129,51],[108,556,96,129,51],[210,556,96,129,51],[312,556,96,129,51],[414,556,96,129,51],[516,556,96,129,51],[618,556,96,129,51],[720,556,96,129,51]],[[0,748,112,129,69],[116,748,110,129,69],[230,748,186,129,60],[420,687,172,190,64],[596,748,169,129,125],[769,748,137,129,94]],[[0,926,111,129,68],[115,919,185,136,96],[304,922,200,133,103],[508,879,288,176,121],[800,945,113,110,63],[917,926,111,129,68]],[[0,1097,146,130,67],[150,1097,181,130,56],[335,1090,178,137,56],[517,1081,205,146,59],[726,1057,236,170,59],[966,1097,111,130,68]],[[0,1268,101,124,58],[105,1235,105,157,64],[214,1237,101,155,60],[319,1229,96,163,60],[419,1264,127,128,71],[550,1259,111,133,68]]],
+    kuro: [[[6,27,140,128,72],[152,27,149,128,81],[307,22,140,133,79],[6,691,148,129,73],[160,691,148,129,73],[314,691,148,129,73],[468,691,148,129,73],[622,691,148,129,73],[776,691,148,129,73],[930,691,148,129,73],[1084,691,148,129,73]],[[0,824,141,129,73],[145,843,140,110,71],[289,825,138,128,71],[431,824,216,129,73],[651,822,144,131,76],[799,823,141,130,73]],[[0,1026,142,129,73],[146,1046,148,109,71],[298,1012,187,143,73],[489,955,247,200,102],[740,982,216,173,89],[960,1026,141,129,72]],[[0,1206,203,135,98],[207,1184,188,157,89],[399,1212,172,129,103],[575,1157,306,184,97],[885,1164,261,177,73],[1150,1211,155,130,86]],[[0,1391,142,130,73],[146,1351,132,170,68],[282,1379,133,142,66],[419,1343,171,178,71],[594,1404,144,117,71],[742,1391,141,130,72]]],
+    volt: [[[6,12,78,128,26],[90,6,129,134,32],[225,12,135,128,25],[366,14,89,126,21],[461,14,93,126,28],[560,14,92,126,28]],[[0,166,81,135,9],[85,166,82,135,9],[171,166,122,135,8],[297,142,175,159,8],[476,166,147,135,9],[627,165,81,136,8]],[[0,365,82,136,9],[86,365,111,136,10],[201,340,86,161,12],[291,303,188,198,19],[483,309,228,192,8],[715,365,81,136,8]],[[0,503,116,136,8],[120,503,122,136,8],[246,503,191,136,8],[441,504,253,135,8],[698,504,238,135,8],[940,504,82,135,8]],[[0,672,82,136,9],[86,641,115,167,45],[205,660,139,148,43],[348,672,78,136,9],[430,673,81,135,8],[515,673,81,135,8]]],
+    astrella: [[[6,6,76,128,38],[88,6,112,128,38],[206,6,113,128,38],[325,14,124,120,40],[455,14,125,120,40],[586,14,123,120,41]],[[0,137,77,129,21],[81,137,126,129,22],[211,136,156,130,22],[371,136,172,130,21],[547,136,155,130,21],[706,136,77,130,21]],[[0,315,77,130,21],[81,306,140,139,51],[225,301,156,144,45],[385,268,240,177,81],[629,315,220,130,48],[853,315,151,130,47]],[[0,447,91,169,33],[95,450,110,166,32],[209,486,173,130,22],[386,486,143,130,22],[533,486,111,130,22],[648,486,77,130,20]],[[0,627,77,130,21],[81,618,84,139,24],[169,619,167,138,65],[340,625,87,132,26],[431,627,77,130,21],[512,625,64,132,11]]],
+    ignis: [[[12,7,94,129,47],[128,7,91,129,45],[237,7,103,129,50],[6,568,144,129,73],[156,568,144,129,73],[306,568,144,129,73],[456,568,144,129,73],[606,568,144,129,73],[756,568,144,129,73],[906,568,144,129,73],[1056,568,144,129,73]],[[0,708,131,130,66],[135,704,139,134,65],[278,701,159,137,66],[441,699,245,139,66],[690,705,133,133,66],[827,707,132,131,66]],[[0,920,131,131,66],[135,934,131,117,65],[270,860,144,191,71],[418,840,174,211,40],[596,864,129,187,63],[729,919,185,132,100]],[[0,1080,130,170,66],[134,1127,171,123,65],[309,1091,231,159,106],[544,1118,266,132,67],[814,1053,236,197,66],[1054,1119,132,131,66]],[[0,1341,129,93,64],[133,1300,129,134,64],[266,1252,175,182,80],[445,1295,94,139,41],[543,1309,225,125,111],[772,1303,131,131,66]]],
+    chrono: [[[6,6,109,128,56],[121,6,108,128,56],[235,6,108,128,56],[6,547,93,129,39],[105,547,93,129,39],[204,547,93,129,39],[303,547,93,129,39],[402,547,93,129,39],[501,547,93,129,39],[600,547,93,129,39],[699,547,93,129,39]],[[0,681,110,130,57],[114,681,137,130,87],[255,682,100,129,49],[359,681,212,130,57],[575,681,194,130,58],[773,678,111,133,57]],[[0,851,110,130,56],[114,853,133,128,72],[251,847,234,134,118],[489,813,245,168,99],[738,853,156,128,99],[898,848,120,133,68]],[[0,1021,113,195,47],[117,1021,227,195,102],[348,983,233,233,103],[585,1042,211,174,81],[800,1062,213,154,81],[1017,1086,111,130,56]],[[0,1246,114,124,63],[118,1225,113,145,62],[235,1218,105,152,57],[344,1233,110,137,59],[458,1241,109,129,58],[571,1240,111,130,57]]],
+  };
+
+  const COSTUME_FRAMES = {"astrella_armor":[[[6,9,80,128,36],[92,6,74,131,29],[172,9,81,128,37],[259,19,97,118,52],[362,19,99,118,49],[467,20,107,117,60],[580,19,104,118,60]],[[6,176,113,117,64],[125,143,117,150,50],[248,177,96,116,36]],[[6,346,156,110,50],[168,299,95,157,49]],[[6,632,222,142,68],[234,462,376,312,253],[616,657,308,117,179]]],"astrella_cyber":[[[6,6,101,128,36],[113,6,101,128,37],[220,24,133,110,18],[359,24,95,110,13],[460,22,133,112,11],[599,25,140,109,13]],[[6,173,140,104,51],[152,140,148,137,46],[306,167,203,110,49],[515,173,217,104,50]],[[6,336,180,98,53],[192,283,188,151,94],[386,292,114,142,66]],[[6,468,196,136,46],[208,440,406,164,254],[620,499,328,105,199]]],"astrella_legend":[[[6,6,94,128,39],[106,6,94,128,39],[206,28,87,106,36],[299,29,128,105,49],[433,31,127,103,63],[566,30,87,104,34]],[[6,152,114,105,37],[126,140,111,117,36],[243,152,184,105,37],[433,207,136,50,108],[575,152,141,105,37]],[[6,291,81,101,41],[93,263,198,129,93],[297,269,91,123,34]],[[6,398,173,102,96],[185,406,168,94,76]]],"astrella_street":[[[6,7,66,128,31],[78,6,65,129,31],[149,18,81,117,40],[236,18,82,117,40],[324,18,87,117,43]],[[6,141,68,111,35],[80,141,86,111,36],[172,141,74,111,41]],[[6,280,105,111,40],[117,260,128,131,63],[251,258,57,133,24]],[[6,410,211,126,65],[223,397,349,139,211],[578,437,289,99,177]]],"astrella_yukata":[[[6,6,126,128,54],[138,6,126,128,54],[270,19,130,115,45],[406,19,139,115,52],[551,19,145,115,45],[702,19,149,115,57]],[[6,153,142,118,51],[154,140,133,131,51],[293,154,192,117,51],[491,155,157,116,44]],[[6,307,167,115,43],[179,277,84,145,50]],[[6,575,168,144,46],[180,428,399,291,308],[585,617,216,102,110]]],"chrono_armor":[[[6,6,127,128,54],[139,6,124,128,54],[269,29,145,105,60],[420,25,153,109,68],[579,26,153,108,70],[738,25,154,109,42]],[[6,147,196,113,59],[208,140,303,120,162],[517,148,171,112,58]],[[6,318,178,97,95],[190,266,264,149,100],[460,327,211,88,102]],[[6,437,185,94,115],[197,421,279,110,147],[482,441,164,90,59],[652,424,203,107,108]]],"chrono_cyber":[[[6,6,129,128,55],[141,6,129,128,55],[276,6,130,128,56],[412,25,124,109,45],[542,25,139,109,48],[687,25,131,109,44]],[[6,156,235,114,56],[247,140,293,130,141],[546,156,111,114,56]],[[6,302,132,118,75],[144,276,249,144,101],[399,326,180,94,84]],[[6,455,102,104,52],[114,467,85,92,41],[205,441,235,118,109],[446,426,150,133,95],[602,445,185,114,88]]],"chrono_legend":[[[6,6,119,128,39],[131,6,118,128,38],[255,30,105,104,50],[366,31,178,103,62],[550,31,178,103,52]],[[6,148,161,109,43],[173,140,271,117,159],[450,147,161,110,44]],[[6,303,96,90,45],[108,263,303,130,128],[417,303,134,90,66]],[[6,413,93,94,45],[105,400,97,107,41],[208,412,228,95,117],[442,406,158,101,147],[606,399,216,108,114]]],"chrono_street":[[[6,6,64,128,35],[76,6,64,128,36],[146,27,119,107,49],[271,27,110,107,49],[387,27,119,107,34],[512,27,120,107,44]],[[6,159,168,106,51],[180,143,151,122,59],[337,140,212,125,92]],[[6,300,85,100,41],[97,271,231,129,126],[334,292,189,108,80]],[[6,438,164,86,72],[176,420,253,104,89],[435,406,141,118,71]]],"chrono_yukata":[[[6,6,103,128,73],[115,6,82,128,36],[203,29,119,105,48],[328,29,97,105,47],[431,28,130,106,47],[567,28,132,106,47]],[[6,158,160,105,47],[172,140,217,123,111],[395,158,100,105,49]],[[6,304,125,94,55],[137,269,197,129,89],[340,309,195,89,97]],[[6,421,133,102,48],[145,404,233,119,115],[384,406,138,117,113],[528,419,259,104,96]]],"ignis_armor":[[[6,6,111,128,59],[123,6,121,128,69],[250,26,142,108,80],[398,27,147,107,79],[551,25,137,109,71],[694,24,118,110,53]],[[6,158,150,108,54],[162,163,161,103,89],[329,140,226,126,98],[561,142,214,124,99]],[[6,322,173,85,60],[185,272,139,135,67],[330,277,96,130,54]],[[6,413,133,128,87],[145,455,206,86,115],[357,418,407,123,217]]],"ignis_cyber":[[[6,6,130,128,64],[142,6,130,128,64],[278,6,130,128,64],[414,22,127,112,61],[547,22,127,112,62],[680,20,125,114,55]],[[6,163,140,92,57],[152,163,159,92,91],[317,145,129,110,69],[452,140,160,115,51]],[[6,328,126,73,55],[138,261,150,140,76],[294,264,121,137,55]],[[6,407,138,124,81],[150,447,149,84,78],[305,413,532,118,326]]],"ignis_legend":[[[6,6,99,128,56],[111,6,96,128,52],[213,30,124,104,50],[343,30,128,104,48],[477,30,127,104,48]],[[6,192,145,71,82],[157,140,197,123,94],[360,147,190,116,86]],[[6,308,155,89,50],[167,314,67,83,37],[240,269,115,128,53],[361,272,105,125,55]],[[6,403,98,127,45],[110,435,215,95,110],[331,432,111,98,46],[448,410,326,120,158]]],"ignis_street":[[[6,6,93,128,45],[105,6,93,128,46],[204,23,113,111,59],[323,27,129,107,58],[458,28,127,106,52]],[[6,140,181,105,55],[193,140,159,105,57],[358,148,131,97,50]],[[6,251,245,261,139]],[[6,573,121,92,59],[133,532,99,133,49],[238,574,210,91,100],[454,518,99,147,48],[559,569,120,96,58],[685,540,336,125,153]]],"ignis_yukata":[[[6,6,91,128,45],[103,6,95,128,45],[204,6,86,128,42],[296,6,90,128,44],[392,6,90,128,44],[488,6,90,128,44]],[[6,141,122,124,45],[134,145,128,120,46],[268,140,166,125,52]],[[6,322,100,98,45],[112,291,115,129,43],[233,285,141,135,86],[380,271,143,149,69]],[[6,426,268,127,115],[280,462,99,91,49],[385,433,295,120,135]]],"kuro_armor":[[[6,26,169,128,98],[181,35,169,119,74],[356,26,161,128,85],[523,10,211,144,36],[740,8,214,146,35],[960,6,211,148,39]],[[6,160,251,153,102],[263,194,264,119,125],[533,185,289,128,144],[828,161,157,152,84],[991,160,195,153,72]],[[6,319,125,203,36],[137,327,131,195,92],[274,396,207,126,102]],[[6,573,182,122,11],[194,528,425,167,271],[625,556,180,139,71]]],"kuro_cyber":[[[6,35,192,128,93],[204,34,193,129,94],[403,6,225,157,37],[634,6,221,157,38],[861,6,220,157,38],[1087,6,217,157,38]],[[6,178,294,161,95],[306,179,389,160,262],[701,179,283,160,156],[990,169,172,170,90],[1168,169,172,170,91]],[[6,345,144,241,13],[156,371,140,215,122],[302,443,321,143,163]],[[6,641,197,142,34],[209,592,617,191,377],[832,620,168,163,88]]],"kuro_legend":[[[6,48,218,128,112],[230,48,219,128,113],[455,6,211,170,54],[672,6,213,170,39],[891,8,212,168,59]],[[6,211,248,143,130],[260,198,286,156,173],[552,182,201,172,80],[759,182,200,172,80]],[[6,366,169,191,56],[181,360,343,197,169],[530,397,187,160,80]],[[6,620,246,136,65],[258,563,413,193,210],[677,598,189,158,81]]],"kuro_street":[[[6,24,155,128,74],[167,24,158,128,75],[331,6,183,146,40],[520,7,202,145,30],[728,6,190,146,33]],[[6,159,226,150,80],[238,158,276,151,81],[520,159,269,150,79],[795,174,163,135,33]],[[6,315,108,198,24],[120,339,161,174,100],[287,378,217,135,111]],[[6,557,165,128,26],[177,519,370,166,220],[553,539,135,146,75]]],"kuro_yukata":[[[6,15,145,128,70],[157,23,154,120,72],[317,9,135,134,62],[458,6,173,137,10],[637,6,173,137,29],[816,6,179,137,31]],[[6,164,242,137,70],[254,167,234,134,122],[494,149,257,152,122],[757,160,288,141,138],[1051,175,226,126,40]],[[6,307,175,175,33],[187,307,194,175,128],[387,361,226,121,117]],[[6,541,159,128,67],[171,488,459,181,213],[636,534,142,135,63]]],"renji_cyber":[[[6,6,88,128,49],[100,6,88,128,48],[194,26,102,108,58],[302,25,94,109,50],[402,26,102,108,54],[510,26,104,108,57]],[[6,157,150,107,59],[162,144,299,120,54],[467,140,168,124,59],[641,159,132,105,61],[779,158,149,106,58]],[[6,270,139,129,86],[151,282,207,117,121],[364,299,154,100,79]],[[6,429,125,108,20],[137,405,304,132,165],[447,427,107,110,57]]],"renji_legend":[[[6,6,99,128,59],[111,6,100,128,59],[217,31,109,103,65],[332,32,102,102,60],[440,32,103,102,60],[549,32,111,102,66]],[[6,174,171,103,52],[183,174,193,103,87],[382,140,199,137,88],[587,175,171,102,70]],[[6,283,146,130,95],[158,296,212,117,119],[376,316,185,97,104]],[[6,423,157,123,60],[169,419,288,127,176],[463,440,165,106,58]]],"renji_armor":[[[6,6,143,128,84],[155,6,144,128,85],[305,17,125,117,52],[436,24,110,110,56],[552,24,152,110,56]],[[6,185,197,107,78],[209,141,260,151,68],[475,140,222,152,69],[703,189,196,103,53]],[[6,298,147,137,92],[159,308,226,127,136],[391,335,113,100,54]],[[6,463,224,105,71],[236,441,277,127,144],[519,456,182,112,108]]],"renji_street":[[[6,6,86,128,46],[98,6,86,128,46],[190,27,99,107,52],[295,27,98,107,51],[399,26,98,108,51]],[[6,182,184,103,52],[196,140,209,145,67],[411,144,201,141,66],[618,182,181,103,52]],[[6,299,104,130,48],[116,291,165,138,80],[287,333,95,96,44]],[[6,462,125,98,28],[137,435,308,125,141],[451,449,151,111,83]]],"renji_yukata":[[[6,8,107,128,39],[119,6,68,130,35],[193,6,72,130,39],[271,28,107,108,52],[384,28,106,108,52],[496,28,108,108,53]],[[6,193,178,111,53],[190,170,253,134,71],[449,142,205,162,77],[660,191,107,113,53],[773,191,159,113,51]],[[6,310,148,141,94],[160,315,204,136,100],[370,350,164,101,56]],[[6,484,145,100,58],[157,457,316,127,181],[479,472,148,112,51]]],"sakura_armor":[[[6,7,97,128,57],[109,7,97,128,57],[212,6,73,129,37],[291,23,116,112,64],[413,24,106,111,57],[525,23,106,112,56]],[[6,143,183,114,79],[195,141,235,116,60],[6,573,180,130,97],[625,143,124,114,65],[755,143,117,114,63]],[[192,589,177,114,87],[187,313,83,112,40],[276,263,185,162,83],[467,298,165,127,96]],[[6,445,291,116,65],[303,431,298,130,166],[607,445,315,116,66]]],"sakura_cyber":[[[6,6,133,128,50],[145,7,131,127,48],[282,14,150,120,57],[438,14,109,120,42],[553,13,161,121,61],[720,14,145,120,35]],[[6,140,182,119,55],[6,572,201,150,72],[213,553,207,169,77],[670,143,168,116,55]],[[426,619,189,103,90],[199,310,67,101,29],[272,265,203,146,84],[481,295,146,116,73]],[[6,420,232,121,116],[244,427,193,114,111],[621,565,366,157,112],[615,426,194,115,55]]],"sakura_legend":[[[6,6,107,128,35],[119,6,67,128,35],[192,19,86,115,42],[284,24,99,110,43],[389,24,108,110,50],[503,24,100,110,39]],[[6,140,152,113,42],[6,694,171,177,53],[351,140,139,113,41]],[[6,287,95,103,42],[107,259,267,131,126],[380,287,214,103,105]],[[6,396,219,129,99],[231,397,402,128,194],[639,422,108,103,51],[6,537,363,145,52]]],"sakura_street":[[[6,6,81,128,44],[93,6,82,128,44],[181,22,106,112,56],[293,23,105,111,56],[404,23,106,111,57],[516,23,100,111,43]],[[6,154,180,111,57],[192,153,258,112,57],[456,140,209,125,114],[671,153,189,112,58]],[[6,313,193,102,73],[205,271,219,144,115],[430,307,169,108,88]],[[6,565,339,137,54],[149,433,195,113,53],[350,433,200,113,118],[351,558,362,144,119],[717,433,127,113,53],[719,587,230,115,54]]],"sakura_yukata":[[[6,6,101,128,30],[113,6,98,128,28],[217,25,132,109,44],[355,26,136,108,47],[497,26,101,108,47],[604,26,135,108,46]],[[6,140,169,114,47],[6,546,202,146,76],[214,541,205,151,78],[591,140,163,114,47]],[[6,296,149,104,73],[161,260,199,140,120],[366,307,165,93,86]],[[6,416,205,113,84],[217,416,140,113,48],[425,555,293,137,49],[515,415,141,114,48],[724,576,277,116,49]]],"volt_armor":[[[6,12,82,128,33],[94,12,82,128,33],[182,6,83,134,53],[271,8,90,132,52],[367,8,94,132,51],[467,8,95,132,52]],[[6,147,192,118,46],[204,146,229,119,47],[439,146,204,119,68]],[[6,271,150,157,69],[162,294,168,134,93],[336,315,104,113,48]],[[6,442,257,126,48],[269,434,492,134,48],[767,442,321,126,48]]],"volt_cyber":[[[6,6,97,128,49],[109,6,98,128,49],[213,31,100,103,37],[319,31,103,103,38],[428,31,135,103,44],[569,31,109,103,28]],[[6,166,160,106,47],[172,140,208,132,107],[386,166,115,106,23]],[[6,278,134,146,46],[146,286,159,138,79],[311,333,105,91,48]],[[6,430,216,113,46],[228,430,452,113,46],[686,431,324,112,45]]],"volt_legend":[[[6,6,94,128,55],[106,6,94,128,55],[206,6,94,128,55],[306,21,120,113,62],[432,21,120,113,62],[558,21,120,113,50]],[[6,140,241,132,131]],[[6,278,174,155,74],[186,292,177,141,93],[369,330,122,103,67]],[[6,443,193,119,71],[205,439,509,123,72],[720,443,322,119,72]]],"volt_street":[[[6,6,95,128,51],[107,6,95,128,50],[208,7,89,127,46],[303,7,89,127,46],[398,7,89,127,47]],[[6,151,146,115,47],[158,151,178,115,48],[342,157,104,109,47],[452,140,58,126,19]],[[6,272,112,135,51],[124,280,142,127,71],[272,314,89,93,46]],[[6,413,287,115,50],[299,413,122,115,49],[427,464,279,64,160],[712,413,123,115,49],[841,475,147,53,95]]],"volt_yukata":[[[6,7,113,128,56],[125,6,91,129,56],[222,24,136,111,40],[364,24,88,111,37],[458,24,150,111,39],[614,24,162,111,47]],[[6,141,206,106,44],[218,141,209,106,44],[433,151,88,96,36],[527,141,203,106,44]],[[6,253,143,145,79],[155,263,212,135,105],[373,298,112,100,52]],[[6,404,287,114,46],[299,404,425,114,46],[730,405,288,113,47]]]};
+  // Idle poses at the start of frame row 0; the rest of row 0 is the walk cycle.
+  // Floaters: which idle poses to cycle (the base sheets' first pose is weaponless, so it is skipped and the weapon never pops in and out)
+  const HOVER_HEROES = new Map([["astrella", [1, 2]], ["volt", [1, 2]]]);
+  const IDLE_N = {"astrella":3,"astrella_armor":3,"astrella_cyber":2,"astrella_legend":2,"astrella_street":2,"astrella_yukata":2,"chrono":3,"chrono_armor":2,"chrono_cyber":3,"chrono_legend":2,"chrono_street":2,"chrono_yukata":2,"ignis":3,"ignis_armor":2,"ignis_cyber":3,"ignis_legend":2,"ignis_street":2,"ignis_yukata":2,"kuro":3,"kuro_armor":3,"kuro_cyber":2,"kuro_legend":2,"kuro_street":2,"kuro_yukata":3,"renji":3,"renji_armor":2,"renji_cyber":2,"renji_legend":2,"renji_street":2,"renji_yukata":3,"sakura":3,"sakura_armor":3,"sakura_cyber":3,"sakura_legend":3,"sakura_street":2,"sakura_yukata":2,"volt":3,"volt_armor":3,"volt_cyber":2,"volt_legend":3,"volt_street":2,"volt_yukata":2};
+
+  const IMG_CACHE = {};
+  const PORTRAIT_CACHE = {};
+
+  function heroDef(id) { return HEROES.find((h) => h.id === id) || HEROES[0]; }
+  function tierDef(cid) { return COSTUME_TIERS.find((t) => t.id === cid) || COSTUME_TIERS[0]; }
+
+  function loadSave() {
+    try {
+      const d = JSON.parse(localStorage.getItem(SAVE_KEY) || "{}");
+      const unlocked = Array.isArray(d.unlocked) && d.unlocked.length ? d.unlocked : ["renji", "sakura", "kuro"];
+      const ownedCostumes = Array.isArray(d.ownedCostumes) ? d.ownedCostumes : [];
+      const equippedCostumes = (d.equippedCostumes && typeof d.equippedCostumes === "object") ? d.equippedCostumes : {};
+      const ownedBombs = Array.isArray(d.ownedBombs) && d.ownedBombs.length ? d.ownedBombs : ["beacon"];
+      return {
+        ...d,
+        beacons: Number(d.beacons || 0),
+        unlocked,
+        ownedCostumes,
+        equippedCostumes,
+        ownedBombs,
+        bomb: d.bomb || "beacon",
+        selectedHero: unlocked.includes(d.selectedHero) ? d.selectedHero : (unlocked.includes(d.brawlChar) ? d.brawlChar : "renji"),
+      };
+    } catch {
+      return { beacons: 0, unlocked: ["renji", "sakura", "kuro"], ownedCostumes: [], equippedCostumes: {}, ownedBombs: ["beacon"], bomb: "beacon", selectedHero: "renji" };
+    }
+  }
+
+  function saveState(s) {
+    try {
+      const cur = JSON.parse(localStorage.getItem(SAVE_KEY) || "{}");
+      localStorage.setItem(SAVE_KEY, JSON.stringify({
+        ...cur, ...s,
+        brawlChar: s.selectedHero || cur.brawlChar || "renji",
+        streetsChar: s.selectedHero || cur.streetsChar || "renji",
+        charId: s.selectedHero || cur.charId || "renji",
+        skin: COSTUMES_ENABLED ? ((s.equippedCostumes && s.equippedCostumes[s.selectedHero]) || cur.skin || "default") : "default",
+      }));
+    } catch {}
+  }
+
+  function getEquippedCostume(heroId) {
+    const s = loadSave();
+    if (!COSTUMES_ENABLED) return "default";
+    return (s.equippedCostumes && s.equippedCostumes[heroId]) || "default";
+  }
+
+  function costumeKey(heroId, costumeId) {
+    return (!costumeId || costumeId === "default") ? heroId : `${heroId}_${costumeId}`;
+  }
+
+  function getSprite(heroId, costumeId) {
+    const h = heroDef(heroId);
+    const cid = COSTUMES_ENABLED ? (costumeId || getEquippedCostume(h.id)) : "default";
+    const key = costumeKey(h.id, cid);
+    const hasCustom = cid !== "default" && !!COSTUME_FRAMES[key];
+    const finalKey = hasCustom ? key : h.id;
+    if (!IMG_CACHE[finalKey]) {
+      const im = new Image();
+      im.src = `/sprites/${finalKey}.png`;
+      IMG_CACHE[finalKey] = im;
+    }
+    const tier = tierDef(hasCustom ? cid : "default");
+    const info = (hasCustom && COSTUME_INFO[h.id]?.[cid]) || null;
+    return {
+      img: IMG_CACHE[finalKey],
+      frames: hasCustom ? COSTUME_FRAMES[finalKey] : BASE_FRAMES[h.id],
+      idleN: IDLE_N[finalKey] || 1,
+      hover: HOVER_HEROES.has(h.id) ? (hasCustom ? true : HOVER_HEROES.get(h.id)) : false,   // floats a little above the ground (Astrella, Volt)
+      costumeId: hasCustom ? cid : "default",
+      label: info ? info.label : "Signature",
+      fxColor: info ? info.fxColor : h.color,
+      specialName: info ? info.special : h.special,
+      mods: tier.mods,
+      scale: h.scale || 1.0,
+    };
+  }
+
+  function getPortrait(heroId) {
+    const id = heroDef(heroId).id;
+    if (!PORTRAIT_CACHE[id]) {
+      const im = new Image();
+      im.src = `/portraits/${id}.png`;
+      PORTRAIT_CACHE[id] = im;
+    }
+    return PORTRAIT_CACHE[id];
+  }
+
+  // ---- Redesigned 32-Bit Arcade Showcase Shop Modal ----
+  let modalEl = null;
+  let shopTab = COSTUMES_ENABLED ? "costumes" : "heroes"; // costumes | heroes | bombs
+  let shopHero = "renji";
+  let shopCostume = "default";
+  let previewAnim = "idle"; // idle | walk | light | heavy | special
+  let shopRaf = null;
+
+  function closeShop() {
+    if (shopRaf) { cancelAnimationFrame(shopRaf); shopRaf = null; }
+    if (modalEl) { modalEl.remove(); modalEl = null; }
+  }
+
+  function drawThumbCanvases() {
+    if (!modalEl) return;
+    modalEl.querySelectorAll("canvas[data-prev-hero]").forEach((cv) => {
+      const sp = getSprite(cv.dataset.prevHero, cv.dataset.prevCostume);
+      const draw = () => {
+        const c = cv.getContext("2d");
+        c.clearRect(0, 0, cv.width, cv.height);
+        const f = sp.frames?.[0]?.[0];
+        if (!f || !sp.img.complete || !sp.img.naturalWidth) return;
+        const [sx, sy, sw, sh] = f;
+        const scale = Math.min((cv.width - 8) / sw, (cv.height - 8) / sh);
+        const dw = sw * scale, dh = sh * scale;
+        c.drawImage(sp.img, sx, sy, sw, sh, (cv.width - dw) / 2, (cv.height - dh) / 2, dw, dh);
+      };
+      if (sp.img.complete && sp.img.naturalWidth) draw();
+      else sp.img.addEventListener("load", draw, { once: true });
+    });
+  }
+
+  function startSpotlightLoop() {
+    if (shopRaf) cancelAnimationFrame(shopRaf);
+    const tick = (now) => {
+      if (!modalEl) return;
+      const cv = modalEl.querySelector("#bc-stage-cv");
+      if (cv) {
+        const c = cv.getContext("2d");
+        const W = cv.width, H = cv.height;
+        c.clearRect(0, 0, W, H);
+        const sp = getSprite(shopHero, shopCostume);
+        const fx = sp.fxColor || "#38bdf8";
+
+        // Glowing arcade pedestal
+        const bg = c.createRadialGradient(W / 2, H * 0.62, 12, W / 2, H * 0.62, W * 0.52);
+        bg.addColorStop(0, fx + "33");
+        bg.addColorStop(1, "rgba(8, 12, 24, 0)");
+        c.fillStyle = bg;
+        c.fillRect(0, 0, W, H);
+
+        c.fillStyle = "rgba(0,0,0,0.52)";
+        c.beginPath(); c.ellipse(W / 2, H - 24, 62, 14, 0, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = fx;
+        c.lineWidth = 2;
+        c.beginPath(); c.ellipse(W / 2, H - 24, 66, 16, 0, 0, Math.PI * 2); c.stroke();
+
+        // Pick animated frame based on previewAnim
+        if (sp.img?.complete && sp.img.naturalWidth && sp.frames?.[0]?.length) {
+          let row = sp.frames[0];
+          let f = row[0];
+          const idleN = sp.idleN || 1;
+          if (previewAnim === "idle") {
+            f = row[Math.floor(now / 320) % idleN];
+          } else if (previewAnim === "walk" && sp.hover) {
+            f = Array.isArray(sp.hover) ? row[sp.hover[Math.floor(now / 200) % sp.hover.length]] : row[Math.floor(now / 200) % idleN];
+          } else if (previewAnim === "walk") {
+            const wFrames = row.slice(idleN);
+            const seq = wFrames.length === 3 ? [0, 1, 2, 1] : wFrames.map((_, i) => i);
+            f = wFrames[seq[Math.floor(now / 110) % seq.length]] || row[0];
+          } else {
+            const rIdx = previewAnim === "light" ? 1 : previewAnim === "heavy" ? 2 : 3;
+            row = (sp.frames[rIdx] && sp.frames[rIdx].length) ? sp.frames[rIdx] : sp.frames[0];
+            f = row[Math.floor(now / 145) % row.length];
+          }
+          if (f) {
+            const [sx, sy, sw, sh, ax] = f;
+            const baseH = sp.frames[0][0][3] || sh;
+            const targetH = Math.min(148 * (sp.scale || 1), H - 46);
+            const scale = Math.min(targetH / baseH, (W - 24) / sw);
+            const dw = sw * scale, dh = sh * scale;
+            const anchor = (ax != null ? ax : sw * 0.5) * scale;
+            const br = previewAnim === "idle" ? 1 + Math.sin(now / 260) * 0.025 : 1;
+            const dhB = dh * br, dwB = dw * (2 - br);
+            const walkPhase = now / 95;
+            const walkBob = sp.hover ? 12 + Math.sin(now / 260) * 5 : (previewAnim === "walk" ? Math.abs(Math.sin(walkPhase)) * 3 : 0);
+            c.save();
+            c.translate(W / 2, H - 26 - walkBob);
+            {
+              c.drawImage(sp.img, sx, sy, sw, sh, -anchor * (2 - br), -dhB, dwB, dhB);
+            }
+            c.restore();
+          }
+        }
+      }
+      shopRaf = requestAnimationFrame(tick);
+    };
+    shopRaf = requestAnimationFrame(tick);
+  }
+
+  function renderShop(onChange) {
+    if (!modalEl) return;
+    const s = loadSave();
+    if (!HEROES.some((h) => h.id === shopHero)) shopHero = s.selectedHero || "renji";
+    const h = heroDef(shopHero);
+    const eq = (s.equippedCostumes && s.equippedCostumes[shopHero]) || "default";
+    if (!COSTUME_TIERS.some((t) => t.id === shopCostume)) shopCostume = eq;
+
+    const tier = tierDef(shopCostume);
+    const cInfo = COSTUME_INFO[shopHero]?.[shopCostume];
+    const cLabel = cInfo ? cInfo.label : tier.name;
+    const cSpec = cInfo ? cInfo.special : h.special;
+    const cKey = `${shopHero}_${shopCostume}`;
+    const heroOwned = s.unlocked.includes(shopHero);
+    const costumeOwned = shopCostume === "default" || s.ownedCostumes.includes(cKey);
+    const costumeEquipped = eq === shopCostume;
+    const mods = tier.mods;
+
+    const statBar = (lbl, pct, cls) => `
+      <div class="bc-stat">
+        <span>${lbl}</span>
+        <div class="bc-bar"><div class="bc-bar-fill ${cls}" data-pct="${pct}"></div></div>
+      </div>`;
+
+    let ctaHtml = "";
+    if (!heroOwned) {
+      ctaHtml = `<button type="button" class="primary bc-cta" id="bc-cta-hero">Unlock ${h.name} · ✦ ${h.cost}</button>`;
+    } else if (costumeEquipped) {
+      ctaHtml = `<button type="button" class="ghost bc-cta" disabled>✓ Equipped on ${h.name}</button>`;
+    } else if (costumeOwned) {
+      ctaHtml = `<button type="button" class="primary bc-cta" id="bc-cta-equip">Equip ${cLabel}</button>`;
+    } else {
+      ctaHtml = `<button type="button" class="primary bc-cta" id="bc-cta-buy">Unlock ${cLabel} · ✦ ${tier.cost}</button>`;
+    }
+
+    let rightPanel = "";
+    if (shopTab === "costumes") {
+      rightPanel = `
+        <div class="bc-hero-rail">
+          ${HEROES.map((ch) => {
+            const owned = s.unlocked.includes(ch.id);
+            const active = shopHero === ch.id;
+            return `<button type="button" class="bc-hero-btn ${active ? "sel" : ""} ${owned ? "" : "locked"}" data-shop-hero="${ch.id}" title="${ch.name}">
+              <img src="/portraits/${ch.id}.png" alt="${ch.name}">
+              <span>${ch.name}</span>
+            </button>`;
+          }).join("")}
+        </div>
+        <div class="bc-costume-grid">
+          ${COSTUME_TIERS.map((t) => {
+            const key = `${shopHero}_${t.id}`;
+            const owned = t.id === "default" || s.ownedCostumes.includes(key);
+            const equipped = eq === t.id;
+            const selected = shopCostume === t.id;
+            const info = COSTUME_INFO[shopHero]?.[t.id];
+            const label = info ? info.label : t.name;
+            return `<button type="button" class="bc-card bc-tier-${t.id} ${selected ? "sel" : ""} ${owned ? "" : "locked"}" data-preview-costume="${t.id}">
+              <canvas width="78" height="78" data-prev-hero="${shopHero}" data-prev-costume="${t.id}"></canvas>
+              <b>${label}</b>
+              <span class="bc-tag">${equipped ? "✓ Equipped" : (owned ? "Owned" : `✦ ${t.cost}`)}</span>
+            </button>`;
+          }).join("")}
+        </div>`;
+    } else if (shopTab === "heroes") {
+      rightPanel = `
+        <div class="bc-costume-grid">${HEROES.map((ch) => {
+          const owned = s.unlocked.includes(ch.id);
+          const sel = s.selectedHero === ch.id;
+          return `<button type="button" class="bc-card ${sel ? "sel" : ""} ${owned ? "" : "locked"}" data-buy-hero="${ch.id}">
+            <img src="/portraits/${ch.id}.png" alt="${ch.name}">
+            <b>${ch.name}</b>
+            <small class="muted">${ch.title}</small>
+            <span class="bc-tag">${owned ? (sel ? "✓ Active" : "Select") : `🔒 ✦ ${ch.cost}`}</span>
+          </button>`;
+        }).join("")}</div>`;
+    } else {
+      rightPanel = `
+        <div class="bc-costume-grid">${BOMBS.map((bm) => {
+          const owned = bm.cost === 0 || s.ownedBombs.includes(bm.id);
+          const equipped = s.bomb === bm.id;
+          return `<button type="button" class="bc-card ${equipped ? "sel" : ""} ${owned ? "" : "locked"}" data-buy-bomb="${bm.id}">
+            <span class="bc-bomb-ic ${bm.art ? `bomb-art bomb-art-${bm.id}` : ""}">${bm.art ? "" : "💣"}</span>
+            <b>${bm.name}</b>
+            <span class="bc-tag">${equipped ? "✓ Equipped" : (owned ? "Equip" : `✦ ${bm.cost}`)}</span>
+          </button>`;
+        }).join("")}</div>`;
+    }
+
+    modalEl.innerHTML = `
+      <div class="bi-dialog bc-showcase">
+        <div class="bi-head">
+          <div class="bc-title-wrap">
+            <h3>✦ Beacon Armory &amp; Shop</h3>
+            <span class="bc-wallet">✦ ${s.beacons} Beacons</span>
+          </div>
+          <div class="bc-tabs">
+            ${COSTUMES_ENABLED ? `<button type="button" class="${shopTab === "costumes" ? "primary" : "ghost"}" data-bc-tab="costumes">👘 Costumes</button>` : ""}
+            <button type="button" class="${shopTab === "heroes" ? "primary" : "ghost"}" data-bc-tab="heroes">⚔️ Heroes</button>
+            <button type="button" class="${shopTab === "bombs" ? "primary" : "ghost"}" data-bc-tab="bombs">💣 Bombs</button>
+            <button type="button" class="ghost" id="bc-close">✕</button>
+          </div>
+        </div>
+        <div class="bc-body">
+          <div class="bc-stage-col">
+            <div class="bc-stage-box">
+              <span class="bc-tier-pill bc-tier-${shopCostume}">${tier.name}</span>
+              <canvas id="bc-stage-cv" width="240" height="210"></canvas>
+              <div class="bc-anim-bar">
+                ${["idle", "walk", "light", "heavy", "special"].map((a) =>
+                  `<button type="button" class="bc-anim-btn ${previewAnim === a ? "on" : ""}" data-anim="${a}">${a[0].toUpperCase() + a.slice(1)}</button>`
+                ).join("")}
+              </div>
+            </div>
+            <div class="bc-info-box">
+              <div class="bc-info-head">
+                <b>${h.name}</b>
+                <span class="muted">· ${cLabel}</span>
+              </div>
+              <div class="bc-spec-line">⚡ <b>${cSpec}</b></div>
+              <div class="bc-perk">${tier.perk}</div>
+              <div class="bc-stats">
+                ${statBar("HP", Math.round((h.hp * mods.hpMult) / 1.8), "hp")}
+                ${statBar("ATK", Math.round((h.atk * mods.atkMult) * 4.2), "atk")}
+                ${statBar("SPD", Math.round((h.speed * mods.spdMult) / 3.4), "spd")}
+                ${statBar("SPC", Math.round(mods.specialMult * 75), "spc")}
+              </div>
+              ${ctaHtml}
+            </div>
+          </div>
+          <div class="bc-right-col">
+            ${rightPanel}
+          </div>
+        </div>
+      </div>`;
+
+    // Apply stat bar widths via JS (CSP-safe: uses CSS custom property or width on element? Wait: element.style.width is fine in browsers unless strict-dynamic, let's set width via canvas/class or style)
+    modalEl.querySelectorAll(".bc-bar-fill[data-pct]").forEach((el) => {
+      const p = Math.max(15, Math.min(100, Number(el.dataset.pct || 50)));
+      el.classList.add(`bc-w-${Math.round(p / 5) * 5}`);
+    });
+
+    modalEl.querySelector("#bc-close").onclick = () => { closeShop(); onChange?.(); };
+    modalEl.querySelectorAll("[data-bc-tab]").forEach((b) => {
+      b.onclick = () => { shopTab = b.dataset.bcTab; renderShop(onChange); };
+    });
+    modalEl.querySelectorAll("[data-anim]").forEach((b) => {
+      b.onclick = () => { previewAnim = b.dataset.anim; renderShop(onChange); };
+    });
+    modalEl.querySelectorAll("[data-shop-hero]").forEach((b) => {
+      b.onclick = () => {
+        shopHero = b.dataset.shopHero;
+        shopCostume = (s.equippedCostumes && s.equippedCostumes[shopHero]) || "default";
+        renderShop(onChange);
+      };
+    });
+    modalEl.querySelectorAll("[data-preview-costume]").forEach((b) => {
+      b.onclick = () => { shopCostume = b.dataset.previewCostume; renderShop(onChange); };
+    });
+
+    const ctaHero = modalEl.querySelector("#bc-cta-hero");
+    if (ctaHero) ctaHero.onclick = () => {
+      if (s.beacons >= h.cost) {
+        s.beacons -= h.cost; s.unlocked.push(h.id); s.selectedHero = h.id;
+        saveState(s); window.BeaconSfx?.play("win"); renderShop(onChange); onChange?.();
+      }
+    };
+    const ctaEquip = modalEl.querySelector("#bc-cta-equip");
+    if (ctaEquip) ctaEquip.onclick = () => {
+      s.selectedHero = shopHero;
+      s.equippedCostumes[shopHero] = shopCostume;
+      saveState(s); window.BeaconSfx?.play("pickup"); renderShop(onChange); onChange?.();
+    };
+    const ctaBuy = modalEl.querySelector("#bc-cta-buy");
+    if (ctaBuy) ctaBuy.onclick = () => {
+      if (s.beacons >= tier.cost) {
+        s.beacons -= tier.cost; s.ownedCostumes.push(cKey);
+        s.selectedHero = shopHero; s.equippedCostumes[shopHero] = shopCostume;
+        saveState(s); window.BeaconSfx?.play("win"); renderShop(onChange); onChange?.();
+      }
+    };
+
+    modalEl.querySelectorAll("[data-buy-hero]").forEach((b) => {
+      b.onclick = () => {
+        const ch = heroDef(b.dataset.buyHero);
+        shopHero = ch.id;
+        shopCostume = (s.equippedCostumes && s.equippedCostumes[ch.id]) || "default";
+        if (s.unlocked.includes(ch.id)) {
+          s.selectedHero = ch.id; saveState(s); renderShop(onChange); onChange?.();
+        } else if (s.beacons >= ch.cost) {
+          s.beacons -= ch.cost; s.unlocked.push(ch.id); s.selectedHero = ch.id;
+          saveState(s); window.BeaconSfx?.play("win"); renderShop(onChange); onChange?.();
+        } else {
+          renderShop(onChange);
+        }
+      };
+    });
+    modalEl.querySelectorAll("[data-buy-bomb]").forEach((b) => {
+      b.onclick = () => {
+        const bm = BOMBS.find((x) => x.id === b.dataset.buyBomb);
+        if (!bm) return;
+        if (bm.cost === 0 || s.ownedBombs.includes(bm.id)) {
+          s.bomb = bm.id; saveState(s); renderShop(onChange); onChange?.();
+        } else if (s.beacons >= bm.cost) {
+          s.beacons -= bm.cost; s.ownedBombs.push(bm.id); s.bomb = bm.id;
+          saveState(s); window.BeaconSfx?.play("pickup"); renderShop(onChange); onChange?.();
+        }
+      };
+    });
+
+    drawThumbCanvases();
+    startSpotlightLoop();
+  }
+
+  function openShop(opts, onChange) {
+    closeShop();
+    if (typeof opts === "function") { onChange = opts; opts = {}; }
+    if (opts?.tab) shopTab = opts.tab;
+    if (!COSTUMES_ENABLED && shopTab === "costumes") shopTab = "heroes";
+    const s = loadSave();
+    shopHero = opts?.hero || s.selectedHero || "renji";
+    shopCostume = (s.equippedCostumes && s.equippedCostumes[shopHero]) || "default";
+    previewAnim = "idle";
+    modalEl = document.createElement("div");
+    modalEl.className = "bi-backdrop";
+    modalEl.addEventListener("click", (e) => { if (e.target === modalEl) { closeShop(); onChange?.(); } });
+    document.body.appendChild(modalEl);
+    renderShop(onChange);
+  }
+
+  // Nightly builds (testing): every hero, bomb and costume is unlocked. Normal builds are untouched.
+  function unlockAllForNightly() {
+    if (!window.BeaconNightly) return;
+    try {
+      const d = JSON.parse(localStorage.getItem(SAVE_KEY) || "{}");
+      const heroes = HEROES.map((h) => h.id);
+      d.unlocked = heroes; d.unlockedBrawl = heroes; d.unlockedChars = heroes;
+      d.ownedBombs = BOMBS.map((b) => b.id);
+      d.ownedCostumes = heroes.flatMap((h) => COSTUME_TIERS.filter((t) => t.id !== "default").map((t) => `${h}_${t.id}`));
+      localStorage.setItem(SAVE_KEY, JSON.stringify(d));
+    } catch {}
+  }
+  window.addEventListener("beacon-store-ready", unlockAllForNightly);
+  unlockAllForNightly();
+
+  window.BeaconCosmetics = {
+    HEROES, COSTUME_TIERS, COSTUME_INFO, BOMBS, COSTUMES_ENABLED,
+    heroDef, tierDef, loadSave, saveState, getEquippedCostume, getSprite, getPortrait,
+    openShop, closeShop, isOpen: () => !!modalEl,
+  };
+})();

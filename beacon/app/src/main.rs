@@ -9,6 +9,7 @@
 // No console window on Windows.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod pad;
 mod bridge;
 mod local;
 mod servers;
@@ -36,6 +37,8 @@ pub struct App {
     pub identity: std::sync::Mutex<Option<(lodestone_beacon_client::identity::Identity, String)>>,
     /// The key for a pairing in progress, by server: it travels in the QR code, never through a server.
     pub pair_keys: std::sync::Mutex<std::collections::HashMap<String, [u8; 32]>>,
+    /// Controllers read natively, for pages whose web view can't see any (see pad.rs).
+    pub pads: pad::Pads,
 }
 
 pub type Shared = Arc<App>;
@@ -91,6 +94,12 @@ fn main() {
     event_loop.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
         if let Event::WindowEvent { event: WindowEvent::CloseRequested, .. } = event {
+            // Leave the voice call before the program ends (give it a few seconds at most).
+            QUIT.notify_one();
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(4);
+            while !LEFT.load(std::sync::atomic::Ordering::Relaxed) && std::time::Instant::now() < until {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
             *flow = ControlFlow::Exit;
         }
     });
@@ -113,6 +122,7 @@ async fn run(ready: Option<std::sync::mpsc::Sender<String>>) {
         mentions: Default::default(),
         identity: std::sync::Mutex::new(lodestone_beacon_client::identity::Identity::load(&data_dir().join("identity.json"))),
         pair_keys: Default::default(),
+        pads: pad::start(),
         bridge: bridge::Bridge::default(),
         token: token.clone(),
         authority: format!("127.0.0.1:{port}"),
@@ -137,5 +147,37 @@ async fn run(ready: Option<std::sync::mpsc::Sender<String>>) {
         r = server => { if let Err(e) = r { eprintln!("beacon: server stopped: {e}"); } }
         // Lodestone closed the bridge: it's quitting, so we do too.
         _ = app.bridge.closed() => {}
+        // The window was closed, or the system asked Beacon to stop (Ctrl+C, logout, shutdown).
+        _ = QUIT.notified() => {}
+        _ = stop_signal() => {}
+    }
+    // Leaving for good: leave the voice call first, so nobody is left looking at a ghost of you. (If
+    // Beacon is killed or crashes, the server drops the call connection when it stops answering.)
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(3), voice::leave(&app)).await;
+    LEFT.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Asked to quit (the Windows window was closed).
+static QUIT: tokio::sync::Notify = tokio::sync::Notify::const_new();
+/// Beacon has left its call and can exit.
+static LEFT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Resolves when the system asks Beacon to stop.
+async fn stop_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        match (signal(SignalKind::terminate()), signal(SignalKind::hangup())) {
+            (Ok(mut term), Ok(mut hup)) => tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = term.recv() => {}
+                _ = hup.recv() => {}
+            },
+            _ => { let _ = tokio::signal::ctrl_c().await; }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
     }
 }

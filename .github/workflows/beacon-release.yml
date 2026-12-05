@@ -1,5 +1,5 @@
 # Builds Lodestone Beacon for Linux (Flatpak bundle) and Windows (zip with GStreamer DLLs + NSIS installer):
-#   - Pushed to `test` (not on branch creation): builds a Nightly release (`beacon-v<next-patch>-nightly.YYYYMMDD.RUN`)
+#   - Run manually (workflow_dispatch) on the `test` branch with no tag: builds a Nightly release (`beacon-v<next-patch>-nightly.YYYYMMDD.RUN`)
 #     as a non-draft pre-release and prunes old nightlies beyond the latest 5.
 #   - Tag `beacon-vX.Y.Z-rc.N`: builds and publishes a non-draft pre-release.
 #   - Tag `beacon-vX.Y.Z`: builds and creates a `--draft` release for final review.
@@ -7,20 +7,18 @@ name: Beacon release
 
 on:
   push:
-    branches: ['test']
     tags: ['beacon-v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag to build (e.g. beacon-v0.2.3 or beacon-v0.2.3-rc.1)
-        required: true
+        description: Tag to build. Leave empty to publish a Nightly from the `test` branch (run the workflow on `test`)
+        required: false
 
 permissions:
   contents: write
 
 jobs:
   prepare:
-    if: github.event_name != 'push' || github.ref != 'refs/heads/test' || github.event.created != true
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
@@ -28,15 +26,20 @@ jobs:
       ref: ${{ steps.meta.outputs.ref }}
       is_nightly: ${{ steps.meta.outputs.is_nightly }}
       is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      build: ${{ steps.changed.outputs.build }}
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.inputs.tag || github.sha }}
 
+      - name: Decide whether to build
+        id: changed
+        run: echo "build=true" >> "$GITHUB_OUTPUT"
+
       - name: Compute release metadata
         id: meta
         run: |
-          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/test" ]; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -z "${{ github.event.inputs.tag }}" ] && [ "${{ github.ref }}" = "refs/heads/test" ]; then
             next_patch=$(python3 -c '
           import re
           txt = open("beacon/app/Cargo.toml").read()
@@ -52,6 +55,7 @@ jobs:
             is_prerelease=true
           else
             tag="${{ github.event.inputs.tag || github.ref_name }}"
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -z "${{ github.event.inputs.tag }}" ]; then echo "Run this workflow on the test branch to publish a Nightly, or give a tag." >&2; exit 1; fi
             ver="${tag#beacon-v}"
             ref="$tag"
             if [[ "$tag" == *-nightly.* ]] || [[ "$tag" == *-nightly ]]; then
@@ -75,6 +79,7 @@ jobs:
 
   linux-flatpak:
     needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -119,7 +124,7 @@ jobs:
       - name: Build Flatpak bundle
         working-directory: beacon/flatpak
         run: |
-          python3 -I ../../packaging/flatpak/cargo-sources.py ../Cargo.lock cargo-sources.json
+          python3 -I ../../lodestone/packaging/flatpak/cargo-sources.py ../Cargo.lock cargo-sources.json
           flatpak-builder --user --force-clean --repo=repo build-dir io.github.daigonstar.Lodestone.Beacon.yml
           mkdir -p ../../dist/beacon-artifacts
           flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
@@ -133,6 +138,7 @@ jobs:
 
   windows-zip:
     needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     runs-on: windows-latest
     timeout-minutes: 25
     env:
@@ -246,7 +252,7 @@ jobs:
           if (-not (Test-Path $makensis)) { Write-Error "makensis.exe not found"; exit 1 }
           $setup = (Resolve-Path "dist\beacon-artifacts").Path + "\lodestone-beacon-$ver-windows-x86_64-setup.exe"
           $srcAbs = (Resolve-Path $out).Path
-          $icoAbs = (Resolve-Path "src-tauri\icons\icon.ico").Path
+          $icoAbs = (Resolve-Path "lodestone\src-tauri\icons\icon.ico").Path
           & $makensis "/DVERSION=$ver" "/DSRC_DIR=$srcAbs" "/DOUT_FILE=$setup" "/DICON_FILE=$icoAbs" "beacon\packaging\windows\beacon.nsi"
           if ($LASTEXITCODE -ne 0) { Write-Error "makensis failed"; exit $LASTEXITCODE }
 

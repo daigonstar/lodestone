@@ -1,0 +1,1798 @@
+// Beacon Streets — 32-bit 4-Stage Scrolling Beat 'Em Up for Beacon Calls.
+// Rooftop -> Volcano -> Military Base -> Secret Lab, starring the 7 Beacon heroes.
+(function () {
+  const W = 960;
+  const H = 540;
+  const Z_MIN = 340;
+  const Z_MAX = 508;
+  const STAGE_LEN = 3200;
+  const SAVE_KEY = "beacon_bomber_save_v1";
+
+  // Shared 7 Beacon Heroes (same roster, sprites, portraits, and Beacons currency as Beacon Brawl/Bombers)
+  const CHARACTERS = [
+    { id: "renji",    name: "Renji",    title: "Beacon Striker",  cost: 0,   color: "#ff8426", special: "Flame Dash",   desc: "Blazing sword dash through crowds.",   speed: 255, hp: 130, atk: 16, jump: 500 },
+    { id: "sakura",   name: "Sakura",   title: "Blossom Ronin",   cost: 0,   color: "#f472b6", special: "Sakura Wave",  desc: "Piercing petal blade shockwave.",      speed: 275, hp: 118, atk: 15, jump: 525 },
+    { id: "kuro",     name: "Kuro",     title: "Shadow Shinobi",  cost: 0,   color: "#f43f5e", special: "Shadow Wolf",  desc: "Crimson phantom fang slash.",          speed: 295, hp: 112, atk: 17, jump: 540 },
+    { id: "volt",     name: "Volt",     title: "Cyber Valkyrie",  cost: 150, color: "#38bdf8", special: "Plasma Beam",  desc: "High-voltage piercing laser blast.",   speed: 265, hp: 125, atk: 16, jump: 515 },
+    { id: "astrella", name: "Astrella", title: "Astral Mage",     cost: 280, color: "#c084fc", special: "Starburst",    desc: "Volley of exploding astral stars.",    speed: 250, hp: 115, atk: 18, jump: 520 },
+    { id: "ignis",    name: "Ignis",    title: "Inferno Brawler", cost: 420, color: "#fbbf24", special: "Magma Surge",  desc: "Massive roaring inferno wave.",        speed: 235, hp: 150, atk: 20, jump: 485 },
+    { id: "chrono",   name: "Chrono",   title: "Time Phantom",    cost: 750, color: "#34d399", special: "Time Surge",   desc: "Blink-strike shockwave through foes.", speed: 270, hp: 126, atk: 18, jump: 515 },
+  ];
+
+  // Exact hero sprite frames (Row 0: Idle 0..1 & Walk 2..end, Row 1: Light, Row 2: Heavy, Row 3: Special)
+  const HERO_FRAMES = {
+    renji: [[[15, 14, 154, 127, 94], [180, 15, 137, 126, 82], [331, 15, 167, 126, 108], [528, 14, 118, 126, 52], [647, 14, 121, 126, 55], [769, 14, 114, 126, 50]], [[67, 171, 106, 110, 61], [208, 171, 232, 110, 76], [487, 152, 198, 129, 131], [707, 171, 128, 110, 82]], [[243, 294, 123, 131, 73], [444, 281, 106, 144, 47], [617, 319, 162, 107, 92]], [[196, 468, 147, 89, 60], [417, 444, 210, 114, 113], [655, 463, 145, 95, 71]]],
+    sakura: [[[28, 17, 105, 121, 55], [183, 17, 145, 121, 56], [329, 17, 169, 121, 65], [526, 18, 123, 118, 56], [695, 18, 118, 118, 57], [858, 18, 111, 118, 57]], [[94, 163, 104, 111, 57], [252, 163, 192, 111, 49], [488, 151, 226, 124, 104], [747, 163, 162, 112, 55]], [[223, 300, 111, 109, 62], [405, 289, 192, 120, 71], [627, 328, 144, 81, 65]], [[228, 437, 161, 106, 51], [413, 422, 385, 121, 221]]],
+    kuro: [[[28, 34, 104, 95, 65], [187, 33, 110, 96, 66], [356, 29, 104, 100, 68], [520, 44, 121, 85, 75], [705, 18, 123, 111, 68], [875, 21, 122, 108, 66]], [[61, 167, 134, 98, 69], [294, 162, 164, 102, 53], [521, 148, 233, 118, 107], [820, 162, 105, 102, 56]], [[159, 274, 90, 141, 33], [273, 274, 91, 136, 21], [432, 280, 164, 120, 81], [638, 303, 168, 105, 78]], [[96, 439, 282, 101, 123], [417, 425, 302, 114, 151], [779, 434, 131, 105, 53]]],
+    volt: [[[30, 22, 86, 142, 47], [193, 16, 142, 148, 54], [378, 22, 148, 142, 52], [596, 24, 98, 139, 49], [740, 24, 102, 139, 54], [893, 24, 101, 139, 53]], [[16, 204, 185, 128, 46], [275, 204, 188, 128, 46], [511, 200, 255, 132, 46]], [[17, 345, 141, 168, 52], [278, 354, 157, 159, 88], [547, 349, 180, 164, 49]], [[19, 542, 281, 134, 47], [348, 537, 363, 139, 46], [733, 542, 211, 134, 55]]],
+    astrella: [[[34, 13, 78, 131, 45], [197, 13, 115, 131, 51], [369, 13, 115, 131, 51], [534, 29, 125, 123, 61], [704, 29, 127, 123, 62], [876, 29, 125, 123, 61]], [[56, 156, 205, 163, 45], [296, 156, 162, 163, 44], [566, 225, 27, 59, 15], [604, 211, 116, 86, 66], [803, 194, 149, 125, 44]], [[228, 338, 138, 166, 69], [432, 348, 155, 156, 65], [637, 378, 173, 126, 85]], [[73, 540, 168, 128, 45], [351, 528, 315, 140, 159], [769, 540, 195, 128, 101]]],
+    ignis: [[[12, 7, 94, 129, 47], [128, 7, 91, 129, 45], [237, 7, 103, 129, 50], [366, 22, 112, 112, 70], [503, 23, 112, 111, 70], [637, 23, 112, 111, 69]], [[12, 148, 203, 123, 71], [227, 148, 408, 122, 156]], [[15, 316, 166, 93, 59], [257, 272, 153, 141, 75], [478, 276, 101, 138, 45]], [[55, 415, 110, 134, 50], [232, 452, 248, 99, 134], [521, 428, 483, 122, 254]]],
+    chrono: [[[11, 19, 123, 145, 79], [184, 19, 123, 145, 78], [356, 19, 122, 145, 78], [548, 19, 107, 145, 51], [713, 19, 107, 145, 51], [878, 19, 107, 145, 51]], [[223, 197, 121, 138, 42], [392, 188, 173, 147, 47], [593, 198, 159, 137, 48]], [[219, 357, 99, 130, 11], [412, 353, 191, 155, 94], [635, 402, 195, 109, 98]], [[196, 541, 127, 128, 80], [385, 550, 179, 122, 109], [662, 551, 145, 119, 81]]],
+  };
+
+  // Exact enemy & boss sprite frames extracted from the 12 32-bit sprite sheets
+  const ENEMY_FRAMES = {
+    stage1_thug: [
+      [[191, 3, 70, 135, 33], [309, 3, 70, 135, 33], [441, 3, 84, 133, 41], [591, 3, 78, 133, 38], [738, 3, 80, 133, 39]],
+      [[276, 154, 87, 124, 43], [420, 154, 137, 124, 43], [586, 154, 130, 124, 42]],
+      [[250, 290, 107, 122, 49], [416, 285, 175, 127, 44], [634, 290, 106, 122, 50]],
+      [[291, 419, 100, 137, 26], [642, 428, 101, 128, 50]],
+    ],
+    stage1_sprinter: [
+      [[13, 34, 130, 94, 64], [184, 34, 113, 94, 51], [379, 13, 143, 115, 55], [541, 13, 143, 115, 55], [701, 13, 143, 115, 55], [865, 13, 142, 115, 55]],
+      [[13, 150, 137, 116, 52], [191, 148, 199, 118, 72], [457, 150, 125, 115, 50], [623, 150, 102, 116, 52]],
+      [[14, 300, 107, 91, 56], [169, 289, 152, 102, 47], [363, 279, 259, 112, 67], [675, 298, 83, 94, 41]],
+      [[165, 403, 124, 109, 55], [385, 411, 214, 140, 105], [658, 429, 104, 123, 52], [822, 429, 75, 122, 36]],
+    ],
+    stage1_boss_enforcer: [
+      [[13, 16, 145, 137, 77], [170, 16, 145, 137, 76], [347, 20, 86, 133, 40], [456, 19, 119, 134, 52], [589, 19, 94, 134, 42]],
+      [[22, 174, 173, 100, 51], [210, 164, 201, 110, 100], [465, 174, 124, 100, 51]],
+      [[31, 287, 99, 130, 49], [348, 306, 149, 110, 70], [530, 320, 120, 96, 69]],
+      [[17, 432, 271, 116, 113], [351, 432, 80, 116, 38], [502, 435, 103, 112, 48]],
+    ],
+    stage2_magma_trooper: [
+      [[36, 10, 85, 124, 42], [193, 10, 85, 124, 42], [357, 7, 88, 127, 43], [533, 7, 102, 127, 43], [714, 7, 103, 127, 41], [884, 7, 101, 127, 48]],
+      [[33, 154, 100, 120, 46], [190, 147, 261, 127, 65], [536, 161, 98, 113, 50]],
+      [[24, 282, 100, 136, 50], [209, 284, 96, 134, 46], [482, 336, 108, 81, 54]],
+      [[11, 443, 397, 108, 55], [424, 433, 96, 123, 51], [574, 431, 96, 123, 47], [704, 434, 75, 122, 51]],
+    ],
+    stage2_magma_hound: [
+      [[12, 13, 163, 98, 81], [204, 13, 162, 98, 80], [392, 12, 193, 99, 97], [599, 12, 200, 99, 87], [815, 12, 196, 99, 77]],
+      [[15, 155, 180, 87, 85], [227, 146, 256, 96, 132], [519, 144, 179, 98, 72]],
+      [[10, 269, 192, 130, 85], [239, 302, 119, 100, 58], [384, 268, 240, 131, 95], [649, 305, 144, 97, 75]],
+      [[20, 425, 183, 116, 71], [245, 427, 329, 114, 86], [609, 414, 169, 127, 89]],
+    ],
+    stage2_boss_golem: [
+      [[22, 7, 130, 138, 62], [196, 7, 129, 138, 61], [369, 7, 130, 138, 61], [550, 8, 134, 137, 59], [734, 6, 119, 139, 64]],
+      [[213, 166, 106, 100, 44], [356, 154, 178, 112, 42], [557, 166, 139, 100, 42]],
+      [[206, 274, 122, 139, 65], [378, 306, 114, 105, 54], [530, 304, 180, 106, 94]],
+      [[220, 431, 115, 120, 58], [362, 430, 194, 121, 57], [578, 427, 132, 123, 66]],
+    ],
+    stage3_riot_trooper: [
+      [[50, 16, 87, 118, 39], [188, 16, 87, 118, 39], [332, 29, 99, 105, 42], [480, 29, 107, 104, 43], [625, 29, 104, 104, 44], [768, 29, 102, 105, 43]],
+      [[36, 166, 111, 108, 38], [177, 166, 87, 108, 38], [286, 146, 166, 128, 52], [476, 166, 111, 108, 36]],
+      [[33, 299, 103, 103, 40], [168, 299, 94, 103, 40], [284, 298, 183, 104, 80], [522, 300, 135, 102, 50]],
+      [[32, 410, 82, 138, 38], [170, 416, 89, 132, 42], [304, 438, 148, 111, 74], [505, 423, 98, 125, 55]],
+    ],
+    stage3_commando: [
+      [[14, 4, 116, 131, 54], [191, 4, 117, 131, 55], [401, 17, 150, 118, 58], [619, 17, 158, 118, 58], [832, 17, 152, 118, 58]],
+      [[11, 151, 173, 124, 56], [241, 141, 191, 134, 53], [518, 150, 136, 125, 57]],
+      [[9, 286, 139, 129, 56], [200, 287, 273, 128, 55], [506, 286, 140, 129, 55]],
+      [[9, 480, 247, 70, 74], [299, 447, 253, 106, 96], [604, 428, 146, 127, 74]],
+    ],
+    stage3_boss_commander: [
+      [[15, 12, 145, 142, 71], [184, 12, 145, 142, 71], [344, 12, 145, 142, 72], [579, 17, 154, 133, 77], [758, 17, 169, 135, 84]],
+      [[22, 168, 132, 113, 52], [202, 170, 316, 110, 115], [555, 168, 119, 113, 52]],
+      [[21, 313, 212, 105, 53], [290, 289, 362, 130, 86], [666, 333, 97, 85, 48]],
+      [[131, 425, 155, 122, 65], [376, 437, 159, 113, 54], [614, 427, 157, 123, 70], [874, 436, 119, 114, 52]],
+    ],
+    stage4_hazmat: [
+      [[31, 9, 83, 125, 39], [178, 9, 83, 125, 38], [325, 9, 82, 125, 39], [467, 9, 77, 126, 42], [604, 9, 79, 126, 43], [745, 9, 85, 126, 48], [890, 9, 87, 126, 49]],
+      [[25, 156, 119, 118, 43], [237, 146, 263, 127, 80], [608, 161, 115, 112, 46]],
+      [[32, 313, 92, 100, 45], [200, 286, 470, 127, 140], [695, 288, 300, 125, 115]],
+      [[69, 418, 349, 137, 130], [493, 434, 110, 121, 55]],
+    ],
+    stage4_mutant: [
+      [[18, 13, 116, 122, 56], [165, 13, 116, 122, 56], [355, 12, 143, 122, 55], [517, 13, 150, 120, 55], [685, 12, 155, 121, 55], [856, 10, 146, 123, 57]],
+      [[12, 156, 188, 114, 58], [229, 145, 197, 120, 58], [444, 145, 166, 120, 64], [633, 150, 123, 119, 60]],
+      [[47, 277, 116, 140, 53], [264, 277, 116, 140, 53], [445, 315, 186, 101, 80]],
+      [[49, 425, 121, 128, 53], [263, 428, 123, 125, 53], [463, 433, 126, 120, 54]],
+    ],
+    stage4_boss_dr_apex: [
+      [[29, 10, 126, 125, 58], [199, 10, 126, 125, 58], [368, 10, 127, 125, 58], [524, 22, 166, 113, 80], [702, 27, 190, 108, 90]],
+      [[293, 147, 216, 125, 92], [542, 155, 136, 119, 60]],
+      [[26, 291, 158, 119, 62], [232, 291, 512, 119, 80], [777, 291, 225, 119, 63]],
+      [[52, 430, 123, 122, 54], [285, 421, 266, 132, 110], [592, 422, 157, 129, 68]],
+    ],
+  };
+
+  // Prop sheets (individual item bounding boxes [x, y, w, h])
+  const PROP_BOXES = {
+    pickups: [[23, 25, 210, 208], [279, 25, 210, 208], [23, 279, 210, 210], [279, 279, 210, 210]],
+    stage1_rooftop_props: [[13, 198, 108, 116], [137, 200, 66, 112], [220, 200, 108, 113], [345, 203, 69, 107], [429, 214, 70, 92]],
+    stage2_volcano_props: [[39, 47, 199, 194], [279, 44, 194, 200], [83, 261, 128, 208], [292, 267, 173, 202]],
+    stage3_military_props: [[53, 64, 186, 141], [335, 35, 103, 180], [33, 302, 226, 152], [322, 266, 129, 216]],
+    stage4_lab_props: [[46, 23, 164, 226], [263, 56, 207, 181], [59, 265, 144, 215], [288, 261, 189, 223]],
+  };
+
+  const ENEMY_TYPES = {
+    stage1_thug:           { name: "Rooftop Thug",     hp: 58,  atk: 9,  spd: 120, range: 64,  scale: 1.02, score: 120, boss: false },
+    stage1_sprinter:       { name: "Knife Sprinter",   hp: 46,  atk: 11, spd: 175, range: 68,  scale: 0.98, score: 150, boss: false },
+    stage1_boss_enforcer:  { name: "THE ENFORCER",     hp: 340, atk: 20, spd: 112, range: 96,  scale: 1.32, score: 1000, boss: true, color: "#ff5722" },
+    stage2_magma_trooper:  { name: "Magma Trooper",    hp: 74,  atk: 12, spd: 126, range: 74,  scale: 1.04, score: 170, boss: false },
+    stage2_magma_hound:    { name: "Magma Hound",      hp: 56,  atk: 13, spd: 195, range: 72,  scale: 0.96, score: 185, boss: false },
+    stage2_boss_golem:     { name: "OBSIDIAN GOLEM",   hp: 420, atk: 24, spd: 98,  range: 108, scale: 1.42, score: 1400, boss: true, color: "#fb923c" },
+    stage3_riot_trooper:   { name: "Riot Trooper",     hp: 94,  atk: 13, spd: 112, range: 74,  scale: 1.06, score: 210, boss: false },
+    stage3_commando:       { name: "Base Commando",    hp: 72,  atk: 15, spd: 138, range: 220, scale: 1.02, score: 240, boss: false, ranged: true, projColor: "#facc15" },
+    stage3_boss_commander: { name: "IRON COMMANDER",   hp: 500, atk: 25, spd: 108, range: 118, scale: 1.38, score: 1800, boss: true, ranged: true, projColor: "#f97316", color: "#eab308" },
+    stage4_hazmat:         { name: "Hazmat Guard",     hp: 92,  atk: 15, spd: 132, range: 86,  scale: 1.04, score: 240, boss: false },
+    stage4_mutant:         { name: "Bio-Construct",    hp: 135, atk: 19, spd: 148, range: 88,  scale: 1.18, score: 320, boss: false },
+    stage4_boss_dr_apex:   { name: "DR. APEX",         hp: 620, atk: 28, spd: 124, range: 130, scale: 1.42, score: 2500, boss: true, ranged: true, projColor: "#22d3ee", color: "#06b6d4" },
+  };
+
+  const STAGES = [
+    {
+      id: 0, key: "rooftop", name: "STAGE 1: CYBER ROOFTOP", short: "Rooftop", icon: "🌃",
+      bg: "stage1_rooftop_bg", floor: "stage1_rooftop_floor", props: "stage1_rooftop_props",
+      tint: "rgba(30, 16, 62, 0.18)", accent: "#38bdf8", weather: "rain",
+      waves: [
+        { triggerX: 520,  enemies: [["stage1_thug", 1], ["stage1_thug", 1], ["stage1_sprinter", -1]] },
+        { triggerX: 1320, enemies: [["stage1_thug", 1], ["stage1_sprinter", 1], ["stage1_thug", -1], ["stage1_sprinter", 1]] },
+        { triggerX: 2100, enemies: [["stage1_thug", -1], ["stage1_sprinter", 1], ["stage1_thug", 1], ["stage1_sprinter", -1]] },
+        { triggerX: 2520, boss: "stage1_boss_enforcer", enemies: [["stage1_thug", -1], ["stage1_sprinter", 1]] },
+      ],
+    },
+    {
+      id: 1, key: "volcano", name: "STAGE 2: VOLCANIC CALDERA", short: "Volcano", icon: "🌋",
+      bg: "stage2_volcano_bg", floor: "stage2_volcano_floor", props: "stage2_volcano_props",
+      tint: "rgba(95, 22, 6, 0.18)", accent: "#f97316", weather: "embers",
+      waves: [
+        { triggerX: 520,  enemies: [["stage2_magma_trooper", 1], ["stage2_magma_hound", 1], ["stage2_magma_trooper", -1]] },
+        { triggerX: 1320, enemies: [["stage2_magma_hound", 1], ["stage2_magma_hound", -1], ["stage2_magma_trooper", 1], ["stage2_magma_trooper", -1]] },
+        { triggerX: 2100, enemies: [["stage2_magma_trooper", 1], ["stage2_magma_hound", 1], ["stage2_magma_trooper", -1], ["stage2_magma_hound", -1]] },
+        { triggerX: 2520, boss: "stage2_boss_golem", enemies: [["stage2_magma_hound", -1], ["stage2_magma_trooper", 1]] },
+      ],
+    },
+    {
+      id: 2, key: "military", name: "STAGE 3: MILITARY BASE", short: "Military Base", icon: "🪖",
+      bg: "stage3_military_bg", floor: "stage3_military_floor", props: "stage3_military_props",
+      tint: "rgba(38, 42, 24, 0.16)", accent: "#eab308", weather: "searchlight",
+      waves: [
+        { triggerX: 520,  enemies: [["stage3_riot_trooper", 1], ["stage3_commando", 1], ["stage3_riot_trooper", -1]] },
+        { triggerX: 1320, enemies: [["stage3_riot_trooper", 1], ["stage3_commando", 1], ["stage3_commando", -1], ["stage3_riot_trooper", -1]] },
+        { triggerX: 2100, enemies: [["stage3_riot_trooper", 1], ["stage3_riot_trooper", -1], ["stage3_commando", 1], ["stage3_commando", -1]] },
+        { triggerX: 2520, boss: "stage3_boss_commander", enemies: [["stage3_riot_trooper", -1], ["stage3_commando", 1]] },
+      ],
+    },
+    {
+      id: 3, key: "lab", name: "STAGE 4: THE SECRET LAB", short: "The Lab", icon: "🧪",
+      bg: "stage4_lab_bg", floor: "stage4_lab_floor", props: "stage4_lab_props",
+      tint: "rgba(6, 48, 62, 0.18)", accent: "#22d3ee", weather: "spores",
+      waves: [
+        { triggerX: 520,  enemies: [["stage4_hazmat", 1], ["stage4_hazmat", -1], ["stage4_mutant", 1]] },
+        { triggerX: 1320, enemies: [["stage4_hazmat", 1], ["stage4_mutant", 1], ["stage4_hazmat", -1], ["stage4_mutant", -1]] },
+        { triggerX: 2100, enemies: [["stage4_mutant", 1], ["stage4_mutant", -1], ["stage4_hazmat", 1], ["stage4_hazmat", -1]] },
+        { triggerX: 2520, boss: "stage4_boss_dr_apex", enemies: [["stage4_hazmat", -1], ["stage4_mutant", 1]] },
+      ],
+    },
+  ];
+
+  // Preload images
+  const IMGS = { portraits: {}, heroes: {}, enemies: {}, bgs: {}, props: {} };
+  for (const c of CHARACTERS) {
+    const p = new Image(); p.src = `/portraits/${c.id}.png`; IMGS.portraits[c.id] = p;
+    const s = new Image(); s.src = `/sprites/${c.id}.png`; IMGS.heroes[c.id] = s;
+  }
+  for (const k of Object.keys(ENEMY_FRAMES)) {
+    const im = new Image(); im.src = `/beatemup/enemies/${k}.png`; IMGS.enemies[k] = im;
+  }
+  for (const st of STAGES) {
+    const bg = new Image(); bg.src = `/beatemup/backgrounds/${st.bg}.jpg`; IMGS.bgs[st.bg] = bg;
+    const fl = new Image(); fl.src = `/beatemup/backgrounds/${st.floor}.jpg`; IMGS.bgs[st.floor] = fl;
+    const pr = new Image(); pr.src = `/beatemup/props/${st.props}.png`; IMGS.props[st.props] = pr;
+  }
+  // HUD art from the UI kits (menu/kit/*.png, sliced from menu/ui_hud_kit.png and ui_menu_kit.png)
+  const KIT = {};
+  for (const k of ["hud_player_empty", "hud_boss_empty", "go_arrow", "warn", "star", "header"]) {
+    const im = new Image(); im.src = `/menu/kit/${k}.png`; KIT[k] = im;
+  }
+  const kitReady = (k) => KIT[k] && KIT[k].complete && KIT[k].naturalWidth > 0;
+  const PICKUP_IMG = new Image(); PICKUP_IMG.src = "/beatemup/props/pickups.png";
+  IMGS.props.pickups = PICKUP_IMG;
+
+  function loadSave() {
+    try {
+      const d = JSON.parse(localStorage.getItem(SAVE_KEY) || "{}");
+      const unlocked = Array.isArray(d.unlocked) && d.unlocked.length ? d.unlocked : ["renji", "sakura", "kuro"];
+      const validChar = unlocked.includes(d.streetsChar) ? d.streetsChar : (unlocked.includes(d.brawlChar) ? d.brawlChar : "renji");
+      return {
+        beacons: Number(d.beacons || 0),
+        unlocked,
+        brawlChar: d.brawlChar || "renji",
+        charId: d.charId || "renji",
+        streetsChar: validChar,
+        bestScore: Number(d.streetsBest || 0),
+        wins: Number(d.wins || 0),
+      };
+    } catch {
+      return { beacons: 0, unlocked: ["renji", "sakura", "kuro"], brawlChar: "renji", charId: "renji", streetsChar: "renji", bestScore: 0, wins: 0 };
+    }
+  }
+  function persistSave(s) {
+    try {
+      const cur = JSON.parse(localStorage.getItem(SAVE_KEY) || "{}");
+      localStorage.setItem(SAVE_KEY, JSON.stringify({
+        ...cur,
+        beacons: s.beacons,
+        unlocked: s.unlocked,
+        streetsChar: s.streetsChar,
+        streetsBest: Math.max(Number(cur.streetsBest || 0), s.bestScore || 0),
+      }));
+    } catch {}
+  }
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function charDef(id) { return CHARACTERS.find((c) => c.id === id) || CHARACTERS[0]; }
+
+  const state = {
+    mounted: false,
+    box: null,
+    ctx: null,
+    canvas: null,
+    rafId: null,
+    simTimer: null,
+    save: loadSave(),
+    phase: "lobby", // lobby | playing | stage_clear | victory | gameover
+    shopOpen: false,
+    startStage: 0,
+    stageIdx: 0,
+    camX: 0,
+    lockX: null,
+    waveIdx: 0,
+    waveActive: false,
+    goTimer: 0,
+    banner: { text: "", sub: "", color: "#38bdf8", timer: 0 },
+    hitstop: 0,
+    shake: 0,
+    score: 0,
+    maxCombo: 0,
+    beaconsEarned: 0,
+    stageTimer: 0,
+    nextId: 1,
+    players: [],
+    enemies: [],
+    props: [],
+    pickups: [],
+    projs: [],
+    particles: [],
+    popups: [],
+    weather: [],
+    keys: new Set(),
+    justPressed: new Set(),
+    joinedUsers: new Map(),
+    remoteInputs: new Map(),
+    lastStateSent: 0,
+    lastInputSent: 0,
+    awarded: false,
+  };
+
+  function makePlayer(id, name, charId, idx, costumeId) {
+    const cd = charDef(charId);
+    const cos = window.BeaconCosmetics?.getSprite?.(cd.id, costumeId);
+    const mods = cos?.mods || { spdMult: 1, hpMult: 1, atkMult: 1, specialMult: 1, projScale: 1, projSpeed: 1, spMult: 1, cdMult: 1 };
+    const maxHp = Math.round(cd.hp * (mods.hpMult || 1));
+    return {
+      id, name, charId: cd.id, costumeId: cos?.costumeId || "default",
+      color: cos?.fxColor || cd.color, specialName: cos?.specialName || cd.special, mods,
+      x: 150 + idx * 45, z: 410 + (idx % 2 === 0 ? -24 : 24), y: 0,
+      vx: 0, vz: 0, vy: 0, face: 1,
+      hp: maxHp, maxHp, sp: 100, maxSp: 100,
+      lives: 3, weaponTimer: 0,
+      atkKind: 0, atkTimer: 0, atkDur: 0, atkHitSet: new Set(), comboStep: 0, comboReset: 0,
+      dashTimer: 0, dashCd: 0, hurtTimer: 0, invuln: 0, walkAnim: 0,
+      comboCount: 0, comboFade: 0, alive: true, respawnTimer: 0,
+    };
+  }
+
+  function makeEnemy(typeKey, x, z, scaleBoost) {
+    const def = ENEMY_TYPES[typeKey];
+    const hp = Math.round(def.hp * scaleBoost);
+    return {
+      eid: state.nextId++,
+      type: typeKey, name: def.name, boss: !!def.boss, ranged: !!def.ranged,
+      x, z: clamp(z, Z_MIN + 8, Z_MAX - 8), y: 0,
+      vx: 0, vz: 0, vy: 0, face: -1,
+      hp, maxHp: hp, atk: def.atk, spd: def.spd, range: def.range, scale: def.scale,
+      score: def.score, color: def.color || "#ef4444", projColor: def.projColor || "#facc15",
+      atkKind: 0, atkTimer: 0, atkDur: 0, atkDidHit: false,
+      aiCd: 0.4 + Math.random() * 0.6,
+      hurtTimer: 0, flash: 0, walkAnim: Math.random() * 10,
+      dead: false, deadTimer: 0,
+    };
+  }
+
+  function initWeather(st) {
+    state.weather = [];
+    const n = st.weather === "rain" ? 55 : st.weather === "embers" ? 40 : st.weather === "spores" ? 36 : 16;
+    for (let i = 0; i < n; i++) {
+      state.weather.push({
+        x: Math.random() * W, y: Math.random() * H,
+        s: 0.6 + Math.random() * 1.4, p: Math.random() * 6.28,
+      });
+    }
+  }
+
+  function spawnStageProps(st) {
+    state.props = [];
+    const boxes = PROP_BOXES[st.props] || [];
+    if (!boxes.length) return;
+    const spots = [410, 790, 1120, 1540, 1890, 2320, 2720];
+    spots.forEach((px, i) => {
+      state.props.push({
+        pid: state.nextId++,
+        sheet: st.props,
+        frameIdx: i % boxes.length,
+        x: px + (i % 2 === 0 ? -20 : 30),
+        z: Z_MIN + 28 + ((i * 53) % (Z_MAX - Z_MIN - 56)),
+        hp: 26, maxHp: 26, flash: 0, broken: false,
+      });
+    });
+  }
+
+  function loadStage(idx, keepPlayers) {
+    state.stageIdx = idx;
+    const st = STAGES[idx];
+    state.camX = 0;
+    state.lockX = null;
+    state.waveIdx = 0;
+    state.waveActive = false;
+    state.goTimer = 0;
+    state.stageTimer = 0;
+    state.enemies = [];
+    state.pickups = [];
+    state.projs = [];
+    state.particles = [];
+    state.popups = [];
+    spawnStageProps(st);
+    initWeather(st);
+
+    if (!keepPlayers) {
+      state.players = [];
+      const users = [];
+      const me = state.ctx?.me || "Player";
+      const myCostume = window.BeaconCosmetics?.getEquippedCostume?.(state.save.streetsChar) || "default";
+      users.push({ id: me, name: state.ctx?.profileOf?.(me)?.name || me, charId: state.save.streetsChar, costumeId: myCostume });
+      for (const [uid, info] of state.joinedUsers.entries()) {
+        if (uid !== me) {
+          const cid = typeof info === "string" ? info : info.charId;
+          const costId = typeof info === "string" ? "default" : (info.costumeId || "default");
+          users.push({ id: uid, name: state.ctx?.profileOf?.(uid)?.name || uid, charId: cid, costumeId: costId });
+        }
+      }
+      users.slice(0, 4).forEach((u, i) => state.players.push(makePlayer(u.id, u.name, u.charId, i, u.costumeId)));
+    } else {
+      state.players.forEach((p, i) => {
+        p.x = 140 + i * 48;
+        p.z = 410 + (i % 2 === 0 ? -24 : 24);
+        p.y = 0; p.vx = 0; p.vz = 0; p.vy = 0; p.face = 1;
+        p.hp = Math.min(p.maxHp, Math.max(p.hp + 45, Math.round(p.maxHp * 0.7)));
+        p.sp = Math.min(p.maxSp, p.sp + 50);
+        p.alive = true; p.lives = Math.max(p.lives, 2);
+        p.atkKind = 0; p.atkTimer = 0; p.hurtTimer = 0; p.invuln = 1.0;
+      });
+    }
+
+    state.phase = "playing";
+    state.paused = false;
+    state.banner = { text: st.name, sub: "FIGHT THROUGH TO THE BOSS!", color: st.accent, timer: 2.6 };
+    window.BeaconSfx?.play("start");
+    window.BeaconSfx?.startBgm(st.key || "rooftop");
+    renderOverlay();
+  }
+
+  function startRun(stageStart) {
+    state.score = 0;
+    state.maxCombo = 0;
+    state.beaconsEarned = 0;
+    state.awarded = false;
+    state.shopOpen = false;
+    loadStage(stageStart || 0, false);
+    if (state.ctx?.isHost) {
+      state.ctx.sendApp({ app: "streets", action: "start", host: state.ctx.host, snapshot: packSnapshot() });
+    }
+  }
+
+  function addParticles(x, z, y, color, count, speed) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = (0.3 + Math.random() * 0.9) * (speed || 180);
+      state.particles.push({
+        x, z, y: y || 45,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.7 + 90,
+        life: 0.25 + Math.random() * 0.3, maxLife: 0.55,
+        size: 3 + Math.random() * 4, color,
+      });
+    }
+  }
+
+  function addPopup(x, z, y, text, color, big) {
+    state.popups.push({ x, z, y: y || 85, text, color: color || "#fff", big: !!big, life: 0.75, maxLife: 0.75 });
+  }
+
+  function spawnPickup(x, z, forceKind) {
+    const r = Math.random();
+    const kind = forceKind || (r < 0.34 ? "medkit" : r < 0.62 ? "chicken" : r < 0.82 ? "energy" : "pipe");
+    const frameMap = { medkit: 0, chicken: 1, pipe: 2, energy: 3 };
+    state.pickups.push({
+      id: state.nextId++, kind, frameIdx: frameMap[kind],
+      x, z, y: 24, vy: 180, life: 18,
+    });
+  }
+
+  function readLocalInput(consume = true) {
+    if (window.BeaconInput) {
+      const p = window.BeaconInput.poll("streets", state.keys, consume);
+      return {
+        mx: (p.held.right ? 1 : 0) - (p.held.left ? 1 : 0),
+        mz: (p.held.down ? 1 : 0) - (p.held.up ? 1 : 0),
+        jump: !!p.pressed.jump,
+        light: !!p.pressed.light,
+        heavy: !!p.pressed.heavy,
+        special: !!p.pressed.special,
+        dash: !!p.pressed.dash,
+      };
+    }
+    const k = state.keys;
+    const jp = state.justPressed;
+    const inp = {
+      mx: (k.has("ArrowRight") || k.has("KeyD") ? 1 : 0) - (k.has("ArrowLeft") || k.has("KeyA") ? 1 : 0),
+      mz: (k.has("ArrowDown") || k.has("KeyS") ? 1 : 0) - (k.has("ArrowUp") || k.has("KeyW") ? 1 : 0),
+      jump: jp.has("Space"),
+      light: jp.has("KeyJ") || jp.has("KeyZ"),
+      heavy: jp.has("KeyK") || jp.has("KeyX"),
+      special: jp.has("KeyL") || jp.has("KeyC"),
+      dash: jp.has("ShiftLeft") || jp.has("ShiftRight"),
+    };
+    if (consume) jp.clear();
+    return inp;
+  }
+
+  function playerInputFor(p) {
+    if (p.id === (state.ctx?.me || "Player")) return readLocalInput();
+    const ri = state.remoteInputs.get(p.id);
+    if (!ri) return { mx: 0, mz: 0, jump: false, light: false, heavy: false, special: false, dash: false };
+    const out = { ...ri };
+    ri.jump = ri.light = ri.heavy = ri.special = ri.dash = false;
+    return out;
+  }
+
+  function triggerWave(wave) {
+    state.waveActive = true;
+    state.lockX = clamp(wave.triggerX - 240, 0, STAGE_LEN - W);
+    const scaleBoost = 1 + (Math.max(1, state.players.length) - 1) * 0.35;
+    wave.enemies.forEach(([typeKey, side], i) => {
+      const sx = side > 0 ? state.lockX + W + 45 + i * 55 : Math.max(20, state.lockX - 45 - i * 50);
+      const sz = Z_MIN + 35 + ((i * 47) % (Z_MAX - Z_MIN - 70));
+      state.enemies.push(makeEnemy(typeKey, sx, sz, scaleBoost));
+    });
+    if (wave.boss) {
+      const boss = makeEnemy(wave.boss, state.lockX + W + 90, (Z_MIN + Z_MAX) * 0.5, scaleBoost);
+      state.enemies.push(boss);
+      state.banner = { text: "⚠ WARNING: BOSS APPROACHING!", sub: boss.name, color: boss.color, timer: 2.5 };
+      window.BeaconSfx?.play("bossWarn");
+      window.BeaconSfx?.startBgm("boss");
+    }
+  }
+
+  function hurtEnemy(e, dmg, kbX, attacker, isHeavy) {
+    if (e.dead) return;
+    e.hp = Math.max(0, e.hp - dmg);
+    e.flash = 0.14;
+    e.hurtTimer = e.boss ? (isHeavy ? 0.24 : 0.1) : (isHeavy ? 0.38 : 0.22);
+    e.vx = kbX * (e.boss ? 0.38 : 1);
+    if (isHeavy && !e.boss) e.vy = 210;
+    addParticles(e.x, e.z, 55, attacker?.color || "#fbbf24", isHeavy ? 14 : 8, isHeavy ? 230 : 150);
+    addPopup(e.x + (Math.random() * 18 - 9), e.z, 92, `-${dmg}`, isHeavy ? "#fde047" : "#ffffff", isHeavy);
+    state.hitstop = isHeavy ? 0.045 : 0.022;
+    state.shake = Math.max(state.shake, isHeavy ? 7 : 3);
+    window.BeaconSfx?.play("hit", isHeavy, attacker?.comboCount || 0);
+
+    if (attacker) {
+      attacker.comboCount++;
+      attacker.comboFade = 2.2;
+      attacker.sp = Math.min(attacker.maxSp, attacker.sp + (isHeavy ? 9 : 5));
+      if (attacker.comboCount > state.maxCombo) state.maxCombo = attacker.comboCount;
+      state.score += dmg * 2;
+    }
+
+    if (e.hp <= 0) {
+      e.dead = true;
+      e.deadTimer = 0.65;
+      e.vy = 230;
+      e.vx = kbX * 1.1;
+      state.score += e.score;
+      addParticles(e.x, e.z, 50, e.boss ? "#fde047" : "#fb923c", e.boss ? 36 : 16, 260);
+      addPopup(e.x, e.z, 110, `+${e.score}`, "#34d399", e.boss);
+      if (!e.boss && Math.random() < 0.28) spawnPickup(e.x, e.z);
+      if (e.boss) {
+        state.shake = 14;
+        state.hitstop = 0.12;
+        window.BeaconSfx?.play("win");
+      }
+    }
+  }
+
+  function hurtPlayer(p, dmg, kbX) {
+    if (!p.alive || p.invuln > 0 || p.dashTimer > 0) return;
+    p.hp = Math.max(0, p.hp - dmg);
+    p.hurtTimer = 0.32;
+    p.invuln = 0.85;
+    p.vx = kbX;
+    p.vy = 160;
+    p.atkKind = 0; p.atkTimer = 0;
+    p.comboCount = 0;
+    state.shake = Math.max(state.shake, 6);
+    addParticles(p.x, p.z, 55, "#f43f5e", 10, 170);
+    addPopup(p.x, p.z, 95, `-${dmg}`, "#fb7185", true);
+    window.BeaconSfx?.play("hit");
+    if (p.hp <= 0) {
+      p.lives--;
+      if (p.lives > 0) {
+        p.alive = false;
+        p.respawnTimer = 1.6;
+        addPopup(p.x, p.z, 115, "KO! RESPAWNING...", "#f97316", true);
+      } else {
+        p.alive = false;
+        p.respawnTimer = -1;
+        addPopup(p.x, p.z, 115, "OUT!", "#ef4444", true);
+      }
+    }
+  }
+
+  function stepPlayers(dt) {
+    const minX = state.lockX !== null ? state.lockX + 28 : state.camX + 28;
+    const maxX = state.lockX !== null ? state.lockX + W - 28 : STAGE_LEN - 28;
+
+    for (const p of state.players) {
+      const cd = charDef(p.charId);
+      if (p.comboFade > 0) { p.comboFade -= dt; if (p.comboFade <= 0) p.comboCount = 0; }
+      if (p.weaponTimer > 0) p.weaponTimer = Math.max(0, p.weaponTimer - dt);
+      if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
+      if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
+      if (p.comboReset > 0) { p.comboReset -= dt; if (p.comboReset <= 0) p.comboStep = 0; }
+
+      if (!p.alive) {
+        if (p.respawnTimer > 0) {
+          p.respawnTimer -= dt;
+          if (p.respawnTimer <= 0) {
+            p.alive = true; p.hp = p.maxHp; p.sp = Math.max(p.sp, 50);
+            p.invuln = 2.0; p.y = 180; p.vy = 0;
+            p.x = clamp(state.camX + 180, minX, maxX);
+            p.z = (Z_MIN + Z_MAX) * 0.5;
+          }
+        }
+        continue;
+      }
+
+      p.sp = Math.min(p.maxSp, p.sp + 4.5 * (p.mods?.spMult || 1) * dt);
+      const inp = playerInputFor(p);
+      const spd = cd.speed * (p.mods?.spdMult || 1);
+
+      if (p.hurtTimer > 0) {
+        p.hurtTimer -= dt;
+        p.vx *= 0.88;
+      } else if (p.dashTimer > 0) {
+        p.dashTimer -= dt;
+      } else {
+        if (inp.dash && p.dashCd <= 0) {
+          p.dashTimer = 0.22;
+          p.dashCd = 0.75 * (p.mods?.cdMult || 1);
+          p.vx = (inp.mx !== 0 ? inp.mx : p.face) * 460 * (p.mods?.spdMult || 1);
+          p.vz = inp.mz * 170;
+          if (inp.mx !== 0) p.face = inp.mx > 0 ? 1 : -1;
+          addParticles(p.x, p.z, 22, p.color, 7, 110);
+          window.BeaconSfx?.play("dash");
+        } else if (p.atkTimer <= 0) {
+          p.vx = inp.mx * spd;
+          p.vz = inp.mz * (spd * 0.62);
+          if (inp.mx !== 0) p.face = inp.mx > 0 ? 1 : -1;
+          if (inp.mx !== 0 || inp.mz !== 0) {
+            const prevStep = Math.floor(p.walkAnim * 1.15);
+            p.walkAnim += dt * 9.5;
+            if (p.y <= 0 && Math.floor(p.walkAnim * 1.15) !== prevStep) {
+              addParticles(p.x - p.face * 10, p.z + 2, 4, "rgba(226,232,240,0.45)", 2, 45);
+            }
+          }
+
+          if (inp.jump && p.y <= 0) {
+            p.vy = cd.jump;
+            window.BeaconSfx?.play("jump");
+          }
+          if (inp.special && p.sp >= 35) {
+            p.sp -= 35;
+            p.atkKind = 3; p.atkDur = 0.42; p.atkTimer = 0.42; p.atkHitSet.clear();
+            p.invuln = Math.max(p.invuln, 0.38);
+            window.BeaconSfx?.play("special");
+            addPopup(p.x, p.z, 130, p.specialName || cd.special, p.color, false);
+            if (p.charId === "renji" || p.charId === "chrono") {
+              p.vx = p.face * 490 * (p.mods?.spdMult || 1);
+            } else {
+              state.projs.push({
+                id: state.nextId++, fromPlayer: p.id, color: p.color,
+                x: p.x + p.face * 42, z: p.z, y: p.y + 48,
+                vx: p.face * 540 * (p.mods?.projSpeed || 1),
+                dmg: Math.round(cd.atk * 2.0 * (p.mods?.atkMult || 1) * (p.mods?.specialMult || 1)),
+                r: Math.round(34 * (p.mods?.projScale || 1)), life: 0.85,
+                hitSet: new Set(), pierce: true,
+              });
+            }
+            addParticles(p.x + p.face * 24, p.z, 48, p.color, 16, 210);
+          } else if (inp.heavy) {
+            p.atkKind = 2; p.atkDur = 0.36; p.atkTimer = 0.36; p.atkHitSet.clear();
+            p.vx = p.face * 130;
+            window.BeaconSfx?.play("heavy");
+          } else if (inp.light) {
+            p.comboStep = (p.comboStep % 3) + 1;
+            p.comboReset = 0.7;
+            p.atkKind = p.comboStep === 3 ? 2 : 1;
+            p.atkDur = p.comboStep === 3 ? 0.30 : 0.22;
+            p.atkTimer = p.atkDur;
+            p.atkHitSet.clear();
+            p.vx = p.face * 75;
+            window.BeaconSfx?.play("hit");
+          }
+        } else {
+          p.vx *= 0.86;
+          p.vz *= 0.8;
+        }
+      }
+
+      // Active attack hitbox check
+      if (p.atkTimer > 0) {
+        p.atkTimer -= dt;
+        const progress = 1 - p.atkTimer / Math.max(0.01, p.atkDur);
+        if (progress >= 0.22 && progress <= 0.78) {
+          const reach = p.atkKind === 3 ? 115 : p.atkKind === 2 ? 96 : 80;
+          const zBand = p.atkKind === 3 ? 52 : 38;
+          const weaponBonus = p.weaponTimer > 0 ? 11 : 0;
+          const mult = (p.mods?.atkMult || 1) * (p.atkKind === 3 ? (p.mods?.specialMult || 1) : 1);
+          const dmg = Math.round((cd.atk + weaponBonus) * mult * (p.atkKind === 3 ? 2.1 : p.atkKind === 2 ? 1.55 : 1.0));
+          const isHeavy = p.atkKind >= 2 || p.y > 10;
+
+          for (const e of state.enemies) {
+            if (e.dead || p.atkHitSet.has(e.eid)) continue;
+            const dx = (e.x - p.x) * p.face;
+            if (dx >= -20 && dx <= reach && Math.abs(e.z - p.z) <= zBand) {
+              p.atkHitSet.add(e.eid);
+              hurtEnemy(e, dmg, p.face * (isHeavy ? 240 : 120), p, isHeavy);
+            }
+          }
+          for (const pr of state.props) {
+            if (pr.broken || p.atkHitSet.has("p" + pr.pid)) continue;
+            const dx = (pr.x - p.x) * p.face;
+            if (dx >= -18 && dx <= reach && Math.abs(pr.z - p.z) <= 40) {
+              p.atkHitSet.add("p" + pr.pid);
+              pr.hp -= dmg;
+              pr.flash = 0.14;
+              addParticles(pr.x, pr.z, 26, "#fbbf24", 8, 160);
+              window.BeaconSfx?.play("crate");
+              if (pr.hp <= 0) {
+                pr.broken = true;
+                state.score += 75;
+                addParticles(pr.x, pr.z, 30, "#f59e0b", 18, 220);
+                spawnPickup(pr.x, pr.z);
+              }
+            }
+          }
+        }
+        if (p.atkTimer <= 0) p.atkKind = 0;
+      }
+
+      // Physics
+      p.x = clamp(p.x + p.vx * dt, minX, maxX);
+      p.z = clamp(p.z + p.vz * dt, Z_MIN, Z_MAX);
+      if (p.y > 0 || p.vy > 0) {
+        p.y += p.vy * dt;
+        p.vy -= 1380 * dt;
+        if (p.y <= 0) { p.y = 0; p.vy = 0; }
+      }
+
+      // Pickup collection
+      for (let i = state.pickups.length - 1; i >= 0; i--) {
+        const pk = state.pickups[i];
+        if (Math.abs(pk.x - p.x) < 42 && Math.abs(pk.z - p.z) < 32 && p.y < 40) {
+          if (pk.kind === "medkit") { p.hp = Math.min(p.maxHp, p.hp + 45); addPopup(p.x, p.z, 105, "+45 HP", "#4ade80", true); }
+          else if (pk.kind === "chicken") { p.hp = Math.min(p.maxHp, p.hp + 70); addPopup(p.x, p.z, 105, "+70 HP!", "#4ade80", true); }
+          else if (pk.kind === "energy") { p.sp = p.maxSp; addPopup(p.x, p.z, 105, "MAX SP!", "#38bdf8", true); }
+          else if (pk.kind === "pipe") { p.weaponTimer = 14; addPopup(p.x, p.z, 105, "POWER UP!", "#facc15", true); }
+          state.score += 100;
+          window.BeaconSfx?.play("pickup");
+          state.pickups.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  function stepEnemies(dt) {
+    const alivePlayers = state.players.filter((p) => p.alive);
+    for (let i = state.enemies.length - 1; i >= 0; i--) {
+      const e = state.enemies[i];
+      if (e.flash > 0) e.flash -= dt;
+      if (e.dead) {
+        e.deadTimer -= dt;
+        e.x += e.vx * dt; e.vx *= 0.9;
+        if (e.y > 0 || e.vy > 0) { e.y += e.vy * dt; e.vy -= 1300 * dt; if (e.y < 0) { e.y = 0; e.vy = 0; } }
+        if (e.deadTimer <= 0) state.enemies.splice(i, 1);
+        continue;
+      }
+
+      if (e.hurtTimer > 0) {
+        e.hurtTimer -= dt;
+        e.vx *= 0.86;
+        e.vz = 0;
+        e.atkTimer = 0; e.atkKind = 0;
+      } else if (e.atkTimer > 0) {
+        e.atkTimer -= dt;
+        e.vx *= 0.85; e.vz = 0;
+        const progress = 1 - e.atkTimer / Math.max(0.01, e.atkDur);
+        if (!e.atkDidHit && progress >= 0.48) {
+          e.atkDidHit = true;
+          if (e.ranged && (e.atkKind === 2 || e.atkKind === 3)) {
+            state.projs.push({
+              id: state.nextId++, fromPlayer: null, color: e.projColor,
+              x: e.x + e.face * 45, z: e.z, y: 52,
+              vx: e.face * (e.boss ? 340 : 280), dmg: e.atk, r: e.boss ? 26 : 18, life: 1.8,
+              hitSet: new Set(), pierce: false,
+            });
+            window.BeaconSfx?.play("special");
+          } else {
+            const reach = e.range + 16;
+            for (const p of alivePlayers) {
+              const dx = (p.x - e.x) * e.face;
+              if (dx >= -18 && dx <= reach && Math.abs(p.z - e.z) <= 38 && p.y < 52) {
+                hurtPlayer(p, e.atkKind === 2 ? Math.round(e.atk * 1.35) : e.atk, e.face * 210);
+              }
+            }
+          }
+        }
+        if (e.atkTimer <= 0) e.atkKind = 0;
+      } else if (alivePlayers.length > 0) {
+        // Pick nearest alive player
+        let target = alivePlayers[0];
+        let bestD = Infinity;
+        for (const p of alivePlayers) {
+          const d = Math.hypot(p.x - e.x, (p.z - e.z) * 1.8);
+          if (d < bestD) { bestD = d; target = p; }
+        }
+        const dx = target.x - e.x;
+        const dz = target.z - e.z;
+        e.face = dx >= 0 ? 1 : -1;
+        e.aiCd -= dt;
+
+        const desiredX = target.x - e.face * (e.ranged ? 175 : Math.max(46, e.range - 14));
+        const mx = desiredX - e.x;
+        const mz = dz;
+        const dist = Math.hypot(mx, mz);
+
+        if (Math.abs(dx) <= e.range && Math.abs(dz) <= 28 && e.aiCd <= 0) {
+          e.atkKind = (e.boss && Math.random() < 0.45) || e.ranged ? 2 : 1;
+          e.atkDur = e.boss ? 0.62 : 0.48;
+          e.atkTimer = e.atkDur;
+          e.atkDidHit = false;
+          e.aiCd = e.boss ? 0.85 : 1.05 + Math.random() * 0.6;
+          e.vx = 0; e.vz = 0;
+        } else if (dist > 10) {
+          e.vx = (mx / dist) * e.spd;
+          e.vz = (mz / dist) * (e.spd * 0.65);
+          e.walkAnim += dt * 7.5;
+        } else {
+          e.vx *= 0.8; e.vz *= 0.8;
+        }
+      }
+
+      e.x = clamp(e.x + e.vx * dt, 10, STAGE_LEN + 180);
+      e.z = clamp(e.z + e.vz * dt, Z_MIN, Z_MAX);
+      if (e.y > 0 || e.vy > 0) {
+        e.y += e.vy * dt; e.vy -= 1300 * dt;
+        if (e.y < 0) { e.y = 0; e.vy = 0; }
+      }
+    }
+  }
+
+  function stepSim(dt) {
+    if (state.phase !== "playing") return;
+    state.stageTimer += dt;
+    if (state.banner.timer > 0) state.banner.timer = Math.max(0, state.banner.timer - dt);
+    if (state.goTimer > 0) state.goTimer = Math.max(0, state.goTimer - dt);
+    if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 28);
+    if (state.hitstop > 0) { state.hitstop -= dt; return; }
+
+    stepPlayers(dt);
+    stepEnemies(dt);
+
+    // Projectiles
+    for (let i = state.projs.length - 1; i >= 0; i--) {
+      const pr = state.projs[i];
+      pr.x += pr.vx * dt;
+      pr.life -= dt;
+      if (pr.fromPlayer) {
+        const owner = state.players.find((p) => p.id === pr.fromPlayer);
+        for (const e of state.enemies) {
+          if (e.dead || pr.hitSet.has(e.eid)) continue;
+          if (Math.abs(e.x - pr.x) < pr.r + 28 && Math.abs(e.z - pr.z) < 42) {
+            pr.hitSet.add(e.eid);
+            hurtEnemy(e, pr.dmg, pr.vx > 0 ? 220 : -220, owner, true);
+            if (!pr.pierce) { pr.life = 0; break; }
+          }
+        }
+      } else {
+        for (const p of state.players) {
+          if (!p.alive || pr.hitSet.has(p.id)) continue;
+          if (Math.abs(p.x - pr.x) < pr.r + 22 && Math.abs(p.z - pr.z) < 34 && p.y < 58) {
+            pr.hitSet.add(p.id);
+            hurtPlayer(p, pr.dmg, pr.vx > 0 ? 190 : -190);
+            pr.life = 0; break;
+          }
+        }
+      }
+      if (pr.life <= 0) state.projs.splice(i, 1);
+    }
+
+    // Pickups physics
+    for (let i = state.pickups.length - 1; i >= 0; i--) {
+      const pk = state.pickups[i];
+      pk.life -= dt;
+      if (pk.y > 0 || pk.vy > 0) {
+        pk.y += pk.vy * dt; pk.vy -= 900 * dt;
+        if (pk.y < 0) { pk.y = 0; pk.vy = 0; }
+      }
+      if (pk.life <= 0) state.pickups.splice(i, 1);
+    }
+
+    // Particles & popups
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const pt = state.particles[i];
+      pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy -= 520 * dt;
+      if (pt.y < 0) { pt.y = 0; pt.vy *= -0.3; }
+      pt.life -= dt;
+      if (pt.life <= 0) state.particles.splice(i, 1);
+    }
+    for (let i = state.popups.length - 1; i >= 0; i--) {
+      const po = state.popups[i];
+      po.y += 42 * dt; po.life -= dt;
+      if (po.life <= 0) state.popups.splice(i, 1);
+    }
+    for (const pr of state.props) if (pr.flash > 0) pr.flash -= dt;
+
+    // Camera & Wave progression
+    const alivePlayers = state.players.filter((p) => p.alive || p.respawnTimer > 0);
+    if (alivePlayers.length === 0) {
+      state.phase = "gameover";
+      awardBeacons(false);
+      window.BeaconSfx?.stopBgm();
+      window.BeaconSfx?.play("lose");
+      renderOverlay();
+      return;
+    }
+
+    const leadX = Math.max(...state.players.filter((p) => p.alive).map((p) => p.x), state.camX + 200);
+    if (state.lockX === null) {
+      const targetCam = clamp(leadX - W * 0.38, state.camX, STAGE_LEN - W);
+      state.camX += (targetCam - state.camX) * Math.min(1, dt * 6);
+    } else {
+      state.camX += (state.lockX - state.camX) * Math.min(1, dt * 6);
+    }
+
+    const st = STAGES[state.stageIdx];
+    const nextWave = st.waves[state.waveIdx];
+    if (!state.waveActive && nextWave && leadX >= nextWave.triggerX) {
+      triggerWave(nextWave);
+    }
+    if (state.waveActive && state.enemies.length === 0) {
+      state.waveActive = false;
+      state.lockX = null;
+      state.waveIdx++;
+      if (state.waveIdx >= st.waves.length) {
+        // Stage Cleared!
+        const bonus = (state.stageIdx + 1) * 35;
+        state.beaconsEarned += bonus;
+        if (state.stageIdx + 1 < STAGES.length) {
+          state.phase = "stage_clear";
+          window.BeaconSfx?.play("win");
+          renderOverlay();
+          if (state.ctx?.isHost) {
+            state.ctx.sendApp({ app: "streets", action: "stage-clear", host: state.ctx.host, stageIdx: state.stageIdx, score: state.score, beaconsEarned: state.beaconsEarned });
+          }
+        } else {
+          state.phase = "victory";
+          awardBeacons(true);
+          window.BeaconSfx?.stopBgm();
+          window.BeaconSfx?.play("win");
+          renderOverlay();
+          if (state.ctx?.isHost) {
+            state.ctx.sendApp({ app: "streets", action: "victory", host: state.ctx.host, score: state.score, maxCombo: state.maxCombo, beaconsEarned: state.beaconsEarned });
+          }
+        }
+      } else {
+        state.goTimer = 3.2;
+        window.BeaconSfx?.play("pickup");
+      }
+    }
+  }
+
+  function awardBeacons(won) {
+    if (state.awarded) return;
+    state.awarded = true;
+    const total = state.beaconsEarned + Math.floor(state.score / 250) + (won ? 120 : 15);
+    state.beaconsEarned = total;
+    state.save.beacons += total;
+    if (state.score > state.save.bestScore) state.save.bestScore = state.score;
+    persistSave(state.save);
+    const btn = state.box?.querySelector("#streets-beacons");
+    if (btn) btn.textContent = `✦ ${state.save.beacons}`;
+  }
+
+  // ---- Rendering ----
+  function drawSpriteFrame(ctx, img, frame, screenX, groundY, yOff, face, targetH, flash, breathe = 1, baseH = 0, walkPhase = null) {
+    if (!img || !img.complete || !img.naturalWidth || !frame) return;
+    const [sx, sy, sw, sh, anchorX] = frame;
+    const refH = baseH > 0 ? baseH : sh;
+    const scale = targetH / refH;
+    const dw = sw * scale * (2 - breathe);
+    const dh = sh * scale * breathe;
+    const ax = (anchorX != null ? anchorX : sw * 0.5) * scale * (2 - breathe);
+
+    ctx.save();
+    ctx.translate(screenX, groundY - yOff);
+    if (face < 0) ctx.scale(-1, 1);
+    if (flash) ctx.filter = "brightness(2.8) saturate(0.2)";
+    if (walkPhase !== null) {
+      const split = 0.64;
+      const shUp = Math.round(sh * split);
+      const shLo = sh - shUp;
+      const dhUp = shUp * scale;
+      const dhLo = shLo * scale;
+      const swing = Math.sin(walkPhase) * 0.24;
+      const lift = 1 - Math.abs(Math.sin(walkPhase)) * 0.08;
+      ctx.save();
+      ctx.translate(0, -dhLo);
+      ctx.transform(1, 0, swing, lift, 0, 0);
+      ctx.drawImage(img, sx, sy + shUp, sw, shLo, -ax, 0, dw, dhLo);
+      ctx.restore();
+      ctx.save();
+      ctx.translate(0, -dhLo);
+      ctx.rotate(0.05 + Math.sin(walkPhase) * 0.03);
+      ctx.drawImage(img, sx, sy, sw, shUp + 1, -ax, -dhUp, dw, dhUp + 1);
+      ctx.restore();
+    } else {
+      ctx.drawImage(img, sx, sy, sw, sh, -ax, -dh, dw, dh);
+    }
+    ctx.restore();
+  }
+
+  function selectHeroSprite(p, now) {
+    const cos = window.BeaconCosmetics?.getSprite?.(p.charId, p.costumeId);
+    const img = cos?.img || IMGS.heroes[p.charId];
+    const rows = cos?.frames || HERO_FRAMES[p.charId] || HERO_FRAMES.renji;
+    const baseH = rows?.[0]?.[0]?.[3] || 130;
+    let frame;
+    if (p.atkKind > 0) {
+      const row = rows[clamp(p.atkKind, 1, 3)] || rows[1] || rows[0];
+      const prog = clamp(1 - p.atkTimer / Math.max(0.01, p.atkDur), 0, 0.99);
+      frame = row[Math.floor(prog * row.length)];
+    } else if (p.y > 2 && rows[4] && rows[4].length) {
+      // airborne: jump row (frames: crouch, launch, apex, fall, land); pick by vertical speed
+      const jr = rows[4], vy = p.vy || 0, n = jr.length;
+      frame = jr[clamp(vy > 60 ? Math.min(1, n - 1) : vy > -60 ? Math.min(2, n - 1) : Math.min(3, n - 1), 0, n - 1)];
+    } else {
+      const r0 = rows[0];
+      const idleN = cos?.idleN || 1;
+      if (cos?.hover) {
+        { const hv = Array.isArray(cos.hover) ? cos.hover : null, t = Math.floor(now / (Math.abs(p.vx) > 12 || Math.abs(p.vz) > 12 ? 200 : 320)); frame = hv ? r0[hv[t % hv.length]] : r0[t % idleN]; }   // floaters glide on their idle poses
+      } else if (Math.abs(p.vx) > 12 || Math.abs(p.vz) > 12) {
+        const wFrames = r0.slice(idleN);
+        const seq = wFrames.length === 3 ? [0, 1, 2, 1] : wFrames.map((_, i) => i);
+        frame = wFrames[seq[Math.floor(p.walkAnim * 1.15) % seq.length]] || r0[0];
+      } else {
+        frame = r0[Math.floor(now / 320) % idleN];   // idle loop
+      }
+    }
+    return { img, frame, baseH, hover: !!cos?.hover, scale: cos?.scale || (p.charId === "kuro" ? 0.78 : 1) };
+  }
+
+  function selectEnemyFrame(e, now) {
+    const rows = ENEMY_FRAMES[e.type];
+    if (!rows) return null;
+    if (e.hurtTimer > 0 || e.dead) {
+      const r3 = rows[3] || rows[0];
+      return r3[r3.length - 1];
+    }
+    if (e.atkKind > 0) {
+      const row = rows[clamp(e.atkKind, 1, 2)] || rows[1];
+      const prog = clamp(1 - e.atkTimer / Math.max(0.01, e.atkDur), 0, 0.99);
+      return row[Math.floor(prog * row.length)];
+    }
+    const r0 = rows[0];
+    if (Math.abs(e.vx) > 8 || Math.abs(e.vz) > 8) {
+      const wFrames = r0.length >= 7 ? r0.slice(1) : (r0.length >= 4 ? r0.slice(Math.max(1, r0.length - 3)) : r0);
+      const seq = wFrames.length === 3 ? [0, 1, 2, 1] : wFrames.map((_, i) => i);
+      const f = wFrames[seq[Math.floor(e.walkAnim) % seq.length]];
+      return f ? [f[0], f[1], f[2], f[3], Math.round(f[2] * 0.5)] : r0[0];
+    }
+    return r0[0];
+  }
+
+  function drawTiledLayer(ctx, img, offsetX, y, drawH, srcYFrac = 0) {
+    if (!img || !img.complete || !img.naturalWidth) return;
+    const sy = Math.round(img.naturalHeight * srcYFrac);
+    const sh = img.naturalHeight - sy;
+    const drawW = Math.round(drawH * (img.naturalWidth / sh));
+    const startTile = Math.floor(offsetX / drawW);
+    const shift = offsetX - startTile * drawW;
+    for (let i = 0; -shift + i * drawW < W; i++) {
+      const tileIdx = startTile + i;
+      const dx = -shift + i * drawW;
+      if (Math.abs(tileIdx) % 2 === 1) {
+        ctx.save();
+        ctx.translate(dx + drawW, y);
+        ctx.scale(-1, 1);
+        ctx.drawImage(img, 0, sy, img.naturalWidth, sh, 0, 0, drawW + 1, drawH);
+        ctx.restore();
+      } else {
+        ctx.drawImage(img, 0, sy, img.naturalWidth, sh, dx, y, drawW + 1, drawH);
+      }
+    }
+  }
+
+  function drawWeather(ctx, st, now) {
+    ctx.save();
+    for (const w of state.weather) {
+      if (st.weather === "rain") {
+        const y = (w.y + now * 0.45 * w.s) % H;
+        const x = (w.x - now * 0.08 * w.s + W * 10) % W;
+        ctx.strokeStyle = "rgba(125, 211, 252, 0.25)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 4, y + 14); ctx.stroke();
+      } else if (st.weather === "embers") {
+        const y = H - ((w.y + now * 0.06 * w.s) % H);
+        const x = (w.x + Math.sin(now * 0.002 + w.p) * 28 + W) % W;
+        ctx.fillStyle = "rgba(251, 146, 60, 0.65)";
+        ctx.fillRect(x, y, 3 * w.s, 3 * w.s);
+      } else if (st.weather === "spores") {
+        const y = (w.y + Math.sin(now * 0.0015 + w.p) * 16 + H) % H;
+        const x = (w.x + now * 0.02 * w.s) % W;
+        ctx.fillStyle = "rgba(34, 211, 238, 0.45)";
+        ctx.beginPath(); ctx.arc(x, y, 2.2 * w.s, 0, Math.PI * 2); ctx.fill();
+      } else if (st.weather === "searchlight") {
+        const sweep = Math.sin(now * 0.0012 + w.p) * 140;
+        if (w.s > 1.7) {
+          ctx.fillStyle = "rgba(250, 204, 21, 0.045)";
+          ctx.beginPath();
+          ctx.moveTo(w.x, 0); ctx.lineTo(w.x + sweep - 60, H); ctx.lineTo(w.x + sweep + 60, H);
+          ctx.closePath(); ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function renderCanvas(now) {
+    const canvas = state.canvas;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const st = STAGES[state.stageIdx] || STAGES[0];
+
+    ctx.save();
+    if (state.shake > 0.3) {
+      ctx.translate((Math.random() - 0.5) * state.shake * 2, (Math.random() - 0.5) * state.shake * 2);
+    }
+
+    // 1. Far Parallax Background (top skyline / cavern / hangar / lab)
+    ctx.fillStyle = "#090b14";
+    ctx.fillRect(0, 0, W, H);
+    drawTiledLayer(ctx, IMGS.bgs[st.bg], state.camX * 0.28, 0, 290, 0);
+
+    // 2. Walkable Stage Floor Layer (cropped below its top sky band so it meets the skyline cleanly)
+    drawTiledLayer(ctx, IMGS.bgs[st.floor], state.camX, 248, 294, 0.36);
+
+    // Soft atmospheric horizon seam blend
+    const hGrad = ctx.createLinearGradient(0, 232, 0, 272);
+    hGrad.addColorStop(0, "rgba(8,10,20,0)");
+    hGrad.addColorStop(0.5, "rgba(8,10,20,0.42)");
+    hGrad.addColorStop(1, "rgba(8,10,20,0)");
+    ctx.fillStyle = hGrad;
+    ctx.fillRect(0, 232, W, 40);
+    ctx.fillStyle = st.tint;
+    ctx.fillRect(0, 0, W, H);
+
+    // 3. Z-Sorted Draw List (Props, Pickups, Players, Enemies)
+    const drawables = [];
+    for (const pr of state.props) {
+      if (pr.broken) continue;
+      const sx = pr.x - state.camX;
+      if (sx < -120 || sx > W + 120) continue;
+      drawables.push({ z: pr.z, draw: () => {
+        const boxes = PROP_BOXES[pr.sheet];
+        const b = boxes?.[pr.frameIdx];
+        const im = IMGS.props[pr.sheet];
+        if (!b || !im?.complete) return;
+        ctx.fillStyle = "rgba(0,0,0,0.38)";
+        ctx.beginPath(); ctx.ellipse(sx, pr.z + 2, 26, 9, 0, 0, Math.PI * 2); ctx.fill();
+        const th = 72;
+        const tw = th * (b[2] / b[3]);
+        ctx.save();
+        if (pr.flash > 0) ctx.filter = "brightness(2.5)";
+        ctx.drawImage(im, b[0], b[1], b[2], b[3], sx - tw / 2, pr.z - th + 6, tw, th);
+        ctx.restore();
+      }});
+    }
+
+    for (const pk of state.pickups) {
+      const sx = pk.x - state.camX;
+      if (sx < -60 || sx > W + 60) continue;
+      drawables.push({ z: pk.z, draw: () => {
+        const b = PROP_BOXES.pickups[pk.frameIdx];
+        const bob = Math.sin(now * 0.008 + pk.id) * 4;
+        ctx.fillStyle = "rgba(0,0,0,0.35)";
+        ctx.beginPath(); ctx.ellipse(sx, pk.z + 2, 16, 6, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.save();
+        ctx.shadowColor = "#38bdf8"; ctx.shadowBlur = 10;
+        if (b && PICKUP_IMG.complete) {
+          ctx.drawImage(PICKUP_IMG, b[0] + 10, b[1] + 10, b[2] - 20, b[3] - 20, sx - 20, pk.z - 40 - pk.y + bob, 40, 40);
+        }
+        ctx.restore();
+      }});
+    }
+
+    for (const e of state.enemies) {
+      const sx = e.x - state.camX;
+      if (sx < -180 || sx > W + 180) continue;
+      drawables.push({ z: e.z, draw: () => {
+        if (e.dead && Math.floor(now / 50) % 2 === 0) return;
+        const th = Math.round(118 * e.scale);
+        ctx.fillStyle = "rgba(0,0,0,0.42)";
+        ctx.beginPath(); ctx.ellipse(sx, e.z + 2, e.boss ? 42 : 24, e.boss ? 12 : 8, 0, 0, Math.PI * 2); ctx.fill();
+        drawSpriteFrame(ctx, IMGS.enemies[e.type], selectEnemyFrame(e, now), sx, e.z + 4, e.y, e.face, th, e.flash > 0);
+        if (!e.boss && !e.dead && e.hp < e.maxHp) {
+          const bw = 46;
+          ctx.fillStyle = "rgba(0,0,0,0.7)";
+          ctx.fillRect(sx - bw / 2, e.z - th - e.y - 10, bw, 5);
+          ctx.fillStyle = "#ef4444";
+          ctx.fillRect(sx - bw / 2 + 1, e.z - th - e.y - 9, (bw - 2) * (e.hp / e.maxHp), 3);
+        }
+      }});
+    }
+
+    for (const p of state.players) {
+      if (!p.alive) continue;
+      const sx = p.x - state.camX;
+      drawables.push({ z: p.z, draw: () => {
+        if (p.invuln > 0 && Math.floor(now / 65) % 2 === 0) return;
+        ctx.fillStyle = "rgba(0,0,0,0.45)";
+        ctx.beginPath(); ctx.ellipse(sx, p.z + 2, 26, 9, 0, 0, Math.PI * 2); ctx.fill();
+        if (p.weaponTimer > 0) {
+          ctx.strokeStyle = "#facc15"; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.ellipse(sx, p.z + 2, 30, 11, 0, 0, Math.PI * 2); ctx.stroke();
+        }
+        const hs = selectHeroSprite(p, now);
+        const isWalking = p.atkKind === 0 && (Math.abs(p.vx) > 12 || Math.abs(p.vz) > 12) && p.y <= 0;
+        const isIdle = p.atkKind === 0 && !isWalking && p.y <= 0;
+        const br = isIdle ? 1 + Math.sin(now / 250) * 0.028 : 1;
+        const walkPhase = null;   // real walk frames now; no hip-split swing
+        const walkBob = hs.hover ? 14 + Math.sin(now / 260) * 5 : (isWalking ? Math.abs(Math.sin(p.walkAnim * 1.35)) * 3 : 0);
+        drawSpriteFrame(ctx, hs.img, hs.frame, sx, p.z + 4, p.y + walkBob, p.face, Math.round(126 * (hs.scale || 1)), p.hurtTimer > 0.15, br, hs.baseH, walkPhase);
+        // Player indicator tag
+        ctx.font = "bold 11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "rgba(0,0,0,0.65)";
+        ctx.fillText(p.name, sx + 1, p.z - 130 - p.y + 1);
+        ctx.fillStyle = p.color;
+        ctx.fillText(p.name, sx, p.z - 130 - p.y);
+      }});
+    }
+
+    drawables.sort((a, b) => a.z - b.z);
+    for (const d of drawables) d.draw();
+
+    // 4. Projectiles & Particles
+    for (const pr of state.projs) {
+      const sx = pr.x - state.camX;
+      ctx.save();
+      ctx.shadowColor = pr.color; ctx.shadowBlur = 16;
+      ctx.fillStyle = pr.color;
+      ctx.beginPath(); ctx.ellipse(sx, pr.z - pr.y, pr.r * 1.1, pr.r * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.ellipse(sx, pr.z - pr.y, pr.r * 0.5, pr.r * 0.25, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    for (const pt of state.particles) {
+      const sx = pt.x - state.camX;
+      ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
+      ctx.fillStyle = pt.color;
+      ctx.fillRect(sx - pt.size / 2, pt.z - pt.y - pt.size / 2, pt.size, pt.size);
+    }
+    ctx.globalAlpha = 1;
+
+    // 5. Weather overlay
+    drawWeather(ctx, st, now);
+
+    // 6. Floating damage popups
+    for (const po of state.popups) {
+      const sx = po.x - state.camX;
+      ctx.globalAlpha = clamp(po.life / po.maxLife, 0, 1);
+      ctx.font = po.big ? "900 18px system-ui, sans-serif" : "bold 14px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#000";
+      ctx.fillText(po.text, sx + 1.5, po.z - po.y + 1.5);
+      ctx.fillStyle = po.color;
+      ctx.fillText(po.text, sx, po.z - po.y);
+    }
+    ctx.globalAlpha = 1;
+
+    // 7. Arcade HUD
+    drawHud(ctx, st, now);
+    ctx.restore();
+  }
+
+  function drawHud(ctx, st, now) {
+    // Player HUD cards (top-left), drawn on the kit's player bar art; plain boxes if the art has not loaded
+    state.players.forEach((p, idx) => {
+      const x = 14 + idx * 215;
+      const y = 10;
+      const sc = 205 / 439;                    // kit art is 439 x 107
+      const port = IMGS.portraits[p.charId];
+      const hpF = clamp(p.hp / p.maxHp, 0, 1), spF = clamp(p.sp / p.maxSp, 0, 1);
+      if (kitReady("hud_player_empty")) {
+        const k = KIT.hud_player_empty;
+        ctx.drawImage(k, x, y, 439 * sc, 107 * sc);
+        if (port?.complete) ctx.drawImage(port, x + 23 * sc, y + 27 * sc, 60 * sc, 58 * sc);
+        // HP track (kit coords x 110..417, y 29..50) and energy track (x 110..281, y 68..77)
+        ctx.fillStyle = p.hp / p.maxHp < 0.28 ? "#ef4444" : "#22d3ee";
+        ctx.fillRect(x + 110 * sc, y + 29 * sc, 307 * sc * hpF, 21 * sc);
+        ctx.fillStyle = p.sp >= 35 ? "#7dd3fc" : "#64748b";
+        ctx.fillRect(x + 110 * sc, y + 68 * sc, 171 * sc * spF, 9 * sc);
+      } else {
+        ctx.fillStyle = "rgba(8, 12, 24, 0.78)"; ctx.fillRect(x, y, 204, 56);
+        ctx.strokeStyle = p.color; ctx.lineWidth = 2; ctx.strokeRect(x, y, 204, 56);
+        if (port?.complete) ctx.drawImage(port, x + 4, y + 4, 48, 48);
+        ctx.fillStyle = p.hp / p.maxHp < 0.28 ? "#ef4444" : "#22c55e"; ctx.fillRect(x + 58, y + 22, 138 * hpF, 12);
+        ctx.fillStyle = p.sp >= 35 ? "#38bdf8" : "#64748b"; ctx.fillRect(x + 58, y + 38, 138 * spF, 8);
+      }
+      ctx.font = "bold 12px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#fff"; ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.lineWidth = 3;
+      const label = `${p.name}  x${Math.max(0, p.lives)}`;
+      ctx.strokeText(label, x + 8, y + 70); ctx.fillText(label, x + 8, y + 70);
+
+      // Combo badge
+      if (p.comboCount >= 2) {
+        ctx.font = "900 18px system-ui, sans-serif";
+        ctx.fillStyle = "#facc15";
+        ctx.fillText(`${p.comboCount} HIT!`, x + 6, y + 92);
+      }
+    });
+
+    // Top-right Score & Stage Progress, on the kit's header bar
+    if (kitReady("header")) ctx.drawImage(KIT.header, W - 236, 8, 224, 52);
+    else {
+      ctx.fillStyle = "rgba(8, 12, 24, 0.78)"; ctx.fillRect(W - 216, 12, 202, 50);
+      ctx.strokeStyle = st.accent; ctx.lineWidth = 2; ctx.strokeRect(W - 216, 12, 202, 50);
+    }
+    ctx.textAlign = "right";
+    ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.lineWidth = 3;
+    ctx.font = "bold 10px system-ui, sans-serif";
+    const stl = `${st.icon} ${st.short.toUpperCase()}  (${state.stageIdx + 1}/4)`;
+    ctx.fillStyle = st.accent; ctx.strokeText(stl, W - 40, 29); ctx.fillText(stl, W - 40, 29);
+    ctx.font = "900 15px system-ui, sans-serif";
+    const scl = `SCORE ${String(state.score).padStart(6, "0")}`;
+    ctx.fillStyle = "#fff"; ctx.strokeText(scl, W - 40, 47); ctx.fillText(scl, W - 40, 47);
+
+    // Classic flashing "GO ->" arrow (kit art, text if it has not loaded)
+    if (state.goTimer > 0 && Math.floor(now / 220) % 2 === 0) {
+      ctx.save();
+      if (kitReady("go_arrow")) ctx.drawImage(KIT.go_arrow, W - 118, 66, 96, 74);
+      else {
+        ctx.fillStyle = "#facc15"; ctx.strokeStyle = "#000"; ctx.lineWidth = 4;
+        ctx.font = "900 32px system-ui, sans-serif"; ctx.textAlign = "right";
+        ctx.strokeText("GO ➔", W - 28, 118); ctx.fillText("GO ➔", W - 28, 118);
+      }
+      ctx.restore();
+    }
+
+    // Active Boss HP Bar (bottom center), on the kit's skull bar
+    const boss = state.enemies.find((e) => e.boss && !e.dead);
+    if (boss) {
+      const bf = clamp(boss.hp / boss.maxHp, 0, 1);
+      if (kitReady("hud_boss_empty")) {
+        const bw = 520, sc = bw / 701, bx = (W - bw) / 2, by = H - 64;   // kit art is 701 x 124
+        ctx.drawImage(KIT.hud_boss_empty, bx, by, bw, 124 * sc);
+        ctx.fillStyle = "#ef4444";
+        ctx.fillRect(bx + 107 * sc, by + 50 * sc, 533 * sc * bf, 22 * sc);   // track x 107..640, y 50..72
+        ctx.font = "900 12px system-ui, sans-serif"; ctx.textAlign = "left";
+        ctx.fillStyle = "#fff"; ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.lineWidth = 3;
+        ctx.strokeText(boss.name, bx + 112 * sc, by + 44 * sc); ctx.fillText(boss.name, bx + 112 * sc, by + 44 * sc);
+      } else {
+        const bw = 500, bx = (W - bw) / 2, by = H - 36;
+        ctx.fillStyle = "rgba(8, 12, 24, 0.85)"; ctx.fillRect(bx - 6, by - 18, bw + 12, 34);
+        ctx.strokeStyle = boss.color; ctx.lineWidth = 2; ctx.strokeRect(bx - 6, by - 18, bw + 12, 34);
+        ctx.font = "900 12px system-ui, sans-serif"; ctx.textAlign = "left";
+        ctx.fillStyle = boss.color; ctx.fillText(`☠ ${boss.name}`, bx, by - 4);
+        ctx.fillStyle = "#1e293b"; ctx.fillRect(bx, by, bw, 11);
+        ctx.fillStyle = boss.color; ctx.fillRect(bx, by, bw * bf, 11);
+      }
+    }
+
+    // Stage / Boss Warning Banner
+    if (state.banner.timer > 0) {
+      const alpha = clamp(state.banner.timer, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(6, 10, 22, 0.82)";
+      ctx.fillRect(0, H * 0.36, W, 86);
+      ctx.fillStyle = state.banner.color;
+      ctx.fillRect(0, H * 0.36, W, 3);
+      ctx.fillRect(0, H * 0.36 + 83, W, 3);
+      ctx.textAlign = "center";
+      ctx.font = "900 28px system-ui, sans-serif";
+      if (kitReady("warn") && /WARNING/i.test(state.banner.text)) {
+        ctx.drawImage(KIT.warn, 40, H * 0.36 + 8, 70, 62); ctx.drawImage(KIT.warn, W - 110, H * 0.36 + 8, 70, 62);
+      }
+      ctx.fillStyle = "#fff";
+      ctx.fillText(state.banner.text, W / 2, H * 0.36 + 40);
+      ctx.font = "bold 14px system-ui, sans-serif";
+      ctx.fillStyle = state.banner.color;
+      ctx.fillText(state.banner.sub, W / 2, H * 0.36 + 66);
+      ctx.restore();
+    }
+  }
+
+  // ---- Overlays (Lobby, Hero Shop, Stage Clear, Victory, Game Over) ----
+  function renderOverlay() {
+    const ov = state.box?.querySelector("#streets-overlay");
+    if (!ov) return;
+    if (state.shopOpen) {
+      ov.classList.remove("hidden");
+      ov.innerHTML = `
+        <div class="bomber-card">
+          <h3>✦ Beacon Heroes Shop <small class="muted">(✦ ${state.save.beacons})</small></h3>
+          <div class="brawl-roster">
+            ${CHARACTERS.map((c) => {
+              const owned = state.save.unlocked.includes(c.id);
+              const sel = state.save.streetsChar === c.id;
+              return `<button type="button" class="brawl-char ${sel ? "sel" : ""} ${owned ? "" : "locked"}" data-pick="${c.id}">
+                <img src="/portraits/${c.id}.png" alt="${c.name}">
+                <b>${c.name}</b>
+                <small>${owned ? (sel ? "Selected" : c.special) : `✦ ${c.cost}`}</small>
+              </button>`;
+            }).join("")}
+          </div>
+          <div class="row mt-sm"><button type="button" class="primary" id="streets-shop-close">Back</button></div>
+        </div>`;
+      ov.querySelector("#streets-shop-close").onclick = () => { state.shopOpen = false; renderOverlay(); };
+      ov.querySelectorAll("[data-pick]").forEach((b) => {
+        b.onclick = () => {
+          const c = charDef(b.dataset.pick);
+          if (state.save.unlocked.includes(c.id)) {
+            state.save.streetsChar = c.id;
+            persistSave(state.save);
+            renderOverlay();
+          } else if (state.save.beacons >= c.cost) {
+            state.save.beacons -= c.cost;
+            state.save.unlocked.push(c.id);
+            state.save.streetsChar = c.id;
+            persistSave(state.save);
+            const btn = state.box?.querySelector("#streets-beacons");
+            if (btn) btn.textContent = `✦ ${state.save.beacons}`;
+            window.BeaconSfx?.play("pickup");
+            renderOverlay();
+          } else {
+            state.ctx?.toast?.(`Need ✦ ${c.cost} Beacons`, true);
+          }
+        };
+      });
+      return;
+    }
+
+    if (state.phase === "playing" && !state.paused) { ov.classList.add("hidden"); ov.classList.remove("menu-bg-streets"); ov.innerHTML = ""; return; }
+    ov.classList.remove("hidden");
+    ov.classList.toggle("menu-bg-streets", state.phase === "lobby");
+
+    if (state.phase === "playing" && state.paused) {
+      ov.innerHTML = `
+        <div class="bomber-card">
+          <h3><img class="kit-ic" src="/menu/kit/icon_pause.png" alt="">PAUSED</h3>
+          <p class="muted m-0">${STAGES[state.stageIdx]?.name || "Beacon Streets"}</p>
+          <div class="streets-row mt-sm">
+            <button type="button" class="primary" id="streets-resume" data-pad-back="1">▶ Resume</button>
+            <button type="button" class="ghost" id="streets-pause-audio"><img class="kit-ic" src="/menu/kit/icon_sound.png" alt="">Audio Mixer</button>
+            <button type="button" class="ghost" id="streets-pause-ctrl"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
+            <button type="button" class="ghost" id="streets-pause-lobby">Quit to Lobby</button>
+          </div>
+        </div>`;
+      ov.querySelector("#streets-resume").onclick = () => { state.paused = false; renderOverlay(); };
+      ov.querySelector("#streets-pause-audio").onclick = () => window.BeaconSfx?.openMixer?.();
+      ov.querySelector("#streets-pause-ctrl").onclick = () => window.BeaconInput?.openModal?.("streets");
+      ov.querySelector("#streets-pause-lobby").onclick = () => { state.paused = false; state.phase = "lobby"; window.BeaconSfx?.stopBgm(); renderOverlay(); };
+      return;
+    }
+
+    if (state.phase === "lobby") {
+      const cd = charDef(state.save.streetsChar);
+      const eqCostume = window.BeaconCosmetics?.getEquippedCostume?.(cd.id) || "default";
+      const spInfo = window.BeaconCosmetics?.getSprite?.(cd.id, eqCostume);
+      const ownedTiers = (window.BeaconCosmetics?.COSTUME_TIERS || [{ id: "default" }]).filter(
+        (t) => t.id === "default" || (window.BeaconCosmetics?.loadSave?.().ownedCostumes || []).includes(`${cd.id}_${t.id}`)
+      );
+      ov.innerHTML = `
+        <div class="arcade-menu-card">
+          <h2 class="arcade-title">🥊 BEACON STREETS</h2>
+          <p class="arcade-sub">32-BIT CO-OP BEAT 'EM UP · ROOFTOP ➔ VOLCANO ➔ MILITARY BASE ➔ SECRET LAB</p>
+          <div class="brawl-roster">
+            ${CHARACTERS.map((c) => {
+              const owned = state.save.unlocked.includes(c.id);
+              const sel = state.save.streetsChar === c.id;
+              return `<button type="button" class="brawl-char ${sel ? "sel" : ""} ${owned ? "" : "locked"}" data-char="${c.id}">
+                <img src="/portraits/${c.id}.png" alt="${c.name}">
+                <b>${c.name}</b>
+                <small>${owned ? c.title : `🔒 ✦${c.cost}`}</small>
+              </button>`;
+            }).join("")}
+          </div>
+          <div class="arcade-costume-bar">
+            ${window.BeaconCosmetics?.COSTUMES_ENABLED ? `<button type="button" class="ghost" id="streets-cos-prev" title="Previous owned costume">◀</button>` : ""}
+            <span><b>${cd.name}</b> · ${spInfo?.label || "Signature"} · ⚡ <b>${spInfo?.specialName || cd.special}</b></span>
+            ${window.BeaconCosmetics?.COSTUMES_ENABLED ? `<button type="button" class="ghost" id="streets-cos-next" title="Next owned costume">▶</button>` : ""}
+          </div>
+          <div class="streets-row">
+            ${STAGES.map((s) => `<button type="button" class="${state.startStage === s.id ? "primary" : "ghost"}" data-stage="${s.id}">${s.icon} ${s.short}</button>`).join("")}
+          </div>
+          <p class="muted m-0 streets-keys">${window.BeaconInput ? window.BeaconInput.summaryHtml("streets") : "Move: WASD / Arrows · Light: J/Z · Heavy: K/X · Special: L/C · Jump: Space · Dash: Shift"}</p>
+          <div class="streets-row">
+            ${state.ctx?.isHost !== false ? `<button type="button" class="primary arcade-btn-start" id="streets-start">▶ START RUN</button>` : `<span class="muted">Waiting for host to start...</span>`}
+            <button type="button" class="ghost" id="streets-open-shop">✦ ${window.BeaconCosmetics?.COSTUMES_ENABLED ? "Armory &amp; Costumes" : "Armory"}</button>
+            <button type="button" class="ghost" id="streets-open-controls"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
+            <button type="button" class="ghost" id="streets-open-audio"><img class="kit-ic" src="/menu/kit/icon_sound.png" alt="">Audio</button>
+          </div>
+        </div>`;
+
+      const cycleCostume = (dir) => {
+        if (!window.BeaconCosmetics || ownedTiers.length <= 1) {
+          window.BeaconCosmetics?.openShop?.({ hero: cd.id }, () => { state.save = loadSave(); renderOverlay(); });
+          return;
+        }
+        const curIdx = Math.max(0, ownedTiers.findIndex((t) => t.id === eqCostume));
+        const nextTier = ownedTiers[(curIdx + dir + ownedTiers.length) % ownedTiers.length];
+        const s = window.BeaconCosmetics.loadSave();
+        s.equippedCostumes[cd.id] = nextTier.id;
+        window.BeaconCosmetics.saveState(s);
+        window.BeaconSfx?.play("click");
+        renderOverlay();
+      };
+      ov.querySelector("#streets-cos-prev") && (ov.querySelector("#streets-cos-prev").onclick = () => cycleCostume(-1));
+      ov.querySelector("#streets-cos-next") && (ov.querySelector("#streets-cos-next").onclick = () => cycleCostume(1));
+      ov.querySelector("#streets-open-audio").onclick = () => window.BeaconSfx?.openMixer?.();
+
+      ov.querySelectorAll("[data-char]").forEach((b) => {
+        b.onclick = () => {
+          const cid = b.dataset.char;
+          if (!state.save.unlocked.includes(cid)) { window.BeaconCosmetics?.openShop?.({ hero: cid }, () => { state.save = loadSave(); renderOverlay(); }); return; }
+          state.save.streetsChar = cid;
+          persistSave(state.save);
+          if (!state.ctx?.isHost) state.ctx?.sendApp?.({ app: "streets", action: "join", user: state.ctx.me, charId: cid });
+          renderOverlay();
+        };
+      });
+      ov.querySelectorAll("[data-stage]").forEach((b) => {
+        b.onclick = () => { state.startStage = Number(b.dataset.stage); renderOverlay(); };
+      });
+      const startBtn = ov.querySelector("#streets-start");
+      if (startBtn) startBtn.onclick = () => startRun(state.startStage);
+      ov.querySelector("#streets-open-controls").onclick = () => window.BeaconInput?.openModal("streets", () => renderOverlay());
+      ov.querySelector("#streets-open-shop").onclick = () => {
+        if (window.BeaconCosmetics) {
+          window.BeaconCosmetics.openShop({ hero: state.save.streetsChar }, () => {
+            state.save = loadSave();
+            const btn = state.box?.querySelector("#streets-beacons");
+            if (btn) btn.textContent = `✦ ${state.save.beacons}`;
+            renderOverlay();
+          });
+        } else { state.shopOpen = true; renderOverlay(); }
+      };
+      return;
+    }
+
+    if (state.phase === "stage_clear") {
+      const nextSt = STAGES[state.stageIdx + 1];
+      ov.innerHTML = `
+        <div class="bomber-card">
+          <h3><img class="kit-ic" src="/menu/kit/icon_trophy.png" alt="">STAGE ${state.stageIdx + 1} CLEAR!</h3>
+          <p class="muted">Score: <b>${state.score}</b> · Max Combo: <b>${state.maxCombo}</b> · Next: <b>${nextSt.icon} ${nextSt.short}</b></p>
+          ${state.ctx?.isHost !== false ? `<button type="button" class="primary" id="streets-next">Continue to ${nextSt.short} ➔</button>` : `<span class="muted">Waiting for host...</span>`}
+        </div>`;
+      const nb = ov.querySelector("#streets-next");
+      if (nb) nb.onclick = () => {
+        loadStage(state.stageIdx + 1, true);
+        if (state.ctx?.isHost) state.ctx.sendApp({ app: "streets", action: "start", host: state.ctx.host, snapshot: packSnapshot() });
+      };
+      return;
+    }
+
+    if (state.phase === "victory" || state.phase === "gameover") {
+      const won = state.phase === "victory";
+      ov.innerHTML = `
+        <div class="bomber-card">
+          <h3>${won ? "🎉 MISSION COMPLETE! DR. APEX DEFEATED!" : "💀 GAME OVER"}</h3>
+          <p class="muted">Final Score: <b>${state.score}</b> · Max Combo: <b>${state.maxCombo}</b> · Earned: <b>✦ ${state.beaconsEarned} Beacons</b></p>
+          <div class="streets-row">
+            ${state.ctx?.isHost !== false ? `<button type="button" class="primary" id="streets-again">${won ? "Play Again" : "Retry Stage"}</button>` : ""}
+            <button type="button" class="ghost" id="streets-lobby">Back to Lobby</button>
+          </div>
+        </div>`;
+      const ab = ov.querySelector("#streets-again");
+      if (ab) ab.onclick = () => won ? startRun(0) : loadStage(state.stageIdx, false);
+      ov.querySelector("#streets-lobby").onclick = () => { state.phase = "lobby"; renderOverlay(); };
+    }
+  }
+
+  // ---- Co-op Sync Helpers ----
+  function packSnapshot() {
+    return {
+      phase: state.phase, stageIdx: state.stageIdx, camX: Math.round(state.camX),
+      lockX: state.lockX, waveIdx: state.waveIdx, score: state.score, goTimer: state.goTimer,
+      players: state.players.map((p) => ({
+        id: p.id, name: p.name, charId: p.charId, costumeId: p.costumeId || "default", color: p.color,
+        x: Math.round(p.x), z: Math.round(p.z), y: Math.round(p.y),
+        vx: Math.round(p.vx), vz: Math.round(p.vz), face: p.face,
+        hp: p.hp, maxHp: p.maxHp, sp: Math.round(p.sp), maxSp: p.maxSp,
+        lives: p.lives, weaponTimer: p.weaponTimer, atkKind: p.atkKind, atkTimer: p.atkTimer, atkDur: p.atkDur,
+        hurtTimer: p.hurtTimer, invuln: p.invuln, walkAnim: p.walkAnim, comboCount: p.comboCount, alive: p.alive,
+      })),
+      enemies: state.enemies.map((e) => ({
+        eid: e.eid, type: e.type, name: e.name, boss: e.boss, color: e.color, scale: e.scale,
+        x: Math.round(e.x), z: Math.round(e.z), y: Math.round(e.y),
+        vx: Math.round(e.vx), vz: Math.round(e.vz), face: e.face,
+        hp: e.hp, maxHp: e.maxHp, atkKind: e.atkKind, atkTimer: e.atkTimer, atkDur: e.atkDur,
+        hurtTimer: e.hurtTimer, flash: e.flash, walkAnim: e.walkAnim, dead: e.dead,
+      })),
+      props: state.props.map((pr) => ({ pid: pr.pid, sheet: pr.sheet, frameIdx: pr.frameIdx, x: pr.x, z: pr.z, broken: pr.broken, flash: pr.flash })),
+      pickups: state.pickups.map((pk) => ({ id: pk.id, kind: pk.kind, frameIdx: pk.frameIdx, x: Math.round(pk.x), z: Math.round(pk.z), y: Math.round(pk.y) })),
+      projs: state.projs.map((pr) => ({ x: Math.round(pr.x), z: Math.round(pr.z), y: Math.round(pr.y), r: pr.r, color: pr.color })),
+    };
+  }
+
+  function applySnapshot(s) {
+    if (!s) return;
+    if (s.stageIdx !== state.stageIdx) initWeather(STAGES[s.stageIdx] || STAGES[0]);
+    state.phase = s.phase; state.stageIdx = s.stageIdx; state.camX = s.camX;
+    state.lockX = s.lockX; state.waveIdx = s.waveIdx; state.score = s.score; state.goTimer = s.goTimer;
+    // Keep the objects we already show and only move their targets, so non-hosts see smooth
+    // motion between snapshots instead of position jumps (see smoothRemote).
+    state.players = mergeSmooth(state.players, s.players || [], "id");
+    state.enemies = mergeSmooth(state.enemies, s.enemies || [], "eid");
+    state.props = s.props || [];
+    state.pickups = mergeSmooth(state.pickups, s.pickups || [], "id");
+    state.projs = s.projs || [];
+  }
+
+  // Non-host smoothing: the host sends snapshots about every 33 ms; we ease what is drawn toward the
+  // latest one each frame. Big jumps (stage change, respawn) snap straight away.
+  function mergeSmooth(cur, next, key) {
+    const old = new Map(cur.map((o) => [o[key], o]));
+    return next.map((n) => {
+      const o = old.get(n[key]);
+      if (!o) return n;
+      const far = Math.abs(n.x - o.x) > 160 || Math.abs(n.z - o.z) > 160;
+      const { x, y, z } = o;
+      Object.assign(o, n);
+      o._tx = n.x; o._ty = n.y; o._tz = n.z;
+      if (far) { o._tx = undefined; return o; }
+      o.x = x; o.y = y; o.z = z;
+      return o;
+    });
+  }
+
+  function smoothRemote(dt) {
+    const k = 1 - Math.exp(-dt * 22);
+    for (const list of [state.players, state.enemies, state.pickups]) {
+      for (const o of list) {
+        if (o._tx === undefined) continue;
+        o.x += (o._tx - o.x) * k;
+        o.y += (o._ty - o.y) * k;
+        o.z += (o._tz - o.z) * k;
+      }
+    }
+  }
+
+  function onKeyDown(e) {
+    if (!state.mounted || window.BeaconInput?.isOpen?.() || window.BeaconCosmetics?.isOpen?.()) return;
+    if (e.code === "Escape" && state.phase === "playing") {
+      e.preventDefault();
+      state.paused = !state.paused;
+      renderOverlay();
+      return;
+    }
+    if (state.phase !== "playing" || state.paused) return;
+    if (document.activeElement && ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
+    if (window.BeaconInput ? window.BeaconInput.isBoundKey("streets", e.code) : ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+      e.preventDefault();
+    }
+    if (!state.keys.has(e.code)) state.justPressed.add(e.code);
+    state.keys.add(e.code);
+  }
+  function onKeyUp(e) { state.keys.delete(e.code); }
+
+  function mount(box, ctx) {
+    state.mounted = true;
+    state.box = box;
+    state.ctx = ctx;
+    state.shopOpen = false;
+    state.save = loadSave();
+
+    box.innerHTML = `
+      <div class="app-bar">
+        <b>🥊 Beacon Streets</b> <small class="muted">hosted by ${ctx.esc(ctx.profileOf?.(ctx.host)?.name || ctx.host)}</small>
+        <span class="grow"></span>
+        <button type="button" class="ghost" id="streets-controls" title="Controls &amp; Controller"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
+        <button type="button" class="ghost" id="streets-mute" title="Toggle game sound">${window.BeaconSfx?.label?.() || "🔊"}</button>
+        <button type="button" class="ghost" id="streets-beacons">✦ ${state.save.beacons}</button>
+        <button type="button" class="ghost" id="app-hide-ctrls">Hide controls</button>
+        ${ctx.isHost ? `<button type="button" class="danger" id="streets-stop">Stop</button>` : `<button type="button" class="ghost" id="app-hide">Hide</button><button type="button" class="ghost" data-leave-app="1">Leave</button>`}
+      </div>
+      <div class="brawl-stage-wrap">
+        <canvas id="streets-canvas" width="${W}" height="${H}"></canvas>
+        <div id="streets-overlay" class="bomber-overlay hidden"></div>
+      </div>`;
+
+    state.canvas = box.querySelector("#streets-canvas");
+    box.querySelector("#streets-controls").onclick = () => window.BeaconInput?.openModal("streets", () => renderOverlay());
+    const muteBtn = box.querySelector("#streets-mute");
+    if (muteBtn) muteBtn.onclick = () => {
+      if (window.BeaconSfx?.openMixer) {
+        window.BeaconSfx.openMixer(() => { muteBtn.textContent = window.BeaconSfx?.label?.() || "🔊"; });
+      } else {
+        window.BeaconSfx?.toggleMute();
+        muteBtn.textContent = window.BeaconSfx?.label?.() || "🔊";
+      }
+    };
+    box.querySelector("#streets-beacons").onclick = () => {
+      if (window.BeaconCosmetics) {
+        window.BeaconCosmetics.openShop({ hero: state.save.streetsChar }, () => {
+          state.save = loadSave();
+          const btn = state.box?.querySelector("#streets-beacons");
+          if (btn) btn.textContent = `✦ ${state.save.beacons}`;
+          renderOverlay();
+        });
+      } else { state.shopOpen = !state.shopOpen; renderOverlay(); }
+    };
+    const hideBtn = box.querySelector("#app-hide");
+    if (hideBtn) hideBtn.onclick = () => ctx.onHide?.();
+    const hideCtrls = box.querySelector("#app-hide-ctrls");
+    if (hideCtrls) hideCtrls.onclick = () => ctx.onHideControls?.();
+    const stopBtn = box.querySelector("#streets-stop");
+    if (stopBtn) stopBtn.onclick = () => ctx.onStop?.();
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+
+    clearInterval(state.simTimer);
+    state.simTimer = setInterval(() => {
+      if (!state.mounted || !state.canvas?.isConnected) return;
+      if (state.phase === "playing" && !state.paused) {
+        const now = Date.now();
+        if (ctx.isHost !== false) {
+          stepSim(1 / 60);
+          if (state.joinedUsers.size > 0 && now - state.lastStateSent >= 33) {
+            state.lastStateSent = now;
+            ctx.sendApp?.({ app: "streets", action: "state", host: ctx.host, snapshot: packSnapshot() });
+          }
+        } else if (now - state.lastInputSent >= 20) {
+          state.lastInputSent = now;
+          ctx.sendApp?.({ app: "streets", action: "input", user: ctx.me, inp: readLocalInput() });
+        }
+      }
+    }, 16);
+
+    const loop = (now) => {
+      if (!state.mounted) return;
+      // Controller Start button pauses and resumes (the pause screen's buttons work with D-pad + A)
+      if (window.BeaconInput?.padStart?.() && state.phase === "playing" && !window.BeaconInput.isOpen?.() && !window.BeaconCosmetics?.isOpen?.()) {
+        state.paused = !state.paused; renderOverlay();
+      }
+      if (ctx.isHost === false && state.phase === "playing") {
+        smoothRemote(Math.min(0.1, (now - (state.lastFrame || now)) / 1000));
+      }
+      state.lastFrame = now;
+      renderCanvas(now);
+      state.rafId = requestAnimationFrame(loop);
+    };
+    cancelAnimationFrame(state.rafId);
+    state.rafId = requestAnimationFrame(loop);
+    if (!ctx.isHost) ctx.sendApp?.({ app: "streets", action: "join", user: ctx.me, charId: state.save.streetsChar });
+    renderOverlay();
+  }
+
+  function unmount() {
+    state.mounted = false;
+    window.BeaconSfx?.stopBgm();
+    clearInterval(state.simTimer); state.simTimer = null;
+    cancelAnimationFrame(state.rafId); state.rafId = null;
+    window.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("keyup", onKeyUp);
+  }
+
+  function reset() {
+    unmount();
+    state.phase = "lobby";
+    state.players = [];
+    state.enemies = [];
+    state.joinedUsers.clear();
+    state.remoteInputs.clear();
+  }
+
+  // A player left (or dropped out of the call): take them out for everyone, no ghost left behind.
+  function removeUser(u) {
+    if (!u) return;
+    state.joinedUsers.delete(u);
+    state.readyUsers?.delete?.(u);
+    state.remoteInputs.delete(u);
+    state.players = state.players.filter((p) => p.id !== u);
+  }
+
+  // Host-side sweep: anyone who is no longer in the call (closed Beacon, lost connection) is removed.
+  function pruneAbsent(present) {
+    let changed = false;
+    for (const u of [...state.joinedUsers.keys()]) {
+      if (!present.has(u) && u !== state.ctx?.host) { removeUser(u); changed = true; }
+    }
+    if (changed && state.ctx?.isHost) {
+      if (typeof broadcastLobby === "function") broadcastLobby();
+      if (state.phase === "lobby") renderOverlay();
+    }
+  }
+
+  function handleMessage(d, ctx) {
+    if (d.action === "join" && d.user) {
+      state.joinedUsers.set(d.user, d.charId || "renji");
+      return;
+    }
+    if (d.action === "leave" && d.user) {
+      removeUser(d.user);
+      
+      if (state.phase === "lobby") renderOverlay();
+      return;
+    }
+    if (d.action === "input" && d.user && d.user !== ctx.me && d.inp) {
+      const prev = state.remoteInputs.get(d.user) || {};
+      state.remoteInputs.set(d.user, {
+        ...d.inp,
+        jump: prev.jump || d.inp.jump,
+        light: prev.light || d.inp.light,
+        heavy: prev.heavy || d.inp.heavy,
+        special: prev.special || d.inp.special,
+        dash: prev.dash || d.inp.dash,
+      });
+      return;
+    }
+    if (d.host === ctx.me) return;
+    if (d.action === "lobby") {
+      state.phase = "lobby"; state.shopOpen = false;
+      window.BeaconSfx?.stopBgm(); renderOverlay();
+    } else if (d.action === "start" && d.snapshot) {
+      state.awarded = false; state.shopOpen = false;
+      applySnapshot(d.snapshot);
+      window.BeaconSfx?.play("start"); window.BeaconSfx?.startBgm("brawl");
+      renderOverlay();
+    } else if (d.action === "state" && d.snapshot) {
+      applySnapshot(d.snapshot);
+    } else if (d.action === "stage-clear") {
+      state.phase = "stage_clear"; state.score = d.score || state.score; state.beaconsEarned = d.beaconsEarned || 0;
+      window.BeaconSfx?.play("win"); renderOverlay();
+    } else if (d.action === "victory") {
+      state.phase = "victory"; state.score = d.score || state.score; state.maxCombo = d.maxCombo || state.maxCombo;
+      awardBeacons(true); window.BeaconSfx?.stopBgm(); window.BeaconSfx?.play("win"); renderOverlay();
+    }
+  }
+
+  window.BeaconStreets = { mount, unmount, reset, handleMessage, removeUser, pruneAbsent };
+})();
