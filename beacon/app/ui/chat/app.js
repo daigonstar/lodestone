@@ -2438,6 +2438,11 @@ document.addEventListener("click", (e) => {
     return;
   }
   if (e.target.closest("[data-leave-app]")) {
+    if (callApp.kind in GAME_TITLES) {
+      const k = callApp.kind, h = callApp.host;
+      leaveGameSession().then(() => { resetCallApp(); noteGameSession(k, h); renderStage(); renderVoice(); });
+      return;
+    }
     callApp.joined = false;
     if (callApp.kind === "emu") stopEmuInput();
     renderStage();
@@ -2612,6 +2617,7 @@ async function callAction(act) {
     }
     if (act === "leave") {
       // Gone from the screen at once; the call closes in the background.
+      leaveGameSession();
       voice.call = null; voice.view = false; voice.camsOn = false;
       resetCallApp();
       renderVoice(); renderStage();
@@ -3020,6 +3026,50 @@ let pipPos = null;
 // client only plays in one session at a time; the others are listed so anyone can switch.
 const GAME_TITLES = { bomber: "Beacon Bombers", brawl: "Beacon Brawl", streets: "Beacon Streets" };
 const gameSessions = new Map(); // "kind:host" -> { kind, host }
+const sessionMembers = new Map(); // "kind:host" -> Set of usernames seen in that session
+const migratedHosts = new Map(); // "kind:oldHost" -> new host (late messages from the old host are ignored)
+const GAME_MODS = () => ({ bomber: window.BeaconBomber, brawl: window.BeaconBrawl, streets: window.BeaconStreets });
+const GAME_CTX = { bomber: (h, m) => bomberCtx(h, m), brawl: (h, m) => brawlCtx(h, m), streets: (h, m) => streetsCtx(h, m) };
+
+function noteSessionMember(kind, host, user) {
+  if (!user || !host) return;
+  const key = `${kind}:${host}`;
+  if (!sessionMembers.has(key)) sessionMembers.set(key, new Set());
+  sessionMembers.get(key).add(user);
+}
+
+// The next host is the same on every client: the alphabetically first player still in the call.
+function successorFor(kind, host) {
+  const call = voice.call;
+  const here = new Set((call?.participants || []).map((p) => p.username));
+  const members = [...(sessionMembers.get(`${kind}:${host}`) || [])];
+  return members.filter((u) => u !== host && here.has(u)).sort()[0] || "";
+}
+
+// The host left: the game carries on with a new host (every client does the same switch).
+function migrateHost(kind, oldHost, newHost) {
+  const me = myCallUsername();
+  const oldKey = `${kind}:${oldHost}`;
+  const newKey = `${kind}:${newHost}`;
+  migratedHosts.set(oldKey, newHost);
+  gameSessions.delete(oldKey);
+  gameSessions.set(newKey, { kind, host: newHost });
+  const mem = sessionMembers.get(oldKey) || new Set();
+  mem.delete(oldHost); mem.add(newHost);
+  sessionMembers.delete(oldKey);
+  sessionMembers.set(newKey, mem);
+  if (callApp.kind !== kind || callApp.host !== oldHost) { updateShareBanner(); return; }
+  const mod = GAME_MODS()[kind];
+  mod?.removeUser?.(oldHost);
+  callApp.host = newHost;
+  if (callApp.joined) {
+    mod?.unmount?.();
+    const box = $("#call-app-stage");
+    if (box && mod) mod.mount(box, GAME_CTX[kind](newHost === me, me));
+  }
+  toast(newHost === me ? "You are now the host of " + GAME_TITLES[kind] : `${profileOf(newHost).name || newHost} is now the host of ${GAME_TITLES[kind]}`, false);
+  renderVoice();
+}
 
 function gameSend(payload) {
   return sendCallApp({ session: callApp.host, ...payload });
@@ -3031,10 +3081,13 @@ function noteGameSession(kind, host) {
 }
 
 function pruneGameSessions(call) {
-  if (!call) { gameSessions.clear(); return; }
+  if (!call) { gameSessions.clear(); sessionMembers.clear(); migratedHosts.clear(); return; }
   if (!call.connected || !call.participants.length) return;
-  for (const [key, g] of gameSessions) {
-    if (!call.participants.some((p) => p.username === g.host)) gameSessions.delete(key);
+  for (const [key, g] of [...gameSessions]) {
+    if (call.participants.some((p) => p.username === g.host)) continue;
+    const next = successorFor(g.kind, g.host);
+    if (next) migrateHost(g.kind, g.host, next);
+    else { gameSessions.delete(key); sessionMembers.delete(key); }
   }
 }
 
@@ -3042,13 +3095,29 @@ function otherGameSessions() {
   return [...gameSessions.values()].filter((g) => !(callApp.kind === g.kind && callApp.host === g.host));
 }
 
-async function switchGameSession(kind, host) {
+// Leaving a game for any reason (Leave, switching game, leaving the call): a player is removed
+// for everyone else; the host's game is stopped for all (no host migration).
+async function leaveGameSession() {
   const me = myCallUsername();
-  if (!GAME_TITLES[kind] || !host) return;
-  if (callApp.kind && callApp.host === me && callApp.kind in GAME_TITLES) {
-    await sendCallApp({ app: callApp.kind, action: "stop", host: me, session: me });
-    gameSessions.delete(`${callApp.kind}:${me}`);
+  const kind = callApp.kind;
+  if (!(kind in GAME_TITLES) || !callApp.host || !callApp.joined) return;
+  if (callApp.host === me) {
+    const next = successorFor(kind, me);
+    if (next) {
+      await sendCallApp({ app: kind, action: "host-leave", host: me, session: me, next });
+      migrateHost(kind, me, next);
+    } else {
+      gameSessions.delete(`${kind}:${me}`);
+      await sendCallApp({ app: kind, action: "stop", host: me, session: me });
+    }
+  } else {
+    await sendCallApp({ app: kind, action: "leave", user: me, session: callApp.host });
   }
+}
+
+async function switchGameSession(kind, host) {
+  if (!GAME_TITLES[kind] || !host) return;
+  await leaveGameSession();
   resetCallApp();
   Object.assign(callApp, { kind, host, id: kind, title: GAME_TITLES[kind], joined: true, hidden: false });
   voice.view = true;
@@ -3059,6 +3128,11 @@ async function switchGameSession(kind, host) {
 // Shared handler for the three built-in games.
 function handleGameApp(kind, mod, ctxFn, d, me) {
   const sessionHost = d.session || d.host;
+  if (migratedHosts.has(`${kind}:${sessionHost}`)) return; // late message from a host who already left
+  if (d.action === "host-leave" && d.next) {
+    if (d.next !== sessionHost) migrateHost(kind, sessionHost, d.next);
+    return;
+  }
   if (d.action === "stop") {
     gameSessions.delete(`${kind}:${sessionHost}`);
     if (callApp.kind === kind && callApp.host === sessionHost) { resetCallApp(); renderStage(); renderVoice(); }
@@ -3066,10 +3140,13 @@ function handleGameApp(kind, mod, ctxFn, d, me) {
     return;
   }
   if (sessionHost && sessionHost !== me) noteGameSession(kind, sessionHost);
+  noteSessionMember(kind, sessionHost, sessionHost);
+  noteSessionMember(kind, sessionHost, d.user);
   if (!callApp.kind && d.host && d.host !== me) {
     Object.assign(callApp, { kind, host: d.host, id: kind, title: GAME_TITLES[kind] });
   }
   // Not our session (another game running in the same call): never feed it to our game.
+  if (d.action === "leave" && d.user) sessionMembers.get(`${kind}:${sessionHost}`)?.delete(d.user);
   if (callApp.kind !== kind || (sessionHost && sessionHost !== callApp.host)) { updateShareBanner(); return; }
   if (!callApp.joined) { updateShareBanner(); renderVoice(); return; }
   mod?.handleMessage(d, ctxFn(callApp.host === me, me));
@@ -3157,8 +3234,8 @@ function beaconGamesDialog() {
     const me = myCallUsername();
     // Starting a game never ends someone else's: we just leave whatever we were in.
     // (Our own running game is stopped first: one game per host.)
-    if (callApp.kind && callApp.host === me) await sendCallApp({ app: callApp.kind, action: "stop", host: me, session: me });
-    if (callApp.kind) { gameSessions.delete(`${callApp.kind}:${callApp.host}`); resetCallApp(); }
+    await leaveGameSession();
+    if (callApp.kind) resetCallApp();
     Object.assign(callApp, { kind, host: me, id: kind, title, joined: true, hidden: false });
     voice.view = true;
     await sendCallApp({ app: kind, action: "lobby", host: me, session: me });
@@ -4674,10 +4751,14 @@ function renderStage() {
   const call = voice.call;
   if (!call) {
     voice.lastSpeaker = "";
-    gameSessions.clear();
+    gameSessions.clear(); sessionMembers.clear(); migratedHosts.clear();
     if (callApp.kind) resetCallApp();
   } else {
     pruneGameSessions(call);
+    if (call.connected && call.participants.length > 0 && callApp.joined && callApp.kind in GAME_TITLES && callApp.host === myCallUsername()) {
+      const mod = { bomber: window.BeaconBomber, brawl: window.BeaconBrawl, streets: window.BeaconStreets }[callApp.kind];
+      mod?.pruneAbsent?.(new Set(call.participants.map((p) => p.username)));
+    }
     if (call.connected && callApp.kind && callApp.host && callApp.host !== myCallUsername()
       && call.participants.length > 0 && !call.participants.some((p) => p.username === callApp.host)) {
       const hostName = profileOf(callApp.host).name || callApp.host;
