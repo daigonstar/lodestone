@@ -8,20 +8,21 @@
   const BUY_IN = 1000;
 
   const FIGHTERS = [
-    { id: "dealer",   table: "Classic",  name: "House Dealer", back: 0, blurb: "Plays it straight down the middle." },
-    { id: "astrella", table: "Astrella", name: "Astrella",     back: 0, blurb: "Tight and calculated." },
-    { id: "renji",    table: "Renji",    name: "Renji",        back: 1, blurb: "Presses every good hand." },
-    { id: "kuro",     table: "Kuro",     name: "Kuro",         back: 1, blurb: "Slow-plays monsters." },
-    { id: "ignis",    table: "Ignis",    name: "Ignis",        back: 2, blurb: "Aggressive, loves a bluff." },
-    { id: "sakura",   table: "Sakura",   name: "Sakura",       back: 2, blurb: "Steady with a sharp edge." },
-    { id: "volt",     table: "Volt",     name: "Volt",         back: 3, blurb: "Acts at lightning speed." },
-    { id: "chrono",   table: "Chrono",   name: "Chrono",       back: 4, blurb: "Balanced and patient." },
+    { id: "dealer",   name: "House Dealer", blurb: "Plays it straight down the middle." },
+    { id: "astrella", name: "Astrella",     blurb: "Tight and calculated." },
+    { id: "renji",    name: "Renji",        blurb: "Presses every good hand." },
+    { id: "kuro",     name: "Kuro",         blurb: "Slow-plays monsters." },
+    { id: "ignis",    name: "Ignis",        blurb: "Aggressive, loves a bluff." },
+    { id: "sakura",   name: "Sakura",       blurb: "Steady with a sharp edge." },
+    { id: "volt",     name: "Volt",         blurb: "Acts at lightning speed." },
+    { id: "chrono",   name: "Chrono",       blurb: "Balanced and patient." },
   ];
   const fighter = (id) => FIGHTERS.find((f) => f.id === id) || FIGHTERS[0];
 
   const state = {
     mounted: false, box: null, ctx: null, canvas: null, g: null, raf: 0,
     art: null, loading: 0, error: "",
+    look: null, // the equipped table and card back, from the Beacon store
     save: null, screen: "lobby", rules: false,
     bj: null, bet: 0,
     poker: null, raiseTo: 0, think: null, dealAt: 0,
@@ -210,7 +211,7 @@
     const f = a.face ? clamp((t - a.flipAt) / 200, 0, 1) : 0;
     const showFace = a.face && f >= 0.5;
     const squash = a.face ? Math.max(0.04, Math.abs(1 - 2 * f)) : 1;
-    const image = showFace ? state.art.cards[c.s + c.r] : state.art.backs[fighter(state.save.fighter).back];
+    const image = showFace ? state.art.cards[c.s + c.r] : state.art.backs[state.look.back.back];
     const g = state.g;
     g.save();
     g.fillStyle = "rgba(0,0,0,.35)";
@@ -222,7 +223,7 @@
   }
 
   function background() {
-    const art = state.art.tables[state.save.fighter];
+    const art = state.art.tables[state.look.table.id];
     img(art, 0, 0, W, H);
   }
 
@@ -264,7 +265,7 @@
     state.g.strokeRect(s.mode === "poker" ? 546 : 306, 78, 228, 68);
     if (s.mode === "poker") state.g.strokeRect(s.seats === 4 ? 936 : 796, 78, 138, 68);
 
-    text("CHOOSE YOUR TABLE", 640, 165, 17, "#bfeaff");
+    text("CHOOSE WHO YOU PLAY", 640, 165, 17, "#bfeaff");
     FIGHTERS.forEach((f, i) => {
       const x = 118 + (i % 4) * 266, y = 182 + Math.floor(i / 4) * 178;
       const on = s.fighter === f.id;
@@ -277,13 +278,25 @@
 
     const f = fighter(s.fighter);
     panel(118, 544, 1044, 148);
-    img(state.art.backs[f.back], 152, 562, 72, 113);
-    text(`${f.table} table`, 250, 590, 22, "#ffe27a", "left");
-    text(f.blurb, 250, 622, 16, "#fff", "left", 440);
-    text(s.mode === "poker" ? `Blinds 5/10 · buy-in up to ${BUY_IN}` : "6 decks · dealer stands on 17 · blackjack pays 3:2", 250, 652, 14, "#9fb4d8", "left", 450);
+    img(state.art.backs[state.look.back.back], 152, 562, 72, 113);
+    text(f.name, 250, 582, 22, "#ffe27a", "left");
+    text(f.blurb, 250, 612, 16, "#fff", "left", 440);
+    text(`${state.look.table.name} · ${state.look.back.name} backs`, 250, 640, 14, "#bfeaff", "left", 450);
+    text(s.mode === "poker" ? `Blinds 5/10 · buy-in up to ${BUY_IN}` : "6 decks · dealer stands on 17 · blackjack pays 3:2", 250, 664, 13, "#9fb4d8", "left", 450);
     const broke = s.bankroll < (s.mode === "poker" ? 10 : 1);
-    if (broke) button("rebuy", "gold", 720, 580, 190, 74, "FREE REBUY", rebuy, { size: 18 });
-    button("sit", "green", 930, 580, 200, 74, "TAKE A SEAT", sit, { disabled: broke, size: 20, key: "SPACE" });
+    button("store", "blue", 720, 580, 190, 74, "STORE", openStore, { size: 20 });
+    if (broke) button("rebuy", "gold", 930, 580, 200, 74, "FREE REBUY", rebuy, { size: 18 });
+    else button("sit", "green", 930, 580, 200, 74, "TAKE A SEAT", sit, { size: 20, key: "SPACE" });
+  }
+
+  function refreshLook() {
+    state.look = window.BeaconCosmetics.cardLook();
+  }
+
+  // Tables and card backs are bought with Beacons in the shared Beacon store.
+  function openStore() {
+    sfx("click");
+    window.BeaconCosmetics.openShop({ tab: "tables" }, () => { if (state.mounted) refreshLook(); });
   }
 
   function rebuy() {
@@ -983,6 +996,7 @@
     state.box = box;
     state.ctx = ctx;
     if (!state.save) state.save = loadSave();
+    refreshLook();
     box.innerHTML = `
       <div class="app-bar">
         <b>🃏 Beacon Cards</b> <small class="muted">your own table, against the Beacon fighters</small>
@@ -1022,7 +1036,10 @@
   }
 
   // Closing the app or leaving the call: the table is kept, so reopening carries on where you were.
-  function reset() { unmount(); }
+  function reset() {
+    if (state.mounted) window.BeaconCosmetics.closeShop();
+    unmount();
+  }
 
   window.BeaconCards = { mount, unmount, reset, _state: state };
 })();

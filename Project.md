@@ -155,8 +155,8 @@ shape of the plugin API are in `docs/plugin-api-notes.md`.
 ## Beacon Cards: Poker and Blackjack (Robb, 2026-12-05)
 
 Built, in `beacon/app/ui/games/cards/`: Blackjack (6 decks, dealer stands on all 17s, 3:2, double, split) and
-Texas Hold'em (heads-up or 4 seats against the fighters, blinds 5/10, side pots), eight tables, saved bankroll
-with a free rebuy, keyboard and controller. It is a **solo** table opened from Beacon Games inside a call;
+Texas Hold'em (heads-up or 4 seats against the fighters, blinds 5/10, side pots), saved bankroll with a free
+rebuy, keyboard and controller. Every character is free to play against. It is a **solo** table opened from Beacon Games inside a call;
 nothing about it is sent to others.
 
 | Item | Status |
@@ -165,6 +165,7 @@ nothing about it is sent to others.
 | Sprite keying, 52 cards (number cards built from the Aces) | Done, checked by eye in headless Chromium |
 | Screens, sounds, controls | Both games played by script in the built Beacon app, headless Chromium on Linux, with a faked call. **Not played by a person, in a real call, on Windows, or with a real controller; sounds not listened to** |
 | Card art | Recompressed copies (about 6 MB; tables 1376x768) of Robb's originals |
+| Tables and card backs in the Beacon store (Robb, 2026-12-05) | Done: 8 tables (Classic free, 200 to 450) and 5 backs (Crimson Gold free and default, 120 to 300). Prices are a first guess. Bought and equipped by script. Nightly unlocks them all. The store can't be browsed with a controller |
 | Beacon points | 8 per opponent knocked out, 40 for winning a poker table, 8 per 10 Blackjack hands won. First guess |
 | Playing against other people in the call | **Not built** |
 
