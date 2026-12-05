@@ -296,13 +296,13 @@
 
   function makeEnemy(typeKey, x, z, scaleBoost) {
     const def = ENEMY_TYPES[typeKey];
-    const hp = Math.round(def.hp * scaleBoost);
+    const hp = Math.round(def.hp * scaleBoost * (def.boss ? 1.7 : 1));   // bosses are tougher than their listed hp
     return {
       eid: state.nextId++,
       type: typeKey, name: def.name, boss: !!def.boss, ranged: !!def.ranged,
       x, z: clamp(z, Z_MIN + 8, Z_MAX - 8), y: 0,
       vx: 0, vz: 0, vy: 0, face: -1,
-      hp, maxHp: hp, atk: def.atk, spd: def.spd, range: def.range, scale: def.scale,
+      hp, maxHp: hp, atk: Math.round(def.atk * (def.boss ? 1.3 : 1)), poise: 0, enraged: false, spd: def.spd, range: def.range, scale: def.scale,
       score: def.score, color: def.color || "#ef4444", projColor: def.projColor || "#facc15",
       atkKind: 0, atkTimer: 0, atkDur: 0, atkDidHit: false,
       aiCd: 0.4 + Math.random() * 0.6,
@@ -488,8 +488,17 @@
     if (e.dead) return;
     e.hp = Math.max(0, e.hp - dmg);
     e.flash = 0.14;
-    e.hurtTimer = e.boss ? (isHeavy ? 0.24 : 0.1) : (isHeavy ? 0.38 : 0.22);
-    e.vx = kbX * (e.boss ? 0.38 : 1);
+    if (e.boss) {
+      // Bosses shrug off most hits: they only stagger once enough damage builds up, and never mid-attack
+      e.poise += dmg * (isHeavy ? 1.5 : 1);
+      const staggered = e.poise >= 70 && e.atkTimer <= 0;
+      if (staggered) { e.poise = 0; e.hurtTimer = isHeavy ? 0.3 : 0.18; }
+      e.vx = kbX * (staggered ? 0.3 : 0.08);
+      if (!e.enraged && e.hp < e.maxHp * 0.5) { e.enraged = true; e.spd *= 1.25; addPopup(e.x, e.z, 150, "ENRAGED!", "#ef4444", true); }
+    } else {
+      e.hurtTimer = isHeavy ? 0.38 : 0.22;
+      e.vx = kbX;
+    }
     if (isHeavy && !e.boss) e.vy = 210;
     addParticles(e.x, e.z, 55, attacker?.color || "#fbbf24", isHeavy ? 14 : 8, isHeavy ? 230 : 150);
     addPopup(e.x + (Math.random() * 18 - 9), e.z, 92, `-${dmg}`, isHeavy ? "#fde047" : "#ffffff", isHeavy);
@@ -598,7 +607,7 @@
           if (inp.mx !== 0) p.face = inp.mx > 0 ? 1 : -1;
           if (inp.mx !== 0 || inp.mz !== 0) {
             const prevStep = Math.floor(p.walkAnim * 1.15);
-            p.walkAnim += dt * 9.5;
+            p.walkAnim += dt * 7.5;
             if (p.y <= 0 && Math.floor(p.walkAnim * 1.15) !== prevStep) {
               addParticles(p.x - p.face * 10, p.z + 2, 4, "rgba(226,232,240,0.45)", 2, 45);
             }
@@ -610,7 +619,7 @@
           }
           if (inp.special && p.sp >= 35) {
             p.sp -= 35;
-            p.atkKind = 3; p.atkDur = 0.42; p.atkTimer = 0.42; p.atkHitSet.clear();
+            p.atkKind = 3; p.atkDur = 0.60; p.atkTimer = 0.60; p.atkHitSet.clear();
             p.invuln = Math.max(p.invuln, 0.38);
             window.BeaconSfx?.play("special");
             addPopup(p.x, p.z, 130, p.specialName || cd.special, p.color, false);
@@ -628,14 +637,14 @@
             }
             addParticles(p.x + p.face * 24, p.z, 48, p.color, 16, 210);
           } else if (inp.heavy) {
-            p.atkKind = 2; p.atkDur = 0.36; p.atkTimer = 0.36; p.atkHitSet.clear();
+            p.atkKind = 2; p.atkDur = 0.52; p.atkTimer = 0.52; p.atkHitSet.clear();
             p.vx = p.face * 130;
             window.BeaconSfx?.play("heavy");
           } else if (inp.light) {
             p.comboStep = (p.comboStep % 3) + 1;
             p.comboReset = 0.7;
             p.atkKind = p.comboStep === 3 ? 2 : 1;
-            p.atkDur = p.comboStep === 3 ? 0.30 : 0.22;
+            p.atkDur = p.comboStep === 3 ? 0.42 : 0.32;
             p.atkTimer = p.atkDur;
             p.atkHitSet.clear();
             p.vx = p.face * 75;
@@ -662,7 +671,8 @@
           for (const e of state.enemies) {
             if (e.dead || p.atkHitSet.has(e.eid)) continue;
             const dx = (e.x - p.x) * p.face;
-            if (dx >= -20 && dx <= reach && Math.abs(e.z - p.z) <= zBand) {
+            const bodyW = 16 * (e.scale || 1);   // bigger enemies (bosses) are easier to reach
+            if (dx >= -20 - bodyW && dx <= reach + bodyW && Math.abs(e.z - p.z) <= zBand + 6 * (e.scale || 1)) {
               p.atkHitSet.add(e.eid);
               hurtEnemy(e, dmg, p.face * (isHeavy ? 240 : 120), p, isHeavy);
             }
@@ -774,12 +784,12 @@
         const mz = dz;
         const dist = Math.hypot(mx, mz);
 
-        if (Math.abs(dx) <= e.range && Math.abs(dz) <= 28 && e.aiCd <= 0) {
+        if (Math.abs(dx) <= e.range + (e.boss ? 24 : 0) && Math.abs(dz) <= (e.boss ? 34 : 28) && e.aiCd <= 0) {
           e.atkKind = (e.boss && Math.random() < 0.45) || e.ranged ? 2 : 1;
-          e.atkDur = e.boss ? 0.62 : 0.48;
+          e.atkDur = e.boss ? (e.enraged ? 0.6 : 0.74) : 0.62;
           e.atkTimer = e.atkDur;
           e.atkDidHit = false;
-          e.aiCd = e.boss ? 0.85 : 1.05 + Math.random() * 0.6;
+          e.aiCd = e.boss ? (e.enraged ? 0.3 : 0.5) : 1.05 + Math.random() * 0.6;
           e.vx = 0; e.vz = 0;
         } else if (dist > 10) {
           e.vx = (mx / dist) * e.spd;
@@ -894,7 +904,7 @@
       state.waveIdx++;
       if (state.waveIdx >= st.waves.length) {
         // Stage Cleared!
-        const bonus = (state.stageIdx + 1) * 35;
+        const bonus = (state.stageIdx + 1) * 10;
         state.beaconsEarned += bonus;
         if (state.stageIdx + 1 < STAGES.length) {
           state.phase = "stage_clear";
@@ -923,7 +933,7 @@
   function awardBeacons(won) {
     if (state.awarded) return;
     state.awarded = true;
-    const total = state.beaconsEarned + Math.floor(state.score / 250) + (won ? 120 : 15);
+    const total = state.beaconsEarned + Math.floor(state.score / 1500) + (won ? 40 : 5);
     state.beaconsEarned = total;
     state.save.beacons += total;
     if (state.score > state.save.bestScore) state.save.bestScore = state.score;
@@ -988,13 +998,13 @@
       const r0 = rows[0];
       const idleN = cos?.idleN || 1;
       if (cos?.hover) {
-        { const hv = Array.isArray(cos.hover) ? cos.hover : null, t = Math.floor(now / (Math.abs(p.vx) > 12 || Math.abs(p.vz) > 12 ? 200 : 320)); frame = hv ? r0[hv[t % hv.length]] : r0[t % idleN]; }   // floaters glide on their idle poses
+        { const hv = Array.isArray(cos.hover) ? cos.hover : null, t = Math.floor(now / (Math.abs(p.vx) > 12 || Math.abs(p.vz) > 12 ? 260 : 420)); frame = hv ? r0[hv[t % hv.length]] : r0[t % idleN]; }   // floaters glide on their idle poses
       } else if (Math.abs(p.vx) > 12 || Math.abs(p.vz) > 12) {
         const wFrames = r0.slice(idleN);
         const seq = wFrames.length === 3 ? [0, 1, 2, 1] : wFrames.map((_, i) => i);
         frame = wFrames[seq[Math.floor(p.walkAnim * 1.15) % seq.length]] || r0[0];
       } else {
-        frame = r0[Math.floor(now / 320) % idleN];   // idle loop
+        frame = r0[Math.floor(now / 450) % idleN];   // idle loop
       }
     }
     return { img, frame, baseH, hover: !!cos?.hover, scale: cos?.scale || (p.charId === "kuro" ? 0.78 : 1) };
@@ -1188,6 +1198,14 @@
         ctx.fillText(p.name, sx + 1, p.z - 130 - p.y + 1);
         ctx.fillStyle = p.color;
         ctx.fillText(p.name, sx, p.z - 130 - p.y);
+        if (p.id === state.ctx?.me) {
+          // White ring under your hero and a YOU marker over the name
+          ctx.save();
+          ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.5; ctx.globalAlpha = 0.9;
+          ctx.beginPath(); ctx.ellipse(sx, p.z + 2, 34, 10, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = "#ffffff"; ctx.fillText("▼ YOU", sx, p.z - 146 - p.y);
+          ctx.restore();
+        }
       }});
     }
 

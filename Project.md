@@ -190,3 +190,11 @@ To resume: create the account, add an SSH key to it, then follow step 4 of `RELE
   the Flatpak needs (`--filesystem=host`, `--talk-name=org.freedesktop.Flatpak`).
 - **Debian and Ubuntu:** the `.deb` is built each release. A PPA or other apt repository could come
   later.
+
+| Smoother, less rushed animations (2026-12-05) | Beacon Streets: attacks slowed (light 0.22 to 0.32 s, combo finisher 0.30 to 0.42, heavy 0.36 to 0.52, special 0.42 to 0.60, enemy attacks 0.48 to 0.62, boss 0.62 to 0.78) so the 6 frames show longer; hit window is progress-based so it scales; walk cycle 9.5 to 7.5 steps/s; idle and floater frame holds slowed. Brawl and Bomber left as they were (already slow). Headless syntax check only, not play-tested; no new art needed. |
+
+| Beacon points rebalance + Streets hit boxes (2026-12-05) | Streets run: stage clear bonus 35 per stage number down to 10, score/250 down to score/1500, win 120 down to 40, loss 15 down to 5. Bomber: win 10 up to 40, loss 2 up to 8, per KO 3 up to 8 (difficulty multiplier kept). Brawl: win 15 up to 40, loss 3 up to 8, per KO 4 up to 8. Streets player attacks now reach a little further and wider on bigger enemies (bosses). Numbers are a first guess, not play-tested; enemy HP/damage balance still untouched, needs Robb's notes on what feels off. |
+
+| Tougher Streets bosses (2026-12-05) | Boss HP x1.7, damage x1.3, attack pause 0.85 s down to 0.5 s, longer attack reach. Bosses only stagger after 70 damage builds up (heavy hits count 1.5x) and never mid-attack; below half HP they get ENRAGED (25% faster, attack pause 0.3 s, faster swings). Not play-tested; numbers are a first guess. |
+
+| Beacon games: powerup prompts, YOU highlight, bigger screen (2026-12-05) | Bomber: picking up a powerup now shows what it does and its key to the local player; HUD shows [E]/[Q]/[F] for glove/remote/line and Pierce now appears in the HUD (emoji if no art). White ring + "YOU" marker under your own fighter in Bomber, Brawl and Streets. Game canvas now scales to fill the Beacon stage (object-fit contain) instead of staying at native size. Not play-tested. Known gap: on non-host clients glove and line-bomb flags are not copied from host snapshots (lp.lineBomb vs p.line), so their HUD may miss those two; not fixed yet. |
