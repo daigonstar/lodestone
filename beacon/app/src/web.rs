@@ -128,6 +128,24 @@ const ST_AIRSHIP: &[u8] = include_bytes!("../ui/games/brawl/stages/airship.jpg")
 const ST_VOLCANO: &[u8] = include_bytes!("../ui/games/brawl/stages/volcano.jpg");
 const ST_LAB: &[u8] = include_bytes!("../ui/games/brawl/stages/lab.jpg");
 const ST_MILITARY: &[u8] = include_bytes!("../ui/games/brawl/stages/military.jpg");
+const CARDS_RULES: &str = include_str!("../ui/games/cards/rules.js");
+const CARDS_SPRITES: &str = include_str!("../ui/games/cards/sprites.js");
+const CARDS: &str = include_str!("../ui/games/cards/cards.js");
+const CD_CARDS: &[u8] = include_bytes!("../ui/games/cards/cards.jpg");
+const CD_CARD_BACK: &[u8] = include_bytes!("../ui/games/cards/card_back.jpg");
+const CD_CHIPS: &[u8] = include_bytes!("../ui/games/cards/chips.jpg");
+const CD_CORE_UI: &[u8] = include_bytes!("../ui/games/cards/core_ui.jpg");
+const CD_PROPS: &[u8] = include_bytes!("../ui/games/cards/props.jpg");
+const CD_CALLOUT: &[u8] = include_bytes!("../ui/games/cards/callout.jpg");
+const CD_PORTRAITS: &[u8] = include_bytes!("../ui/games/cards/portraits.jpg");
+const CD_TABLE_BASE: &[u8] = include_bytes!("../ui/games/cards/table_base.jpg");
+const CD_TABLE_ASTRELLA: &[u8] = include_bytes!("../ui/games/cards/table_astrella.jpg");
+const CD_TABLE_RENJI: &[u8] = include_bytes!("../ui/games/cards/table_renji.jpg");
+const CD_TABLE_KURO: &[u8] = include_bytes!("../ui/games/cards/table_kuro.jpg");
+const CD_IGNIS: &[u8] = include_bytes!("../ui/games/cards/ignis.jpg");
+const CD_TABLE_SAKURA: &[u8] = include_bytes!("../ui/games/cards/table_sakura.jpg");
+const CD_TABLE_VOLT: &[u8] = include_bytes!("../ui/games/cards/table_volt.jpg");
+const CD_TABLE_CHRONO: &[u8] = include_bytes!("../ui/games/cards/table_chrono.jpg");
 const BEATEMUP: &str = include_str!("../ui/games/streets/beatemup.js");
 const BU_BG_1: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/stage1_rooftop_bg.jpg");
 const BU_FL_1: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/stage1_rooftop_floor.jpg");
@@ -356,6 +374,24 @@ pub fn router(app: Shared) -> Router {
         .route("/stages/lab.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], ST_LAB) }))
         .route("/stages/military.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], ST_MILITARY) }))
         .route("/beatemup.js", get(|| async { page(BEATEMUP, "text/javascript; charset=utf-8") }))
+        .route("/cards/rules.js", get(|| async { page(CARDS_RULES, "text/javascript; charset=utf-8") }))
+        .route("/cards/sprites.js", get(|| async { page(CARDS_SPRITES, "text/javascript; charset=utf-8") }))
+        .route("/cards/cards.js", get(|| async { page(CARDS, "text/javascript; charset=utf-8") }))
+        .route("/cards/cards.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_CARDS) }))
+        .route("/cards/card_back.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_CARD_BACK) }))
+        .route("/cards/chips.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_CHIPS) }))
+        .route("/cards/core_ui.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_CORE_UI) }))
+        .route("/cards/props.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_PROPS) }))
+        .route("/cards/callout.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_CALLOUT) }))
+        .route("/cards/portraits.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_PORTRAITS) }))
+        .route("/cards/table_base.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_TABLE_BASE) }))
+        .route("/cards/table_astrella.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_TABLE_ASTRELLA) }))
+        .route("/cards/table_renji.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_TABLE_RENJI) }))
+        .route("/cards/table_kuro.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_TABLE_KURO) }))
+        .route("/cards/ignis.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_IGNIS) }))
+        .route("/cards/table_sakura.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_TABLE_SAKURA) }))
+        .route("/cards/table_volt.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_TABLE_VOLT) }))
+        .route("/cards/table_chrono.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_TABLE_CHRONO) }))
         .route("/beatemup/backgrounds/stage1_rooftop_bg.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_1) }))
         .route("/beatemup/backgrounds/stage1_rooftop_floor.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_FL_1) }))
         .route("/beatemup/backgrounds/stage2_volcano_bg.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_2) }))

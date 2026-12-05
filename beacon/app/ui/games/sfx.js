@@ -200,6 +200,14 @@
       tone("triangle", 190, 75, 0.1, 0.24);
       [587.33, 880].forEach((f, i) => fmTone(f, 2, 0.8, 0.09, 0.16, i * 0.05, "sfx"));
     },
+    cardSlide() { noise(0.09, 3200, 0.9, 0.16, 0, "highpass"); tone("triangle", 900, 420, 0.05, 0.05); },
+    cardFlip() { noise(0.045, 5200, 1.4, 0.18, 0, "highpass"); tone("triangle", 340, 180, 0.05, 0.1, 0.02); },
+    chip() { fmTone(2100, 3.1, 0.7, 0.05, 0.14, 0, "sfx"); fmTone(2650, 3.1, 0.6, 0.06, 0.11, 0.045, "sfx"); },
+    bust() { tone("sine", 150, 38, 0.32, 0.42); noise(0.2, 380, 0.7, 0.34, 0, "lowpass"); tone("sawtooth", 220, 90, 0.26, 0.14, 0.06); },
+    allin() {
+      [196, 293.66, 392, 587.33].forEach((f, i) => tone("sawtooth", f, f * 1.01, i === 3 ? 0.4 : 0.1, 0.2, i * 0.07));
+      noise(0.5, 1100, 0.6, 0.18, 0.2);
+    },
     hazard() { tone("square", 680, 420, 0.1, 0.12); },
     bomb() { tone("sine", 190, 74, 0.11, 0.28); },
     explode() {

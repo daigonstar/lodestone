@@ -783,6 +783,18 @@ body.dragging-nav { user-select: none; cursor: grabbing; }
 .stage.pip.pip-users .tile.pip-speaker .pvol { display: none; }
 .stage.pip.pip-users .pip-overlay { border-radius: 10px; }
 
+/* Beacon Cards: a 16:9 canvas that fills whatever room the call stage has */
+.cards-stage-wrap {
+  flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center;
+  background: #07060d; border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+}
+.cards-stage-wrap canvas {
+  width: 100%; height: 100%; max-height: 100%; aspect-ratio: 16 / 9; object-fit: contain; display: block;
+  image-rendering: pixelated; touch-action: none; user-select: none;
+}
+.cards-stage-wrap canvas.pointing { cursor: pointer; }
+.stage.pip .cards-stage-wrap { height: 100%; border: 0; border-radius: 0; }
+
 /* Beacon Bombers & Beacon Brawl */
 .bomber-stage-wrap, .brawl-stage-wrap {
   position: relative; flex: 1; min-height: 0; width: 100%; max-width: 100%; max-height: 100%;
@@ -962,6 +974,10 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .bc-tag { font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); margin-top: auto; }
 .bc-card.sel .bc-tag { background: rgba(56, 189, 248, 0.25); color: #7dd3fc; }
 .bc-bomb-ic { font-size: 32px; line-height: 1.4; }
+.bc-card img.bc-table-thumb { width: 100%; height: auto; aspect-ratio: 16 / 9; image-rendering: pixelated; }
+.bc-card canvas.bc-back-thumb { width: 55px; height: 86px; image-rendering: pixelated; }
+.bc-table-big { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; image-rendering: pixelated; }
+.bc-stage-box canvas.bc-back-big { width: 134px; height: 210px; image-rendering: pixelated; }
 .bomb-art { display:inline-block; width:56px; height:56px; image-rendering:pixelated; background-size:280px 112px; background-repeat:no-repeat; background-position:0 0; }
 .bomb-art-beacon { background-image:url(/bombs/beacon.png); }
 .bomb-art-cyber { background-image:url(/bombs/cyber.png); }

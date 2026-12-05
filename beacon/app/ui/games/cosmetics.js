@@ -88,6 +88,38 @@
     { id: "void",   name: "Starfall Bomb", cost: 660, c1: "#09090f", c2: "#c084fc", art: true },
   ];
 
+  // Beacon Cards looks. `back` is the card back's place in the sheet; `file` is the table picture.
+  const CARD_TABLES = [
+    { id: "dealer",   name: "Classic Table",  cost: 0,   file: "table_base.jpg" },
+    { id: "astrella", name: "Astrella Table", cost: 200, file: "table_astrella.jpg" },
+    { id: "renji",    name: "Renji Table",    cost: 200, file: "table_renji.jpg" },
+    { id: "kuro",     name: "Kuro Table",     cost: 250, file: "table_kuro.jpg" },
+    { id: "ignis",    name: "Ignis Table",    cost: 250, file: "ignis.jpg" },
+    { id: "sakura",   name: "Sakura Table",   cost: 300, file: "table_sakura.jpg" },
+    { id: "volt",     name: "Volt Table",     cost: 350, file: "table_volt.jpg" },
+    { id: "chrono",   name: "Chrono Table",   cost: 450, file: "table_chrono.jpg" },
+  ];
+  const CARD_BACKS = [
+    { id: "crimson",  name: "Crimson Gold",   cost: 0,   back: 2 },
+    { id: "indigo",   name: "Cosmic Indigo",  cost: 120, back: 0 },
+    { id: "obsidian", name: "Obsidian Ember", cost: 160, back: 1 },
+    { id: "cobalt",   name: "Cyber Cobalt",   cost: 220, back: 3 },
+    { id: "emerald",  name: "Emerald Chrono", cost: 300, back: 4 },
+  ];
+  const CARD_KINDS = {
+    tables: { items: CARD_TABLES, owned: "ownedTables", equipped: "cardTable" },
+    backs:  { items: CARD_BACKS,  owned: "ownedBacks",  equipped: "cardBack" },
+  };
+
+  // The card table and card back the player has equipped.
+  function cardLook() {
+    const s = loadSave();
+    return {
+      table: CARD_TABLES.find((t) => t.id === s.cardTable) || CARD_TABLES[0],
+      back: CARD_BACKS.find((b) => b.id === s.cardBack) || CARD_BACKS[0],
+    };
+  }
+
   // Base hero frames (1024x1024 base PNGs)
   const BASE_FRAMES = {
     renji: [[[6,6,156,128,72],[168,7,138,127,52],[312,6,170,128,86],[6,559,107,129,36],[119,559,107,129,36],[232,559,107,129,36],[345,559,107,129,36],[458,559,107,129,36],[571,559,107,129,36],[684,559,107,129,36],[797,559,107,129,36]],[[0,715,157,129,73],[161,715,121,129,63],[286,716,192,128,74],[482,690,194,154,76],[680,694,194,150,76],[878,715,158,129,73]],[[0,910,158,129,74],[162,846,116,193,70],[282,855,194,184,83],[480,854,197,185,77],[681,910,178,129,77],[863,910,158,129,73]],[[0,1087,162,129,75],[166,1097,237,119,150],[407,1081,176,135,118],[587,1041,238,175,81],[829,1070,249,146,82],[1082,1088,158,128,73]],[[0,1265,105,113,58],[109,1230,111,148,57],[224,1219,156,159,75],[384,1218,126,160,79],[514,1269,149,109,73],[667,1250,156,128,72]]],
@@ -118,8 +150,14 @@
       const ownedCostumes = Array.isArray(d.ownedCostumes) ? d.ownedCostumes : [];
       const equippedCostumes = (d.equippedCostumes && typeof d.equippedCostumes === "object") ? d.equippedCostumes : {};
       const ownedBombs = Array.isArray(d.ownedBombs) && d.ownedBombs.length ? d.ownedBombs : ["beacon"];
+      const ownedTables = Array.isArray(d.ownedTables) && d.ownedTables.length ? d.ownedTables : ["dealer"];
+      const ownedBacks = Array.isArray(d.ownedBacks) && d.ownedBacks.length ? d.ownedBacks : ["crimson"];
       return {
         ...d,
+        ownedTables,
+        ownedBacks,
+        cardTable: ownedTables.includes(d.cardTable) ? d.cardTable : "dealer",
+        cardBack: ownedBacks.includes(d.cardBack) ? d.cardBack : "crimson",
         beacons: Number(d.beacons || 0),
         unlocked,
         ownedCostumes,
@@ -129,7 +167,7 @@
         selectedHero: unlocked.includes(d.selectedHero) ? d.selectedHero : (unlocked.includes(d.brawlChar) ? d.brawlChar : "renji"),
       };
     } catch {
-      return { beacons: 0, unlocked: ["renji", "sakura", "kuro"], ownedCostumes: [], equippedCostumes: {}, ownedBombs: ["beacon"], bomb: "beacon", selectedHero: "renji" };
+      return { beacons: 0, unlocked: ["renji", "sakura", "kuro"], ownedCostumes: [], equippedCostumes: {}, ownedBombs: ["beacon"], bomb: "beacon", selectedHero: "renji", ownedTables: ["dealer"], cardTable: "dealer", ownedBacks: ["crimson"], cardBack: "crimson" };
     }
   }
 
@@ -198,6 +236,7 @@
   let shopTab = COSTUMES_ENABLED ? "costumes" : "heroes"; // costumes | heroes | bombs
   let shopHero = "renji";
   let shopCostume = "default";
+  let shopCard = { tables: null, backs: null }; // the table or back being looked at
   let previewAnim = "idle"; // idle | walk | light | heavy | special
   let shopRaf = null;
 
@@ -293,6 +332,58 @@
     shopRaf = requestAnimationFrame(tick);
   }
 
+  // The left-hand column on the card tabs: a large picture of the table or back, and its button.
+  function cardStage(s) {
+    const kind = CARD_KINDS[shopTab];
+    const item = kind.items.find((x) => x.id === shopCard[shopTab]) || kind.items.find((x) => x.id === s[kind.equipped]) || kind.items[0];
+    shopCard[shopTab] = item.id;
+    const owned = s[kind.owned].includes(item.id);
+    const cta = s[kind.equipped] === item.id
+      ? `<button type="button" class="ghost bc-cta" disabled>✓ Equipped</button>`
+      : owned
+        ? `<button type="button" class="primary bc-cta" id="bc-cta-card">Equip ${item.name}</button>`
+        : `<button type="button" class="primary bc-cta" id="bc-cta-card" ${s.beacons >= item.cost ? "" : "disabled"}>Unlock ${item.name} · ✦ ${item.cost}</button>`;
+    return `
+      <div class="bc-stage-box">
+        ${shopTab === "tables"
+          ? `<img class="bc-table-big" src="/cards/${item.file}" alt="${item.name}">`
+          : `<canvas class="bc-back-big" width="218" height="342" data-card-back="${item.back}"></canvas>`}
+      </div>
+      <div class="bc-info-box">
+        <div class="bc-info-head"><b>${item.name}</b></div>
+        <div class="bc-perk">For Beacon Cards. Looks only: it doesn't change the game.</div>
+        ${cta}
+      </div>`;
+  }
+
+  function cardGrid(s) {
+    const kind = CARD_KINDS[shopTab];
+    return `<div class="bc-costume-grid">${kind.items.map((item) => {
+      const owned = s[kind.owned].includes(item.id);
+      const equipped = s[kind.equipped] === item.id;
+      return `<button type="button" class="bc-card ${shopCard[shopTab] === item.id ? "sel" : ""} ${owned ? "" : "locked"}" data-card-item="${item.id}">
+        ${shopTab === "tables"
+          ? `<img class="bc-table-thumb" src="/cards/${item.file}" alt="">`
+          : `<canvas class="bc-back-thumb" width="109" height="171" data-card-back="${item.back}"></canvas>`}
+        <b>${item.name}</b>
+        <span class="bc-tag">${equipped ? "✓ Equipped" : (owned ? "Owned" : `✦ ${item.cost}`)}</span>
+      </button>`;
+    }).join("")}</div>`;
+  }
+
+  // Card backs are cut out of the sheet by the card art loader.
+  function drawCardBacks() {
+    if (!modalEl?.querySelector("canvas[data-card-back]")) return;
+    window.BeaconCardArt?.load().then((art) => {
+      modalEl?.querySelectorAll("canvas[data-card-back]").forEach((cv) => {
+        const c = cv.getContext("2d");
+        c.imageSmoothingEnabled = false;
+        c.clearRect(0, 0, cv.width, cv.height);
+        c.drawImage(art.backs[Number(cv.dataset.cardBack)], 0, 0, cv.width, cv.height);
+      });
+    }).catch(() => {});
+  }
+
   function renderShop(onChange) {
     if (!modalEl) return;
     const s = loadSave();
@@ -328,8 +419,12 @@
       ctaHtml = `<button type="button" class="primary bc-cta" id="bc-cta-buy">Unlock ${cLabel} · ✦ ${tier.cost}</button>`;
     }
 
+    const cardTab = !!CARD_KINDS[shopTab];
+    const cardColumn = cardTab ? cardStage(s) : "";
     let rightPanel = "";
-    if (shopTab === "costumes") {
+    if (cardTab) {
+      rightPanel = cardGrid(s);
+    } else if (shopTab === "costumes") {
       rightPanel = `
         <div class="bc-hero-rail">
           ${HEROES.map((ch) => {
@@ -392,12 +487,14 @@
             ${COSTUMES_ENABLED ? `<button type="button" class="${shopTab === "costumes" ? "primary" : "ghost"}" data-bc-tab="costumes">👘 Costumes</button>` : ""}
             <button type="button" class="${shopTab === "heroes" ? "primary" : "ghost"}" data-bc-tab="heroes">⚔️ Heroes</button>
             <button type="button" class="${shopTab === "bombs" ? "primary" : "ghost"}" data-bc-tab="bombs">💣 Bombs</button>
+            <button type="button" class="${shopTab === "tables" ? "primary" : "ghost"}" data-bc-tab="tables">🃏 Tables</button>
+            <button type="button" class="${shopTab === "backs" ? "primary" : "ghost"}" data-bc-tab="backs">🂠 Card backs</button>
             <button type="button" class="ghost" id="bc-close">✕</button>
           </div>
         </div>
         <div class="bc-body">
           <div class="bc-stage-col">
-            <div class="bc-stage-box">
+            ${cardTab ? cardColumn : `<div class="bc-stage-box">
               <span class="bc-tier-pill bc-tier-${shopCostume}">${tier.name}</span>
               <canvas id="bc-stage-cv" width="240" height="210"></canvas>
               <div class="bc-anim-bar">
@@ -420,7 +517,7 @@
                 ${statBar("SPC", Math.round(mods.specialMult * 75), "spc")}
               </div>
               ${ctaHtml}
-            </div>
+            </div>`}
           </div>
           <div class="bc-right-col">
             ${rightPanel}
@@ -502,6 +599,25 @@
       };
     });
 
+    modalEl.querySelectorAll("[data-card-item]").forEach((b) => {
+      b.onclick = () => { shopCard[shopTab] = b.dataset.cardItem; renderShop(onChange); };
+    });
+    const ctaCard = modalEl.querySelector("#bc-cta-card");
+    if (ctaCard) ctaCard.onclick = () => {
+      const kind = CARD_KINDS[shopTab];
+      const fresh = loadSave();
+      const item = kind.items.find((x) => x.id === shopCard[shopTab]);
+      const owned = fresh[kind.owned].includes(item.id);
+      if (!owned) {
+        if (fresh.beacons < item.cost) return;
+        fresh.beacons -= item.cost;
+        fresh[kind.owned] = [...fresh[kind.owned], item.id];
+      }
+      fresh[kind.equipped] = item.id;
+      saveState(fresh); window.BeaconSfx?.play(owned ? "pickup" : "win"); renderShop(onChange); onChange?.();
+    };
+
+    drawCardBacks();
     drawThumbCanvases();
     startSpotlightLoop();
   }
@@ -510,6 +626,8 @@
     closeShop();
     if (typeof opts === "function") { onChange = opts; opts = {}; }
     if (opts?.tab) shopTab = opts.tab;
+    else if (CARD_KINDS[shopTab]) shopTab = "heroes";
+    shopCard = { tables: null, backs: null };
     if (!COSTUMES_ENABLED && shopTab === "costumes") shopTab = "heroes";
     const s = loadSave();
     shopHero = opts?.hero || s.selectedHero || "renji";
@@ -530,6 +648,8 @@
       const heroes = HEROES.map((h) => h.id);
       d.unlocked = heroes; d.unlockedBrawl = heroes; d.unlockedChars = heroes;
       d.ownedBombs = BOMBS.map((b) => b.id);
+      d.ownedTables = CARD_TABLES.map((t) => t.id);
+      d.ownedBacks = CARD_BACKS.map((b) => b.id);
       d.ownedCostumes = heroes.flatMap((h) => COSTUME_TIERS.filter((t) => t.id !== "default").map((t) => `${h}_${t.id}`));
       localStorage.setItem(SAVE_KEY, JSON.stringify(d));
     } catch {}
@@ -541,5 +661,6 @@
     HEROES, COSTUME_TIERS, COSTUME_INFO, BOMBS, COSTUMES_ENABLED,
     heroDef, tierDef, loadSave, saveState, getEquippedCostume, getSprite, getPortrait,
     openShop, closeShop, isOpen: () => !!modalEl,
+    CARD_TABLES, CARD_BACKS, cardLook,
   };
 })();
