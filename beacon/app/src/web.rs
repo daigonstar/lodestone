@@ -878,7 +878,7 @@ const THEMES: &[&str] = &["lodestone", "midnight", "light", "contrast"];
 async fn get_prefs(State(app): State<Shared>) -> R {
     let p: Value = std::fs::read_to_string(app.servers.prefs_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
     let channel = if p["update_channel"].as_str() == Some("test") { "test" } else { "stable" };
-    Ok(Json(json!({ "theme": p["theme"].as_str().filter(|t| THEMES.contains(t)).unwrap_or("lodestone"), "accent": p["accent"].as_str().unwrap_or(""), "update_channel": channel })))
+    Ok(Json(json!({ "theme": p["theme"].as_str().filter(|t| THEMES.contains(t)).unwrap_or("lodestone"), "accent": p["accent"].as_str().unwrap_or(""), "update_channel": channel, "nightly": is_nightly() })))
 }
 
 #[derive(Deserialize)]

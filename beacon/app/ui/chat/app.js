@@ -110,8 +110,8 @@ async function loadState() {
 // ---------- channel list: categories, child channels, right-click menus ----------
 const collapsedCats = new Set();
 const KIND_NAMES = { text: "Text", voice: "Voice", rehearsal: "Rehearsal", forum: "Forum", announcement: "Announcement", media: "Media" };
-// Rehearsal rooms are still being tested: only shown and creatable on the "Test builds" update channel.
-const rehearsalEnabled = () => state.prefs.update_channel === "test";
+// Rehearsal rooms are still being tested: only shown and creatable on the "Test builds" update channel or when running a nightly build.
+const rehearsalEnabled = () => state.prefs.update_channel === "test" || state.nightly === true;
 const isCallKind = (k) => k === "voice" || k === "rehearsal";
 const kindMark = (c) => ({ forum: ic("forum"), announcement: ic("megaphone"), media: ic("image"), voice: ic("volume"), rehearsal: ic("drum") })[c.kind] || "#";
 function channelRowHTML(sp, c, child) {
@@ -1600,7 +1600,7 @@ function applyPrefs() {
   if (state.prefs.accent) document.documentElement.style.setProperty("--accent", state.prefs.accent);
 }
 async function loadPrefs() {
-  try { state.prefs = await api("/api/prefs"); } catch {}
+  try { state.prefs = await api("/api/prefs"); state.nightly = !!state.prefs.nightly; } catch {}
   applyPrefs();
 }
 function appearanceDialog() {
@@ -1610,7 +1610,7 @@ function appearanceDialog() {
     <p class="muted">Saved on this PC.</p>`, "Save", async (f) => {
       const prefs = { theme: String(f.get("theme")), accent: f.get("noaccent") ? "" : String(f.get("accent") || "") };
       await api("/api/prefs", prefs);
-      state.prefs = prefs;
+      state.prefs = { ...state.prefs, ...prefs };
       if (prefs.theme === "lodestone") for (const k of ["--bg", "--bg-2", "--bg-3", "--line", "--text", "--muted"]) document.documentElement.style.removeProperty(k);
       applyPrefs();
       if (prefs.theme === "lodestone") loadState();
