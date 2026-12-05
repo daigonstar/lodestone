@@ -1502,9 +1502,36 @@
     state.remoteInputs.clear();
   }
 
+  // A player left (or dropped out of the call): take them out for everyone, no ghost left behind.
+  function removeUser(u) {
+    if (!u) return;
+    state.joinedUsers.delete(u);
+    state.readyUsers?.delete?.(u);
+    state.remoteInputs.delete(u);
+    state.players = state.players.filter((p) => p.id !== u);
+  }
+
+  // Host-side sweep: anyone who is no longer in the call (closed Beacon, lost connection) is removed.
+  function pruneAbsent(present) {
+    let changed = false;
+    for (const u of [...state.joinedUsers.keys()]) {
+      if (!present.has(u) && u !== state.ctx?.host) { removeUser(u); changed = true; }
+    }
+    if (changed && state.ctx?.isHost) {
+      if (typeof broadcastLobby === "function") broadcastLobby();
+      if (state.phase === "lobby") renderOverlay();
+    }
+  }
+
   function handleMessage(d, ctx) {
     if (d.action === "join" && d.user) {
       state.joinedUsers.set(d.user, d.charId || "renji");
+      if (ctx.isHost) broadcastLobby();
+      if (state.phase === "lobby") renderOverlay();
+      return;
+    }
+    if (d.action === "leave" && d.user) {
+      removeUser(d.user);
       if (ctx.isHost) broadcastLobby();
       if (state.phase === "lobby") renderOverlay();
       return;
@@ -1519,6 +1546,7 @@
     if (d.action === "lobby-sync") {
       if (Array.isArray(d.joined)) {
         for (const u of d.joined) if (!state.joinedUsers.has(u)) state.joinedUsers.set(u, "sakura");
+        for (const u of [...state.joinedUsers.keys()]) if (u !== ctx.me && u !== ctx.host && !d.joined.includes(u)) state.joinedUsers.delete(u);
       }
       if (Array.isArray(d.ready)) state.readyUsers = new Set(d.ready);
       if (state.phase === "lobby") renderOverlay();
@@ -1557,5 +1585,5 @@
     }
   }
 
-  window.BeaconBrawl = { mount, unmount, reset, handleMessage };
+  window.BeaconBrawl = { mount, unmount, reset, handleMessage, removeUser, pruneAbsent };
 })();
