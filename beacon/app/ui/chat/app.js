@@ -1357,14 +1357,30 @@ function giphyPickerDialog(ch) {
   $("#gif-q").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); run($("#gif-q").value); } };
   run("");
 }
-// Away by itself after 15 minutes without using Beacon, and back when you return (only from Online).
-let lastActive = Date.now(), autoAway = false;
-for (const ev of ["mousemove", "keydown", "mousedown", "wheel", "focus"]) addEventListener(ev, () => {
+// Automatic status: you show as Online whenever Beacon is open (the app checks in with each server), and go
+// Away by themselves after 15 minutes without using Beacon (not while you're in a call). You come back to Online
+// when you return. A status you pick yourself (Away, Busy, Invisible) is never changed. Only a status the app
+// set itself is undone, and that is remembered on this PC so it also works after Beacon is restarted.
+const AUTO_AWAY_KEY = "beacon.autoAway";
+let lastActive = Date.now(), autoAway = localStorage.getItem(AUTO_AWAY_KEY) === "1";
+function setAutoAway(on) { autoAway = on; if (on) localStorage.setItem(AUTO_AWAY_KEY, "1"); else localStorage.removeItem(AUTO_AWAY_KEY); }
+function markActive() {
   lastActive = Date.now();
-  if (autoAway) { autoAway = false; setStatus("online", myServer().status_text || ""); }
-}, { passive: true });
+  if (!autoAway) return;
+  // Only undo our own Away; if you've since chosen something else, leave it.
+  setAutoAway(false);
+  if (myServer().status === "away") setStatus("online", myServer().status_text || "");
+}
+for (const ev of ["mousemove", "keydown", "mousedown", "wheel", "touchstart", "pointerdown", "focus"]) addEventListener(ev, markActive, { passive: true });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) markActive(); });
 setInterval(() => {
-  if (!autoAway && myServer().status === "online" && Date.now() - lastActive > 15 * 60 * 1000) { autoAway = true; setStatus("away", myServer().status_text || ""); }
+  const inCall = !!voice.call;
+  if (inCall) lastActive = Date.now();
+  if (!autoAway && myServer().status === "online" && Date.now() - lastActive > 15 * 60 * 1000) { setAutoAway(true); setStatus("away", myServer().status_text || ""); }
+  // Left Away by a previous run of Beacon (closed while auto-away) and you're back: return to Online.
+  else if (autoAway && myServer().status === "away" && Date.now() - lastActive < 60 * 1000) markActive();
+  // You picked a different status yourself since: forget that Away was ours.
+  else if (autoAway && myServer().status && myServer().status !== "away") setAutoAway(false);
 }, 30000);
 
 // ---------- profiles ----------
