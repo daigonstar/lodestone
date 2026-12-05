@@ -293,6 +293,10 @@ jobs:
             if [ "$IS_NIGHTLY" = "true" ]; then
               flags+=(--prerelease --target "$REF")
               notes="Lodestone Beacon $VERSION (nightly build)."
+              # beacon/NIGHTLY-NOTES.md is shown in Beacon's Updates section; edit it before publishing a Nightly.
+              if [ -s "$GITHUB_WORKSPACE/beacon/NIGHTLY-NOTES.md" ]; then
+                notes="$(cat "$GITHUB_WORKSPACE/beacon/NIGHTLY-NOTES.md")"$'\n\n'"Lodestone Beacon $VERSION (nightly build)."
+              fi
             elif [ "$IS_PRERELEASE" = "true" ]; then
               flags+=(--prerelease --verify-tag)
               notes="Lodestone Beacon $VERSION (pre-release)."
