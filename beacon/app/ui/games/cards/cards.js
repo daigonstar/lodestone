@@ -53,6 +53,7 @@
       me: playable(d.me) ? d.me : playable(heroId) ? heroId : "renji",
       seats: d.seats === 4 ? 4 : 2,
       bjSeats: d.bjSeats === 1 ? 1 : 4, // 1: no fighters at the Blackjack table
+      aid: d.aid !== false, // Hold'em: name my current hand and outline its cards
     };
     if (s.fighter === s.me) s.fighter = "dealer"; // you can't sit across from yourself
     return s;
@@ -801,6 +802,47 @@
     }
   }
 
+  // A box to tick, top-left at x,y.
+  function checkbox(id, x, y, label, on, fn) {
+    const g = state.g;
+    pill(x, y, 150, 32);
+    g.save();
+    g.fillStyle = "#101226";
+    g.fillRect(x + 14, y + 7, 18, 18);
+    g.strokeStyle = state.focus === id ? "#ffe27a" : "#38e8ff";
+    g.lineWidth = 2;
+    g.strokeRect(x + 14, y + 7, 18, 18);
+    if (on) {
+      g.strokeStyle = "#8dffa8";
+      g.lineWidth = 4;
+      g.beginPath(); g.moveTo(x + 17, y + 16); g.lineTo(x + 22, y + 21); g.lineTo(x + 30, y + 11); g.stroke();
+    }
+    g.restore();
+    text(label, x + 90, y + 17, 13, "#fff", "center", 100);
+    hit(id, x, y, 150, 32, fn);
+  }
+
+  // Hand aid: my hand so far, with the cards that make it outlined. Only ever my own cards and the board.
+  function drawHandAid(at, boardX, boardW) {
+    const pk = state.poker, g = pk.game, me = g.players[0];
+    checkbox("aid", 980, 540, "HAND AID", state.save.aid, () => { state.save.aid = !state.save.aid; persist(); sfx("click"); });
+    if (!state.save.aid || me.folded || me.out || g.street === "done" || busy()) return;
+    if (!me.hole.length || me.hole.some((c) => c.r === undefined)) return;
+    const hand = R.describe(me.hole, g.board);
+    const made = new Set(hand.cards.map((c) => c.id));
+    const c2d = state.g;
+    c2d.save();
+    c2d.strokeStyle = "#4dff88";
+    c2d.lineWidth = 4;
+    c2d.shadowColor = "#4dff88";
+    c2d.shadowBlur = 8 + Math.sin(now() / 220) * 4;
+    g.board.forEach((c, k) => { if (made.has(c.id)) c2d.strokeRect(boardX + k * (boardW + 10) - 3, 252, boardW + 6, 135); });
+    me.hole.forEach((c, k) => { if (made.has(c.id)) c2d.strokeRect(at.cx + k * (at.w + 8) - 3, at.cy - 3, at.w + 6, at.h + 6); });
+    c2d.restore();
+    pill(480, 571, 320, 30);
+    text(`You have: ${hand.name}`, 640, 587, 14, "#8dffa8", "center", 296);
+  }
+
   function winningIds(res) {
     const ids = new Set();
     if (res?.showdown) for (const i of res.winners) for (const c of res.hands[i].cards) ids.add(c.id);
@@ -846,6 +888,7 @@
     drawToken("dealer", g.button, layout, 0);
     drawToken("sb", g.sbSeat, layout, g.sbSeat === g.button ? 1 : 0);
     drawToken("bb", g.bbSeat, layout, g.bbSeat === g.button ? 1 : 0);
+    if (pk.me) drawHandAid(layout[0], bx, CW);
 
     if (g.street === "done") {
       if (!res) return;
@@ -891,8 +934,8 @@
     state.slider = canRaise ? { x: sx, w: sw, min: o.minTo, max: o.maxTo } : null;
     hit("slider", sx - 20, 652, sw + 40, 42, null, !canRaise);
 
-    if (g.toAct > 0 && !g.pending) text(`${g.players[g.toAct].name} is thinking…`, 640, 592, 14, "#d7f5df");
-    else if (o && !busy()) text("Your turn", 400, 595, 15, "#8dffa8");
+    if (g.toAct > 0 && !g.pending) text(`${g.players[g.toAct].name} is thinking…`, 390, 595, 14, "#d7f5df", "center", 170);
+    else if (o && !busy()) text("Your turn", 390, 595, 15, "#8dffa8");
   }
 
   // ---------------------------------------------------------------- rules, effects, loop
