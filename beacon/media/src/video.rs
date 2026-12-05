@@ -2,8 +2,9 @@
 //!
 //! - Sharing on Linux: the desktop's screen-cast portal asks you which screen or window (Beacon never
 //!   sees anything you didn't pick) and PipeWire hands over the picture. On Windows, Beacon lists your
-//!   monitors and windows for you to pick, and Windows Graphics Capture provides the picture (Windows
-//!   shows its yellow border around what's captured). Then the picture is and it's scaled to fit 1920x1080 (or 1280x720), 30 frames a
+//!   monitors and windows for you to pick: DXGI Desktop Duplication captures monitors (falling back to
+//!   Windows Graphics Capture if unavailable) so fullscreen games keep their hardware mouse cursor, and
+//!   Windows Graphics Capture captures single windows. Then the picture is scaled to fit 1920x1080 (or 1280x720), 30 frames a
 //!   second, and encoded as VP8. Encoded frames go to the call engine, which encrypts them.
 //! - Watching: decrypted VP8 frames from a slot are decoded and turned into JPEG pictures for the Beacon
 //!   page to show. If the decoder loses track (a lost packet), it asks the sharer for a keyframe.
@@ -486,11 +487,26 @@ mod win {
             }
             let (kind, handle) = source.split_once(':').ok_or("Pick a screen or window to share")?;
             let handle: u64 = handle.parse().map_err(|_| "Pick a screen or window to share")?;
-            let prop = if kind == "w" { "window-handle" } else { "monitor-handle" };
-            let props = [("cap", prop, handle.to_string()), ("cap", "capture-api", "wgc".to_string())];
             let (w, h) = fit(None, quality);
             let (_, _, bitrate, fps) = quality.bounds();
-            Self::encode("d3d11screencapturesrc name=cap show-cursor=true ! d3d11download", &props, (w, h), bitrate, fps, out, None, false)
+            let out = Arc::new(out);
+            if kind == "w" {
+                // Single-window capture requires Windows Graphics Capture (DXGI only captures monitors).
+                let props = [("cap", "window-handle", handle.to_string()), ("cap", "capture-api", "wgc".to_string())];
+                return Self::encode("d3d11screencapturesrc name=cap show-cursor=true ! d3d11download", &props, (w, h), bitrate, fps, move |f| out(f), None, false);
+            }
+            // Prefer DXGI Desktop Duplication for monitor capture: WGC forces Windows into software
+            // cursor mode, which makes the mouse cursor invisible in fullscreen games that bypass
+            // DWM composition. Fall back to WGC if DXGI isn't available (e.g. Remote Desktop).
+            let dxgi_props = [("cap", "monitor-handle", handle.to_string()), ("cap", "capture-api", "dxgi".to_string())];
+            let out_dxgi = out.clone();
+            match Self::encode("d3d11screencapturesrc name=cap show-cursor=true ! d3d11download", &dxgi_props, (w, h), bitrate, fps, move |f| out_dxgi(f), None, false) {
+                Ok(cap) => Ok(cap),
+                Err(_) => {
+                    let wgc_props = [("cap", "monitor-handle", handle.to_string()), ("cap", "capture-api", "wgc".to_string())];
+                    Self::encode("d3d11screencapturesrc name=cap show-cursor=true ! d3d11download", &wgc_props, (w, h), bitrate, fps, move |f| out(f), None, false)
+                }
+            }
         }
 
         /// Your camera, through Media Foundation: 1280x720, 30 frames a second, about 1.5 Mbps.
