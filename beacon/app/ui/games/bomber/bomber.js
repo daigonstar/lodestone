@@ -941,7 +941,7 @@
     }
 
     const me = state.ctx?.me;
-    const localInp = readLocalInput();
+    const localInp = takeSimInput();
 
     for (const p of state.players) {
       if (!p.alive) continue;
@@ -2278,10 +2278,27 @@
     ov.querySelector("#bomber-open-lb").onclick = () => { state.lbOpen = true; renderOverlay(); };
   }
 
+  // A button press is an edge that the input poll hands out once. It used to be taken by the local
+  // simulation before the network send looked, so on a client the host often never heard about it (the
+  // bomb button then "worked" only sometimes). Every poll now goes into two latches, one for the local
+  // simulation and one for the network, and each takes its press exactly once.
+  const PRESSES = ["bomb", "throw", "detonate", "line", "ability"];
+  const latch = { sim: {}, net: {} };
+  function samplePresses() {
+    const i = readLocalInput(true);
+    for (const k of PRESSES) { if (i[k]) { latch.sim[k] = true; latch.net[k] = true; } }
+    return i;
+  }
+  function takeFrom(which, base) {
+    const out = { ...base };
+    for (const k of PRESSES) { out[k] = !!latch[which][k]; latch[which][k] = false; }
+    return out;
+  }
+  function takeSimInput() { return takeFrom("sim", samplePresses()); }
   function sendLocalInputNow() {
     if (!state.mounted || state.phase !== "playing" || !state.ctx) return;
     state.lastInputSent = Date.now();
-    state.ctx.sendApp({ app: "bomber", action: "input", user: state.ctx.me, inp: readLocalInput(false) });
+    state.ctx.sendApp({ app: "bomber", action: "input", user: state.ctx.me, inp: takeFrom("net", samplePresses()) });
   }
 
   function onKeyDown(e) {
@@ -2362,9 +2379,13 @@
       if (state.phase === "playing") {
         stepSim(1 / 60);
         const now = Date.now();
-        if ((state.keys.size > 0 || window.BeaconInput?.poll?.("bomber", state.keys, false)?.padActive) && now - state.lastInputSent >= 15) {
+        const pressWaiting = PRESSES.some((k) => latch.net[k]);
+        const active = state.keys.size > 0 || !!window.BeaconInput?.poll?.("bomber", state.keys, false)?.padActive;
+        // Also send once when the stick or keys are let go, or the host keeps walking the old way.
+        if (pressWaiting || (active && now - state.lastInputSent >= 15) || (!active && state.wasActive)) {
           sendLocalInputNow();
         }
+        state.wasActive = active;
         if (ctx.isHost && now - state.lastStateSent >= 15) {
           state.lastStateSent = now;
           ctx.sendApp({ app: "bomber", action: "state", host: ctx.host, snapshot: packSnapshot(true) });
