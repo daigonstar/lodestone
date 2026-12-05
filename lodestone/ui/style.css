@@ -96,6 +96,7 @@ button.icon.on { color: #ffd166; }
 .menu button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 8px 10px; border-radius: 6px; }
 .menu button:hover { background: #ffffff12; }
 .menu .danger { color: var(--danger); }
+.plugin-card button.danger { color: var(--danger); }
 
 /* Grid */
 .grid-head { display: flex; justify-content: space-between; padding: 16px 26px 4px; color: var(--muted); font-size: 13px; }

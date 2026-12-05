@@ -1536,6 +1536,18 @@ async fn plugin_install(id: String) -> Result<String, String> {
     Ok(v)
 }
 
+/// Remove a plug-in's program (its own data is kept; Lodestone only removes what it or its installer put there).
+#[tauri::command]
+async fn plugin_uninstall(id: String) -> Result<(), String> {
+    if id == plugins::BEACON {
+        return beacon_install::uninstall().await;
+    }
+    let src = plugin_sources::find(&id).ok_or("Unknown plug-in")?;
+    plugin_sources::uninstall(&src)?;
+    kiln::forget();
+    Ok(())
+}
+
 /// The GitHub repositories you added for third-party plug-ins.
 #[tauri::command]
 fn plugin_repos() -> Vec<String> {
@@ -1790,6 +1802,7 @@ fn main() {
             plugin_set_enabled,
             plugin_release_check,
             plugin_install,
+            plugin_uninstall,
             plugin_repos,
             plugin_repo_add,
             update_channel,
