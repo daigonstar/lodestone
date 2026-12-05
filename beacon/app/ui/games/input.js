@@ -117,6 +117,38 @@
   // Some web views (Lodestone's own on Linux) show the page no controllers at all. Beacon then reads them
   // itself and the page asks /api/pad, so everything below still sees a normal Gamepad-shaped object.
   let nativePad = null;
+  // Saves (coins, unlocks, binds) live on disk through /api/store: the page's own storage is lost whenever Beacon
+  // restarts on a new port.
+  const origSet = Storage.prototype.setItem;
+  let storeReady = false;
+  const storeToken = () => (typeof TOKEN !== "undefined" ? TOKEN : "");
+  function pushKey(k, v) {
+    const t = storeToken();
+    if (!t) return;
+    fetch("/api/store", { method: "POST", headers: { "x-beacon-token": t, "content-type": "application/json" }, body: JSON.stringify({ key: k, value: v }) }).catch(() => {});
+  }
+  Storage.prototype.setItem = function (k, v) {
+    origSet.call(this, k, v);
+    if (this === window.localStorage && storeReady && String(k).startsWith("beacon_")) pushKey(k, String(v));
+  };
+  async function syncStore() {
+    const t = storeToken();
+    if (!t) { setTimeout(syncStore, 500); return; }
+    try {
+      const r = await fetch("/api/store", { headers: { "x-beacon-token": t } });
+      const data = r.ok ? ((await r.json()).data || {}) : null;
+      if (data) {
+        for (const [k, v] of Object.entries(data)) origSet.call(localStorage, k, v);
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k.startsWith("beacon_") && !(k in data)) pushKey(k, localStorage.getItem(k));
+        }
+        storeReady = true;
+      } else setTimeout(syncStore, 2000);
+    } catch { setTimeout(syncStore, 2000); }
+  }
+  syncStore();
+
   let nativeEmpty = 0;
   function nativeAsGamepad(p) {
     const btn = (v) => ({ pressed: v > 0.5, touched: v > 0.05, value: v });

@@ -597,63 +597,61 @@
     let dx = inp.dx || 0;
     let dy = inp.dy || 0;
     if (p.skull === "reverse") { dx = -dx; dy = -dy; }
-
-    if (dx !== 0 || dy !== 0) {
-      if (Math.abs(dx) >= Math.abs(dy)) {
-        dy = 0;
-        p.dir = dx > 0 ? 1 : 3;
-      } else {
-        dx = 0;
-        p.dir = dy > 0 ? 2 : 0;
-      }
-      p.moving = true;
-      p.anim += dt * 10;
-    } else {
-      p.moving = false;
+    if (dx !== 0 && dy !== 0) {
+      // One direction at a time; keep going the way already moving if it is still held.
+      if (p.tgt && p.tgt[0] !== Math.floor(p.from?.[0] ?? p.tgt[0])) dy = 0; else if (p.tgt) dx = 0;
+      else if (Math.abs(dx) >= Math.abs(dy)) dy = 0; else dx = 0;
     }
+    if (dx !== 0 || dy !== 0) p.dir = dx > 0 ? 1 : dx < 0 ? 3 : dy > 0 ? 2 : 0;
 
     let baseSpeed = p.skull === "slow" ? 2.4 : 3.8 + (p.speed - 1) * 0.65;
     if (p.cloakTimer > 0) baseSpeed *= 1.4;
     if (p.magmaTimer > 0) baseSpeed *= 1.25;
     if (p.chillTimer > 0) baseSpeed *= 0.55;
-    const step = baseSpeed * dt;
-    const tx = Math.floor(p.x), ty = Math.floor(p.y);
+    let budget = baseSpeed * dt;
+    p.moving = false;
 
-    if (dx !== 0) {
-      const nx = p.x + dx * step;
-      const edgeX = Math.floor(nx + Math.sign(dx) * 0.36);
-      if (!tileBlockedForPlayer(edgeX, ty, p)) {
-        p.x = nx;
-        p.y += (ty + 0.5 - p.y) * Math.min(1, dt * 14);
+    // Tile-based walking: a player always travels from one tile centre to the next.
+    for (let guard = 0; guard < 4 && budget > 0; guard++) {
+      if (p.tgt) {
+        const [gx, gy] = p.tgt;
+        const cx = gx + 0.5, cy = gy + 0.5;
+        // Reversing mid-step just walks back to the tile that was left.
+        if (p.from && ((dx && p.from[0] === gx + dx && p.from[1] === gy) || (dy && p.from[1] === gy + dy && p.from[0] === gx))) {
+          p.tgt = p.from; p.from = [gx, gy]; continue;
+        }
+        if (tileBlockedForPlayer(gx, gy, p) && !(p.from && p.from[0] === gx && p.from[1] === gy)) {
+          const f = p.from || [Math.floor(p.x), Math.floor(p.y)];
+          p.tgt = f; p.from = [gx, gy]; continue;
+        }
+        const rx = cx - p.x, ry = cy - p.y, dist = Math.hypot(rx, ry);
+        p.moving = true;
+        if (dist <= budget) {
+          p.x = cx; p.y = cy; budget -= dist; p.tgt = null; p.from = null;
+        } else {
+          p.x += (rx / dist) * budget; p.y += (ry / dist) * budget; budget = 0;
+        }
       } else {
-        if (p.kick) {
-          const kb = bombAt(edgeX, ty);
-          if (kb && kb.vx === 0 && kb.vy === 0) { kb.vx = Math.sign(dx) * 7.5; kb.vy = 0; }
+        const tx0 = Math.floor(p.x), ty0 = Math.floor(p.y);
+        const ox = tx0 + 0.5 - p.x, oy = ty0 + 0.5 - p.y;
+        if (Math.abs(ox) > 0.001 || Math.abs(oy) > 0.001) {
+          // Knocked off a tile centre (a gust, a throw): settle onto the nearest centre first.
+          p.tgt = [tx0, ty0]; p.from = [tx0, ty0]; continue;
         }
-        const off = p.y - (ty + 0.5);
-        if (Math.abs(off) < 0.42 && Math.abs(off) > 0.04) {
-          const altY = ty + (off > 0 ? 1 : -1);
-          if (!tileBlockedForPlayer(edgeX, altY, p)) p.y += Math.sign(off) * step * 0.85;
-        }
-      }
-    } else if (dy !== 0) {
-      const ny = p.y + dy * step;
-      const edgeY = Math.floor(ny + Math.sign(dy) * 0.36);
-      if (!tileBlockedForPlayer(tx, edgeY, p)) {
-        p.y = ny;
-        p.x += (tx + 0.5 - p.x) * Math.min(1, dt * 14);
-      } else {
-        if (p.kick) {
-          const kb = bombAt(tx, edgeY);
-          if (kb && kb.vx === 0 && kb.vy === 0) { kb.vx = 0; kb.vy = Math.sign(dy) * 7.5; }
-        }
-        const off = p.x - (tx + 0.5);
-        if (Math.abs(off) < 0.42 && Math.abs(off) > 0.04) {
-          const altX = tx + (off > 0 ? 1 : -1);
-          if (!tileBlockedForPlayer(altX, edgeY, p)) p.x += Math.sign(off) * step * 0.85;
+        if (dx === 0 && dy === 0) break;
+        const ntx = tx0 + dx, nty = ty0 + dy;
+        if (!tileBlockedForPlayer(ntx, nty, p)) {
+          p.from = [tx0, ty0]; p.tgt = [ntx, nty];
+        } else {
+          if (p.kick) {
+            const kb = bombAt(ntx, nty);
+            if (kb && kb.vx === 0 && kb.vy === 0) { kb.vx = dx * 7.5; kb.vy = dy * 7.5; }
+          }
+          break;
         }
       }
     }
+    if (p.moving) p.anim += dt * 6;
 
     p.passBombs = p.passBombs.filter((bid) => {
       const bm = state.bombs.find((b) => b.id === bid);
