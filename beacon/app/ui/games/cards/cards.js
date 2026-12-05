@@ -18,10 +18,13 @@
     { id: "chrono",   name: "Chrono",       blurb: "Balanced and patient." },
   ];
   const fighter = (id) => FIGHTERS.find((f) => f.id === id) || FIGHTERS[0];
+  // Characters you can play as: everyone but the house dealer.
+  const playable = (id) => id !== "dealer" && FIGHTERS.some((f) => f.id === id);
 
   const state = {
     mounted: false, box: null, ctx: null, canvas: null, g: null, raf: 0,
     art: null, loading: 0, error: "",
+    picking: "me", // which choice the lobby's character grid is making: "me" or "rival"
     look: null, // the equipped table and card back, from the Beacon store
     save: null, screen: "lobby", rules: false,
     bj: null, bet: 0,
@@ -37,6 +40,7 @@
     let d = {};
     try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || "{}"); } catch {}
     const n = (v, fallback) => (Number.isFinite(v) && v >= 0 ? v : fallback);
+    const heroId = window.BeaconCosmetics?.loadSave().selectedHero; // first guess: the hero used elsewhere
     const s = {
       // Chips that were on a table when Beacon last closed come back to the bankroll.
       bankroll: n(d.bankroll, START_CHIPS) + n(d.pokerStack, 0) + n(d.bjAtRisk, 0),
@@ -45,8 +49,10 @@
       bjWins: n(d.bjWins, 0),
       mode: d.mode === "poker" ? "poker" : "blackjack",
       fighter: fighter(d.fighter).id,
+      me: playable(d.me) ? d.me : playable(heroId) ? heroId : "renji",
       seats: d.seats === 4 ? 4 : 2,
     };
+    if (s.fighter === s.me) s.fighter = "dealer"; // you can't sit across from yourself
     return s;
   }
 
@@ -161,8 +167,12 @@
   function portrait(id, x, y, size) {
     nine(state.art.ui.frame, x, y, size, size, 105, size * 0.26);
     const inset = size * 0.1;
-    if (id === "you") fit(state.art.chips.vip, x + inset, y + inset, size - inset * 2, size - inset * 2);
-    else fit(state.art.portraits[id], x + inset, y + inset, size - inset * 2, size - inset * 2);
+    fit(state.art.portraits[id === "you" ? state.save.me : id], x + inset, y + inset, size - inset * 2, size - inset * 2);
+  }
+
+  // The VIP chip that marks your own portrait.
+  function vipChip(x, y, size) {
+    fit(state.art.chips.vip, x, y, size, size);
   }
 
   // A pile that stands for an amount: the biggest chips first.
@@ -245,6 +255,13 @@
     sfx("click");
   }
 
+  // Picking the character on the other side of the table swaps the two.
+  function pickCharacter(id) {
+    const s = state.save;
+    if (state.picking === "me") choose({ me: id, fighter: s.fighter === id ? s.me : s.fighter });
+    else choose({ fighter: id, me: s.me === id ? (playable(s.fighter) ? s.fighter : FIGHTERS.find((f) => playable(f.id) && f.id !== id).id) : s.me });
+  }
+
   function drawLobby() {
     const s = state.save;
     background();
@@ -265,15 +282,27 @@
     state.g.strokeRect(s.mode === "poker" ? 546 : 306, 78, 228, 68);
     if (s.mode === "poker") state.g.strokeRect(s.seats === 4 ? 936 : 796, 78, 138, 68);
 
-    text("CHOOSE WHO YOU PLAY", 640, 165, 17, "#bfeaff");
+    const other = s.mode === "poker" ? "RIVAL" : "DEALER";
+    [["me", 330, `PLAY AS: ${fighter(s.me).name.toUpperCase()}`], ["rival", 650, `${other}: ${fighter(s.fighter).name.toUpperCase()}`]].forEach(([which, x, label]) => {
+      button("pick-" + which, "blue", x, 149, 300, 31, label, () => { state.picking = which; sfx("click"); }, { size: 14 });
+      if (state.picking === which) { state.g.strokeStyle = "#38e8ff"; state.g.lineWidth = 3; state.g.strokeRect(x - 3, 147, 306, 35); }
+    });
     FIGHTERS.forEach((f, i) => {
-      const x = 118 + (i % 4) * 266, y = 182 + Math.floor(i / 4) * 178;
-      const on = s.fighter === f.id;
+      const x = 118 + (i % 4) * 266, y = 184 + Math.floor(i / 4) * 177;
+      const mine = s.me === f.id, across = s.fighter === f.id;
+      const off = state.picking === "me" && !playable(f.id);
+      state.g.save();
+      if (off) state.g.globalAlpha = 0.45;
       panel(x, y, 246, 166);
       portrait(f.id, x + 66, y + 10, 114);
-      if (on) aura(x + 66, y + 10, 114, 114);
-      text(f.name.toUpperCase(), x + 123, y + 141, 16, on ? "#ffe27a" : "#fff", "center", 220);
-      hit("f-" + f.id, x, y, 246, 166, () => choose({ fighter: f.id }));
+      if (state.picking === "me" ? mine : across) aura(x + 66, y + 10, 114, 114);
+      text(f.name.toUpperCase(), x + 123, y + 141, 16, mine || across ? "#ffe27a" : "#fff", "center", 220);
+      state.g.restore();
+      if (mine || across) {
+        pill(x + 10, y + 10, 60, 24);
+        text(mine ? "YOU" : other, x + 40, y + 23, 11, mine ? "#8dffa8" : "#ffb4a8", "center", 50);
+      }
+      hit("f-" + f.id, x, y, 246, 166, () => pickCharacter(f.id), off);
     });
 
     const f = fighter(s.fighter);
@@ -421,6 +450,11 @@
     portrait(f.id, 84, 82, 112);
     pill(70, 196, 140, 30);
     text(f.name, 140, 212, 13, "#fff", "center", 124);
+    // You, beside your side of the table.
+    portrait("you", 96, 232, 84);
+    vipChip(186, 246, 44);
+    pill(78, 312, 120, 26);
+    text("You", 138, 326, 13, "#8dffa8");
     fit(art.props.rack, 232, 76, 150, 100);
     fit(art.props.tray, 880, 78, 130, 110);
     if (bj.discards) text(`${bj.discards}`, 945, 192, 13, "#9fb4d8");
@@ -440,7 +474,7 @@
     }
 
     const n = bj.hands.length;
-    const spread = n > 2 ? 270 : 340;
+    const spread = n > 3 ? 235 : n > 2 ? 270 : 340;
     bj.hands.forEach((h, i) => {
       const cx = 640 + (i - (n - 1) / 2) * spread;
       const step = Math.min(46, 150 / Math.max(1, h.cards.length - 1));
@@ -507,7 +541,7 @@
   function newPokerTable(playerStack) {
     const f = fighter(state.save.fighter);
     const rivals = [f];
-    const pool = FIGHTERS.filter((x) => x.id !== f.id && x.id !== "dealer");
+    const pool = FIGHTERS.filter((x) => x.id !== f.id && x.id !== state.save.me && x.id !== "dealer");
     while (rivals.length < state.save.seats - 1) rivals.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
     // The chosen fighter sits across the table.
     if (rivals.length === 3) [rivals[0], rivals[1]] = [rivals[1], rivals[0]];
@@ -606,6 +640,7 @@
     if ((p.folded && g.street !== "done") || gone) state.g.globalAlpha = 0.45;
     portrait(p.id, at.px, at.py, size);
     state.g.restore();
+    if (i === 0) vipChip(at.px + size + 6, at.py + 8, 46);
     pill(at.px - 18, at.py + size - 4, size + 36, 28);
     text(`${p.name === "House Dealer" ? "Dealer" : p.name} ${chipsText(p.stack)}`, at.px + size / 2, at.py + size + 11, 12, "#ffe27a", "center", size + 20);
     fit(art.stacks[p.stack >= 1000 ? 1000 : p.stack >= 500 ? 500 : p.stack >= 100 ? 100 : 25], at.px - 34, at.py + size - 52, 28, 44);
