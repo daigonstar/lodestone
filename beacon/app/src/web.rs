@@ -173,6 +173,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/react", post(react))
         .route("/api/status", post(set_status))
         .route("/api/pad", get(pads))
+        .route("/api/store", get(store_get).post(store_set))
         .route("/api/devices", get(devices))
         .route("/api/devices/remove", post(remove_device))
         .route("/api/pair/start", post(pair_start))
@@ -1006,6 +1007,41 @@ async fn news(State(app): State<Shared>, Query(q): Query<NewsQuery>) -> R {
         "current_version": env!("CARGO_PKG_VERSION"),
         "releases": releases,
     })))
+}
+
+/// Game saves (Beacon coins, unlocks, key binds) kept on disk. The page lives on a random port each launch, so the
+/// browser storage alone is empty every time Beacon starts. Only keys starting with "beacon_" are kept.
+static STORE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn store_path() -> std::path::PathBuf { crate::data_dir().join("game-store.json") }
+
+fn store_read() -> serde_json::Map<String, Value> {
+    std::fs::read_to_string(store_path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+async fn store_get() -> R {
+    let _g = STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    Ok(Json(json!({ "data": store_read() })))
+}
+
+#[derive(Deserialize)]
+struct StoreSet { key: String, value: String }
+
+async fn store_set(Json(r): Json<StoreSet>) -> R {
+    if !r.key.starts_with("beacon_") || r.key.len() > 80 || r.value.len() > 512 * 1024 {
+        return Err(Fail("That key can't be stored.".into()));
+    }
+    let _g = STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut m = store_read();
+    m.insert(r.key, Value::String(r.value));
+    let path = store_path();
+    if let Some(dir) = path.parent() { let _ = std::fs::create_dir_all(dir); }
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, serde_json::to_string(&m).unwrap_or_default()).map_err(|e| Fail(format!("Can't save: {e}")))?;
+    #[cfg(unix)]
+    { use std::os::unix::fs::PermissionsExt; let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600)); }
+    std::fs::rename(&tmp, &path).map_err(|e| Fail(format!("Can't save: {e}")))?;
+    Ok(Json(json!({ "ok": true })))
 }
 
 /// Controllers Beacon reads itself (the page uses them when its web view shows none).
