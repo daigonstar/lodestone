@@ -202,7 +202,7 @@ jobs:
           New-Item -ItemType Directory -Force "$out\bin", "$out\lib\gstreamer-1.0" | Out-Null
 
           $plugins = @("coreelements", "app", "audioconvert", "audioresample", "audiotestsrc", "audiomixer", "level",
-              "volume", "opus", "webrtcdsp", "wasapi2", "videoconvertscale", "videorate", "videotestsrc", "vpx", "jpeg",
+              "volume", "opus", "webrtcdsp", "wasapi2", "videoconvertscale", "videofilter", "videorate", "videotestsrc", "vpx", "jpeg",
               "d3d11", "mediafoundation", "autodetect")
           foreach ($p in $plugins) {
               $dll = "$gst\lib\gstreamer-1.0\gst$p.dll"
