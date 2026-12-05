@@ -158,7 +158,7 @@ pub fn pick(list: &Value, tag_prefix: &str, suffix: &str, channel: crate::settin
 }
 
 pub async fn latest(src: &Source) -> Result<Release, String> {
-    let list = net::get_json(&release_url(&src.repo), &[("accept", "application/vnd.github+json")]).await?;
+    let list = net::get_releases(&release_url(&src.repo)).await?;
     let (version, asset, assets) = pick(&list, src.tag_prefix, src.suffix, crate::settings::load().channel()).ok_or_else(|| format!("{} has no release for this system yet", src.repo))?;
     // The optional description of the plug-in (small, and only read as text).
     let mut manifest = None;
