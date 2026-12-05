@@ -156,14 +156,16 @@ jobs:
         if: env.IS_NIGHTLY == 'true'
         shell: pwsh
         run: |
-          python - "$env:VERSION" -c @"
+          # The script goes in on stdin; with `python - ver -c ...` nothing was patched (the build kept
+          # the Cargo.toml version, so Beacon reported an old version against its nightly tag).
+          @'
           import pathlib, re, sys
           ver = sys.argv[1]
           p = pathlib.Path("beacon/app/Cargo.toml")
           p.write_text(re.sub(r'^version = ".*"', f'version = "{ver}"', p.read_text(), count=1, flags=re.M))
           p = pathlib.Path("beacon/Cargo.lock")
           p.write_text(re.sub(r'(name = "lodestone-beacon"\r?\nversion = )"[^"]*"', rf'\g<1>"{ver}"', p.read_text(), count=1))
-          "@
+          '@ | python - "$env:VERSION"
 
       - name: Install GStreamer MSVC x86_64
         shell: pwsh
