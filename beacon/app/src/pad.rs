@@ -46,11 +46,22 @@ pub fn start() -> Pads {
                 if !g.is_connected() {
                     continue;
                 }
-                let buttons = ORDER
+                let buttons: Vec<f32> = ORDER
                     .iter()
                     .map(|b| g.button_data(*b).map(|d| d.value()).unwrap_or(0.0))
                     .collect();
                 let axis = |a: Axis| g.axis_data(a).map(|d| d.value()).unwrap_or(0.0);
+                // Many Xbox pads (and Steam Input / DirectInput modes) report the D-pad as a hat, which gilrs
+                // gives as two axes instead of four buttons. Fold those into the same Up/Down/Left/Right
+                // buttons the page already reads. gilrs has "up" as positive on DPadY.
+                let (hx, hy) = (axis(Axis::DPadX), axis(Axis::DPadY));
+                let mut buttons: Vec<f32> = buttons;
+                let hat = [(12, hy > 0.5), (13, hy < -0.5), (14, hx < -0.5), (15, hx > 0.5)];
+                for (i, on) in hat {
+                    if on {
+                        buttons[i] = 1.0;
+                    }
+                }
                 // The browser has "up" as negative on the vertical axes; gilrs has it positive.
                 let axes = vec![axis(Axis::LeftStickX), -axis(Axis::LeftStickY), axis(Axis::RightStickX), -axis(Axis::RightStickY)];
                 now.push(Pad { id: g.name().to_string(), buttons, axes });

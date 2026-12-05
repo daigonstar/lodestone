@@ -112,7 +112,8 @@
   // expose buttons). Take the first real controller, but follow whichever one is actually being used.
   let stickyPad = -1;
   function padHasInput(g) {
-    return g.buttons.some((b) => b && b.pressed) || Math.abs(g.axes[0] || 0) > 0.5 || Math.abs(g.axes[1] || 0) > 0.5;
+    const dp = dpadOf(g);
+    return dp.up || dp.down || dp.left || dp.right || g.buttons.some((b) => b && b.pressed) || Math.abs(g.axes[0] || 0) > 0.5 || Math.abs(g.axes[1] || 0) > 0.5;
   }
   // Some web views (Lodestone's own on Linux) show the page no controllers at all. Beacon then reads them
   // itself and the page asks /api/pad, so everything below still sees a normal Gamepad-shaped object.
@@ -190,6 +191,34 @@
     return pads.find((g) => g.index === stickyPad) || pads.find((g) => g.mapping === "standard") || pads[0];
   }
 
+  // The D-pad. Standard pads give it as buttons 12-15 (Beacon's own reader folds hats into those too). Xbox
+  // pads in other modes give it as a HAT, which a browser shows as axes: either two axes (6 and 7: -1/1) or
+  // one axis (9) that steps through eight directions with ~1.29 meaning "centred".
+  function dpadOf(gp) {
+    const out = { up: false, down: false, left: false, right: false };
+    if (!gp) return out;
+    const bt = (i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5));
+    out.up = bt(12); out.down = bt(13); out.left = bt(14); out.right = bt(15);
+    if (gp.mapping !== "standard" && gp.axes) {
+      const a = gp.axes;
+      if (a.length > 9 && typeof a[9] === "number" && a[9] > -1.05 && a[9] < 1.05) {
+        const i = Math.round((a[9] + 1) / (2 / 7)); // 0 up, then clockwise in 45 degree steps
+        if (i >= 0 && i <= 7) {
+          if ([7, 0, 1].includes(i)) out.up = true;
+          if ([1, 2, 3].includes(i)) out.right = true;
+          if ([3, 4, 5].includes(i)) out.down = true;
+          if ([5, 6, 7].includes(i)) out.left = true;
+        }
+      } else if (a.length >= 8 && !gp.buttons[12]?.pressed) {
+        if (a[6] < -0.5) out.left = true;
+        if (a[6] > 0.5) out.right = true;
+        if (a[7] < -0.5) out.up = true;
+        if (a[7] > 0.5) out.down = true;
+      }
+    }
+    return out;
+  }
+
   // Per-game previous button state for clean edge-triggered presses
   const prevState = {};
 
@@ -205,6 +234,7 @@
 
     const ax = gp && gp.axes ? (gp.axes[0] || 0) : 0;
     const ay = gp && gp.axes ? (gp.axes[1] || 0) : 0;
+    const dp = dpadOf(gp);
     if (Math.abs(ax) > STICK_DEADZONE || Math.abs(ay) > STICK_DEADZONE) padActive = true;
 
     for (const b of binds) {
@@ -217,6 +247,8 @@
       if (b.stick === "x+" && ax > STICK_DEADZONE) pDown = true;
       if (b.stick === "y-" && ay < -STICK_DEADZONE) pDown = true;
       if (b.stick === "y+" && ay > STICK_DEADZONE) pDown = true;
+      // The D-pad always moves, whatever the movement binds are set to.
+      if ((b.id === "up" && dp.up) || (b.id === "down" && dp.down) || (b.id === "left" && dp.left) || (b.id === "right" && dp.right)) pDown = true;
       if (pDown) padActive = true;
 
       const kEdge = kDown && !prev.key[b.id];
@@ -409,7 +441,8 @@
     if (!gp || !root || listenState) { if (nav.cur && (!root || !gp)) { nav.cur.classList.remove("pad-focus"); nav.cur = null; } nav.prev = {}; return; }
     const b = (i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5));
     const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
-    const dirs = { left: b(14) || ax < -0.55, right: b(15) || ax > 0.55, up: b(12) || ay < -0.55, down: b(13) || ay > 0.55 };
+    const dpn = dpadOf(gp);
+    const dirs = { left: dpn.left || ax < -0.55, right: dpn.right || ax > 0.55, up: dpn.up || ay < -0.55, down: dpn.down || ay > 0.55 };
     for (const k of Object.keys(dirs)) {
       const down = dirs[k], was = nav.prev[k];
       // fire on press, then repeat while held
