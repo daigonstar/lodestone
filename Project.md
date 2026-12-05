@@ -190,3 +190,5 @@ To resume: create the account, add an SSH key to it, then follow step 4 of `RELE
   the Flatpak needs (`--filesystem=host`, `--talk-name=org.freedesktop.Flatpak`).
 - **Debian and Ubuntu:** the `.deb` is built each release. A PPA or other apt repository could come
   later.
+
+| Smoother, less rushed animations (2026-12-05) | Beacon Streets: attacks slowed (light 0.22 to 0.32 s, combo finisher 0.30 to 0.42, heavy 0.36 to 0.52, special 0.42 to 0.60, enemy attacks 0.48 to 0.62, boss 0.62 to 0.78) so the 6 frames show longer; hit window is progress-based so it scales; walk cycle 9.5 to 7.5 steps/s; idle and floater frame holds slowed. Brawl and Bomber left as they were (already slow). Headless syntax check only, not play-tested; no new art needed. |

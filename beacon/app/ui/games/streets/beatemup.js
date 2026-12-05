@@ -598,7 +598,7 @@
           if (inp.mx !== 0) p.face = inp.mx > 0 ? 1 : -1;
           if (inp.mx !== 0 || inp.mz !== 0) {
             const prevStep = Math.floor(p.walkAnim * 1.15);
-            p.walkAnim += dt * 9.5;
+            p.walkAnim += dt * 7.5;
             if (p.y <= 0 && Math.floor(p.walkAnim * 1.15) !== prevStep) {
               addParticles(p.x - p.face * 10, p.z + 2, 4, "rgba(226,232,240,0.45)", 2, 45);
             }
@@ -610,7 +610,7 @@
           }
           if (inp.special && p.sp >= 35) {
             p.sp -= 35;
-            p.atkKind = 3; p.atkDur = 0.42; p.atkTimer = 0.42; p.atkHitSet.clear();
+            p.atkKind = 3; p.atkDur = 0.60; p.atkTimer = 0.60; p.atkHitSet.clear();
             p.invuln = Math.max(p.invuln, 0.38);
             window.BeaconSfx?.play("special");
             addPopup(p.x, p.z, 130, p.specialName || cd.special, p.color, false);
@@ -628,14 +628,14 @@
             }
             addParticles(p.x + p.face * 24, p.z, 48, p.color, 16, 210);
           } else if (inp.heavy) {
-            p.atkKind = 2; p.atkDur = 0.36; p.atkTimer = 0.36; p.atkHitSet.clear();
+            p.atkKind = 2; p.atkDur = 0.52; p.atkTimer = 0.52; p.atkHitSet.clear();
             p.vx = p.face * 130;
             window.BeaconSfx?.play("heavy");
           } else if (inp.light) {
             p.comboStep = (p.comboStep % 3) + 1;
             p.comboReset = 0.7;
             p.atkKind = p.comboStep === 3 ? 2 : 1;
-            p.atkDur = p.comboStep === 3 ? 0.30 : 0.22;
+            p.atkDur = p.comboStep === 3 ? 0.42 : 0.32;
             p.atkTimer = p.atkDur;
             p.atkHitSet.clear();
             p.vx = p.face * 75;
@@ -776,7 +776,7 @@
 
         if (Math.abs(dx) <= e.range && Math.abs(dz) <= 28 && e.aiCd <= 0) {
           e.atkKind = (e.boss && Math.random() < 0.45) || e.ranged ? 2 : 1;
-          e.atkDur = e.boss ? 0.62 : 0.48;
+          e.atkDur = e.boss ? 0.78 : 0.62;
           e.atkTimer = e.atkDur;
           e.atkDidHit = false;
           e.aiCd = e.boss ? 0.85 : 1.05 + Math.random() * 0.6;
@@ -988,13 +988,13 @@
       const r0 = rows[0];
       const idleN = cos?.idleN || 1;
       if (cos?.hover) {
-        { const hv = Array.isArray(cos.hover) ? cos.hover : null, t = Math.floor(now / (Math.abs(p.vx) > 12 || Math.abs(p.vz) > 12 ? 200 : 320)); frame = hv ? r0[hv[t % hv.length]] : r0[t % idleN]; }   // floaters glide on their idle poses
+        { const hv = Array.isArray(cos.hover) ? cos.hover : null, t = Math.floor(now / (Math.abs(p.vx) > 12 || Math.abs(p.vz) > 12 ? 260 : 420)); frame = hv ? r0[hv[t % hv.length]] : r0[t % idleN]; }   // floaters glide on their idle poses
       } else if (Math.abs(p.vx) > 12 || Math.abs(p.vz) > 12) {
         const wFrames = r0.slice(idleN);
         const seq = wFrames.length === 3 ? [0, 1, 2, 1] : wFrames.map((_, i) => i);
         frame = wFrames[seq[Math.floor(p.walkAnim * 1.15) % seq.length]] || r0[0];
       } else {
-        frame = r0[Math.floor(now / 320) % idleN];   // idle loop
+        frame = r0[Math.floor(now / 450) % idleN];   // idle loop
       }
     }
     return { img, frame, baseH, hover: !!cos?.hover, scale: cos?.scale || (p.charId === "kuro" ? 0.78 : 1) };
