@@ -14,6 +14,9 @@ finish-args:
   - --share=network
   # Microphone and speakers for calls (PipeWire's PulseAudio service).
   - --socket=pulseaudio
+  # Game controllers (Beacon's games read them itself; the web view shows none). Flatpak's narrower
+  # --device=input needs a newer Flatpak than many distributions ship, so this is --device=all.
+  - --device=all
 modules:
   - name: lodestone-beacon
     buildsystem: simple

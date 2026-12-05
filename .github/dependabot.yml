@@ -2,7 +2,7 @@
 version: 2
 updates:
   - package-ecosystem: cargo
-    directory: /src-tauri
+    directory: /lodestone/src-tauri
     schedule:
       interval: monthly
     groups:

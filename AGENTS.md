@@ -40,20 +40,26 @@ with their store sign-ins and let it start programs on their PC. Every change ha
    the code actually does. If something isn't tested, say so.
 9. If developing plug ins you MAY NOT create any code that decrypts, interferes with, or blocks any other
    plug ins security encryption, plug ins remain isolated and are only to communicate through the supplied bridge. 
+10. **Branch and merge flow (`dev` → `test` → `main`).** All development happens on feature/dev branches
+    created from `test` (or `main`), never directly on `test` or `main`. Developers may build natively on
+    their dev branches, but all code moving downstream must be clean, pass CI checks, and go through a
+    pull request from a dev branch into `test` (waiting for maintainer approval, which then builds a new
+    Nightly test version). Only `test` (or `hotfix/*` branches from `main` for urgent fixes, synced back
+    to `test` afterward) may be merged into `main` via pull request.
 
 ## Changes that need extra care
 
 Call these out in the commit message, so a reviewer can check them closely:
 
-- sign-in flows and token storage (`src-tauri/src/stores/*_api.rs`, `epic.rs`, `gog.rs`, `main.rs` `store_login*`)
+- sign-in flows and token storage (`lodestone/src-tauri/src/stores/*_api.rs`, `epic.rs`, `gog.rs`, `main.rs` `store_login*`)
 - anything that downloads and runs files (`tools.rs`, `mangohud.rs`, `stores/winapps.rs` setup, `downloads.rs`)
 - running programs on the host (`host.rs`, `launcher.rs`) and the Flatpak permissions
 - new network addresses (`network-hosts.txt`)
 
 ## Working on the code
 
-- App: Rust + Tauri in `src-tauri/`, plain HTML/JS UI in `ui/` (no build step).
-- Build and test: `cd src-tauri && cargo build --release && cargo test --release`. Tests marked
+- App: Rust + Tauri in `lodestone/src-tauri/`, plain HTML/JS UI in `lodestone/ui/` (no build step).
+- Build and test: `cd lodestone/src-tauri && cargo build --release && cargo test --release`. Tests marked
   `#[ignore]` touch the real system (stores, prefixes, network); run them only on purpose.
 - Network check: `scripts/check-network.py` (add `--list` to see every address and where it is).
 - Releases: see `RELEASING.md`.
