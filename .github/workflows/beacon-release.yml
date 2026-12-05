@@ -1,5 +1,5 @@
 # Builds Lodestone Beacon for Linux (Flatpak bundle) and Windows (zip with GStreamer DLLs + NSIS installer):
-#   - Pushed to `test` (not on branch creation): builds a Nightly release (`beacon-v<next-patch>-nightly.YYYYMMDD.RUN`)
+#   - Run manually (workflow_dispatch) on the `test` branch with no tag: builds a Nightly release (`beacon-v<next-patch>-nightly.YYYYMMDD.RUN`)
 #     as a non-draft pre-release and prunes old nightlies beyond the latest 5.
 #   - Tag `beacon-vX.Y.Z-rc.N`: builds and publishes a non-draft pre-release.
 #   - Tag `beacon-vX.Y.Z`: builds and creates a `--draft` release for final review.
@@ -7,20 +7,18 @@ name: Beacon release
 
 on:
   push:
-    branches: ['test']
     tags: ['beacon-v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag to build (e.g. beacon-v0.2.3 or beacon-v0.2.3-rc.1)
-        required: true
+        description: Tag to build. Leave empty to publish a Nightly from the `test` branch (run the workflow on `test`)
+        required: false
 
 permissions:
   contents: write
 
 jobs:
   prepare:
-    if: github.event_name != 'push' || github.ref != 'refs/heads/test' || github.event.created != true
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
@@ -34,22 +32,14 @@ jobs:
         with:
           ref: ${{ github.event.inputs.tag || github.sha }}
 
-      - name: Check whether this push changes the files this release is built from
+      - name: Decide whether to build
         id: changed
-        run: |
-          build=true
-          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/test" ]; then
-            before="${{ github.event.before }}"
-            if git fetch -q --no-tags --depth=1 origin "$before" 2>/dev/null; then
-              if ! git diff --name-only "$before" "${{ github.sha }}" | grep -qE '^(beacon/|\.github/workflows/beacon-release\.yml$)'; then build=false; fi
-            fi
-          fi
-          echo "build=$build" >> "$GITHUB_OUTPUT"
+        run: echo "build=true" >> "$GITHUB_OUTPUT"
 
       - name: Compute release metadata
         id: meta
         run: |
-          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/test" ]; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -z "${{ github.event.inputs.tag }}" ] && [ "${{ github.ref }}" = "refs/heads/test" ]; then
             next_patch=$(python3 -c '
           import re
           txt = open("beacon/app/Cargo.toml").read()
@@ -65,6 +55,7 @@ jobs:
             is_prerelease=true
           else
             tag="${{ github.event.inputs.tag || github.ref_name }}"
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -z "${{ github.event.inputs.tag }}" ]; then echo "Run this workflow on the test branch to publish a Nightly, or give a tag." >&2; exit 1; fi
             ver="${tag#beacon-v}"
             ref="$tag"
             if [[ "$tag" == *-nightly.* ]] || [[ "$tag" == *-nightly ]]; then
