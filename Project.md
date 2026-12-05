@@ -3,7 +3,7 @@
 What needs doing to get Lodestone to users, and where each item stands. Update this file whenever an
 item is finished or partly done.
 
-Last updated: 2026-11-26 (PRs #7, #9, #11, #14 merged into comms; test builds; releases in progress)
+Last updated: 2026-12-05 (Beacon Cards: Poker and Blackjack)
 
 ## Current focus
 
@@ -151,6 +151,22 @@ shape of the plugin API are in `docs/plugin-api-notes.md`.
 | First Kiln release | **Done 2026-11-26: Kiln 0.2.0** published from `comms` (tag `kiln-v0.2.0`, workflow succeeded; `kiln-0.2.0-linux-any.zip` and `lodestone-plugin.json`). Installing it from Lodestone's Plug-ins page has not been tried against the real release |
 | Running third-party embedded plug-ins; release signing | Not started |
 | Kiln speaks the Lodestone bridge (`--lodestone-bridge`) and shows its page in Lodestone | Not started: decide whether it's wanted (needs a web UI) |
+
+## Beacon Cards: Poker and Blackjack (Robb, 2026-12-05)
+
+Built, in `beacon/app/ui/games/cards/`: Blackjack (6 decks, dealer stands on all 17s, 3:2, double, split) and
+Texas Hold'em (heads-up or 4 seats against the fighters, blinds 5/10, side pots), eight tables, saved bankroll
+with a free rebuy, keyboard and controller. It is a **solo** table opened from Beacon Games inside a call;
+nothing about it is sent to others.
+
+| Item | Status |
+| --- | --- |
+| Rules engine and hand evaluator | Done, tested: `node --test beacon/app/ui/games/cards/rules.test.js` (not run by CI) |
+| Sprite keying, 52 cards (number cards built from the Aces) | Done, checked by eye in headless Chromium |
+| Screens, sounds, controls | Both games played by script in the built Beacon app, headless Chromium on Linux, with a faked call. **Not played by a person, in a real call, on Windows, or with a real controller; sounds not listened to** |
+| Card art | Recompressed copies (about 6 MB; tables 1376x768) of Robb's originals |
+| Beacon points | 8 per opponent knocked out, 40 for winning a poker table, 8 per 10 Blackjack hands won. First guess |
+| Playing against other people in the call | **Not built** |
 
 ## Releases
 

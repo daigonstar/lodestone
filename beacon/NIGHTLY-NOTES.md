@@ -1,4 +1,5 @@
 ## What's new
+- Beacon Cards: new solo Blackjack and Texas Hold'em tables against the Beacon fighters, in Beacon Games.
 - Beacon Games: several games can now run at once in the same call. Each game shows up for everyone with a Join button.
 - Beacon Games: if you leave a game (or the call), you disappear from it for everyone else. If the host leaves, the game moves to another player and carries on.
 - Beacon Bombers: movement is now tile by tile, animations are slower and easier to follow, and your progress is saved properly between sessions.
@@ -14,6 +15,7 @@
 - Test builds are now published by hand, and update checks share one cached release list.
 
 ## Fixes
+- Beacon Bombers and Brawl now re-read your Beacons when opened, so points earned elsewhere aren't overwritten.
 - Beacon now leaves the voice call when you close it, so you don't stay in the call as a ghost.
 - Bombers controller: bomb and ability presses are no longer lost when you are not the host, and letting go of the stick now stops your player.
 - Controllers: picks the real controller and ignores other devices that pretend to be one.

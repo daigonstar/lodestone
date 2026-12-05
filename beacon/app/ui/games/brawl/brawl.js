@@ -1407,6 +1407,7 @@
     state.mounted = true;
     state.box = box;
     state.ctx = ctx;
+    state.save = loadSave(); // other games may have added or spent Beacons since this one last looked
     state.shopOpen = false;
     if (!state.plats.length) resetMatch(buildRoster());
 
