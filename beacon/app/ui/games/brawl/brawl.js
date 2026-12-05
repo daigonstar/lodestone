@@ -1022,6 +1022,14 @@
       }
       c.font = "bold 11px sans-serif"; c.textAlign = "center"; c.fillStyle = "#fff";
       c.fillText(p.name, p.x, p.y - 96);
+      if (p.id === state.ctx?.me) {
+        // White ring under your fighter and a YOU marker over the name
+        c.save();
+        c.strokeStyle = "#ffffff"; c.lineWidth = 2.5; c.globalAlpha = 0.9;
+        c.beginPath(); c.ellipse(p.x, p.y + 2, 28, 8, 0, 0, Math.PI * 2); c.stroke();
+        c.fillStyle = "#ffffff"; c.fillText("▼ YOU", p.x, p.y - 110);
+        c.restore();
+      }
     }
 
     for (const pt of state.particles) {

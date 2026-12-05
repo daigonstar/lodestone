@@ -36,10 +36,10 @@
     bomb:    { name: "Bomb Up",    icon: "💣", color: "#5fd4ff", desc: "+1 max bomb" },
     speed:   { name: "Speed Up",   icon: "⚡", color: "#ffd24c", desc: "+move speed" },
     kick:    { name: "Bomb Kick",  icon: "🥾", color: "#52e5a8", desc: "Kick bombs across arena" },
-    glove:   { name: "Power Glove",icon: "🥊", color: "#ff9de2", desc: "E/Shift: throw bomb" },
-    remote:  { name: "Remote",     icon: "🔴", color: "#ff4f6d", desc: "Q/R: detonate bombs" },
+    glove:   { name: "Power Glove",icon: "🥊", color: "#ff9de2", desc: "E/Shift: throw bomb", key: "E" },
+    remote:  { name: "Remote",     icon: "🔴", color: "#ff4f6d", desc: "Q/R: detonate bombs", key: "Q" },
     pierce:  { name: "Pierce",     icon: "💠", color: "#7c5cff", desc: "Flames pierce blocks" },
-    line:    { name: "Line Bomb",  icon: "🌀", color: "#38bdf8", desc: "F: drop bomb line" },
+    line:    { name: "Line Bomb",  icon: "🌀", color: "#38bdf8", desc: "F: drop bomb line", key: "F" },
     shield:  { name: "Shield",     icon: "🛡️", color: "#60a5fa", desc: "Blocks 1 hit" },
     maxfire: { name: "Full Fire",  icon: "🌟", color: "#fde047", desc: "Max blast range!" },
     skull:   { name: "Skull",      icon: "💀", color: "#c084fc", desc: "Curse! Touch to pass" },
@@ -478,6 +478,8 @@
     }
     if (info) {
       addCallout(p.x * TILE, (p.y - 0.6) * TILE, `${info.icon} ${info.name}!`, info.color);
+      // Tell the local player what the pickup does, and which key it uses
+      if (p.id === state.ctx?.me) addCallout(p.x * TILE, (p.y - 1.1) * TILE, info.desc, "#ffffff");
       addBurst(p.x * TILE, p.y * TILE, info.color, 10);
     }
   }
@@ -1123,6 +1125,17 @@
     };
   }
 
+  // White ring under the local player plus a bright name tag, so you can always find yourself
+  function drawMeMarker(c, p, yTag) {
+    if (p.id !== state.ctx?.me) return;
+    c.save();
+    c.strokeStyle = "#ffffff"; c.lineWidth = 2.5; c.globalAlpha = 0.9;
+    c.beginPath(); c.ellipse(0, 14, 19, 7, 0, 0, Math.PI * 2); c.stroke();
+    c.fillStyle = "#ffffff"; c.font = "bold 10px sans-serif"; c.textAlign = "center";
+    c.fillText("▼ YOU", 0, yTag - 4);
+    c.restore();
+  }
+
   function drawBombSprite(c, style, now, overcharged, fuse) {
     const st = BOMBS.find((s) => s.id === style) || BOMBS[0];
     const img = bombImg(style);
@@ -1313,6 +1326,7 @@
         c.fill();
         c.fillStyle = p.skull ? "#d8b4fe" : "#fff";
         c.fillText(p.name, 0, -31);
+        drawMeMarker(c, p, -43);
       }
       c.restore();
       return;
@@ -1555,6 +1569,7 @@
       c.fill();
       c.fillStyle = p.skull ? "#d8b4fe" : "#fff";
       c.fillText(p.name, 0, -31);
+      drawMeMarker(c, p, -43);
     }
     c.restore();
   }
@@ -1853,13 +1868,14 @@
         c.fillStyle = meP.abilityCd > 0 ? "#cbd5e1" : ch.color;
         c.textAlign = "center";
         const parts = [["fire", meP.flame], ["bomb", meP.maxBombs], ["speed", meP.speed]];
-        for (const [k2, on] of [["kick", meP.kick], ["glove", meP.glove], ["remote", meP.remote], ["line", meP.line], ["shield", meP.shield], ["skull", meP.skull]]) if (on) parts.push([k2, ""]);
+        for (const [k2, on] of [["kick", meP.kick], ["glove", meP.glove], ["remote", meP.remote], ["line", meP.line], ["pierce", meP.pierce], ["shield", meP.shield], ["skull", meP.skull]]) if (on) parts.push([k2, POWERUPS[k2]?.key ? `[${POWERUPS[k2].key}]` : ""]);
         let hx = W / 2 - parts.length * 21;
         c.font = "bold 13px sans-serif"; c.textAlign = "left";
         for (const [k2, v] of parts) {
           const art = puImg(k2);
+          if (!art) { c.fillStyle = "#fff"; c.fillText(POWERUPS[k2]?.icon || "?", hx, 23); hx += 18; }
           if (art) c.drawImage(art, hx, 11, 22 * art.naturalWidth / art.naturalHeight > 36 ? 36 : 22 * art.naturalWidth / art.naturalHeight, 22);
-          hx += 26;
+          if (art) hx += 26;
           if (v !== "") { c.fillStyle = "#e2e8f0"; c.fillText(String(v), hx, 23); hx += 18; } else hx += 6;
         }
         c.fillStyle = meP.abilityCd > 0 ? "#cbd5e1" : ch.color;

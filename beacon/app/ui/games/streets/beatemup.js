@@ -1198,6 +1198,14 @@
         ctx.fillText(p.name, sx + 1, p.z - 130 - p.y + 1);
         ctx.fillStyle = p.color;
         ctx.fillText(p.name, sx, p.z - 130 - p.y);
+        if (p.id === state.ctx?.me) {
+          // White ring under your hero and a YOU marker over the name
+          ctx.save();
+          ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.5; ctx.globalAlpha = 0.9;
+          ctx.beginPath(); ctx.ellipse(sx, p.z + 2, 34, 10, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = "#ffffff"; ctx.fillText("▼ YOU", sx, p.z - 146 - p.y);
+          ctx.restore();
+        }
       }});
     }
 
