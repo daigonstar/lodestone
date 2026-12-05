@@ -180,7 +180,8 @@ impl Capture {
         // Your own preview: a camera at 640x360 and 30 pictures a second (it's your own face: it should
         // look smooth); a screen share half size at 10 a second (just to check what you're sharing).
         let ((pw, ph), pfps) = if camera { ((640, 360), 30) } else { (((w / 4 * 2).max(2), (h / 4 * 2).max(2)), 10) };
-        let lift = if camera { "gamma name=lift ! " } else { "" };
+        // Brightening is optional: if this GStreamer has no gamma element, the camera still works, just unlifted.
+        let lift = if camera && gst::ElementFactory::find("gamma").is_some() { "gamma name=lift ! " } else { "" };
         let p = pipeline(&format!(
             "{source} ! videoconvert n-threads=4 ! {lift}videoscale n-threads=4 add-borders=true ! \
              video/x-raw,width={w},height={h},pixel-aspect-ratio=1/1 ! videorate drop-only=true ! video/x-raw,framerate={fps}/1 ! tee name=t \
