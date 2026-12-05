@@ -7,6 +7,7 @@
   const SAVE_KEY = "beacon_cards_v1";
   const START_CHIPS = 1000;
   const BUY_IN = 1000;
+  const DEAL_WAIT = 1500;
 
   const FIGHTERS = [
     { id: "dealer",   name: "House Dealer", blurb: "Plays it straight down the middle." },
@@ -31,7 +32,7 @@
     bj: null, bet: 0, bjRound: -1, bjPhase: "", bjAnnounced: 0, bjDoneAt: 0,
     net: null, poker: null, raiseTo: 0, turn: null,
     hits: [], press: null, drag: false, focus: null, padPrev: {},
-    anims: new Map(), busyUntil: 0, lastStart: 0,
+    anims: new Map(), busyUntil: 0, lastStart: 0, mineSince: 0,
     callouts: [], coins: [], notice: null, leaveArmed: 0,
   };
 
@@ -88,6 +89,13 @@
   const hosting = () => !!state.ctx?.isHost;
   const nameOf = (user) => state.ctx?.profileOf?.(user)?.name || user;
   const busy = () => now() < state.busyUntil;
+  // Your action buttons wait for the cards to land, but never for more than a moment: on your turn they
+  // must always unlock, whatever the animations are doing.
+  const dealing = () => busy() && now() - state.mineSince < DEAL_WAIT;
+  function noteTurn(mine) {
+    if (!mine) state.mineSince = 0;
+    else if (!state.mineSince) state.mineSince = now();
+  }
 
   function resetAnims() {
     state.anims.clear();
@@ -439,7 +447,8 @@
     const canBet = !!mine && between && (t.phase === "done" || !mine.bet) && !waiting && !held;
     const myTurn = !!mine && t.phase === "player" && t.turnSeat === i;
     const h = myTurn ? mine.hands[mine.active] : null;
-    const act = !!h && !busy() && !waiting;
+    noteTurn(myTurn);
+    const act = !!h && !dealing() && !waiting;
     return {
       t, i, mine, between, canBet, myTurn, act,
       canDouble: act && h.cards.length === 2 && mine.chips >= h.bet,
@@ -709,7 +718,7 @@
 
   function pokerAct(type, to) {
     const o = myOptions();
-    if (!o || busy() || state.net.pending()) return;
+    if (!o || dealing() || state.net.pending()) return;
     if ((type === "raise" && !o.canRaise) || (type === "allin" && !o.canAllIn)) return;
     state.net.request({ type: "move", move: type, to });
   }
@@ -912,7 +921,8 @@
     if (!pk.me) return text("You'll be dealt in at the next hand.", 640, 640, 17, "#d7f5df");
 
     const o = myOptions();
-    const off = !o || busy() || state.net.pending();
+    noteTurn(!!o);
+    const off = !o || dealing() || state.net.pending();
     button("fold", "red", 120, 622, 130, 70, "FOLD", () => pokerAct("fold"), { disabled: off, key: "F" });
     button("call", "green", 262, 622, 160, 70, !o || o.canCheck ? "CHECK" : `CALL ${chipsText(o.call)}`, checkOrCall, { disabled: off, key: "C / SPACE" });
     const canRaise = !off && o.canRaise;

@@ -195,7 +195,14 @@
       if (this.isHost) {
         const changed = this.table?.tick(now);
         if (changed || now - this.lastBeat > HEARTBEAT) this.publish();
-      } else if (this.wantSeat && !this.confirmed && now - this.lastAsk > RESEND) this.sendJoin();
+      } else {
+        if (this.wantSeat && !this.confirmed && now - this.lastAsk > RESEND) this.sendJoin();
+        // Something we asked for never changed the table: say so, rather than leave a dead button.
+        if (this.sentAt && now - this.sentAt > RESEND) {
+          if (this.view?.v === this.sentV) this.hooks.note("No answer from the host. Try again.");
+          this.sentAt = 0;
+        }
+      }
     }
 
     // Host: show the table here, and send it to the call.
