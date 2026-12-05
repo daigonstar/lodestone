@@ -237,3 +237,21 @@ test("random games keep every chip", () => {
     }
   }
 });
+
+test("hand aid names the current hand and picks out the cards that make it", () => {
+  const cards = (...list) => list.map((t) => ({ r: Number(t.slice(0, -1)), s: t.slice(-1) }));
+  const read = (hole, board = []) => {
+    const d = R.describe(cards(...hole), cards(...board));
+    return [d.name, d.cards.map((c) => c.r + c.s).sort().join(" ")];
+  };
+  assert.deepStrictEqual(read(["14S", "7D"]), ["High Card, Ace", "14S"]);
+  assert.deepStrictEqual(read(["6S", "6D"]), ["Pair of Sixes", "6D 6S"]);
+  assert.deepStrictEqual(read(["13S", "7D"], ["13H", "2C", "9D"]), ["Pair of Kings", "13H 13S"]);
+  assert.deepStrictEqual(read(["13S", "4D"], ["13H", "4C", "9D", "2S"]), ["Two Pair, Kings and Fours", "13H 13S 4C 4D"]);
+  assert.deepStrictEqual(read(["7S", "7D"], ["7H", "2C", "9D"]), ["Three of a Kind, Sevens", "7D 7H 7S"]);
+  assert.strictEqual(read(["14S", "2D"], ["3H", "4C", "5D"])[0], "Straight, Five high");
+  assert.strictEqual(read(["14S", "13D"], ["12H", "11C", "10D"])[0], "Straight, Ace high");
+  assert.strictEqual(read(["14S", "2S"], ["9S", "7S", "5S", "5D"])[0], "Flush, Ace high");
+  assert.strictEqual(read(["13S", "13D"], ["13H", "4C", "4D"])[0], "Full House, Kings over Fours");
+  assert.strictEqual(read(["14S", "13S"], ["12S", "11S", "10S"])[0], "Royal Flush");
+});

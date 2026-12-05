@@ -250,6 +250,35 @@
     return best;
   }
 
+  const WORDS = { 2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six", 7: "Seven", 8: "Eight", 9: "Nine", 10: "Ten", 11: "Jack", 12: "Queen", 13: "King", 14: "Ace" };
+  const plural = (r) => (r === 6 ? "Sixes" : WORDS[r] + "s");
+
+  // The hand a player holds right now, for the hand aid: its name, and the cards that make it (a pair is
+  // those two cards, without the kickers). Works from the two hole cards alone up to all seven.
+  function describe(hole, board) {
+    const all = [...hole, ...board];
+    if (!all.length) return null;
+    const best = all.length >= 5 ? evaluate(all) : null;
+    const counts = new Map();
+    for (const c of best ? best.cards : all) counts.set(c.r, (counts.get(c.r) || 0) + 1);
+    const groups = [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0]);
+    const [top, size] = groups[0];
+    let cat = best?.cat;
+    if (!best) cat = size === 4 ? 7 : size === 3 ? 3 : size === 2 ? (groups[1]?.[1] === 2 ? 2 : 1) : 0;
+    const ranks = cat === 0 ? [top] : cat === 1 || cat === 3 || cat === 7 ? [top] : cat === 2 ? [top, groups[1][0]] : null;
+    let cards = best ? best.cards : all;
+    if (cat === 0) cards = [cards.find((c) => c.r === top)];
+    else if (ranks) cards = cards.filter((c) => ranks.includes(c.r));
+    let name = HAND_NAMES[cat];
+    if (cat === 0) name += `, ${WORDS[top]}`;
+    else if (cat === 1) name = `Pair of ${plural(top)}`;
+    else if (cat === 2) name += `, ${plural(top)} and ${plural(groups[1][0])}`;
+    else if (cat === 3 || cat === 7) name += `, ${plural(top)}`;
+    else if (cat === 6) name += `, ${plural(top)} over ${plural(groups[1][0])}`;
+    else if (cat !== 9) name += `, ${WORDS[best.cards.some((c) => c.r === 5) && best.cards.some((c) => c.r === 14) && (cat === 4 || cat === 8) ? 5 : Math.max(...best.cards.map((c) => c.r))]} high`;
+    return { cat, name, cards };
+  }
+
   // ---------------------------------------------------------------- Texas Hold'em
 
   // Main and side pots from what each seat put in this hand.
@@ -544,7 +573,7 @@
     return { type: "fold" };
   }
 
-  const api = { SUITS, RANKS, rankName, newDeck, shuffle, handValue, isNatural, Blackjack, evaluate, HAND_NAMES, buildPots, Holdem, STYLES, equity, decide };
+  const api = { SUITS, RANKS, rankName, newDeck, shuffle, handValue, isNatural, Blackjack, evaluate, describe, HAND_NAMES, buildPots, Holdem, STYLES, equity, decide };
   root.BeaconCardRules = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
