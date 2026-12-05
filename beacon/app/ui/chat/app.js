@@ -636,7 +636,7 @@ function renderGate(el) {
 function render() {
   if (syncGate()) return;
   const all = communities();
-  $("#communities").innerHTML = `<span class="logo">${ic("beacon")} Beacon</span><button class="srv home ${state.home || !all.length ? "on" : ""}" id="home-btn" title="Home: join or create communities">${ic("home")}</button><div class="srv-sep"></div>` + all.map((s) => `<button class="srv ${!state.home && s.server === state.sel.server && s.id === state.sel.community ? "on" : ""}" data-community="${esc(s.id)}" data-server="${esc(s.server)}" title="${esc(s.name)}"><span class="srv-ic">${iconHTML(s)}</span><span class="srv-name">${esc(s.name)}</span></button>`).join("")
+  $("#communities-list").innerHTML = `<span class="logo">${ic("beacon")} Beacon</span><button class="srv home ${state.home || !all.length ? "on" : ""}" id="home-btn" title="Home: join or create communities">${ic("home")}</button><div class="srv-sep"></div>` + all.map((s) => `<button class="srv ${!state.home && s.server === state.sel.server && s.id === state.sel.community ? "on" : ""}" data-community="${esc(s.id)}" data-server="${esc(s.server)}" title="${esc(s.name)}"><span class="srv-ic">${iconHTML(s)}</span><span class="srv-name">${esc(s.name)}</span></button>`).join("")
     + `<button class="srv add" id="add-community" title="Join or create a community">${ic("plus")}</button>`;
   const { sp, ch } = current();
   if (!sp || state.home) return renderHome();
@@ -645,7 +645,6 @@ function render() {
   $("#channels").innerHTML = `<h2><span>${esc(sp.name)}</span><button class="gear" data-act="settings" title="Community settings">${ic("settings")}</button></h2><div class="server" title="${esc(sp.server)}">${esc(sp.me)} · ${esc(sp.server.replace(/^https?:\/\//, ""))}</div>
     <div class="chlist" data-ctx-list>${channelListHTML(sp)}</div>
     <div class="side-actions"><button data-act="invite">Invite people</button>${admin ? '<button class="ghost" data-act="channel">New channel</button>' : ""}</div>
-    <div id="callbar"></div>
     ${meBar()}`;
   renderVoice();
   renderMembers(sp);
@@ -731,7 +730,7 @@ function renderHome() {
   const idName = state.identity?.username || "";
   $("#channels").innerHTML = `<h2><span>Home</span></h2><div class="server">Lodestone Beacon</div>
     <div class="chlist">${all.length ? '<h4 class="chhead">Your communities</h4>' : ""}${all.map((s) => `<button class="ch" data-community="${esc(s.id)}" data-server="${esc(s.server)}">${esc(s.name)}</button>`).join("")}</div>
-    <div id="callbar"></div>${servers.length ? meBar() : ""}`;
+    ${servers.length ? meBar() : ""}`;
   renderVoice();
   $("#chat").dataset.key = "";
   if (state.wizard) return renderWizard();
@@ -4689,25 +4688,6 @@ function initStageControls(stage) {
   const restoreBtn = stage.querySelector("#stage-restore-ctrls");
   if (restoreBtn) restoreBtn.onclick = () => { callApp.hideControls = false; renderStage(); };
 
-  let ctrlIdleTimer = null;
-  const wakeControls = () => {
-    if (!stage.classList.contains("app-active") || stage.classList.contains("pip")) return;
-    stage.classList.add("controls-awake");
-    clearTimeout(ctrlIdleTimer);
-    ctrlIdleTimer = setTimeout(() => {
-      const ctrls = stage.querySelector(".stage-controls");
-      if (ctrls && ctrls.matches(":hover")) return;
-      stage.classList.remove("controls-awake");
-    }, 2600);
-  };
-  stage.addEventListener("pointermove", wakeControls);
-  stage.addEventListener("pointerdown", wakeControls);
-  stage.addEventListener("focusin", wakeControls);
-  stage.addEventListener("pointerleave", () => {
-    clearTimeout(ctrlIdleTimer);
-    stage.classList.remove("controls-awake");
-  });
-
   const expandBtn = stage.querySelector("#pip-expand");
   if (expandBtn) expandBtn.onclick = (e) => {
     e.stopPropagation();
@@ -4940,7 +4920,6 @@ function renderStage() {
       <div class="stage-grid-wrap hidden"></div>
       <div class="stage-people"></div>
       <div class="rehearsal-stats hidden" id="rehearsal-stats"></div>
-      <div class="stage-controls"></div>
       <button type="button" class="stage-restore-ctrls hidden" id="stage-restore-ctrls" title="Show controls">Show controls</button>
       <div class="pip-overlay" id="pip-overlay">
         <button type="button" class="pip-expand" id="pip-expand" title="Back to call">${ic("expand")}</button>
@@ -4974,7 +4953,7 @@ function renderStage() {
   const who = (p) => esc(profileOf(p.username).name || p.username);
 
   if (isPip) {
-    stage.classList.remove("focus", "hide-controls", "app-active", "controls-awake");
+    stage.classList.remove("focus", "hide-controls", "app-active");
     stage.classList.add("pip");
     stage.classList.toggle("pip-users", !appActive && pipShare === undefined);
     stage.classList.toggle("pip-stream", pipShare !== undefined);
@@ -5008,7 +4987,6 @@ function renderStage() {
   stage.classList.remove("pip", "pip-active", "pip-users", "pip-stream");
   clearPipStyle(stage);
   stage.classList.toggle("app-active", appActive);
-  if (!appActive) stage.classList.remove("controls-awake");
   const hideCtrls = !!(appActive && callApp.hideControls && callApp.kind !== "jellyfin");
   stage.classList.toggle("hide-controls", hideCtrls);
   stage.querySelector("#stage-restore-ctrls")?.classList.toggle("hidden", !hideCtrls);
@@ -5016,10 +4994,7 @@ function renderStage() {
   const ch = communities().find((x) => x.server === call.server)?.channels.find((c) => c.id === call.channel);
   const person = (slot) => call.participants.find((x) => x.slot === slot);
   const lat = call.rtt_ms >= 0 ? `<span class="lock" id="call-rtt" title="End-to-end encrypted round-trip latency / jitter">⚡ ${call.rtt_ms} ms${call.jitter_ms >= 0 ? ` (±${call.jitter_ms} ms)` : ""}</span>` : "";
-  // With a stream or app open, the call's controls move up into the title bar's empty space.
-  const inHead = screens.length > 0 || appActive;
-  stage.classList.toggle("head-ctrls-on", inHead);
-  setHTML(stage.querySelector(".stage-head"), `<b>${call.rehearsal ? ic("drum") : ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock">${ic("lock")} end-to-end encrypted</span>${call.rehearsal ? `<span class="lock" title="5 ms Opus frames, no voice gate/DSP, minimal jitter buffer">${ic("drum")} ultra-low-latency · audio priority</span>` : ""}${lat}<span class="grow"></span><span class="head-ctrls"></span>
+  setHTML(stage.querySelector(".stage-head"), `<b>${call.rehearsal ? ic("drum") : ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock">${ic("lock")} end-to-end encrypted</span>${call.rehearsal ? `<span class="lock" title="5 ms Opus frames, no voice gate/DSP, minimal jitter buffer">${ic("drum")} ultra-low-latency · audio priority</span>` : ""}${lat}<span class="grow"></span>
     ${callApp.kind && callApp.joined && callApp.hidden ? '<button type="button" class="ghost" id="show-call-app">Show ' + esc(callAppTitle()) + '</button>' : ""}
     <button type="button" class="ghost" data-stage="close" title="Back to the chat (you stay in the call)">Back to chat</button>`);
   const showBtn = $("#show-call-app");
@@ -5045,18 +5020,6 @@ function renderStage() {
   renderStagePeople(stage, call, cams, screens, appActive, who);
   updateRehearsalStats(stage, call);
   updateShareBanner();
-  // The call's controls, under the tiles (same buttons as the sidebar's call bar).
-  const lbl = (t) => (inHead ? "" : `<small>${t}</small>`);
-  const ctrlHTML = () => `
-    <button type="button" data-call="mute" class="${call.muted ? "active" : ""}" title="${call.muted ? "Unmute" : "Mute"}">${ic(call.muted ? "mic-off" : "mic")}${lbl(`${call.muted ? "Unmute" : "Mute"}`)}</button>
-    <button type="button" data-call="deafen" class="${call.deafened ? "active" : ""}" title="${call.deafened ? "Undeafen" : "Deafen"}">${ic(call.deafened ? "headphones-off" : "headphones")}${lbl(`${call.deafened ? "Undeafen" : "Deafen"}`)}</button>
-    <button type="button" data-call="camera" class="${call.camera ? "active share-on" : ""}">${ic(call.camera ? "camera" : "camera-off")}${lbl(`${call.camera ? "Camera off" : "Camera"}`)}</button>
-    ${call.rehearsal ? "" : `<button type="button" data-call="share" class="${call.sharing ? "active share-on" : ""}">${ic("screen")}${lbl(`${call.sharing ? "Stop sharing" : "Share"}`)}</button>
-    <button type="button" data-call="apps" title="Apps" class="${callApp.kind ? "active share-on" : ""}">${ic("tv")}${lbl(`Apps`)}</button>`}
-    <button type="button" data-call="sound" title="Settings">${ic("settings")}${lbl(`Settings`)}</button>
-    <button type="button" data-call="leave" class="leave" title="Leave the call">${ic("call-end")}${lbl(`Leave`)}</button>`;
-  setHTML(stage.querySelector(".stage-controls"), ctrlHTML());
-  setHTML(stage.querySelector(".head-ctrls"), inHead ? ctrlHTML() : "");
   for (const k of keys) {
     if (!streams.has(k)) readStream(k);
     else { const u = streams.get(k).url; if (u) for (const img of document.querySelectorAll(`img[data-stream="${k}"]`)) if (!img.src) img.src = u; }

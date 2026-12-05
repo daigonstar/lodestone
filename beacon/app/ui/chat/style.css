@@ -325,14 +325,7 @@ html, body { overflow: hidden; }
 .chat { position: relative; }
 .new-msgs { position: absolute; left: 50%; transform: translateX(-50%); bottom: 84px; z-index: 3; background: var(--accent); color: #fff; border-radius: 999px; padding: 6px 14px; box-shadow: 0 6px 20px #0008; }
 
-/* call view controls and per-person volume */
-.stage-controls { display: flex; flex-shrink: 0; position: relative; z-index: 4; justify-content: center; gap: 10px; padding: 10px 16px 14px; border-top: 1px solid var(--line); flex-wrap: wrap; }
-.stage-controls button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 72px; padding: 8px 10px; background: var(--bg-2); border: 1px solid var(--line); font-size: 18px; }
-.stage-controls button small { font-size: 11px; color: var(--muted); }
-.stage-controls button.active { background: color-mix(in srgb, var(--danger) 25%, var(--bg-2)); }
-.stage-controls button.share-on { background: color-mix(in srgb, #3ddc97 30%, var(--bg-2)); }
-.stage-controls button.leave { background: color-mix(in srgb, var(--danger) 70%, var(--bg-2)); }
-.stage-controls button.leave small { color: #fff; }
+/* per-person volume */
 .tile .pvol { position: absolute; top: 6px; left: 6px; right: 6px; display: none; align-items: center; gap: 6px; padding: 4px 8px; margin: 0; border-radius: 8px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; z-index: 2; }
 .tile:hover .pvol, .tile .pvol:focus-within { display: flex; }
 .tile .pvol input { flex: 1; padding: 0; background: none; border: 0; accent-color: var(--accent); }
@@ -364,8 +357,8 @@ html, body { overflow: hidden; }
 /* Icons (the sprite is in index.html): angular line icons with one spark each, a soft glow when lit */
 .i { width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: bevel; stroke-linecap: round; vertical-align: -0.25em; flex: none; }
 button .i { width: 20px; height: 20px; }
-.call-btns button .i, .stage-controls button .i { width: 22px; height: 22px; }
-.stage-controls button.active .i, .call-btns button.active .i, .stage-controls button.share-on .i { filter: drop-shadow(0 0 4px var(--spark)); }
+.call-btns button .i { width: 19px; height: 19px; }
+.call-btns button.active .i, .call-btns button.share-on .i { filter: drop-shadow(0 0 4px var(--spark)); }
 .srv.home .i { width: 24px; height: 24px; }
 .srv.home.on .i, .gear:hover .i, .emoji-btn:hover .i { filter: drop-shadow(0 0 5px rgba(124, 92, 255, 0.8)); }
 .leave, .vc-person .i, .danger .i { --spark: var(--danger); }
@@ -374,7 +367,10 @@ button .i { width: 20px; height: 20px; }
 
 /* ---------- Layout A: top bar of communities, channels on the left, a centred chat, members and calls that float ---------- */
 .layout { grid-template-columns: 232px minmax(0, 1fr) auto; grid-template-rows: 58px minmax(0, 1fr); }
-.communities { grid-column: 1 / -1; grid-row: 1; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; padding: 0 16px; border-right: 0; border-bottom: 1px solid var(--line); background: linear-gradient(var(--bg-2), var(--bg)); overflow: auto hidden; }
+.communities { grid-column: 1 / -1; grid-row: 1; position: relative; z-index: 10; flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; padding: 0 16px; border-right: 0; border-bottom: 1px solid var(--line); background: linear-gradient(var(--bg-2), var(--bg)); overflow: visible; }
+.communities-list { display: flex; flex: 1; min-width: 0; align-items: center; gap: 8px; overflow: auto hidden; }
+#callbar { flex: none; margin-left: auto; }
+#callbar:empty { display: none; }
 .channels { grid-column: 1; grid-row: 2; }
 .chat { grid-column: 2; grid-row: 2; }
 .members { grid-column: 3; grid-row: 2; }
@@ -410,15 +406,16 @@ button .i { width: 20px; height: 20px; }
 .members-head button { padding: 2px 8px; font-size: 16px; line-height: 1; }
 .member { cursor: pointer; }
 .member:hover { background: var(--bg-3); }
-/* the call: a pill that floats above the message box */
-.callbar { position: fixed; left: calc(232px + (100vw - 232px) / 2); bottom: 96px; transform: translateX(-50%); z-index: 9; margin: 0; display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: color-mix(in srgb, var(--bg-2) 92%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 60%, var(--line)); border-radius: 20px; box-shadow: 0 10px 40px rgba(124, 92, 255, .3); }
-.layout:has(.members:not(.hidden)) .callbar { left: calc(232px + (100vw - 232px - 250px) / 2); }
-.callbar .call-info { padding-right: 12px; border-right: 1px solid var(--line); max-width: 220px; }
-.callbar .call-btns button { flex: none; width: 42px; height: 42px; padding: 0; border-radius: 12px; border: 1px solid var(--line); display: grid; place-items: center; }
+/* the call: a pill in the top bar with a purple glow, visible across chat, stage, streams and apps */
+.callbar { margin: 0; display: flex; align-items: center; gap: 10px; padding: 4px 10px; background: color-mix(in srgb, var(--bg-2) 92%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 60%, var(--line)); border-radius: 14px; box-shadow: 0 0 20px rgba(124, 92, 255, .38), 0 4px 16px rgba(124, 92, 255, .25); }
+.callbar .call-info { padding-right: 10px; border-right: 1px solid var(--line); max-width: 200px; line-height: 1.2; }
+.callbar .call-info b { font-size: 12px; }
+.callbar .call-info small { font-size: 11px; }
+.callbar .call-btns button { flex: none; width: 34px; height: 34px; padding: 0; border-radius: 10px; border: 1px solid var(--line); display: grid; place-items: center; }
 .callbar .call-btns button.active:not(.share-on) { background: color-mix(in srgb, var(--danger) 25%, var(--bg-3)); }
 .callbar .call-btns button.share-on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 35%, var(--bg-3)); box-shadow: 0 0 14px rgba(124, 92, 255, .5); }
-.layout:has(.stage:not(.hidden):not(.pip)) .callbar { display: none; }
-@media (max-width: 860px) { .layout { grid-template-columns: 180px minmax(0, 1fr) auto; } .callbar { left: calc(180px + (100vw - 180px) / 2); } }
+@media (max-width: 960px) { .callbar .call-info { display: none; } }
+@media (max-width: 860px) { .layout { grid-template-columns: 180px minmax(0, 1fr) auto; } }
 
 /* Speaking: a thin violet and cyan light travels slowly around the OUTSIDE of the card, in place of its outline, so nothing is
    drawn over a camera picture. The card no longer clips its children (the light sits outside it); the camera picture and its
@@ -694,7 +691,7 @@ body.dragging-nav { user-select: none; cursor: grabbing; }
 }
 .stage:hover .stage-restore-ctrls, .stage-restore-ctrls:hover { opacity: 1; }
 
-/* Watch & Play Together: fit video/game cleanly above user strip + float & auto-hide call controls */
+/* Watch & Play Together: fit video/game cleanly above user strip */
 .stage.app-active:not(.pip) .call-app-stage {
   flex: 1; min-height: 0; overflow: hidden;
 }
@@ -703,20 +700,6 @@ body.dragging-nav { user-select: none; cursor: grabbing; }
 }
 .stage.app-active:not(.pip) .stage-people {
   flex-shrink: 0; padding: 8px 14px 10px;
-}
-.stage.app-active:not(.pip) .stage-controls {
-  position: absolute; left: 50%; bottom: 16px; z-index: 8;
-  transform: translateX(-50%) translateY(10px);
-  padding: 8px 12px; border-radius: 16px; border: 1px solid var(--line);
-  background: rgba(14, 16, 26, .88); backdrop-filter: blur(10px);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .55);
-  opacity: 0; pointer-events: none;
-  transition: opacity .22s ease, transform .22s ease;
-}
-.stage.app-active:not(.pip).controls-awake .stage-controls,
-.stage.app-active:not(.pip) .stage-controls:hover,
-.stage.app-active:not(.pip) .stage-controls:focus-within {
-  opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0);
 }
 
 .stage.hide-controls .app-bar,
@@ -740,7 +723,6 @@ body.dragging-nav { user-select: none; cursor: grabbing; }
 .stage.pip .share-banner,
 .stage.pip .stage-grid-wrap,
 .stage.pip .stage-people,
-.stage.pip .stage-controls,
 .stage.pip .stage-restore-ctrls,
 .stage.pip .app-bar,
 .stage.pip .yt-queue { display: none; }
@@ -1040,15 +1022,6 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .stream-full { position: absolute; top: 8px; right: 8px; z-index: 2; display: none; width: 34px; height: 34px; padding: 0; align-items: center; justify-content: center; border-radius: 8px; border: 0; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; }
 .stream-full svg { width: 18px; height: 18px; }
 .stage figure:hover .stream-full, .stream-full:focus-visible { display: flex; }
-/* Stream or app open: the call controls sit in the title bar, the bottom bar is hidden. */
-.head-ctrls { display: none; gap: 6px; align-items: center; }
-.stage.head-ctrls-on:not(.pip) .head-ctrls { display: flex; }
-.stage.head-ctrls-on:not(.pip) .stage-controls { display: none; }
-.head-ctrls button { display: flex; align-items: center; justify-content: center; min-width: 34px; height: 34px; padding: 0 8px; background: var(--bg-2); border: 1px solid var(--line); }
-.head-ctrls button .i { width: 18px; height: 18px; }
-.head-ctrls button.active { background: color-mix(in srgb, var(--danger) 25%, var(--bg-2)); }
-.head-ctrls button.share-on { background: color-mix(in srgb, #3ddc97 30%, var(--bg-2)); }
-.head-ctrls button.leave { background: color-mix(in srgb, var(--danger) 70%, var(--bg-2)); }
 /* Minimized with a stream open: the stream plays in the floating card. */
 .stage.pip.pip-stream .stage-grid-wrap { display: flex; width: 100%; height: 100%; }
 .stage.pip.pip-stream .stage-grid-wrap img { width: 100%; height: 100%; object-fit: contain; background: #000; }
