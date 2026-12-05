@@ -2423,6 +2423,11 @@ document.addEventListener("click", (e) => {
   if (v) return joinVoice(v.dataset.voice);
   const w = e.target.closest("[data-watch]");
   if (w) return watchShare(Number(w.dataset.watch), !voice.call?.watching.includes(Number(w.dataset.watch)));
+  const js = e.target.closest("[data-join-session]");
+  if (js) {
+    const [k, ...h] = js.dataset.joinSession.split(":");
+    return switchGameSession(k, h.join(":"));
+  }
   if (e.target.closest("[data-join-app]")) {
     if (!callApp.kind) return;
     callApp.joined = true;
@@ -2976,6 +2981,10 @@ function updateShareBanner() {
     const hostName = esc(profileOf(callApp.host).name || callApp.host);
     items.push(`<span class="sb-item">${ic("tv")}<span><b>${hostName}</b> started ${esc(callAppTitle())}</span><button type="button" class="primary" data-join-app="1">Join</button></span>`);
   }
+  for (const g of call ? otherGameSessions() : []) {
+    const gHost = esc(profileOf(g.host).name || g.host);
+    items.push(`<span class="sb-item">${ic("tv")}<span><b>${gHost}</b> is playing ${esc(GAME_TITLES[g.kind])}</span><button type="button" class="primary" data-join-session="${esc(g.kind)}:${esc(g.host)}">Join</button></span>`);
+  }
   if (!items.length) { el.classList.add("hidden"); setHTML(el, ""); return; }
   el.classList.remove("hidden");
   setHTML(el, items.join(""));
@@ -3005,6 +3014,66 @@ const callApp = {
 };
 let ytTimer = null;
 let pipPos = null;
+
+// Several Beacon Games can run in one call at the same time. Each one is a "session" owned by
+// its host (one per host). Every game message carries `session` (the host's username), and a
+// client only plays in one session at a time; the others are listed so anyone can switch.
+const GAME_TITLES = { bomber: "Beacon Bombers", brawl: "Beacon Brawl", streets: "Beacon Streets" };
+const gameSessions = new Map(); // "kind:host" -> { kind, host }
+
+function gameSend(payload) {
+  return sendCallApp({ session: callApp.host, ...payload });
+}
+
+function noteGameSession(kind, host) {
+  if (!host) return;
+  gameSessions.set(`${kind}:${host}`, { kind, host });
+}
+
+function pruneGameSessions(call) {
+  if (!call) { gameSessions.clear(); return; }
+  if (!call.connected || !call.participants.length) return;
+  for (const [key, g] of gameSessions) {
+    if (!call.participants.some((p) => p.username === g.host)) gameSessions.delete(key);
+  }
+}
+
+function otherGameSessions() {
+  return [...gameSessions.values()].filter((g) => !(callApp.kind === g.kind && callApp.host === g.host));
+}
+
+async function switchGameSession(kind, host) {
+  const me = myCallUsername();
+  if (!GAME_TITLES[kind] || !host) return;
+  if (callApp.kind && callApp.host === me && callApp.kind in GAME_TITLES) {
+    await sendCallApp({ app: callApp.kind, action: "stop", host: me, session: me });
+    gameSessions.delete(`${callApp.kind}:${me}`);
+  }
+  resetCallApp();
+  Object.assign(callApp, { kind, host, id: kind, title: GAME_TITLES[kind], joined: true, hidden: false });
+  voice.view = true;
+  renderStage();
+  renderVoice();
+}
+
+// Shared handler for the three built-in games.
+function handleGameApp(kind, mod, ctxFn, d, me) {
+  const sessionHost = d.session || d.host;
+  if (d.action === "stop") {
+    gameSessions.delete(`${kind}:${sessionHost}`);
+    if (callApp.kind === kind && callApp.host === sessionHost) { resetCallApp(); renderStage(); renderVoice(); }
+    else { updateShareBanner(); renderVoice(); }
+    return;
+  }
+  if (sessionHost && sessionHost !== me) noteGameSession(kind, sessionHost);
+  if (!callApp.kind && d.host && d.host !== me) {
+    Object.assign(callApp, { kind, host: d.host, id: kind, title: GAME_TITLES[kind] });
+  }
+  // Not our session (another game running in the same call): never feed it to our game.
+  if (callApp.kind !== kind || (sessionHost && sessionHost !== callApp.host)) { updateShareBanner(); return; }
+  if (!callApp.joined) { updateShareBanner(); renderVoice(); return; }
+  mod?.handleMessage(d, ctxFn(callApp.host === me, me));
+}
 
 function resetCallApp() {
   clearInterval(ytTimer);
@@ -3086,9 +3155,13 @@ function beaconGamesDialog() {
   const launchGame = async (kind, title) => {
     $("#dlg").close();
     const me = myCallUsername();
+    // Starting a game never ends someone else's: we just leave whatever we were in.
+    // (Our own running game is stopped first: one game per host.)
+    if (callApp.kind && callApp.host === me) await sendCallApp({ app: callApp.kind, action: "stop", host: me, session: me });
+    if (callApp.kind) { gameSessions.delete(`${callApp.kind}:${callApp.host}`); resetCallApp(); }
     Object.assign(callApp, { kind, host: me, id: kind, title, joined: true, hidden: false });
     voice.view = true;
-    await sendCallApp({ app: kind, action: "lobby", host: me });
+    await sendCallApp({ app: kind, action: "lobby", host: me, session: me });
     renderStage();
     renderVoice();
   };
@@ -3538,14 +3611,15 @@ function streetsCtx(isHost, me) {
     me,
     isHost,
     host: callApp.host,
-    sendApp: sendCallApp,
+    sendApp: gameSend,
     profileOf,
     esc,
     toast,
     onHide: () => { callApp.hidden = true; renderStage(); },
     onHideControls: () => { callApp.hideControls = true; renderStage(); },
     onStop: async () => {
-      await sendCallApp({ app: "streets", action: "stop", host: me });
+      await sendCallApp({ app: "streets", action: "stop", host: me, session: me });
+      gameSessions.delete("streets:" + me);
       resetCallApp();
       renderStage();
       renderVoice();
@@ -3558,14 +3632,15 @@ function brawlCtx(isHost, me) {
     me,
     isHost,
     host: callApp.host,
-    sendApp: sendCallApp,
+    sendApp: gameSend,
     profileOf,
     esc,
     toast,
     onHide: () => { callApp.hidden = true; renderStage(); },
     onHideControls: () => { callApp.hideControls = true; renderStage(); },
     onStop: async () => {
-      await sendCallApp({ app: "brawl", action: "stop", host: me });
+      await sendCallApp({ app: "brawl", action: "stop", host: me, session: me });
+      gameSessions.delete("brawl:" + me);
       resetCallApp();
       renderStage();
       renderVoice();
@@ -3579,7 +3654,7 @@ function bomberCtx(isHost, me) {
     isHost,
     host: callApp.host,
     server: voice.call?.server || state.sel.server || "local",
-    sendApp: sendCallApp,
+    sendApp: gameSend,
     profileOf,
     ic,
     esc,
@@ -3587,7 +3662,8 @@ function bomberCtx(isHost, me) {
     onHide: () => { callApp.hidden = true; renderStage(); },
     onHideControls: () => { callApp.hideControls = true; renderStage(); },
     onStop: async () => {
-      await sendCallApp({ app: "bomber", action: "stop", host: me });
+      await sendCallApp({ app: "bomber", action: "stop", host: me, session: me });
+      gameSessions.delete("bomber:" + me);
       resetCallApp();
       renderStage();
       renderVoice();
@@ -3670,41 +3746,9 @@ function handleCallApp(d) {
   }
 }
 
-function handleStreetsApp(d, me) {
-  if (d.action === "stop") {
-    if (callApp.kind === "streets") { resetCallApp(); renderStage(); renderVoice(); }
-    return;
-  }
-  if (d.host && d.host !== me && callApp.kind !== "streets") {
-    Object.assign(callApp, { kind: "streets", host: d.host, id: "streets", title: "Beacon Streets" });
-  }
-  if (!callApp.joined) { updateShareBanner(); renderVoice(); return; }
-  window.BeaconStreets?.handleMessage(d, streetsCtx(callApp.host === me, me));
-}
-
-function handleBrawlApp(d, me) {
-  if (d.action === "stop") {
-    if (callApp.kind === "brawl") { resetCallApp(); renderStage(); renderVoice(); }
-    return;
-  }
-  if (d.host && d.host !== me && callApp.kind !== "brawl") {
-    Object.assign(callApp, { kind: "brawl", host: d.host, id: "brawl", title: "Beacon Brawl" });
-  }
-  if (!callApp.joined) { updateShareBanner(); renderVoice(); return; }
-  window.BeaconBrawl?.handleMessage(d, brawlCtx(callApp.host === me, me));
-}
-
-function handleBomberApp(d, me) {
-  if (d.action === "stop") {
-    if (callApp.kind === "bomber") { resetCallApp(); renderStage(); renderVoice(); }
-    return;
-  }
-  if (d.host && d.host !== me && callApp.kind !== "bomber") {
-    Object.assign(callApp, { kind: "bomber", host: d.host, id: "bomber", title: "Beacon Bombers" });
-  }
-  if (!callApp.joined) { updateShareBanner(); renderVoice(); return; }
-  window.BeaconBomber?.handleMessage(d, bomberCtx(callApp.host === me, me));
-}
+function handleStreetsApp(d, me) { handleGameApp("streets", window.BeaconStreets, streetsCtx, d, me); }
+function handleBrawlApp(d, me) { handleGameApp("brawl", window.BeaconBrawl, brawlCtx, d, me); }
+function handleBomberApp(d, me) { handleGameApp("bomber", window.BeaconBomber, bomberCtx, d, me); }
 
 function fmtSec(s) {
   s = Math.max(0, Math.floor(s || 0));
@@ -4630,8 +4674,10 @@ function renderStage() {
   const call = voice.call;
   if (!call) {
     voice.lastSpeaker = "";
+    gameSessions.clear();
     if (callApp.kind) resetCallApp();
   } else {
+    pruneGameSessions(call);
     if (call.connected && callApp.kind && callApp.host && callApp.host !== myCallUsername()
       && call.participants.length > 0 && !call.participants.some((p) => p.username === callApp.host)) {
       const hostName = profileOf(callApp.host).name || callApp.host;
