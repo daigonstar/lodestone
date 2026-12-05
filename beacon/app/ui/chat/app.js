@@ -3108,12 +3108,12 @@ let pipPos = null;
 // Several Beacon Games can run in one call at the same time. Each one is a "session" owned by
 // its host (one per host). Every game message carries `session` (the host's username), and a
 // client only plays in one session at a time; the others are listed so anyone can switch.
-const GAME_TITLES = { bomber: "Beacon Bombers", brawl: "Beacon Brawl", streets: "Beacon Streets" };
+const GAME_TITLES = { bomber: "Beacon Bombers", brawl: "Beacon Brawl", streets: "Beacon Streets", cards: "Beacon Cards" };
 const gameSessions = new Map(); // "kind:host" -> { kind, host }
 const sessionMembers = new Map(); // "kind:host" -> Set of usernames seen in that session
 const migratedHosts = new Map(); // "kind:oldHost" -> new host (late messages from the old host are ignored)
-const GAME_MODS = () => ({ bomber: window.BeaconBomber, brawl: window.BeaconBrawl, streets: window.BeaconStreets });
-const GAME_CTX = { bomber: (h, m) => bomberCtx(h, m), brawl: (h, m) => brawlCtx(h, m), streets: (h, m) => streetsCtx(h, m) };
+const GAME_MODS = () => ({ bomber: window.BeaconBomber, brawl: window.BeaconBrawl, streets: window.BeaconStreets, cards: window.BeaconCards });
+const GAME_CTX = { bomber: (h, m) => bomberCtx(h, m), brawl: (h, m) => brawlCtx(h, m), streets: (h, m) => streetsCtx(h, m), cards: (h, m) => cardsCtx(h, m) };
 
 function noteSessionMember(kind, host, user) {
   if (!user || !host) return;
@@ -3126,7 +3126,9 @@ function noteSessionMember(kind, host, user) {
 function successorFor(kind, host) {
   const call = voice.call;
   const here = new Set((call?.participants || []).map((p) => p.username));
-  const members = [...(sessionMembers.get(`${kind}:${host}`) || [])];
+  // At a card table the heir is someone with a seat, which every client reads from the host's table.
+  const seated = kind === "cards" && host === myCallUsername() ? window.BeaconCards?.seated() : null;
+  const members = seated || [...(sessionMembers.get(`${kind}:${host}`) || [])];
   return members.filter((u) => u !== host && here.has(u)).sort()[0] || "";
 }
 
@@ -3185,9 +3187,12 @@ async function leaveGameSession() {
   const me = myCallUsername();
   const kind = callApp.kind;
   if (!(kind in GAME_TITLES) || !callApp.host || !callApp.joined) return;
+  // Walking away from a card table mid-hand gives up the chips already bet.
+  if (kind === "cards") window.BeaconCards?.forfeit();
   if (callApp.host === me) {
     const next = successorFor(kind, me);
     if (next) {
+      if (kind === "cards") callApp.joined = false; // we're on the way out: don't come back as a player
       await sendCallApp({ app: kind, action: "host-leave", host: me, session: me, next });
       migrateHost(kind, me, next);
     } else {
@@ -3222,6 +3227,10 @@ function handleGameApp(kind, mod, ctxFn, d, me) {
     if (callApp.kind === kind && callApp.host === sessionHost) { resetCallApp(); renderStage(); renderVoice(); }
     else { updateShareBanner(); renderVoice(); }
     return;
+  }
+  if (kind === "cards" && d.action === "state") {
+    const table = [...(d.view?.seats || []), ...(d.view?.waiting || [])];
+    sessionMembers.set(`cards:${sessionHost}`, new Set(table.filter((s) => s.user && !s.gone).map((s) => s.user)));
   }
   if (sessionHost && sessionHost !== me) noteGameSession(kind, sessionHost);
   noteSessionMember(kind, sessionHost, sessionHost);
@@ -3307,7 +3316,7 @@ function beaconGamesDialog() {
       <button type="button" class="app-card" id="app-bomber"><span class="app-card-ic">💣</span><span class="app-card-body"><b>Beacon Bombers (Deathmatch)</b><small>2D anime-stylized Bomberman arena for everyone in the call; earn Beacons by winning</small></span></button>
       <button type="button" class="app-card" id="app-brawl"><span class="app-card-ic">⚔️</span><span class="app-card-body"><b>Beacon Brawl (Platform Fighter)</b><small>32-bit Smash-style fighter across 5 gimmick stages; knock rivals out of the arena</small></span></button>
       <button type="button" class="app-card" id="app-streets"><span class="app-card-ic">🥊</span><span class="app-card-body"><b>Beacon Streets (Beat 'Em Up)</b><small>32-bit 4-stage scrolling co-op brawler: Rooftop, Volcano, Military Base &amp; Lab</small></span></button>
-      <button type="button" class="app-card" id="app-cards"><span class="app-card-ic">🃏</span><span class="app-card-body"><b>Beacon Cards (Poker &amp; Blackjack)</b><small>Your own table: Texas Hold'em or Blackjack against the Beacon fighters</small></span></button>
+      <button type="button" class="app-card" id="app-cards"><span class="app-card-ic">🃏</span><span class="app-card-body"><b>Beacon Cards (Poker &amp; Blackjack)</b><small>Texas Hold'em or Blackjack at one table with the call; Beacon fighters take the empty seats</small></span></button>
       <button type="button" class="app-card" id="app-beacon-shop"><span class="app-card-ic">✦</span><span class="app-card-body"><b>Beacon Shop &amp; Costumes</b><small>Unlock &amp; equip heroes, full costumes (with ability variants) &amp; bomb skins across all 3 games</small></span></button>
     </div>
     <div class="row mt-sm">
@@ -3332,17 +3341,7 @@ function beaconGamesDialog() {
   $("#app-bomber").onclick = () => launchGame("bomber", "Beacon Bombers");
   $("#app-brawl").onclick = () => launchGame("brawl", "Beacon Brawl");
   $("#app-streets").onclick = () => launchGame("streets", "Beacon Streets");
-  // Cards is a solo table: it opens here only and sends nothing to the call.
-  $("#app-cards").onclick = async () => {
-    $("#dlg").close();
-    await leaveGameSession();
-    if (callApp.kind) resetCallApp();
-    const me = myCallUsername();
-    Object.assign(callApp, { kind: "cards", host: me, id: "cards", title: "Beacon Cards", joined: true, hidden: false });
-    voice.view = true;
-    renderStage();
-    renderVoice();
-  };
+  $("#app-cards").onclick = () => launchGame("cards", "Beacon Cards");
 }
 
 function youtubeSignInDialog(cfg, returnToPicker) {
@@ -3779,14 +3778,34 @@ function mountCallAppStage() {
   } else if (callApp.kind === "streets") {
     window.BeaconStreets?.mount(box, streetsCtx(isHost, me));
   } else if (callApp.kind === "cards") {
-    window.BeaconCards?.mount(box, cardsCtx());
+    window.BeaconCards?.mount(box, cardsCtx(isHost, me));
   }
 }
 
-function cardsCtx() {
+function cardsCtx(isHost, me) {
   return {
+    me,
+    isHost,
+    host: callApp.host,
+    sendApp: gameSend,
+    profileOf,
+    esc,
+    toast,
+    onHide: () => { callApp.hidden = true; renderStage(); },
     onHideControls: () => { callApp.hideControls = true; renderStage(); },
-    onStop: () => { resetCallApp(); renderStage(); renderVoice(); },
+    onLeave: async () => {
+      await leaveGameSession();
+      resetCallApp();
+      renderStage();
+      renderVoice();
+    },
+    onStop: async () => {
+      await sendCallApp({ app: "cards", action: "stop", host: me, session: me });
+      gameSessions.delete("cards:" + me);
+      resetCallApp();
+      renderStage();
+      renderVoice();
+    },
   };
 }
 
@@ -3927,11 +3946,14 @@ function handleCallApp(d) {
     handleBrawlApp(d, me);
   } else if (d.app === "streets") {
     handleStreetsApp(d, me);
+  } else if (d.app === "cards") {
+    handleCardsApp(d, me);
   }
 }
 
 function handleStreetsApp(d, me) { handleGameApp("streets", window.BeaconStreets, streetsCtx, d, me); }
 function handleBrawlApp(d, me) { handleGameApp("brawl", window.BeaconBrawl, brawlCtx, d, me); }
+function handleCardsApp(d, me) { handleGameApp("cards", window.BeaconCards, cardsCtx, d, me); }
 function handleBomberApp(d, me) { handleGameApp("bomber", window.BeaconBomber, bomberCtx, d, me); }
 
 function fmtSec(s) {
@@ -4863,7 +4885,7 @@ function renderStage() {
   } else {
     pruneGameSessions(call);
     if (call.connected && call.participants.length > 0 && callApp.joined && callApp.kind in GAME_TITLES && callApp.host === myCallUsername()) {
-      const mod = { bomber: window.BeaconBomber, brawl: window.BeaconBrawl, streets: window.BeaconStreets }[callApp.kind];
+      const mod = GAME_MODS()[callApp.kind];
       mod?.pruneAbsent?.(new Set(call.participants.map((p) => p.username)));
     }
     if (call.connected && callApp.kind && callApp.host && callApp.host !== myCallUsername()

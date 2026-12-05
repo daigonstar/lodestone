@@ -130,6 +130,8 @@ const ST_LAB: &[u8] = include_bytes!("../ui/games/brawl/stages/lab.jpg");
 const ST_MILITARY: &[u8] = include_bytes!("../ui/games/brawl/stages/military.jpg");
 const CARDS_RULES: &str = include_str!("../ui/games/cards/rules.js");
 const CARDS_SPRITES: &str = include_str!("../ui/games/cards/sprites.js");
+const CARDS_TABLE: &str = include_str!("../ui/games/cards/table.js");
+const CARDS_NET: &str = include_str!("../ui/games/cards/net.js");
 const CARDS: &str = include_str!("../ui/games/cards/cards.js");
 const CD_CARDS: &[u8] = include_bytes!("../ui/games/cards/cards.jpg");
 const CD_CARD_BACK: &[u8] = include_bytes!("../ui/games/cards/card_back.jpg");
@@ -376,6 +378,8 @@ pub fn router(app: Shared) -> Router {
         .route("/beatemup.js", get(|| async { page(BEATEMUP, "text/javascript; charset=utf-8") }))
         .route("/cards/rules.js", get(|| async { page(CARDS_RULES, "text/javascript; charset=utf-8") }))
         .route("/cards/sprites.js", get(|| async { page(CARDS_SPRITES, "text/javascript; charset=utf-8") }))
+        .route("/cards/table.js", get(|| async { page(CARDS_TABLE, "text/javascript; charset=utf-8") }))
+        .route("/cards/net.js", get(|| async { page(CARDS_NET, "text/javascript; charset=utf-8") }))
         .route("/cards/cards.js", get(|| async { page(CARDS, "text/javascript; charset=utf-8") }))
         .route("/cards/cards.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_CARDS) }))
         .route("/cards/card_back.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_CARD_BACK) }))

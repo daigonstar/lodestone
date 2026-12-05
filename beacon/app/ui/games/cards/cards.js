@@ -1,5 +1,6 @@
-// Beacon Cards: Blackjack and Texas Hold'em against the Beacon fighters. A solo table inside a call:
-// nothing about it is sent to anyone. Rules are in rules.js, art loading in sprites.js.
+// Beacon Cards: Blackjack and Texas Hold'em at a table shared by the call, with the Beacon fighters in
+// the empty seats. This file draws and takes input. Rules are in rules.js, the table in table.js, what
+// goes over the call in net.js, art loading in sprites.js.
 (function () {
   const R = window.BeaconCardRules;
   const W = 1280, H = 720, SCALE = 1.5; // drawn at 1920x1080, laid out in 1280x720
@@ -27,11 +28,11 @@
     picking: "me", // which choice the lobby's character grid is making: "me" or "rival"
     look: null, // the equipped table and card back, from the Beacon store
     save: null, screen: "lobby", rules: false,
-    bj: null, bet: 0,
-    poker: null, raiseTo: 0, think: null, dealAt: 0,
+    bj: null, bet: 0, bjRound: -1, bjPhase: "", bjAnnounced: 0, bjDoneAt: 0,
+    net: null, poker: null, raiseTo: 0, turn: null,
     hits: [], press: null, drag: false, focus: null, padPrev: {},
-    anims: new Map(), busyUntil: 0, lastStart: 0, stepAt: 0,
-    callouts: [], coins: [], notice: null, announced: false, leaveArmed: 0,
+    anims: new Map(), busyUntil: 0, lastStart: 0,
+    callouts: [], coins: [], notice: null, leaveArmed: 0,
   };
 
   // ---------------------------------------------------------------- saving
@@ -51,6 +52,7 @@
       fighter: fighter(d.fighter).id,
       me: playable(d.me) ? d.me : playable(heroId) ? heroId : "renji",
       seats: d.seats === 4 ? 4 : 2,
+      bjSeats: d.bjSeats === 1 ? 1 : 4, // 1: no fighters at the Blackjack table
     };
     if (s.fighter === s.me) s.fighter = "dealer"; // you can't sit across from yourself
     return s;
@@ -59,15 +61,11 @@
   function persist() {
     const s = state.save;
     if (!s) return;
-    s.pokerStack = state.poker ? state.poker.game.players[0].stack : 0;
-    s.bjAtRisk = state.bj ? state.bj.atRisk() : 0;
+    // Chips on a table are noted, so they come back if Beacon closes without leaving it.
+    s.pokerStack = state.net?.held || 0;
+    s.bjAtRisk = state.net?.atRisk || 0;
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch {}
   }
-
-  const bank = {
-    get chips() { return state.save.bankroll; },
-    set chips(v) { state.save.bankroll = v; },
-  };
 
   function awardBeacons(amount, why) {
     const cos = window.BeaconCosmetics;
@@ -80,11 +78,14 @@
 
   // ---------------------------------------------------------------- small helpers
 
-  const sfx = (name) => window.BeaconSfx?.play(name);
+  const sfx = (name) => { if (state.mounted) window.BeaconSfx?.play(name); };
   const now = () => performance.now();
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const chipsText = (v) => (Number.isInteger(v) ? v : v.toFixed(1)).toLocaleString();
   const note = (text) => { state.notice = { text, until: now() + 3200 }; };
+  const view = () => state.net?.view || null;
+  const hosting = () => !!state.ctx?.isHost;
+  const nameOf = (user) => state.ctx?.profileOf?.(user)?.name || user;
   const busy = () => now() < state.busyUntil;
 
   function resetAnims() {
@@ -262,8 +263,23 @@
     else choose({ fighter: id, me: s.me === id ? (playable(s.fighter) ? s.fighter : FIGHTERS.find((f) => playable(f.id) && f.id !== id).id) : s.me });
   }
 
+  function seatButtons(mode, size, locked) {
+    const poker = mode === "poker";
+    const options = poker ? [[2, "HEADS-UP"], [4, "4 SEATS"]] : [[1, "NO FIGHTERS"], [4, "FILL 4 SEATS"]];
+    options.forEach(([n, label], i) => {
+      const x = 800 + i * 140;
+      button((poker ? "seats-" : "bjseats-") + n, "blue", x, 82, 130, 60, label, () => choose(poker ? { seats: n } : { bjSeats: n }), { on: size === n, size: 14, disabled: locked });
+      if (size === n) { state.g.strokeStyle = "#38e8ff"; state.g.lineWidth = 3; state.g.strokeRect(x - 4, 78, 138, 68); }
+    });
+  }
+
   function drawLobby() {
-    const s = state.save;
+    const s = state.save, table = view();
+    // The host sets the table up. Once it exists, its game is fixed until it closes.
+    const locked = !hosting() || !!table;
+    const mode = table?.mode || (hosting() ? s.mode : "");
+    const rival = table?.rival || s.fighter;
+    if (locked) state.picking = "me";
     background();
     state.g.fillStyle = "rgba(5,6,14,.45)";
     state.g.fillRect(0, 0, W, H);
@@ -271,52 +287,55 @@
     banner(390, 8, 500, 62);
     text("BEACON CARDS", 640, 39, 30, "#ffe27a");
 
-    button("mode-bj", "green", 310, 82, 220, 60, "BLACKJACK", () => choose({ mode: "blackjack" }), { on: s.mode === "blackjack", size: 20 });
-    button("mode-poker", "gold", 550, 82, 220, 60, "TEXAS HOLD'EM", () => choose({ mode: "poker" }), { on: s.mode === "poker", size: 20 });
-    if (s.mode === "poker") {
-      button("seats-2", "blue", 800, 82, 130, 60, "HEADS-UP", () => choose({ seats: 2 }), { on: s.seats === 2, size: 15 });
-      button("seats-4", "blue", 940, 82, 130, 60, "4 SEATS", () => choose({ seats: 4 }), { on: s.seats === 4, size: 15 });
+    button("mode-bj", "green", 310, 82, 220, 60, "BLACKJACK", () => choose({ mode: "blackjack" }), { on: mode === "blackjack", size: 20, disabled: locked && mode !== "blackjack" });
+    button("mode-poker", "gold", 550, 82, 220, 60, "TEXAS HOLD'EM", () => choose({ mode: "poker" }), { on: mode === "poker", size: 20, disabled: locked && mode !== "poker" });
+    if (mode) {
+      seatButtons(mode, table ? table.size : mode === "poker" ? s.seats : s.bjSeats, locked);
+      state.g.strokeStyle = "#38e8ff";
+      state.g.lineWidth = 3;
+      state.g.strokeRect(mode === "poker" ? 546 : 306, 78, 228, 68);
     }
-    state.g.strokeStyle = "#38e8ff";
-    state.g.lineWidth = 3;
-    state.g.strokeRect(s.mode === "poker" ? 546 : 306, 78, 228, 68);
-    if (s.mode === "poker") state.g.strokeRect(s.seats === 4 ? 936 : 796, 78, 138, 68);
 
-    const other = s.mode === "poker" ? "RIVAL" : "DEALER";
-    [["me", 330, `PLAY AS: ${fighter(s.me).name.toUpperCase()}`], ["rival", 650, `${other}: ${fighter(s.fighter).name.toUpperCase()}`]].forEach(([which, x, label]) => {
+    const other = mode === "poker" ? "RIVAL" : "DEALER";
+    const picks = [["me", locked ? 490 : 330, `PLAY AS: ${fighter(s.me).name.toUpperCase()}`]];
+    if (!locked) picks.push(["rival", 650, `${other}: ${fighter(s.fighter).name.toUpperCase()}`]);
+    picks.forEach(([which, x, label]) => {
       button("pick-" + which, "blue", x, 149, 300, 31, label, () => { state.picking = which; sfx("click"); }, { size: 14 });
       if (state.picking === which) { state.g.strokeStyle = "#38e8ff"; state.g.lineWidth = 3; state.g.strokeRect(x - 3, 147, 306, 35); }
     });
+    const across = locked ? "" : s.fighter;
     FIGHTERS.forEach((f, i) => {
       const x = 118 + (i % 4) * 266, y = 184 + Math.floor(i / 4) * 177;
-      const mine = s.me === f.id, across = s.fighter === f.id;
+      const mine = s.me === f.id, opposite = across === f.id;
       const off = state.picking === "me" && !playable(f.id);
       state.g.save();
       if (off) state.g.globalAlpha = 0.45;
       panel(x, y, 246, 166);
       portrait(f.id, x + 66, y + 10, 114);
-      if (state.picking === "me" ? mine : across) aura(x + 66, y + 10, 114, 114);
-      text(f.name.toUpperCase(), x + 123, y + 141, 16, mine || across ? "#ffe27a" : "#fff", "center", 220);
+      if (state.picking === "me" ? mine : opposite) aura(x + 66, y + 10, 114, 114);
+      text(f.name.toUpperCase(), x + 123, y + 141, 16, mine || opposite ? "#ffe27a" : "#fff", "center", 220);
       state.g.restore();
-      if (mine || across) {
+      if (mine || opposite) {
         pill(x + 10, y + 10, 60, 24);
         text(mine ? "YOU" : other, x + 40, y + 23, 11, mine ? "#8dffa8" : "#ffb4a8", "center", 50);
       }
       hit("f-" + f.id, x, y, 246, 166, () => pickCharacter(f.id), off);
     });
 
-    const f = fighter(s.fighter);
     panel(118, 544, 1044, 148);
     img(state.art.backs[state.look.back.back], 152, 562, 72, 113);
-    text(f.name, 250, 582, 22, "#ffe27a", "left");
-    text(f.blurb, 250, 612, 16, "#fff", "left", 440);
+    const host = nameOf(state.ctx?.host);
+    const people = table ? table.seats.filter((x) => x.user && !x.gone).map((x) => (x.user === state.ctx?.me ? "you" : x.name)) : [];
+    text(mode ? fighter(rival).name : `${host}'s table`, 250, 582, 22, "#ffe27a", "left", 440);
+    text(table ? `At the table: ${people.join(", ") || "only fighters"}` : hosting() ? "People in the call can join your table once you sit down." : `Waiting for ${host} to sit down…`, 250, 612, 15, "#fff", "left", 450);
     text(`${state.look.table.name} · ${state.look.back.name} backs`, 250, 640, 14, "#bfeaff", "left", 450);
-    text(s.mode === "poker" ? `Blinds 5/10 · buy-in up to ${BUY_IN}` : "6 decks · dealer stands on 17 · blackjack pays 3:2", 250, 664, 13, "#9fb4d8", "left", 450);
-    const broke = s.bankroll < (s.mode === "poker" ? 10 : 1);
+    text(mode === "poker" ? `Blinds 5/10 · buy-in up to ${BUY_IN}` : "6 decks · dealer stands on 17 · blackjack pays 3:2", 250, 664, 13, "#9fb4d8", "left", 450);
     button("store", "blue", 720, 580, 190, 74, "STORE", openStore, { size: 20 });
-    if (broke) button("rebuy", "gold", 930, 580, 200, 74, "FREE REBUY", rebuy, { size: 18 });
-    else button("sit", "green", 930, 580, 200, 74, "TAKE A SEAT", sit, { size: 20, key: "SPACE" });
+    if (mode && broke(mode)) button("rebuy", "gold", 930, 580, 200, 74, "FREE REBUY", rebuy, { size: 18 });
+    else button("sit", "green", 930, 580, 200, 74, hosting() && !table ? "TAKE A SEAT" : "JOIN TABLE", sit, { size: 20, key: "SPACE", disabled: !mode });
   }
+
+  const broke = (mode) => state.save.bankroll < (mode === "poker" ? 10 : 1);
 
   function refreshLook() {
     state.look = window.BeaconCosmetics.cardLook();
@@ -337,96 +356,129 @@
 
   function sit() {
     const s = state.save;
+    const mode = view()?.mode || (hosting() ? s.mode : "");
+    if (!mode || !state.net || broke(mode)) return;
+    const seated = state.net.takeSeat(
+      { name: nameOf(state.ctx.me), char: s.me, buyIn: BUY_IN },
+      { mode: s.mode, size: s.mode === "poker" ? s.seats : s.bjSeats, rival: s.fighter },
+    );
+    if (!seated) return;
+    state.bet = 0;
+    if (!hosting()) { state.screen = mode; resetTable(); }
+    sfx("start");
+  }
+
+  function resetTable() {
     resetAnims();
     state.callouts = []; state.coins = [];
-    state.announced = true;
-    if (s.mode === "blackjack") {
-      if (s.bankroll < 1) return;
-      state.bj = new R.Blackjack(bank);
-      state.bet = 0;
-      state.screen = "blackjack";
-    } else {
-      if (s.bankroll < 10) return;
-      const buyIn = Math.min(BUY_IN, Math.floor(s.bankroll));
-      s.bankroll -= buyIn;
-      newPokerTable(buyIn);
-      state.screen = "poker";
-    }
-    persist();
-    sfx("start");
   }
 
   function goBack() {
     if (state.rules) { state.rules = false; return; }
+    if (state.screen === "lobby") return;
     if (state.screen === "blackjack") {
-      if (state.bj.atRisk()) return note("Finish the hand before leaving the table.");
-      state.bj = null;
-    } else if (state.screen === "poker") {
-      const g = state.poker.game;
-      if (g.street !== "done" && g.street !== "idle" && g.players[0].total > 0 && now() > state.leaveArmed) {
+      if (state.net.atRisk) return note("Finish the hand before leaving the table.");
+    } else {
+      const pk = state.poker, g = pk?.game;
+      if (pk?.me && g.street !== "done" && g.players[0].total > 0 && now() > state.leaveArmed) {
         state.leaveArmed = now() + 3000;
         return note("Press Back again to leave. Chips you put in this pot are lost.");
       }
-      state.save.bankroll += g.players[0].stack;
-      state.poker = null;
-    } else return;
+    }
+    state.notice = null;
+    state.net.standUp();
     state.screen = "lobby";
-    resetAnims();
-    state.callouts = []; state.coins = [];
+    state.bet = 0;
+    resetTable();
     persist();
     sfx("click");
+  }
+
+  // A table was published (by us, if we're the host): follow it.
+  function onTable(table) {
+    const screen = state.net?.wantSeat && table ? table.mode : "lobby";
+    if (screen !== state.screen) {
+      // A joiner waits on the table screen until the host's first answer arrives.
+      if (!(screen === "lobby" && state.net?.wantSeat)) { state.screen = screen; resetTable(); }
+    }
+    followPoker(table?.mode === "poker" ? table : null);
+    followBlackjack(table?.mode === "blackjack" ? table : null);
   }
 
   // ---------------------------------------------------------------- Blackjack
 
   const SHOE = { x: 1080, y: 120 };
+  const DONE_HOLD = 2500; // with other people, results stay up this long before a new bet clears them
+
+  const mySeat = (t) => (state.net?.wantSeat && t ? t.seats.findIndex((x) => x.user === state.ctx?.me && x.sit === state.net.sit && !x.gone) : -1);
+  const others = (t) => t.seats.filter((x) => x.user && !x.gone).length > 1;
+
+  function followBlackjack(table) {
+    state.bj = table;
+    if (!table) { state.bjRound = -1; state.bjPhase = ""; return; }
+    const newRound = table.round !== state.bjRound;
+    if (newRound || (table.phase === "betting" && state.bjPhase !== "betting")) {
+      const joinedNow = state.bjRound < 0;
+      resetTable();
+      if (joinedNow) state.bjAnnounced = table.phase === "done" ? table.round : 0;
+      else if (newRound && table.shuffled && table.round > 1) note("The cut card came out: fresh 6-deck shoe.");
+      if (newRound && !joinedNow) sfx("chip");
+    }
+    if (table.phase === "done" && state.bjPhase !== "done") state.bjDoneAt = now();
+    state.bjRound = table.round;
+    state.bjPhase = table.phase;
+  }
+
+  // What I can do right now.
+  function bjState() {
+    const t = state.bj, i = mySeat(t), mine = i >= 0 ? t.seats[i] : null;
+    const waiting = !!state.net?.pending();
+    const between = t.phase === "betting" || t.phase === "done";
+    const held = t.phase === "done" && others(t) && now() - state.bjDoneAt < DONE_HOLD;
+    const canBet = !!mine && between && (t.phase === "done" || !mine.bet) && !waiting && !held;
+    const myTurn = !!mine && t.phase === "player" && t.turnSeat === i;
+    const h = myTurn ? mine.hands[mine.active] : null;
+    const act = !!h && !busy() && !waiting;
+    return {
+      t, i, mine, between, canBet, myTurn, act,
+      canDouble: act && h.cards.length === 2 && mine.chips >= h.bet,
+      canSplit: act && h.cards.length === 2 && h.cards[0].r === h.cards[1].r && mine.hands.length < 4 && mine.chips >= h.bet,
+    };
+  }
 
   function addBet(value) {
-    const bj = state.bj;
-    if (bj.phase === "done") clearTable();
     if (state.bet + value > state.save.bankroll) return note("Not enough chips for that.");
     state.bet += value;
     sfx("chip");
   }
 
-  // Takes the last round's cards off the table so a new bet can be placed.
-  function clearTable() {
-    const bj = state.bj;
-    if (bj.phase !== "done") return;
-    bj.discards += bj.dealer.length + bj.hands.reduce((n, h) => n + h.cards.length, 0);
-    bj.dealer = []; bj.hands = []; bj.phase = "betting";
-    state.callouts = []; state.coins = [];
-    resetAnims();
-  }
-
   function dealBlackjack() {
-    const bj = state.bj;
-    const bet = state.bet || (bj.phase === "done" ? state.save.lastBet : 0);
+    const b = bjState();
+    if (!b.canBet || busy()) return;
+    const bet = state.bet || state.save.lastBet; // nothing picked: the same bet again
     if (!bet) return note("Click chips to place a bet first.");
     if (bet > state.save.bankroll) return note("Not enough chips for that bet.");
-    clearTable();
-    if (!bj.deal(bet)) return;
-    resetAnims();
     state.save.lastBet = bet;
     state.bet = 0;
-    state.announced = false;
-    if (bj.shuffled) note("The cut card came out: fresh 6-deck shoe.");
+    if (!state.net.request({ type: "bet", amount: bet, chips: state.save.bankroll })) state.bet = bet;
     sfx("chip");
     persist();
   }
 
   function bjAction(name) {
-    if (busy() || !state.bj[name]()) return;
-    sfx(name === "double" || name === "split" ? "chip" : "click");
-    persist();
+    const b = bjState();
+    if (!b.act || (name === "double" && !b.canDouble) || (name === "split" && !b.canSplit)) return;
+    if (state.net.request({ type: "move", move: name })) sfx(name === "double" || name === "split" ? "chip" : "click");
   }
 
   function announceBlackjack() {
-    const bj = state.bj;
-    state.announced = true;
-    const staked = bj.hands.reduce((n, h) => n + h.bet, 0);
-    const paid = bj.hands.reduce((n, h) => n + h.payout, 0);
-    const results = bj.hands.map((h) => h.result);
+    const t = state.bj;
+    state.bjAnnounced = t.round;
+    const mine = t.seats[mySeat(t)];
+    if (!mine?.hands.length || state.net.closedRound !== t.round) return;
+    const staked = mine.hands.reduce((n, h) => n + h.bet, 0);
+    const paid = mine.hands.reduce((n, h) => n + h.payout, 0);
+    const results = mine.hands.map((h) => h.result);
     if (results.includes("blackjack")) { showCallout("blackjack", { coins: true }); sfx("win"); }
     else if (results.every((r) => r === "bust")) { showCallout("bust", { burst: false }); sfx("bust"); }
     else if (paid > staked) { showCallout("win", { coins: true }); sfx("win"); }
@@ -441,65 +493,111 @@
     persist();
   }
 
+  // One seat's hands, spread across `room` pixels around cx.
+  function bjHands(seat, i, cx, room, y, cw, mineSeat) {
+    const t = state.bj, art = state.art, ch = cw * 1.57;
+    const n = seat.hands.length, each = room / Math.max(1, n);
+    seat.hands.forEach((h, k) => {
+      const hx = cx + (k - (n - 1) / 2) * each;
+      const wide = Math.min(cw, each - 6), tall = wide * 1.57;
+      const step = Math.min(wide * 0.46, (each - wide - 4) / Math.max(1, h.cards.length - 1));
+      const w = wide + (h.cards.length - 1) * step;
+      const active = t.phase === "player" && t.turnSeat === i && seat.active === k;
+      if (active) { state.g.save(); state.g.globalAlpha = 0.75 + Math.sin(now() / 170) * 0.25; img(art.props.slot, hx - w / 2 - 12, y - 14, w + 24, tall + 28); state.g.restore(); }
+      h.cards.forEach((c, j) => card("p" + c.id, c, hx - w / 2 + j * step, y, wide, tall, true, SHOE));
+      const v = R.handValue(h.cards);
+      const label = v.total > 21 ? `${v.total} BUST` : v.soft && v.total < 21 ? `SOFT ${v.total}` : String(v.total);
+      const pw = Math.min(150, each - 4);
+      pill(hx - pw / 2, y + ch + 10, pw, 28);
+      text(label, hx, y + ch + 25, n > 2 ? 12 : 15, "#fff", "center", pw - 14);
+      const result = t.phase === "done" && !busy() ? h.result.toUpperCase() : "";
+      text(`${chipsText(h.bet)}${result && mineSeat !== "tight" ? " · " + result : ""}`, hx, y + ch + 50, 13, result && h.payout > h.bet ? "#8dffa8" : "#ffe27a", "center", each - 6);
+    });
+  }
+
   function drawBlackjack() {
-    const bj = state.bj, s = state.save, art = state.art;
-    const f = fighter(s.fighter);
+    const t = state.bj, s = state.save, art = state.art;
     background();
-    hud(`SHOE ${bj.shoe.length || 312} · BLACKJACK 3:2`);
+    hud(t ? `SHOE ${t.shoe} · BLACKJACK 3:2` : "BLACKJACK 3:2");
+    if (!t) return text("Joining the table…", 640, 360, 22, "#ffe27a");
+    const b = bjState();
+    const f = fighter(t.rival);
 
     portrait(f.id, 84, 82, 112);
     pill(70, 196, 140, 30);
     text(f.name, 140, 212, 13, "#fff", "center", 124);
-    // You, beside your side of the table.
-    portrait("you", 96, 232, 84);
-    vipChip(186, 246, 44);
-    pill(78, 312, 120, 26);
-    text("You", 138, 326, 13, "#8dffa8");
     fit(art.props.rack, 232, 76, 150, 100);
     fit(art.props.tray, 880, 78, 130, 110);
-    if (bj.discards) text(`${bj.discards}`, 945, 192, 13, "#9fb4d8");
+    if (t.discards) text(`${t.discards}`, 945, 192, 13, "#9fb4d8");
     fit(art.props.shoe, 1052, 70, 150, 150);
-    if (bj.shuffled && bj.phase !== "betting") fit(art.props.cutCard, 1010, 190, 58, 44);
+    if (t.shuffled && t.phase !== "betting") fit(art.props.cutCard, 1010, 190, 58, 44);
 
-    const CW = 100, CH = 157;
-    const dealerW = CW + Math.max(0, bj.dealer.length - 1) * 66;
-    bj.dealer.forEach((c, i) => card("d" + c.id, c, 640 - dealerW / 2 + i * 66, 100, CW, CH, i !== 1 || bj.holeShown, SHOE));
-    if (bj.dealer.length) {
-      const shown = bj.holeShown ? bj.dealer : bj.dealer.filter((_, i) => i !== 1);
-      pill(595, 264, 90, 30);
-      text(String(R.handValue(shown).total), 640, 280, 17, "#fff");
+    const CW = 100, CH = 157, alone = t.seats.length === 1;
+    const dealerCW = alone ? CW : 86, dealerCH = dealerCW * 1.57, dealerY = alone ? 100 : 86;
+    const dealerW = dealerCW + Math.max(0, t.dealer.length - 1) * 60;
+    t.dealer.forEach((c, i) => card("d" + c.id, c, 640 - dealerW / 2 + i * 60, dealerY, dealerCW, dealerCH, c.r !== undefined, SHOE));
+    if (t.dealer.length) {
+      pill(595, dealerY + dealerCH + 7, 90, 28);
+      text(String(R.handValue(t.dealer.filter((c) => c.r !== undefined)).total), 640, dealerY + dealerCH + 22, 16, "#fff");
     } else {
       fit(art.props.slot, 590, 100, 100, 157);
-      text("Dealer hits to 16 and stands on all 17s", 640, 290, 14, "#d7f5df");
+      text("Dealer hits to 16 and stands on all 17s", 640, 285, 14, "#d7f5df");
     }
 
-    const n = bj.hands.length;
-    const spread = n > 3 ? 235 : n > 2 ? 270 : 340;
-    bj.hands.forEach((h, i) => {
-      const cx = 640 + (i - (n - 1) / 2) * spread;
-      const step = Math.min(46, 150 / Math.max(1, h.cards.length - 1));
-      const w = CW + (h.cards.length - 1) * step;
-      const active = bj.phase === "player" && bj.active === i;
-      if (active) { state.g.save(); state.g.globalAlpha = 0.75 + Math.sin(now() / 170) * 0.25; img(art.props.slot, cx - w / 2 - 18, 313, w + 36, CH + 36); state.g.restore(); }
-      h.cards.forEach((c, k) => card("p" + c.id, c, cx - w / 2 + k * step, 331, CW, CH, true, SHOE));
-      const v = R.handValue(h.cards);
-      const label = v.total > 21 ? `${v.total} BUST` : v.soft && v.total < 21 ? `SOFT ${v.total}` : String(v.total);
-      pill(cx - 75, 503, 150, 30);
-      text(label, cx, 519, 15, "#fff");
-      chipPile(h.bet, cx - 100, 532, 30);
-      const result = bj.phase === "done" && !busy() ? h.result.toUpperCase() : "";
-      text(`${chipsText(h.bet)}${result ? " · " + result : ""}`, cx, 550, 14, result && h.payout > h.bet ? "#8dffa8" : "#ffe27a");
-    });
-
-    const betting = bj.phase === "betting" || bj.phase === "done";
-    if (!n) {
-      fit(art.props.slot, 590, 330, 100, 157);
-      chipPile(state.bet, 640, 470, 44);
-      pill(560, 503, 160, 30);
-      text(`BET ${chipsText(state.bet)}`, 640, 519, 16, "#ffe27a");
+    if (alone) {
+      // You, beside your side of the table.
+      portrait("you", 96, 232, 84);
+      vipChip(186, 246, 44);
+      pill(78, 312, 120, 26);
+      text("You", 138, 326, 13, "#8dffa8");
+      const seat = t.seats[0];
+      if (seat.hands.length) {
+        const n = seat.hands.length;
+        bjHands(seat, 0, 640, n * (n > 3 ? 235 : n > 2 ? 270 : 340), 331, CW, "");
+        seat.hands.forEach((h, k) => chipPile(h.bet, 640 + (k - (n - 1) / 2) * (n > 3 ? 235 : n > 2 ? 270 : 340) - 100, 532, 30));
+      } else {
+        fit(art.props.slot, 590, 330, 100, 157);
+        const pile = seat.bet || state.bet;
+        chipPile(pile, 640, 470, 44);
+        pill(560, 503, 160, 30);
+        text(`BET ${chipsText(pile)}`, 640, 519, 16, "#ffe27a");
+      }
+    } else {
+      t.seats.forEach((seat, i) => {
+        const cx = 640 + (i - (t.seats.length - 1) / 2) * 288;
+        const me = i === b.i;
+        state.g.save();
+        if (seat.gone) state.g.globalAlpha = 0.45;
+        if (seat.hands.length) bjHands(seat, i, cx, 272, 290, 74, seat.hands.length > 2 ? "tight" : "");
+        else {
+          fit(art.props.slot, cx - 37, 290, 74, 116);
+          const pile = seat.bet || (me ? state.bet : 0);
+          chipPile(pile, cx, 395, 32);
+          pill(cx - 60, 416, 120, 28);
+          text(`BET ${chipsText(pile)}`, cx, 431, 13, "#ffe27a");
+        }
+        portrait(me ? "you" : seat.char, cx - 104, 478, 66);
+        if (me) vipChip(cx - 54, 520, 30);
+        pill(cx - 34, 486, 150, 26);
+        text(me ? "You" : seat.name, cx + 41, 500, 13, me ? "#8dffa8" : "#fff", "center", 134);
+        text(`${chipsText(me ? s.bankroll : seat.chips)} chips${seat.user ? "" : " · AI"}`, cx + 41, 527, 12, "#bfeaff", "center", 130);
+        state.g.restore();
+      });
     }
 
-    if (betting && !(bj.phase === "done" && busy())) {
+    const turnName = t.phase === "player" && t.turnSeat >= 0 && !b.myTurn ? t.seats[t.turnSeat].name : "";
+    if (!b.mine) {
+      text(state.net?.wantSeat ? "The table is full or mid-round: you're in as soon as there's a seat." : "", 640, 625, 16, "#fff");
+    } else if (b.between) {
+      if (!b.canBet) {
+        if (t.phase === "betting" && b.mine.bet) {
+          const left = t.seats.filter((x) => x.user && !x.gone && !x.bet).map((x) => x.name);
+          text(left.length ? `Bet placed. Waiting for ${left.join(", ")}…` : "Dealing…", 640, 610, 16, "#d7f5df");
+          if (hosting() && left.length) button("dealnow", "gold", 540, 632, 200, 56, "DEAL NOW", () => state.net.request({ type: "deal" }));
+        }
+        return;
+      }
+      if (busy()) return;
       window.BeaconCardArt.CHIP_VALUES.forEach((v, i) => {
         const x = 96 + i * 82, off = state.bet + v > s.bankroll;
         state.g.save();
@@ -508,125 +606,154 @@
         state.g.restore();
         hit("chip" + v, x, 588, 74, 74, () => addBet(v), off);
       });
-      if (bj.phase === "done" && state.bet === 0 && n) {
+      if (state.bet === 0 && s.lastBet) {
         pill(96, 665, 492, 26);
         text(`New bet: click a chip, or Space to repeat ${chipsText(s.lastBet)}`, 342, 678, 13, "#d7f5df");
       }
-      button("clear", "red", 620, 590, 120, 70, "CLEAR", () => { clearTable(); state.bet = 0; sfx("click"); }, { disabled: !state.bet && bj.phase !== "done" });
-      button("rebet", "blue", 750, 590, 120, 70, "REBET", () => { clearTable(); if (s.lastBet <= s.bankroll) { state.bet = s.lastBet; sfx("chip"); } else note("Not enough chips to repeat that bet."); }, { disabled: !s.lastBet });
-      button("deal", "gold", 880, 590, 170, 70, "DEAL", dealBlackjack, { disabled: !(state.bet || (bj.phase === "done" && s.lastBet && s.lastBet <= s.bankroll)), key: "SPACE" });
+      button("clear", "red", 620, 590, 120, 70, "CLEAR", () => { state.bet = 0; sfx("click"); }, { disabled: !state.bet });
+      button("rebet", "blue", 750, 590, 120, 70, "REBET", () => { if (s.lastBet <= s.bankroll) { state.bet = s.lastBet; sfx("chip"); } else note("Not enough chips to repeat that bet."); }, { disabled: !s.lastBet });
+      button("deal", "gold", 880, 590, 170, 70, others(t) ? "PLACE BET" : "DEAL", dealBlackjack, { disabled: !(state.bet || (s.lastBet && s.lastBet <= s.bankroll)), key: "SPACE" });
       if (s.bankroll < 1 && !state.bet) button("rebuy", "green", 1060, 590, 150, 70, "REBUY", rebuy);
-    } else if (!betting) {
-      const wait = bj.phase !== "player" || busy();
-      button("hit", "green", 340, 590, 140, 70, "HIT", () => bjAction("hit"), { disabled: wait, key: "H" });
-      button("stand", "red", 495, 590, 140, 70, "STAND", () => bjAction("stand"), { disabled: wait, key: "S / SPACE" });
-      button("double", "gold", 650, 590, 140, 70, "DOUBLE", () => bjAction("double"), { disabled: wait || !bj.canDouble(), key: "D" });
-      button("split", "blue", 805, 590, 140, 70, "SPLIT", () => bjAction("split"), { disabled: wait || !bj.canSplit(), key: "P" });
-    }
-  }
-
-  function updateBlackjack(t) {
-    const bj = state.bj;
-    if (busy()) return;
-    if (bj.phase === "dealer") {
-      if (t - state.stepAt < 380) return;
-      state.stepAt = t;
-      bj.dealerStep();
-      persist();
-    } else if (bj.phase === "done" && !state.announced) announceBlackjack();
+    } else if (b.myTurn) {
+      button("hit", "green", 340, 590, 140, 70, "HIT", () => bjAction("hit"), { disabled: !b.act, key: "H" });
+      button("stand", "red", 495, 590, 140, 70, "STAND", () => bjAction("stand"), { disabled: !b.act, key: "S / SPACE" });
+      button("double", "gold", 650, 590, 140, 70, "DOUBLE", () => bjAction("double"), { disabled: !b.canDouble, key: "D" });
+      button("split", "blue", 805, 590, 140, 70, "SPLIT", () => bjAction("split"), { disabled: !b.canSplit, key: "P" });
+    } else if (turnName) text(`${turnName} is playing…`, 640, 625, 17, "#d7f5df");
+    else if (!b.mine.hands.length) text("You're in from the next round.", 640, 625, 17, "#d7f5df");
   }
 
   // ---------------------------------------------------------------- Texas Hold'em
 
-  function newPokerTable(playerStack) {
-    const f = fighter(state.save.fighter);
-    const rivals = [f];
-    const pool = FIGHTERS.filter((x) => x.id !== f.id && x.id !== state.save.me && x.id !== "dealer");
-    while (rivals.length < state.save.seats - 1) rivals.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
-    // The chosen fighter sits across the table.
-    if (rivals.length === 3) [rivals[0], rivals[1]] = [rivals[1], rivals[0]];
-    const seats = [{ id: "you", name: "You", stack: playerStack }, ...rivals.map((r) => ({ id: r.id, name: r.name, stack: BUY_IN }))];
-    state.poker = { game: new R.Holdem(seats), allinSeen: new Set(), tokens: {}, won: false };
-    nextHand();
+  // The published table, turned so that I sit at the bottom.
+  function followPoker(table) {
+    const vg = table?.game;
+    if (!vg) { state.poker = null; return; }
+    const old = state.poker, n = vg.players.length;
+    const mine = mySeat(table);
+    const base = Math.max(0, mine);
+    const turned = (j) => (j < 0 ? j : (j - base + n) % n);
+    const order = vg.players.map((_, k) => (k + base) % n);
+    const secrets = state.net.secrets;
+    const players = order.map((j) => {
+      const seat = table.seats[j], me = j === mine;
+      return {
+        ...vg.players[j],
+        hole: vg.players[j].hole.map((c) => (c.r === undefined && secrets[c.id] ? { ...c, ...secrets[c.id] } : c)),
+        id: me ? "you" : seat.char, name: me ? "You" : seat.name, key: seat.user || "ai" + j, human: !!seat.user,
+      };
+    });
+    const result = vg.result && {
+      showdown: vg.result.showdown,
+      winners: vg.result.winners.map(turned),
+      won: order.map((j) => vg.result.won[j]),
+      hands: Object.fromEntries(Object.entries(vg.result.hands).map(([j, h]) => [turned(Number(j)), h])),
+    };
+    const game = Object.assign(Object.create(R.Holdem.prototype), vg, {
+      players, result, button: turned(vg.button), sbSeat: turned(vg.sbSeat), bbSeat: turned(vg.bbSeat), toAct: turned(vg.toAct),
+    });
+    const sameHand = old && old.game.handNo === game.handNo;
+    const pk = {
+      game, me: mine >= 0, won: mine >= 0 && table.won === mine,
+      tokens: old?.tokens || {},
+      allinSeen: sameHand ? old.allinSeen : new Set(),
+      summary: sameHand ? old.summary : "",
+      announced: sameHand ? old.announced : false,
+    };
+    if (!sameHand) {
+      resetTable();
+      sfx("chip");
+      state.raiseTo = game.currentBet + game.minRaise;
+      // Walking in on a finished hand: nothing to celebrate.
+      if (!old && game.street === "done") { pk.announced = true; pk.summary = summary(game); }
+    } else {
+      if (old.game.street !== game.street) state.raiseTo = game.currentBet + game.minRaise;
+      for (const p of players) {
+        const before = old.game.players.find((x) => x.key === p.key);
+        if (!before || before.status === p.status || !p.status) continue;
+        if (p.status !== "ALL-IN") sfx(p.status === "FOLD" ? "cardSlide" : p.status === "CHECK" ? "click" : "chip");
+        else if (!pk.allinSeen.has(p.key)) {
+          pk.allinSeen.add(p.key);
+          showCallout("allin", { dur: 1300, flash: true });
+          sfx("allin");
+        }
+      }
+    }
+    const turnKey = `${game.handNo}:${game.street}:${players[game.toAct]?.key}`;
+    if (state.turn?.key !== turnKey) state.turn = { key: turnKey, at: now(), total: others(table) && players[game.toAct]?.human ? 30000 : 2200 };
+    state.poker = pk;
   }
 
-  function nextHand() {
-    const pk = state.poker;
-    resetAnims();
-    state.callouts = []; state.coins = [];
-    state.think = null; state.dealAt = 0;
-    pk.allinSeen.clear();
-    if (!pk.game.startHand()) return;
-    state.announced = false;
-    state.raiseTo = pk.game.currentBet + pk.game.minRaise;
-    sfx("chip");
-    persist();
+  function summary(g) {
+    const res = g.result;
+    if (!res) return "";
+    const names = res.winners.map((i) => g.players[i].name).join(" & ");
+    const handName = res.showdown ? res.hands[res.winners[0]].name : "";
+    return res.showdown ? `${names} ${res.winners.length > 1 || names === "You" ? "win" : "wins"} with ${handName}` : `${names} ${names === "You" ? "take" : "takes"} the pot`;
   }
 
   // Where each seat's portrait and cards go, by table size.
   function seatLayout(n) {
-    const you = { px: 380, py: 438, cx: 548, cy: 424, w: 90, h: 141, bx: 640, by: 413, tx: 770, ty: 468 };
+    const you = { px: 380, py: 438, cx: 548, cy: 424, w: 90, h: 141, bx: 776, by: 408, tx: 770, ty: 468 };
     const top = { px: 470, py: 74, cx: 590, cy: 78, w: 68, h: 107, bx: 640, by: 224, tx: 750, ty: 126 };
     const left = { px: 84, py: 224, cx: 76, cy: 372, w: 68, h: 107, bx: 288, by: 342, tx: 215, ty: 238 };
     const right = { px: 1100, py: 224, cx: 1060, cy: 372, w: 68, h: 107, bx: 992, by: 342, tx: 1034, ty: 238 };
     return n === 2 ? [you, top] : [you, left, top, right];
   }
 
+  const myOptions = () => {
+    const pk = state.poker, g = pk?.game;
+    return pk?.me && g.toAct === 0 && !g.pending ? g.options() : null;
+  };
+
   function pokerAct(type, to) {
-    const g = state.poker.game;
-    if (busy() || g.toAct !== 0 || g.pending) return;
-    if (!g.act(type, to)) return;
-    afterMove(0);
+    const o = myOptions();
+    if (!o || busy() || state.net.pending()) return;
+    if ((type === "raise" && !o.canRaise) || (type === "allin" && !o.canAllIn)) return;
+    state.net.request({ type: "move", move: type, to });
   }
 
   function checkOrCall() {
-    const o = state.poker.game.toAct === 0 && state.poker.game.options();
+    const o = myOptions();
     if (o) pokerAct(o.canCheck ? "check" : "call");
   }
 
   function raiseNow() {
-    const g = state.poker.game;
-    const o = g.toAct === 0 && g.options();
+    const o = myOptions();
     if (!o || !o.canRaise) return;
     const to = clamp(Math.round(state.raiseTo), o.minTo, o.maxTo);
     pokerAct(to >= o.maxTo ? "allin" : "raise", to);
   }
 
-  function afterMove(seat) {
-    const pk = state.poker, g = pk.game;
-    const p = g.players[seat];
-    if (p.allin && !p.folded && !pk.allinSeen.has(seat)) {
-      pk.allinSeen.add(seat);
-      showCallout("allin", { dur: 1300, flash: true });
-      sfx("allin");
-    } else sfx(p.status === "FOLD" ? "cardSlide" : p.status === "CHECK" ? "click" : "chip");
-    state.think = null;
-    state.stepAt = now();
-    persist();
+  // What the button under a finished hand does.
+  function afterHand() {
+    const pk = state.poker;
+    if (!pk || busy() || state.net.pending()) return;
+    if (pk.me && pk.game.players[0].stack === 0) broke("poker") ? goBack() : sit();
+    else if (pk.won) state.net.request({ type: "challengers" });
+    else if (pk.me) state.net.request({ type: "next" });
   }
 
   function announcePoker() {
     const pk = state.poker, g = pk.game, res = g.result;
-    state.announced = true;
-    const names = res.winners.map((i) => g.players[i].name).join(" & ");
+    pk.announced = true;
+    pk.summary = summary(g);
     const handName = res.showdown ? res.hands[res.winners[0]].name : "";
-    const iWon = res.won[0] > g.players[0].total || res.winners.includes(0);
+    const iWon = pk.me && (res.won[0] > g.players[0].total || res.winners.includes(0));
     if (handName === "Royal Flush") { showCallout("royal", { coins: true, dur: 2600 }); sfx("win"); }
     else if (iWon) { showCallout("win", { coins: true }); sfx("win"); }
-    else if (g.players[0].stack === 0) { showCallout("bust", { burst: false }); sfx("bust"); }
-    else sfx(g.players[0].folded ? "click" : "lose");
-    pk.summary = res.showdown ? `${names} ${res.winners.length > 1 || names === "You" ? "win" : "wins"} with ${handName}` : `${names} ${names === "You" ? "take" : "takes"} the pot`;
-    const knocked = g.players.filter((p, i) => i > 0 && !p.out && p.stack === 0).length;
+    else if (pk.me && g.players[0].stack === 0) { showCallout("bust", { burst: false }); sfx("bust"); }
+    else sfx(!pk.me || g.players[0].folded ? "click" : "lose");
+    if (!pk.me) return;
+    // Beacons are for beating the fighters, not for passing chips between friends.
+    const knocked = g.players.filter((p, i) => i > 0 && !p.human && !p.out && p.stack === 0).length;
     if (knocked && res.winners.includes(0)) awardBeacons(8 * knocked, "opponent knocked out");
-    if (!pk.won && g.players[0].stack > 0 && g.players.slice(1).every((p) => p.stack === 0)) {
-      pk.won = true;
-      awardBeacons(40, "table won");
-    }
+    if (pk.won && g.players.slice(1).every((p) => !p.human)) awardBeacons(40, "table won");
     persist();
   }
 
   function drawSeat(i, at) {
-    const g = state.poker.game, p = g.players[i], art = state.art;
+    const pk = state.poker, g = pk.game, p = g.players[i], art = state.art;
     const res = g.street === "done" && !busy() ? g.result : null;
     const size = i === 0 ? 108 : 96;
     const gone = p.stack === 0 && (p.out || (g.street === "done" && !p.allin));
@@ -640,18 +767,18 @@
     if ((p.folded && g.street !== "done") || gone) state.g.globalAlpha = 0.45;
     portrait(p.id, at.px, at.py, size);
     state.g.restore();
-    if (i === 0) vipChip(at.px + size + 6, at.py + 8, 46);
+    if (i === 0 && pk.me) vipChip(at.px + size + 6, at.py + 8, 46);
     pill(at.px - 18, at.py + size - 4, size + 36, 28);
     text(`${p.name === "House Dealer" ? "Dealer" : p.name} ${chipsText(p.stack)}`, at.px + size / 2, at.py + size + 11, 12, "#ffe27a", "center", size + 20);
     fit(art.stacks[p.stack >= 1000 ? 1000 : p.stack >= 500 ? 500 : p.stack >= 100 ? 100 : 25], at.px - 34, at.py + size - 52, 28, 44);
 
     if (!p.out && p.hole.length) {
-      const seen = i === 0 || (g.result?.showdown && !p.folded && g.street === "done") || (!p.folded && allCommitted(g));
       const glow = winningIds(res);
+      const mine = i === 0 && pk.me;
       p.hole.forEach((c, k) => {
-        if (p.folded && i !== 0) return;
+        if (p.folded && !mine) return;
         const win = glow.has(c.id) && res.winners.includes(i);
-        card("h" + c.id, c, at.cx + k * (at.w + 8), at.cy, at.w, at.h, seen, { x: 600, y: 270 }, { dim: p.folded, glow: win, lift: win });
+        card("h" + c.id, c, at.cx + k * (at.w + 8), at.cy, at.w, at.h, c.r !== undefined, { x: 600, y: 270 }, { dim: p.folded, glow: win, lift: win });
       });
     }
     if (p.status && !gone) {
@@ -664,19 +791,14 @@
       chipPile(p.bet, at.bx - 34, at.by + 12, 24);
       text(chipsText(p.bet), at.bx + 22, at.by, 14, "#fff", "left");
     }
-    if (turn && i > 0 && state.think) {
-      const left = clamp((state.think.at - now()) / state.think.total, 0, 1);
+    if (turn && i > 0 && state.turn) {
+      const left = clamp(1 - (now() - state.turn.at) / state.turn.total, 0, 1);
       const tx = at.px - 6, ty = at.py - 12;
       if (i !== 2 || g.players.length === 2) fit(art.props.hourglass, at.px + size + 2, at.py + size - 34, 24, 34);
       nine(art.ui.timer, tx, ty, size + 12, 14, 50, 6);
       state.g.fillStyle = "#101226";
       state.g.fillRect(tx + 5 + (size + 2) * left, ty + 3, (size + 2) * (1 - left), 8);
     }
-  }
-
-  // Nobody can bet any more and the betting is closed: the hands go face up while the board runs out.
-  function allCommitted(g) {
-    return g.pending === "deal" && g.live().length > 1 && g.live().filter((p) => !p.allin).length < 2;
   }
 
   function winningIds(res) {
@@ -698,9 +820,11 @@
   }
 
   function drawPoker() {
-    const pk = state.poker, g = pk.game, art = state.art;
-    const layout = seatLayout(g.players.length);
+    const pk = state.poker, art = state.art;
     background();
+    if (!pk) { hud("HOLD'EM 5/10"); return text("Joining the table…", 640, 360, 22, "#ffe27a"); }
+    const g = pk.game;
+    const layout = seatLayout(g.players.length);
     hud(`HOLD'EM 5/10 · HAND ${g.handNo}`);
     fit(art.props.shoe, 372, 168, 76, 76);
 
@@ -727,19 +851,25 @@
       if (!res) return;
       banner(340, 386, 600, 30);
       text(pk.summary || "", 640, 402, 15, "#ffe27a", "center", 560);
-      if (g.players[0].stack === 0) {
+      if (!pk.me) text("You'll be dealt in at the next hand.", 640, 625, 17, "#d7f5df");
+      else if (g.players[0].stack === 0) {
         text("You are out of chips at this table.", 640, 600, 16, "#fff");
-        button("leave", "red", 520, 625, 240, 68, "BACK TO LOBBY", goBack, { key: "SPACE" });
+        if (broke("poker")) button("leave", "red", 520, 625, 240, 68, "BACK TO LOBBY", goBack, { key: "SPACE" });
+        else {
+          button("buyin", "green", 390, 625, 240, 68, "BUY BACK IN", afterHand, { key: "SPACE" });
+          button("leave", "red", 650, 625, 240, 68, "BACK TO LOBBY", goBack);
+        }
       } else if (pk.won) {
         fit(art.props.trophy, 870, 560, 90, 130);
         text("TABLE WON!", 640, 600, 24, "#ffe27a");
-        button("again", "green", 520, 625, 240, 68, "NEW CHALLENGERS", () => { const stack = g.players[0].stack; newPokerTable(stack); }, { key: "SPACE" });
-      } else button("next", "green", 520, 625, 240, 68, "NEXT HAND", nextHand, { key: "SPACE" });
+        button("again", "green", 520, 625, 240, 68, "NEW CHALLENGERS", afterHand, { key: "SPACE" });
+      } else button("next", "green", 520, 625, 240, 68, "NEXT HAND", afterHand, { key: "SPACE", disabled: state.net.pending() });
       return;
     }
+    if (!pk.me) return text("You'll be dealt in at the next hand.", 640, 640, 17, "#d7f5df");
 
-    const o = g.toAct === 0 && !g.pending ? g.options() : null;
-    const off = !o || busy();
+    const o = myOptions();
+    const off = !o || busy() || state.net.pending();
     button("fold", "red", 120, 622, 130, 70, "FOLD", () => pokerAct("fold"), { disabled: off, key: "F" });
     button("call", "green", 262, 622, 160, 70, !o || o.canCheck ? "CHECK" : `CALL ${chipsText(o.call)}`, checkOrCall, { disabled: off, key: "C / SPACE" });
     const canRaise = !off && o.canRaise;
@@ -763,32 +893,6 @@
 
     if (g.toAct > 0 && !g.pending) text(`${g.players[g.toAct].name} is thinking…`, 640, 592, 14, "#d7f5df");
     else if (o && !busy()) text("Your turn", 400, 595, 15, "#8dffa8");
-  }
-
-  function updatePoker(t) {
-    const g = state.poker.game;
-    if (busy()) { if (state.think) state.think.at = Math.max(state.think.at, state.busyUntil + 200); return; }
-    if (g.street === "done") { if (!state.announced) announcePoker(); return; }
-    if (g.pending) {
-      if (t - state.stepAt < (allCommitted(g) ? 900 : 450)) return;
-      state.stepAt = t;
-      g.advance();
-      if (g.street !== "done") state.raiseTo = g.currentBet + g.minRaise;
-      persist();
-      return;
-    }
-    if (g.toAct <= 0) return;
-    const style = R.STYLES[g.players[g.toAct].id] || R.STYLES.dealer;
-    if (!state.think || state.think.seat !== g.toAct) {
-      const total = style.think * (0.7 + Math.random() * 0.6);
-      state.think = { seat: g.toAct, at: t + total, total };
-      return;
-    }
-    if (t < state.think.at) return;
-    const seat = g.toAct;
-    const move = R.decide(g, style);
-    if (!g.act(move.type, move.to)) g.act(g.options().canCheck ? "check" : "fold");
-    afterMove(seat);
   }
 
   // ---------------------------------------------------------------- rules, effects, loop
@@ -883,10 +987,9 @@
     if (state.rules) drawRules();
     drawFocus();
     pollPad();
-    if (!state.rules) {
-      if (state.screen === "blackjack" && state.bj) updateBlackjack(t);
-      else if (state.screen === "poker" && state.poker) updatePoker(t);
-    }
+    if (state.rules || busy()) return;
+    if (state.screen === "blackjack" && state.bj?.phase === "done" && state.bjAnnounced !== state.bj.round) announceBlackjack();
+    else if (state.screen === "poker" && state.poker?.game.street === "done" && !state.poker.announced) announcePoker();
   }
 
   function loop() {
@@ -953,26 +1056,19 @@
 
   function keyAction(k) {
     if (state.rules) return k === "Escape" || k === "Space" ? () => { state.rules = false; } : null;
-    if (state.screen === "lobby") return k === "Space" ? () => { if (state.save.bankroll >= (state.save.mode === "poker" ? 10 : 1)) sit(); } : null;
+    if (state.screen === "lobby") return k === "Space" ? sit : null;
     if (state.screen === "blackjack") {
-      const phase = state.bj.phase;
-      if (k === "Space") return () => { if (phase === "player") bjAction("stand"); else if (phase !== "dealer" && !busy()) dealBlackjack(); };
+      if (!state.bj) return null;
+      if (k === "Space") return () => { if (bjState().myTurn) bjAction("stand"); else dealBlackjack(); };
       if (k === "KeyH") return () => bjAction("hit");
       if (k === "KeyS") return () => bjAction("stand");
       if (k === "KeyD") return () => bjAction("double");
       if (k === "KeyP") return () => bjAction("split");
       return null;
     }
+    if (!state.poker) return null;
     const g = state.poker.game;
-    if (k === "Space") {
-      return () => {
-        if (g.street !== "done") return checkOrCall();
-        if (busy()) return;
-        if (g.players[0].stack === 0) goBack();
-        else if (state.poker.won) newPokerTable(g.players[0].stack);
-        else nextHand();
-      };
-    }
+    if (k === "Space") return () => { if (g.street !== "done") checkOrCall(); else afterHand(); };
     if (k === "KeyF") return () => pokerAct("fold");
     if (k === "KeyC") return checkOrCall;
     if (k === "KeyR") return raiseNow;
@@ -993,7 +1089,7 @@
 
   function moveFocus(dx, dy) {
     const cur = state.hits.find((x) => x.id === state.focus);
-    if (!cur) { state.focus = (state.hits.find((h) => ["sit", "deal", "hit", "call", "next", "close"].includes(h.id)) || state.hits[0])?.id; return; }
+    if (!cur) { state.focus = (state.hits.find((h) => ["sit", "deal", "hit", "call", "next", "buyin", "close"].includes(h.id)) || state.hits[0])?.id; return; }
     let best = null, score = Infinity;
     for (const h of state.hits) {
       const ex = h.x + h.w / 2 - cur.x - cur.w / 2, ey = h.y + h.h / 2 - cur.y - cur.h / 2;
@@ -1013,7 +1109,7 @@
       up: b(12) || gp.axes[1] < -0.6, down: b(13) || gp.axes[1] > 0.6, a: b(0), b: b(1),
     };
     const pressed = (k) => cur[k] && !state.padPrev[k];
-    if (state.focus === "slider" && (pressed("left") || pressed("right"))) state.raiseTo += (cur.right ? 1 : -1) * state.poker.game.bb;
+    if (state.focus === "slider" && (pressed("left") || pressed("right"))) state.raiseTo += (cur.right ? 1 : -1) * (state.poker?.game.bb || 10);
     else if (pressed("left")) moveFocus(-1, 0);
     else if (pressed("right")) moveFocus(1, 0);
     else if (pressed("up")) moveFocus(0, -1);
@@ -1025,19 +1121,26 @@
 
   // ---------------------------------------------------------------- Beacon
 
+  function ensureSession() {
+    if (!state.save) state.save = loadSave();
+    if (!state.net) state.net = new window.BeaconCardNet.Session({ save: () => state.save, persist, note, view: onTable });
+    return state.net;
+  }
+
   function mount(box, ctx) {
     unmount();
     state.mounted = true;
     state.box = box;
     state.ctx = ctx;
-    if (!state.save) state.save = loadSave();
+    ensureSession();
     refreshLook();
     box.innerHTML = `
       <div class="app-bar">
-        <b>🃏 Beacon Cards</b> <small class="muted">your own table, against the Beacon fighters</small>
+        <b>🃏 Beacon Cards</b> <small class="muted">hosted by ${ctx.esc(ctx.profileOf?.(ctx.host)?.name || ctx.host)}</small>
         <span class="grow"></span>
         <button type="button" class="ghost" id="app-hide-ctrls">Hide controls</button>
-        <button type="button" class="danger" id="cards-stop">Close</button>
+        ${ctx.isHost ? `<button type="button" class="ghost" id="cards-leave" title="Someone else at the table takes over">Leave</button><button type="button" class="danger" id="cards-stop">End table</button>`
+          : `<button type="button" class="ghost" id="app-hide">Hide</button><button type="button" class="ghost" data-leave-app="1">Leave</button>`}
       </div>
       <div class="cards-stage-wrap">
         <canvas id="cards-canvas" width="${W * SCALE}" height="${H * SCALE}" aria-label="Beacon Cards table"></canvas>
@@ -1045,7 +1148,10 @@
     const canvas = box.querySelector("#cards-canvas");
     state.canvas = canvas;
     state.g = canvas.getContext("2d");
-    box.querySelector("#cards-stop").onclick = () => ctx.onStop?.();
+    const on = (id, fn) => { const el = box.querySelector(id); if (el) el.onclick = fn; };
+    on("#cards-stop", () => ctx.onStop?.());
+    on("#cards-leave", () => ctx.onLeave?.());
+    on("#app-hide", () => ctx.onHide?.());
     box.querySelector("#app-hide-ctrls").onclick = (e) => { e.currentTarget.blur(); ctx.onHideControls?.(); };
     canvas.addEventListener("pointerdown", onPointerDown);
     canvas.addEventListener("pointermove", onPointerMove);
@@ -1057,6 +1163,7 @@
         .then((art) => { state.art = art; })
         .catch((e) => { state.error = e.message; });
     }
+    state.net.attach(ctx);
     state.raf = requestAnimationFrame(loop);
   }
 
@@ -1070,11 +1177,30 @@
     persist();
   }
 
-  // Closing the app or leaving the call: the table is kept, so reopening carries on where you were.
+  // Leaving the game or the call: my chips come back to the bankroll.
   function reset() {
     if (state.mounted) window.BeaconCosmetics.closeShop();
     unmount();
+    if (!state.net) return;
+    state.net.close();
+    state.net = null;
+    state.screen = "lobby";
+    state.poker = state.bj = null;
+    state.bjRound = -1;
+    state.bet = 0;
+    resetTable();
+    persist();
   }
 
-  window.BeaconCards = { mount, unmount, reset, _state: state };
+  function handleMessage(d, ctx) {
+    state.ctx = ctx;
+    ensureSession().handle(d, ctx);
+  }
+
+  const removeUser = (u) => state.net?.removeUser(u);
+  const forfeit = () => state.net?.forfeit();
+  const seated = () => state.net?.seated() || [];
+  const pruneAbsent = (present) => state.net?.prune(present);
+
+  window.BeaconCards = { mount, unmount, reset, handleMessage, removeUser, pruneAbsent, forfeit, seated, _state: state };
 })();
