@@ -600,7 +600,7 @@
     const myP = state.players.find((p) => p.id === me);
     if (!myP) return;
     const won = state.winner && state.winner.id === me;
-    const earned = (won ? 15 : 3) + (myP.kos || 0) * 4;
+    const earned = (won ? 40 : 8) + (myP.kos || 0) * 8;
     state.save.beacons += earned;
     if (won) state.save.wins += 1;
     state.save.kos += (myP.kos || 0);

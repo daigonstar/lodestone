@@ -662,7 +662,8 @@
           for (const e of state.enemies) {
             if (e.dead || p.atkHitSet.has(e.eid)) continue;
             const dx = (e.x - p.x) * p.face;
-            if (dx >= -20 && dx <= reach && Math.abs(e.z - p.z) <= zBand) {
+            const bodyW = 16 * (e.scale || 1);   // bigger enemies (bosses) are easier to reach
+            if (dx >= -20 - bodyW && dx <= reach + bodyW && Math.abs(e.z - p.z) <= zBand + 6 * (e.scale || 1)) {
               p.atkHitSet.add(e.eid);
               hurtEnemy(e, dmg, p.face * (isHeavy ? 240 : 120), p, isHeavy);
             }
@@ -894,7 +895,7 @@
       state.waveIdx++;
       if (state.waveIdx >= st.waves.length) {
         // Stage Cleared!
-        const bonus = (state.stageIdx + 1) * 35;
+        const bonus = (state.stageIdx + 1) * 10;
         state.beaconsEarned += bonus;
         if (state.stageIdx + 1 < STAGES.length) {
           state.phase = "stage_clear";
@@ -923,7 +924,7 @@
   function awardBeacons(won) {
     if (state.awarded) return;
     state.awarded = true;
-    const total = state.beaconsEarned + Math.floor(state.score / 250) + (won ? 120 : 15);
+    const total = state.beaconsEarned + Math.floor(state.score / 1500) + (won ? 40 : 5);
     state.beaconsEarned = total;
     state.save.beacons += total;
     if (state.score > state.save.bestScore) state.save.bestScore = state.score;

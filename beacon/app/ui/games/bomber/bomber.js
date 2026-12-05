@@ -1045,7 +1045,7 @@
     if (!myP) return;
     const won = state.winner && state.winner.id === me;
     const diffMult = state.botDiff === "insane" ? 1.5 : state.botDiff === "hard" ? 1.25 : 1.0;
-    const earned = Math.round(((won ? 10 : 2) + (myP.kos || 0) * 3) * (won ? diffMult : 1));
+    const earned = Math.round(((won ? 40 : 8) + (myP.kos || 0) * 8) * (won ? diffMult : 1));
     state.save.beacons += earned;
     if (won) state.save.wins += 1;
     state.save.kos += (myP.kos || 0);
