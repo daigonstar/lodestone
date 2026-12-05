@@ -2,7 +2,7 @@
 #   Lodestone_<v>_amd64.AppImage, Lodestone_<v>_amd64.deb, lodestone-<v>-x86_64.tar.gz,
 #   lodestone-<v>.flatpak, and Lodestone_<v>_x64-setup.exe.
 # Runs when:
-#   - Pushed to `test` (not on branch creation): builds a Nightly release (<next-patch>-nightly.YYYYMMDD.RUN),
+#   - Run manually (workflow_dispatch) on the `test` branch with no tag: builds a Nightly release (<next-patch>-nightly.YYYYMMDD.RUN),
 #     publishes it as a non-draft pre-release, pushes Flatpak to the `nightly` OSTree branch, and prunes
 #     old nightlies beyond the latest 5.
 #   - A Lodestone tag is pushed (`X.Y.Z-rc.N` -> pre-release + `beta` Flatpak branch; `X.Y.Z` -> stable).
@@ -12,22 +12,20 @@ name: Release builds
 
 on:
   push:
-    branches: ['test']
     # Plug-in releases have their own workflows (kiln-release.yml, beacon-release.yml);
     # this one builds Lodestone itself, so it skips their tags.
     tags: ['*', '!kiln-v*', '!beacon-v*', '!beacon-server-v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag to build (its GitHub release must exist)
-        required: true
+        description: Tag to build. Leave empty to publish a Nightly from the `test` branch (run the workflow on `test`)
+        required: false
 
 permissions:
   contents: write
 
 jobs:
   prepare:
-    if: github.event_name != 'push' || github.ref != 'refs/heads/test' || github.event.created != true
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
@@ -42,22 +40,14 @@ jobs:
         with:
           ref: ${{ github.event.inputs.tag || github.sha }}
 
-      - name: Check whether this push changes the files this release is built from
+      - name: Decide whether to build
         id: changed
-        run: |
-          build=true
-          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/test" ]; then
-            before="${{ github.event.before }}"
-            if git fetch -q --no-tags --depth=1 origin "$before" 2>/dev/null; then
-              if ! git diff --name-only "$before" "${{ github.sha }}" | grep -qE '^(lodestone/|\.github/workflows/release\.yml$)'; then build=false; fi
-            fi
-          fi
-          echo "build=$build" >> "$GITHUB_OUTPUT"
+        run: echo "build=true" >> "$GITHUB_OUTPUT"
 
       - name: Compute release metadata
         id: meta
         run: |
-          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/test" ]; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -z "${{ github.event.inputs.tag }}" ] && [ "${{ github.ref }}" = "refs/heads/test" ]; then
             next_patch=$(python3 -c '
           import json
           v = json.load(open("lodestone/src-tauri/tauri.conf.json"))["version"].split("-", 1)[0]
@@ -72,6 +62,7 @@ jobs:
             flatpak_branch=nightly
           else
             tag="${{ github.event.inputs.tag || github.ref_name }}"
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -z "${{ github.event.inputs.tag }}" ]; then echo "Run this workflow on the test branch to publish a Nightly, or give a tag." >&2; exit 1; fi
             ver="${tag#v}"
             ref="$tag"
             if [[ "$tag" == *-nightly.* ]] || [[ "$tag" == *-nightly ]]; then
