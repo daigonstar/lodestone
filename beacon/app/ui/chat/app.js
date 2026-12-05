@@ -4907,7 +4907,7 @@ function renderStage() {
       <button type="button" class="stream-full" data-fullscreen title="Full screen (Esc to leave)">${ic("expand")}</button>
       <figcaption><span class="live">LIVE</span> <b>${mine ? "Your screen" : p ? who(p) : "Someone"}</b>${mine ? '<small class="muted">preview: what others see, smaller</small>' : ""}<span class="grow"></span>
         ${mine ? "" : `<label class="svol" title="Stream volume"><span>${ic("volume")}</span><input type="range" min="0" max="200" step="5" value="${voice.audio?.settings?.stream_volume ?? 100}" data-svol><span>${voice.audio?.settings?.stream_volume ?? 100}%</span></label>`}
-        <button type="button" class="ghost" data-stage="focus" title="Fill the Beacon window (double-click the picture for full screen)">${ic("expand")}</button>
+        <button type="button" class="ghost" data-stage="focus" title="Fill the Beacon window (double-click the picture to minimize it to the call card)">${ic("expand")}</button>
         ${mine ? '<button type="button" class="ghost" data-call="share" title="Stop sharing">Stop sharing</button>' : `<button type="button" class="ghost" data-watch="${slot}" title="Stop watching">${ic("close")}</button>`}</figcaption></figure>`;
     }).join("")}</div>` : "";
   }
@@ -4937,12 +4937,14 @@ function renderStage() {
     watchShare(slot, false).finally(() => ending.delete(slot));
   }
 }
-document.addEventListener("click", (e) => {
-  if (!e.target.closest('[data-stage="close"]')) return;
-  // Back to the chat: a stream you're watching keeps playing in the small card (expand brings it back).
+// Back to the chat: a stream you're watching keeps playing in the small card (expand brings it back).
+function minimizeStage() {
   voice.view = false;
   voice.pipStream = !!voice.call?.watching?.length;
   renderStage();
+}
+document.addEventListener("click", (e) => {
+  if (e.target.closest('[data-stage="close"]')) minimizeStage();
 });
 document.addEventListener("click", (e) => {
   const full = e.target.closest("[data-fullscreen]");
@@ -4959,8 +4961,9 @@ document.addEventListener("dblclick", (e) => {
   if (dmRow) { const { sp } = current(); if (sp) openDmPopout(sp, dmRow.dataset.dmUser); return; }
   const img = e.target.closest("#stage img");
   if (!img) return;
+  // Full screen has its own button; a double-click leaves full screen, or minimizes the stream to the call card.
   if (document.fullscreenElement) document.exitFullscreen?.();
-  else img.requestFullscreen?.().catch(() => $("#stage").classList.add("focus"));
+  else if (!$("#stage").classList.contains("pip")) minimizeStage();
 });
 
 loadPrefs().then(loadState);
