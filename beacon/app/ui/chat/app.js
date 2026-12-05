@@ -467,14 +467,16 @@ document.addEventListener("contextmenu", (e) => {
   const sender = target.dataset.sender || "";
   const canEdit = sender === sp.me || hasPerm(sp, "edit_any_message");
   const canDelete = sender === sp.me || hasPerm(sp, "delete_any_message");
-  if (!seq || (!canEdit && !canDelete)) return;
-  e.preventDefault();
   const isPost = !!(target.dataset.postCard || target.dataset.post);
+  const canReply = !!seq && ch.kind !== "forum" && ch.kind !== "media" && ch.ready && !(ch.post_rule === "admins" && !hasPerm(sp, "post_announcements")) && !target.dataset.reply && !isPost;
+  if (!seq || (!canEdit && !canDelete && !canReply)) return;
+  e.preventDefault();
   const delLabel = isPost ? "Delete post…" : target.dataset.reply ? "Delete comment…" : "Delete message…";
   const editLabel = isPost ? "Edit post…" : target.dataset.reply ? "Edit comment…" : "Edit message…";
-  const items = `${canEdit ? `<button type="button" data-msg-act="edit">${editLabel}</button>` : ""}${canDelete ? `<button type="button" class="danger-text" data-msg-act="delete">${delLabel}</button>` : ""}`;
+  const items = `${canReply ? '<button type="button" data-msg-act="reply">Reply</button>' : ""}${canEdit ? `<button type="button" data-msg-act="edit">${editLabel}</button>` : ""}${canDelete ? `<button type="button" class="danger-text" data-msg-act="delete">${delLabel}</button>` : ""}`;
   showCtxMenu(e, items, async (btn) => {
     const act = btn.dataset.msgAct;
+    if (act === "reply") { startReply(target); return; }
     if (act === "edit") {
       const cur = target.dataset.body ?? "";
       ask("Edit message", `<label>Message<textarea name="text" rows="5" maxlength="8000" required>${esc(cur)}</textarea></label>`, "Save", async (f) => {
@@ -498,6 +500,53 @@ document.addEventListener("contextmenu", (e) => {
     }
   });
 });
+
+document.addEventListener("click", (e) => {
+  const q = e.target.closest("[data-jump]");
+  if (!q) return;
+  const target = $(`#msgs .msg[data-seq="${CSS.escape(q.dataset.jump)}"]`);
+  if (!target) return toast("That message isn't loaded on this device", true);
+  target.scrollIntoView({ block: "center", behavior: "smooth" });
+  target.classList.remove("flash");
+  void target.offsetWidth;
+  target.classList.add("flash");
+});
+
+// ---------- replying to a message ----------
+// The reply reference (the original's sequence number) travels inside the encrypted message, so the server
+// never sees which message it answers. The quote is built here from the original, which this device has.
+function startReply(row) {
+  state.replyTo = { server: state.sel.server, channel: state.sel.channel, seq: Number(row.dataset.seq), sender: row.dataset.sender || "", body: row.dataset.body || "" };
+  showReplyBar();
+  $("#text")?.focus();
+}
+function showReplyBar() {
+  const old = $("#reply-bar");
+  const rt = state.replyTo;
+  if (!rt || rt.server !== state.sel.server || rt.channel !== state.sel.channel) { old?.remove(); return; }
+  const row = $(".compose-row");
+  if (!row) return;
+  const bar = old || document.createElement("div");
+  bar.id = "reply-bar";
+  bar.className = "reply-bar";
+  bar.innerHTML = "";
+  const txt = document.createElement("span");
+  const who = document.createElement("strong");
+  who.textContent = profileOf(rt.sender).name || rt.sender;
+  txt.append("Replying to ", who, ": ", quoteText(rt.body));
+  const x = document.createElement("button");
+  x.type = "button";
+  x.className = "reply-cancel";
+  x.title = "Cancel reply";
+  x.textContent = "×";
+  x.onclick = () => { state.replyTo = null; bar.remove(); };
+  bar.append(txt, x);
+  if (!old) row.before(bar);
+}
+function quoteText(body) {
+  const t = String(body || "").replace(/\s+/g, " ").trim();
+  return t.length > 100 ? t.slice(0, 100) + "…" : t || "(attachment)";
+}
 
 // ---------- identity: first run ----------
 // Before anything else the person makes (or brings back) their identity: a key that lives on this PC, the same
@@ -641,6 +690,7 @@ function render() {
       if (f) { e.preventDefault(); setPending(f); }
     });
     showPending();
+    showReplyBar();
     t.focus();
     mentionPicker(t);
     t.addEventListener("keydown", async (e) => {
@@ -658,7 +708,10 @@ function render() {
           await api("/api/upload", { server: state.sel.server, channel: state.sel.channel, name: f.name || "pasted image", data, caption: text });
           setPending(null);
         } else {
-          await api("/api/send", { server: state.sel.server, channel: state.sel.channel, text });
+          const rt = state.replyTo && state.replyTo.server === state.sel.server && state.replyTo.channel === state.sel.channel ? state.replyTo.seq : undefined;
+          await api("/api/send", { server: state.sel.server, channel: state.sel.channel, text, reply_to: rt });
+          state.replyTo = null;
+          $("#reply-bar")?.remove();
         }
         t.value = "";
       } catch (err) { toast(err.message, true); }
@@ -853,7 +906,21 @@ async function loadMessages() {
       add.title = "Add a reaction";
       add.textContent = "+";
       add.dataset.reactAdd = m.seq;
-      row.append(time, who, body, add);
+      row.append(time, who);
+      if (m.reply_to) {
+        const orig = r.messages.find((x) => x.seq === m.reply_to);
+        const q = document.createElement("button");
+        q.type = "button";
+        q.className = "quote" + (orig ? "" : " gone");
+        q.dataset.jump = m.reply_to;
+        if (orig) {
+          const qs = document.createElement("strong");
+          qs.textContent = profileOf(orig.sender).name || orig.sender;
+          q.append("↩ ", qs, " ", quoteText(orig.body));
+        } else q.textContent = "↩ Original message not available";
+        row.append(q);
+      }
+      row.append(body, add);
       if (m.attachment) row.append(attachmentEl(m));
       const list = reacts.get(m.seq);
       if (list) {
@@ -885,7 +952,7 @@ async function loadMessages() {
     const existing = new Map([...box.querySelectorAll(":scope > .msg")].map((x) => [x.dataset.seq, x]));
     let prev = null, added = 0;
     for (const m of shown) {
-      const key = JSON.stringify([m.body, m.edited_at || 0, reacts.get(m.seq) || []]);
+      const key = JSON.stringify([m.body, m.edited_at || 0, m.reply_to || 0, reacts.get(m.seq) || []]);
       let row = existing.get(String(m.seq));
       if (!row) added++;
       if (!row || row.dataset.key !== key) {

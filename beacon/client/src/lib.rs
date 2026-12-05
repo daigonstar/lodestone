@@ -115,6 +115,9 @@ struct Payload {
     /// A forum post's title (a post has a title and no `thread`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     title: Option<String>,
+    /// A reply to a message in a normal channel: that message's sequence number (inside the encrypted payload).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reply_to: Option<i64>,
     /// Spotify now-playing metadata `{ title, artist, track_id }`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     spotify: Option<Value>,
@@ -618,6 +621,14 @@ impl Client {
         self.send_payload(channel, Payload { t: "text".into(), body: body.to_string(), title: Some(title), ..Default::default() }).await
     }
 
+    /// A reply to a message in a text channel (`reply_to` is that message's sequence number).
+    pub async fn send_text_reply(&self, channel: &str, reply_to: i64, text: &str) -> Result<Message> {
+        if reply_to <= 0 {
+            return Err(Error::Local("Reply to a message".into()));
+        }
+        self.send_payload(channel, Payload { t: "text".into(), body: text.to_string(), reply_to: Some(reply_to), ..Default::default() }).await
+    }
+
     /// A reply to a forum post (`thread` is the post's sequence number).
     pub async fn send_reply(&self, channel: &str, thread: i64, text: &str) -> Result<Message> {
         if thread <= 0 {
@@ -640,7 +651,7 @@ impl Client {
         self.persist()?;
         let epoch = group.epoch().as_u64();
         let seq = self.server.send(channel, "application", epoch, &out.tls_serialize_detached().map_err(local)?).await?.ok_or_else(|| Error::Local("The server refused the message".into()))?;
-        let m = Message { channel: channel.into(), seq, sender: self.username().unwrap_or_default(), sender_device: self.device.clone(), body: p.body, sent_at: now(), attachment: None, thread: p.thread, title: p.title, edited_at: None };
+        let m = Message { channel: channel.into(), seq, sender: self.username().unwrap_or_default(), sender_device: self.device.clone(), body: p.body, sent_at: now(), attachment: None, thread: p.thread, title: p.title, edited_at: None, reply_to: p.reply_to };
         // The read position isn't moved here: catching up skips our own messages, and moving it could
         // jump over someone else's message that arrived just before ours.
         if store_msg {
@@ -676,7 +687,7 @@ impl Client {
         let out = group.create_message(&self.provider, &self.signer, &payload).map_err(local)?;
         self.persist()?;
         let seq = self.server.send(channel, "application", group.epoch().as_u64(), &out.tls_serialize_detached().map_err(local)?).await?.ok_or_else(|| Error::Local("The server refused the message".into()))?;
-        let m = Message { channel: channel.into(), seq, sender: self.username().unwrap_or_default(), sender_device: self.device.clone(), body: caption.into(), sent_at: now(), attachment: Some(file), thread: None, title: None, edited_at: None };
+        let m = Message { channel: channel.into(), seq, sender: self.username().unwrap_or_default(), sender_device: self.device.clone(), body: caption.into(), sent_at: now(), attachment: Some(file), thread: None, title: None, edited_at: None, reply_to: None };
         // The read position isn't moved here: catching up skips our own messages, and moving it could
         // jump over someone else's message that arrived just before ours.
         self.store.add_message(&m)?;
@@ -1302,6 +1313,7 @@ impl Client {
                         thread: p.thread.filter(|t| *t > 0),
                         title: if p.thread.is_none() { p.title.as_deref().and_then(clean_title) } else { None },
                         edited_at: None,
+                        reply_to: if p.thread.is_none() && p.title.is_none() { p.reply_to.filter(|t| *t > 0) } else { None },
                     }),
                     Some(p) if p.t == "profile" => {
                                         // Only a verified sender's own profile is kept (names marked ⚠ don't count).

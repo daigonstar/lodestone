@@ -45,9 +45,12 @@ async fn encrypted_chat_end_to_end() {
     let got = bob.sync().await.unwrap();
     assert_eq!(got.len(), 1);
     assert_eq!((got[0].sender.as_str(), got[0].body.as_str()), ("alice", "hello bob"));
-    bob.send_text(&general, "hi alice").await.unwrap();
+    let sent = bob.send_text_reply(&general, got[0].seq, "hi alice").await.unwrap();
+    assert_eq!(sent.reply_to, Some(got[0].seq));
     alice.sync().await.unwrap();
     assert_eq!(bodies(&alice, &general), vec!["alice: hello bob", "bob: hi alice"]);
+    // The reply reference arrives inside the encrypted message and is kept.
+    assert_eq!(alice.messages(&general, 10).unwrap()[1].reply_to, Some(got[0].seq));
 
     // Reactions travel encrypted too, and only you can take back your own.
     let hello_seq = bob.messages(&general, 10).unwrap()[0].seq;

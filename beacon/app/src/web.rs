@@ -663,6 +663,9 @@ struct SendReq {
     /// A new forum post's title.
     #[serde(default)]
     title: Option<String>,
+    /// A reply to a message in a normal channel: that message's sequence number.
+    #[serde(default)]
+    reply_to: Option<i64>,
 }
 
 async fn send(State(app): State<Shared>, Json(r): Json<SendReq>) -> R {
@@ -675,7 +678,10 @@ async fn send(State(app): State<Shared>, Json(r): Json<SendReq>) -> R {
     let m = match (&r.title, r.thread) {
         (Some(title), None) => c.send_post(&r.channel, title, text).await?,
         (None, Some(thread)) => c.send_reply(&r.channel, thread, text).await?,
-        (None, None) => c.send_text(&r.channel, text).await?,
+        (None, None) => match r.reply_to {
+            Some(rt) => c.send_text_reply(&r.channel, rt, text).await?,
+            None => c.send_text(&r.channel, text).await?,
+        },
         _ => return Err(Fail("A message is a post (with a title) or a reply, not both".into())),
     };
     let _ = app.events.send(json!({ "type": "messages", "server": r.server, "channels": [r.channel] }).to_string());

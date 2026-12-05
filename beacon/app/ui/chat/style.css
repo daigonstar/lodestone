@@ -1052,3 +1052,13 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 /* Minimized with a stream open: the stream plays in the floating card. */
 .stage.pip.pip-stream .stage-grid-wrap { display: flex; width: 100%; height: 100%; }
 .stage.pip.pip-stream .stage-grid-wrap img { width: 100%; height: 100%; object-fit: contain; background: #000; }
+
+/* replying to a message */
+.reply-bar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; margin-bottom: 6px; background: var(--bg-2); border-left: 3px solid var(--accent, #7aa2ff); border-radius: 8px; font-size: 13px; color: var(--muted, #9aa); }
+.reply-bar > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reply-cancel { background: none; border: 0; color: inherit; font-size: 18px; cursor: pointer; }
+.msg .quote { display: block; max-width: 100%; margin: 0 0 2px; padding: 2px 8px; background: none; border: 0; border-left: 2px solid var(--line); color: var(--muted, #9aa); font-size: 12px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.msg .quote:hover { color: inherit; }
+.msg .quote.gone { font-style: italic; cursor: default; }
+.msg.flash { animation: msgflash 1.6s ease-out; }
+@keyframes msgflash { from { background: #7aa2ff40; } to { background: transparent; } }
