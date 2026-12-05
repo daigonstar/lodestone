@@ -577,7 +577,7 @@ function renderGate(el) {
 function render() {
   if (syncGate()) return;
   const all = communities();
-  $("#communities").innerHTML = `<span class="logo">${ic("beacon")} Beacon</span><button class="srv home ${state.home || !all.length ? "on" : ""}" id="home-btn" title="Home: join or create communities">${ic("home")}</button><div class="srv-sep"></div>` + all.map((s) => `<button class="srv ${!state.home && s.server === state.sel.server && s.id === state.sel.community ? "on" : ""}" data-community="${esc(s.id)}" data-server="${esc(s.server)}" title="${esc(s.name)}"><span class="srv-ic">${iconHTML(s)}</span><span class="srv-name">${esc(s.name)}</span></button>`).join("")
+  $("#communities-list").innerHTML = `<span class="logo">${ic("beacon")} Beacon</span><button class="srv home ${state.home || !all.length ? "on" : ""}" id="home-btn" title="Home: join or create communities">${ic("home")}</button><div class="srv-sep"></div>` + all.map((s) => `<button class="srv ${!state.home && s.server === state.sel.server && s.id === state.sel.community ? "on" : ""}" data-community="${esc(s.id)}" data-server="${esc(s.server)}" title="${esc(s.name)}"><span class="srv-ic">${iconHTML(s)}</span><span class="srv-name">${esc(s.name)}</span></button>`).join("")
     + `<button class="srv add" id="add-community" title="Join or create a community">${ic("plus")}</button>`;
   const { sp, ch } = current();
   if (!sp || state.home) return renderHome();
@@ -586,7 +586,6 @@ function render() {
   $("#channels").innerHTML = `<h2><span>${esc(sp.name)}</span><button class="gear" data-act="settings" title="Community settings">${ic("settings")}</button></h2><div class="server" title="${esc(sp.server)}">${esc(sp.me)} · ${esc(sp.server.replace(/^https?:\/\//, ""))}</div>
     <div class="chlist" data-ctx-list>${channelListHTML(sp)}</div>
     <div class="side-actions"><button data-act="invite">Invite people</button>${admin ? '<button class="ghost" data-act="channel">New channel</button>' : ""}</div>
-    <div id="callbar"></div>
     ${meBar()}`;
   renderVoice();
   renderMembers(sp);
@@ -668,7 +667,7 @@ function renderHome() {
   const idName = state.identity?.username || "";
   $("#channels").innerHTML = `<h2><span>Home</span></h2><div class="server">Lodestone Beacon</div>
     <div class="chlist">${all.length ? '<h4 class="chhead">Your communities</h4>' : ""}${all.map((s) => `<button class="ch" data-community="${esc(s.id)}" data-server="${esc(s.server)}">${esc(s.name)}</button>`).join("")}</div>
-    <div id="callbar"></div>${servers.length ? meBar() : ""}`;
+    ${servers.length ? meBar() : ""}`;
   renderVoice();
   $("#chat").dataset.key = "";
   if (state.wizard) return renderWizard();
@@ -4258,25 +4257,6 @@ function initStageControls(stage) {
   const restoreBtn = stage.querySelector("#stage-restore-ctrls");
   if (restoreBtn) restoreBtn.onclick = () => { callApp.hideControls = false; renderStage(); };
 
-  let ctrlIdleTimer = null;
-  const wakeControls = () => {
-    if (!stage.classList.contains("app-active") || stage.classList.contains("pip")) return;
-    stage.classList.add("controls-awake");
-    clearTimeout(ctrlIdleTimer);
-    ctrlIdleTimer = setTimeout(() => {
-      const ctrls = stage.querySelector(".stage-controls");
-      if (ctrls && ctrls.matches(":hover")) return;
-      stage.classList.remove("controls-awake");
-    }, 2600);
-  };
-  stage.addEventListener("pointermove", wakeControls);
-  stage.addEventListener("pointerdown", wakeControls);
-  stage.addEventListener("focusin", wakeControls);
-  stage.addEventListener("pointerleave", () => {
-    clearTimeout(ctrlIdleTimer);
-    stage.classList.remove("controls-awake");
-  });
-
   const expandBtn = stage.querySelector("#pip-expand");
   if (expandBtn) expandBtn.onclick = (e) => {
     e.stopPropagation();
@@ -4497,7 +4477,6 @@ function renderStage() {
       <div class="stage-grid-wrap hidden"></div>
       <div class="stage-people"></div>
       <div class="rehearsal-stats hidden" id="rehearsal-stats"></div>
-      <div class="stage-controls"></div>
       <button type="button" class="stage-restore-ctrls hidden" id="stage-restore-ctrls" title="Show controls">Show controls</button>
       <div class="pip-overlay" id="pip-overlay">
         <button type="button" class="pip-expand" id="pip-expand" title="Back to call">${ic("expand")}</button>
@@ -4529,7 +4508,7 @@ function renderStage() {
   const who = (p) => esc(profileOf(p.username).name || p.username);
 
   if (isPip) {
-    stage.classList.remove("focus", "hide-controls", "app-active", "controls-awake");
+    stage.classList.remove("focus", "hide-controls", "app-active");
     stage.classList.add("pip");
     stage.classList.toggle("pip-users", !appActive);
     if (!appActive) renderStagePeople(stage, call, cams, screens, appActive, who);
@@ -4540,7 +4519,6 @@ function renderStage() {
   stage.classList.remove("pip", "pip-active", "pip-users");
   clearPipStyle(stage);
   stage.classList.toggle("app-active", appActive);
-  if (!appActive) stage.classList.remove("controls-awake");
   const hideCtrls = !!(appActive && callApp.hideControls && callApp.kind !== "jellyfin");
   stage.classList.toggle("hide-controls", hideCtrls);
   stage.querySelector("#stage-restore-ctrls")?.classList.toggle("hidden", !hideCtrls);
@@ -4572,15 +4550,6 @@ function renderStage() {
   renderStagePeople(stage, call, cams, screens, appActive, who);
   updateRehearsalStats(stage, call);
   updateShareBanner();
-  // The call's controls, under the tiles (same buttons as the sidebar's call bar).
-  setHTML(stage.querySelector(".stage-controls"), `
-    <button type="button" data-call="mute" class="${call.muted ? "active" : ""}" title="${call.muted ? "Unmute" : "Mute"}">${ic(call.muted ? "mic-off" : "mic")}<small>${call.muted ? "Unmute" : "Mute"}</small></button>
-    <button type="button" data-call="deafen" class="${call.deafened ? "active" : ""}" title="${call.deafened ? "Undeafen" : "Deafen"}">${ic(call.deafened ? "headphones-off" : "headphones")}<small>${call.deafened ? "Undeafen" : "Deafen"}</small></button>
-    <button type="button" data-call="camera" class="${call.camera ? "active share-on" : ""}">${ic(call.camera ? "camera" : "camera-off")}<small>${call.camera ? "Camera off" : "Camera"}</small></button>
-    ${call.rehearsal ? "" : `<button type="button" data-call="share" class="${call.sharing ? "active share-on" : ""}">${ic("screen")}<small>${call.sharing ? "Stop sharing" : "Share"}</small></button>
-    <button type="button" data-call="apps" class="${callApp.kind ? "active share-on" : ""}">${ic("tv")}<small>Apps</small></button>`}
-    <button type="button" data-call="sound">${ic("settings")}<small>Settings</small></button>
-    <button type="button" data-call="leave" class="leave">${ic("call-end")}<small>Leave</small></button>`);
   for (const k of keys) {
     if (!streams.has(k)) readStream(k);
     else { const u = streams.get(k).url; if (u) for (const img of document.querySelectorAll(`img[data-stream="${k}"]`)) if (!img.src) img.src = u; }
