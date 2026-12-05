@@ -1756,6 +1756,7 @@ function renderPluginsPage() {
         ${p.id === "kiln" ? installBtn("kiln", p) : ""}
         ${p.running ? '<button class="ghost" data-plugin-act="stop">Stop</button>' : ""}
         ${anyGranted ? '<button class="ghost" data-plugin-act="revoke">Revoke permissions</button>' : ""}
+        ${p.installed && !companion || (p.id === "kiln" && state.pluginReleases?.kiln?.installed) ? '<button class="ghost danger" data-plugin-act="uninstall">Uninstall</button>' : ""}
       </div></div>`;
   }).join("") || '<p class="muted">No plug-ins yet.</p>';
   const keep = document.querySelector("#plugin-repo-input")?.value || "";
@@ -1803,6 +1804,26 @@ $("#plugins-list").addEventListener("click", async (e) => {
       toast(`Installed ${v}.`);
       state.pluginReleases[id] = { ...state.pluginReleases[id], installed: v, update: false };
       if (id === "kiln") load(true);
+    }
+    if (b.dataset.pluginAct === "uninstall") {
+      // Two clicks, so it can't happen by accident.
+      if (b.dataset.sure !== "1") {
+        b.dataset.sure = "1";
+        b.textContent = "Click again to uninstall";
+        setTimeout(() => { if (b.isConnected) { b.dataset.sure = ""; b.textContent = "Uninstall"; } }, 5000);
+        return;
+      }
+      b.disabled = true;
+      b.textContent = "Removing…";
+      await invoke("plugin_uninstall", { id });
+      if (id === "beacon") {
+        state.beaconRelease = { ...state.beaconRelease, installed: null, update: false };
+        const f = $("#beacon-frame"); f.removeAttribute("src"); f.classList.add("hidden");
+      } else if (state.pluginReleases?.[id]) {
+        state.pluginReleases[id] = { ...state.pluginReleases[id], installed: null, update: false };
+      }
+      if (id === "kiln") load(true);
+      toast("Uninstalled. Your data was kept, so installing it again picks up where you left off.");
     }
     if (b.dataset.pluginAct === "stop") await invoke("plugin_stop", { id });
     if (b.dataset.pluginAct === "enable" || b.dataset.pluginAct === "disable") {
@@ -1909,7 +1930,7 @@ function thirdPartyHTML() {
     return `<div class="plugin-card" data-plugin="${esc(repo)}">
       <div class="plugin-head"><div><h2>${esc((m && m.name) || repo)}</h2><p class="muted">${esc((m && m.description) || "")}</p><p class="muted small">github.com/${esc(repo)}</p></div><span class="plugin-status">${r && r.installed ? "Installed " + esc(r.installed) : "Third-party"}</span></div>
       ${perms}${releaseHTML(repo)}
-      <div class="row-btns">${installBtn(repo)}<button class="ghost" data-plugin-act="remove-repo" data-plugin-id="${esc(repo)}">Remove from list</button></div></div>`;
+      <div class="row-btns">${installBtn(repo)}${r && r.installed ? '<button class="ghost danger" data-plugin-act="uninstall" data-plugin-id="' + esc(repo) + '">Uninstall</button>' : ""}<button class="ghost" data-plugin-act="remove-repo" data-plugin-id="${esc(repo)}">Remove from list</button></div></div>`;
   }).join("");
   return `<h2 class="plugins-sub">Third-party plug-ins</h2>
     <p class="muted">Plug-ins from other people. Lodestone didn't check them: they run as you, and only a Flatpak (Linux) is sandboxed. Add a repository only if you trust who publishes it. The list is kept only on this PC.</p>

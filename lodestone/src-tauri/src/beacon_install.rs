@@ -53,6 +53,64 @@ pub async fn install() -> Result<String, String> {
     Ok(version)
 }
 
+/// Remove Beacon (Lodestone's copy, and on Windows the setup.exe copy too). Your communities, messages,
+/// identity keys and game saves are kept: they are Beacon's own data, not part of the program.
+pub async fn uninstall() -> Result<(), String> {
+    let _ = crate::plugins::stop_plugin(crate::plugins::BEACON);
+    let _ = fs::remove_file(marker());
+    uninstall_files().await
+}
+
+#[cfg(not(windows))]
+async fn uninstall_files() -> Result<(), String> {
+    use std::process::{Command, Stdio};
+    let app = "io.github.daigonstar.Lodestone.Beacon";
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        let run = |args: &[&str]| {
+            let mut c = Command::new("flatpak");
+            c.args(args);
+            crate::host::wrap(c).stdin(Stdio::null()).output()
+        };
+        let _ = run(&["mask", "--user", "--remove", app]);
+        // No --delete-data: Beacon's own data stays.
+        run(&["uninstall", "--user", "-y", "--noninteractive", app])
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| format!("Couldn't run flatpak: {e}"))?;
+    if !out.status.success() {
+        let why = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("Flatpak couldn't remove Beacon: {}", why.lines().last().unwrap_or("it may not be installed")));
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+async fn uninstall_files() -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    // Lodestone's own copy.
+    let _ = fs::remove_dir_all(windows_dir());
+    // The setup.exe copy: run its own uninstaller quietly. `_?=<folder>` makes it wait for it to finish.
+    if let Some((dir, _)) = setup_install() {
+        let un = dir.join("uninstall.exe");
+        if un.is_file() {
+            let status = tauri::async_runtime::spawn_blocking(move || {
+                let st = std::process::Command::new(&un).arg("/S").arg(format!("_?={}", dir.display())).creation_flags(0x0800_0000).status();
+                let _ = fs::remove_file(&un);
+                let _ = fs::remove_dir(&dir);
+                st
+            })
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| format!("Couldn't run Beacon's uninstaller: {e}"))?;
+            if !status.success() {
+                return Err("Beacon's uninstaller didn't finish. You can remove it in Windows Settings > Apps.".into());
+            }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(not(windows))]
 async fn install_file(version: &str, bytes: &[u8]) -> Result<(), String> {
     plugin_sources::install_flatpak("Beacon", Some("io.github.daigonstar.Lodestone.Beacon"), true, version, bytes).await
@@ -64,12 +122,40 @@ pub fn windows_dir() -> PathBuf {
     dirs::data_local_dir().unwrap_or_default().join("Lodestone").join("Beacon")
 }
 
-/// Windows: the Beacon program in use, if installed.
+/// Windows: Beacon installed by its setup.exe (per-user, no admin): its folder and version, from the
+/// uninstall entry the installer writes in the current user's registry. Falls back to the default folder.
+#[cfg(windows)]
+fn setup_install() -> Option<(PathBuf, Option<String>)> {
+    use std::os::windows::process::CommandExt;
+    let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\LodestoneBeacon";
+    let query = |name: &str| -> Option<String> {
+        let out = std::process::Command::new("reg").args(["query", key, "/v", name]).creation_flags(0x0800_0000).output().ok()?;
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        let line = text.lines().find(|l| l.trim_start().starts_with(name))?;
+        let value = line.split("REG_SZ").nth(1)?.trim().to_string();
+        (!value.is_empty()).then_some(value)
+    };
+    let dir = query("InstallLocation").map(PathBuf::from).unwrap_or_else(|| dirs::data_local_dir().unwrap_or_default().join("Programs").join("Lodestone Beacon"));
+    dir.join("bin").join("lodestone-beacon.exe").is_file().then(|| (dir, query("DisplayVersion")))
+}
+
+/// Windows: the Beacon program in use, if installed. Beacon can be in two places: Lodestone's own folder
+/// (its Install/Update button) or where the release's setup.exe puts it. If both exist the newer version
+/// wins, so installing a newer one by either way is what Lodestone starts.
 #[cfg(windows)]
 pub fn windows_exe() -> Option<PathBuf> {
-    let current = fs::read_to_string(windows_dir().join("current.txt")).ok()?;
-    let exe = windows_dir().join(current.trim()).join("Lodestone Beacon").join("bin").join("lodestone-beacon.exe");
-    exe.is_file().then_some(exe)
+    let managed = fs::read_to_string(windows_dir().join("current.txt")).ok().and_then(|current| {
+        let current = current.trim().to_string();
+        let exe = windows_dir().join(&current).join("Lodestone Beacon").join("bin").join("lodestone-beacon.exe");
+        exe.is_file().then_some((exe, current))
+    });
+    let setup = setup_install().map(|(dir, v)| (dir.join("bin").join("lodestone-beacon.exe"), v.unwrap_or_default()));
+    match (managed, setup) {
+        (Some((m, mv)), Some((s, sv))) => Some(if !sv.is_empty() && newer(&sv, &mv) { s } else { m }),
+        (Some((m, _)), None) => Some(m),
+        (None, Some((s, _))) => Some(s),
+        (None, None) => None,
+    }
 }
 
 #[cfg(windows)]
