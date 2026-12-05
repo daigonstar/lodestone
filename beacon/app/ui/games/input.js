@@ -136,7 +136,9 @@
     if (!t) { setTimeout(syncStore, 500); return; }
     try {
       const r = await fetch("/api/store", { headers: { "x-beacon-token": t } });
-      const data = r.ok ? ((await r.json()).data || {}) : null;
+      const body = r.ok ? await r.json() : null;
+      const data = body ? (body.data || {}) : null;
+      if (body && body.nightly) window.BeaconNightly = true;
       if (data) {
         for (const [k, v] of Object.entries(data)) origSet.call(localStorage, k, v);
         for (let i = 0; i < localStorage.length; i++) {
@@ -144,6 +146,7 @@
           if (k.startsWith("beacon_") && !(k in data)) pushKey(k, localStorage.getItem(k));
         }
         storeReady = true;
+        window.dispatchEvent(new Event("beacon-store-ready"));
       } else setTimeout(syncStore, 2000);
     } catch { setTimeout(syncStore, 2000); }
   }

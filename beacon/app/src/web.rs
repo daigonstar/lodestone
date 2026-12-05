@@ -1013,7 +1013,12 @@ async fn news(State(app): State<Shared>, Query(q): Query<NewsQuery>) -> R {
 /// browser storage alone is empty every time Beacon starts. Only keys starting with "beacon_" are kept.
 static STORE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn store_path() -> std::path::PathBuf { crate::data_dir().join("game-store.json") }
+/// Nightly builds are for testing: they keep their own saves (with everything unlocked) apart from a normal install's.
+fn is_nightly() -> bool { env!("CARGO_PKG_VERSION").contains("-nightly") }
+
+fn store_path() -> std::path::PathBuf {
+    crate::data_dir().join(if is_nightly() { "game-store-nightly.json" } else { "game-store.json" })
+}
 
 fn store_read() -> serde_json::Map<String, Value> {
     std::fs::read_to_string(store_path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
@@ -1021,7 +1026,7 @@ fn store_read() -> serde_json::Map<String, Value> {
 
 async fn store_get() -> R {
     let _g = STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    Ok(Json(json!({ "data": store_read() })))
+    Ok(Json(json!({ "data": store_read(), "nightly": is_nightly() })))
 }
 
 #[derive(Deserialize)]

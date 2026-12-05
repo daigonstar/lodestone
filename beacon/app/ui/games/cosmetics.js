@@ -522,6 +522,21 @@
     renderShop(onChange);
   }
 
+  // Nightly builds (testing): every hero, bomb and costume is unlocked. Normal builds are untouched.
+  function unlockAllForNightly() {
+    if (!window.BeaconNightly) return;
+    try {
+      const d = JSON.parse(localStorage.getItem(SAVE_KEY) || "{}");
+      const heroes = HEROES.map((h) => h.id);
+      d.unlocked = heroes; d.unlockedBrawl = heroes; d.unlockedChars = heroes;
+      d.ownedBombs = BOMBS.map((b) => b.id);
+      d.ownedCostumes = heroes.flatMap((h) => COSTUME_TIERS.filter((t) => t.id !== "default").map((t) => `${h}_${t.id}`));
+      localStorage.setItem(SAVE_KEY, JSON.stringify(d));
+    } catch {}
+  }
+  window.addEventListener("beacon-store-ready", unlockAllForNightly);
+  unlockAllForNightly();
+
   window.BeaconCosmetics = {
     HEROES, COSTUME_TIERS, COSTUME_INFO, BOMBS, COSTUMES_ENABLED,
     heroDef, tierDef, loadSave, saveState, getEquippedCostume, getSprite, getPortrait,
