@@ -296,13 +296,13 @@
 
   function makeEnemy(typeKey, x, z, scaleBoost) {
     const def = ENEMY_TYPES[typeKey];
-    const hp = Math.round(def.hp * scaleBoost);
+    const hp = Math.round(def.hp * scaleBoost * (def.boss ? 1.7 : 1));   // bosses are tougher than their listed hp
     return {
       eid: state.nextId++,
       type: typeKey, name: def.name, boss: !!def.boss, ranged: !!def.ranged,
       x, z: clamp(z, Z_MIN + 8, Z_MAX - 8), y: 0,
       vx: 0, vz: 0, vy: 0, face: -1,
-      hp, maxHp: hp, atk: def.atk, spd: def.spd, range: def.range, scale: def.scale,
+      hp, maxHp: hp, atk: Math.round(def.atk * (def.boss ? 1.3 : 1)), poise: 0, enraged: false, spd: def.spd, range: def.range, scale: def.scale,
       score: def.score, color: def.color || "#ef4444", projColor: def.projColor || "#facc15",
       atkKind: 0, atkTimer: 0, atkDur: 0, atkDidHit: false,
       aiCd: 0.4 + Math.random() * 0.6,
@@ -488,8 +488,17 @@
     if (e.dead) return;
     e.hp = Math.max(0, e.hp - dmg);
     e.flash = 0.14;
-    e.hurtTimer = e.boss ? (isHeavy ? 0.24 : 0.1) : (isHeavy ? 0.38 : 0.22);
-    e.vx = kbX * (e.boss ? 0.38 : 1);
+    if (e.boss) {
+      // Bosses shrug off most hits: they only stagger once enough damage builds up, and never mid-attack
+      e.poise += dmg * (isHeavy ? 1.5 : 1);
+      const staggered = e.poise >= 70 && e.atkTimer <= 0;
+      if (staggered) { e.poise = 0; e.hurtTimer = isHeavy ? 0.3 : 0.18; }
+      e.vx = kbX * (staggered ? 0.3 : 0.08);
+      if (!e.enraged && e.hp < e.maxHp * 0.5) { e.enraged = true; e.spd *= 1.25; addPopup(e.x, e.z, 150, "ENRAGED!", "#ef4444", true); }
+    } else {
+      e.hurtTimer = isHeavy ? 0.38 : 0.22;
+      e.vx = kbX;
+    }
     if (isHeavy && !e.boss) e.vy = 210;
     addParticles(e.x, e.z, 55, attacker?.color || "#fbbf24", isHeavy ? 14 : 8, isHeavy ? 230 : 150);
     addPopup(e.x + (Math.random() * 18 - 9), e.z, 92, `-${dmg}`, isHeavy ? "#fde047" : "#ffffff", isHeavy);
@@ -775,12 +784,12 @@
         const mz = dz;
         const dist = Math.hypot(mx, mz);
 
-        if (Math.abs(dx) <= e.range && Math.abs(dz) <= 28 && e.aiCd <= 0) {
+        if (Math.abs(dx) <= e.range + (e.boss ? 24 : 0) && Math.abs(dz) <= (e.boss ? 34 : 28) && e.aiCd <= 0) {
           e.atkKind = (e.boss && Math.random() < 0.45) || e.ranged ? 2 : 1;
-          e.atkDur = e.boss ? 0.78 : 0.62;
+          e.atkDur = e.boss ? (e.enraged ? 0.6 : 0.74) : 0.62;
           e.atkTimer = e.atkDur;
           e.atkDidHit = false;
-          e.aiCd = e.boss ? 0.85 : 1.05 + Math.random() * 0.6;
+          e.aiCd = e.boss ? (e.enraged ? 0.3 : 0.5) : 1.05 + Math.random() * 0.6;
           e.vx = 0; e.vz = 0;
         } else if (dist > 10) {
           e.vx = (mx / dist) * e.spd;
