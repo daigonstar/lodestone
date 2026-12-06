@@ -2768,7 +2768,13 @@ function pickScreen(sources, prefer) {
       </div>
     `, "Go Live", async () => {
       if (!selectedSource) throw new Error("Pick a screen or application to share");
-      await api("/api/voice/settings", { share_sound: selectedSound, share_quality: selectedQuality });
+      // The settings call replaces everything it is sent, so send all of it: leaving out the mic and speakers put
+      // them back to the system defaults.
+      if (voice.audio?.settings) {
+        const body = { ...voice.audio.settings, share_sound: selectedSound, share_quality: selectedQuality };
+        await api("/api/voice/settings", body);
+        voice.audio.settings = body;
+      }
       result = { source: selectedSource, share_sound: selectedSound, share_quality: selectedQuality };
     });
 
@@ -4857,9 +4863,9 @@ document.addEventListener("pointerdown", (e) => {
   document.addEventListener("pointerup", onUp);
   document.addEventListener("pointercancel", onUp);
 });
-document.addEventListener("change", (e) => {
-  if (e.target.id !== "hide-novideo") return;
-  voice.hideNoVideo = e.target.checked;
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#hide-novideo")) return;
+  voice.hideNoVideo = !voice.hideNoVideo;
   try { if (voice.hideNoVideo) localStorage.setItem(HIDE_NOVIDEO_KEY, "1"); else localStorage.removeItem(HIDE_NOVIDEO_KEY); } catch {}
   renderStage();
 });
@@ -5133,7 +5139,7 @@ function renderStage() {
   const lat = call.rtt_ms >= 0 ? `<span class="lock" id="call-rtt" title="End-to-end encrypted round-trip latency / jitter">⚡ ${call.rtt_ms} ms${call.jitter_ms >= 0 ? ` (±${call.jitter_ms} ms)` : ""}</span>` : "";
   setHTML(stage.querySelector(".stage-head"), `<b>${call.rehearsal ? ic("drum") : ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock">${ic("lock")} end-to-end encrypted</span>${call.rehearsal ? `<span class="lock" title="5 ms Opus frames, no voice gate/DSP, minimal jitter buffer">${ic("drum")} ultra-low-latency · audio priority</span>` : ""}${lat}<span class="grow"></span>
     ${callApp.kind && callApp.joined && callApp.hidden ? '<button type="button" class="ghost" id="show-call-app">Show ' + esc(callAppTitle()) + '</button>' : ""}
-    <label class="hide-nv" title="Hide people whose camera is off"><input type="checkbox" id="hide-novideo"${voice.hideNoVideo ? " checked" : ""}> Hide people without video</label>
+    <button type="button" class="ghost toggle${voice.hideNoVideo ? " on" : ""}" id="hide-novideo" role="switch" aria-checked="${voice.hideNoVideo}" title="Hide people whose camera is off">${voice.hideNoVideo ? "Showing video only" : "Hide people without video"}</button>
     ${gridMode ? '<button type="button" class="ghost" id="grid-reset" title="Put every card back where Beacon placed it">Reset layout</button>' : ""}
     <button type="button" class="ghost" data-stage="close" title="Back to the chat (you stay in the call)">Back to chat</button>`);
   const showBtn = $("#show-call-app");
