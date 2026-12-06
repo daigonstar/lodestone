@@ -1941,6 +1941,18 @@ fn main() {
             if let Some(icon) = app.default_window_icon().cloned() {
                 tray = tray.icon(icon);
             }
+            // In Flatpak, /tmp is private to the sandbox so the host system tray (Waybar/KDE/GNOME)
+            // cannot read icons written there by libayatana-appindicator. Point temp_dir_path at a
+            // host-visible cache folder so the app icon loads cleanly.
+            #[cfg(target_os = "linux")]
+            {
+                let tray_dir = dirs::cache_dir()
+                    .unwrap_or_else(|| model::home().join(".cache"))
+                    .join("lodestone/tray");
+                if std::fs::create_dir_all(&tray_dir).is_ok() {
+                    tray = tray.temp_dir_path(tray_dir);
+                }
+            }
             // libappindicator-sys panics via dlopen if neither libayatana-appindicator3 nor
             // libappindicator3 is present on Linux; catch that so Lodestone still starts cleanly.
             match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tray.build(app))) {
