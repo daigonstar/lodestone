@@ -83,6 +83,53 @@ impl Servers {
     }
 }
 
+/// Push a compact live summary of joined Beacon servers (no message text or secrets) to Lodestone.
+async fn push_summary(app: &Shared) {
+    if !app.bridge.connected() {
+        return;
+    }
+    let mentions = app.mentions.lock().unwrap().clone();
+    let voice_info = {
+        let g = app.voice.session.lock().await;
+        g.as_ref().map(|s| (s.server.clone(), s.channel.clone()))
+    };
+    let mut servers = Vec::new();
+    let mut total_mentions: u32 = 0;
+    for (url, c) in app.servers.all() {
+        let Some(_) = c.username() else { continue };
+        let chans = c.channels().unwrap_or_default();
+        let mut comms: Vec<String> = chans.iter().map(|(_, comm, ..)| comm.clone()).collect();
+        comms.sort();
+        comms.dedup();
+        let srv_mentions: u32 = mentions
+            .iter()
+            .filter(|(k, _)| k.starts_with(&format!("{url}|")))
+            .map(|(_, v)| *v)
+            .sum();
+        total_mentions += srv_mentions;
+        let in_voice = voice_info
+            .as_ref()
+            .filter(|(s, _)| s == &url)
+            .and_then(|(_, ch)| chans.iter().find(|(id, ..)| id == ch).map(|(_, _, name, ..)| name.clone()));
+        let label = url
+            .trim_start_matches("https://")
+            .trim_start_matches("http://")
+            .to_string();
+        servers.push(json!({
+            "url": url,
+            "name": label,
+            "connected": c.server.signed_in(),
+            "communities": comms.len(),
+            "mentions": srv_mentions,
+            "in_voice": in_voice,
+        }));
+    }
+    app.bridge.send_event("summary", json!({
+        "servers": servers,
+        "total_mentions": total_mentions,
+    }));
+}
+
 /// Every few seconds: sign in where needed, sync each server, and tell the interface what changed.
 pub fn start_sync(app: Shared) {
     tokio::spawn(async move {
@@ -97,15 +144,46 @@ pub fn start_sync(app: Shared) {
                 }
                 match c.sync().await {
                     Ok(new) => {
-                        // Mentions of you in new messages from others.
+                        // Mentions and desktop/Lodestone notifications for new messages from others.
                         if let Some(me) = c.username() {
+                            let prefs: serde_json::Value = std::fs::read_to_string(app.servers.prefs_file())
+                                .ok()
+                                .and_then(|t| serde_json::from_str(&t).ok())
+                                .unwrap_or_default();
+                            let notify_mode = prefs["notify_desktop"].as_str().unwrap_or("all");
                             // A message in your two-person channel with the sender is a direct message: always counted.
                             let chans = c.channels().unwrap_or_default();
                             for m in new.iter().filter(|m| m.sender != me) {
+                                let ch_name = chans.iter().find(|(id, ..)| *id == m.channel).map(|(_, _, name, ..)| name.clone()).unwrap_or_default();
                                 let dm = chans.iter().any(|(id, _, name, ..)| *id == m.channel && *name == dm_channel_name(&me, &m.sender));
-                                if dm || mentions(&m.body, &me) {
+                                let is_mention = mentions(&m.body, &me);
+                                if dm || is_mention {
                                     *app.mentions.lock().unwrap().entry(format!("{url}|{}", m.channel)).or_default() += 1;
                                     let _ = app.events.send(json!({ "type": "mention", "server": url, "channel": m.channel, "from": m.sender, "dm": dm }).to_string());
+                                }
+                                let _ = app.events.send(json!({
+                                    "type": "new_message",
+                                    "server": url,
+                                    "channel": m.channel,
+                                    "channel_name": ch_name,
+                                    "from": m.sender,
+                                    "dm": dm,
+                                    "mention": is_mention,
+                                }).to_string());
+                                let should_notify = match notify_mode {
+                                    "off" => false,
+                                    "mentions" => dm || is_mention,
+                                    _ => true,
+                                };
+                                if should_notify {
+                                    app.bridge.send_event("notify", json!({
+                                        "server": url,
+                                        "channel": m.channel,
+                                        "channel_name": ch_name,
+                                        "from": m.sender,
+                                        "dm": dm,
+                                        "mention": is_mention,
+                                    }));
                                 }
                             }
                         }
@@ -129,6 +207,7 @@ pub fn start_sync(app: Shared) {
                     Err(_) => {}
                 }
             }
+            push_summary(&app).await;
             // Sync again in a few seconds, or at once when a server's live connection says so.
             tokio::select! {
                 _ = tokio::time::sleep(Duration::from_secs(5)) => {}
@@ -205,6 +284,14 @@ pub fn start_live(app: Shared) {
                                     let kind = ev["type"].as_str().unwrap_or_default();
                                     match kind {
                                         "message" | "welcome" => a.wake.notify_one(),
+                                        "typing" => {
+                                            let _ = a.events.send(json!({
+                                                "type": "typing",
+                                                "server": server,
+                                                "channel": ev["channel"],
+                                                "username": ev["username"],
+                                            }).to_string());
+                                        }
                                         "voice" => {
                                             let _ = a.events.send(json!({ "type": "state" }).to_string());
                                             let _ = a.events.send(json!({ "type": "voice", "server": server, "channel": ev["channel"] }).to_string());

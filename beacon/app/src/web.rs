@@ -207,6 +207,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/profile", post(set_profile).layer(axum::extract::DefaultBodyLimit::max(1024 * 1024)))
         .route("/api/avatar", get(avatar))
         .route("/api/prefs", get(get_prefs).post(set_prefs))
+        .route("/api/prefs/notifications", post(set_notify_prefs))
         .route("/api/news", get(news))
         .route("/api/news/channel", post(set_news_channel))
         .route("/api/upload", post(upload).layer(axum::extract::DefaultBodyLimit::max(16 * 1024 * 1024)))
@@ -217,6 +218,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/open-spotify", post(open_spotify))
         .route("/api/mentions", get(get_mentions))
         .route("/api/mentions/clear", post(clear_mentions))
+        .route("/api/typing", post(typing))
         .route("/api/events", get(events))
         .route("/api/manage", post(manage))
         .route("/api/icon", get(icon).post(set_icon))
@@ -933,7 +935,37 @@ const THEMES: &[&str] = &["lodestone", "midnight", "light", "contrast"];
 async fn get_prefs(State(app): State<Shared>) -> R {
     let p: Value = std::fs::read_to_string(app.servers.prefs_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
     let channel = if p["update_channel"].as_str() == Some("test") { "test" } else { "stable" };
-    Ok(Json(json!({ "theme": p["theme"].as_str().filter(|t| THEMES.contains(t)).unwrap_or("lodestone"), "accent": p["accent"].as_str().unwrap_or(""), "update_channel": channel, "nightly": is_nightly() })))
+    let notify_desktop = match p["notify_desktop"].as_str() {
+        Some("mentions") => "mentions",
+        Some("off") => "off",
+        _ => "all",
+    };
+    let notify_activity = p["notify_activity"].as_bool().unwrap_or(true);
+    Ok(Json(json!({
+        "theme": p["theme"].as_str().filter(|t| THEMES.contains(t)).unwrap_or("lodestone"),
+        "accent": p["accent"].as_str().unwrap_or(""),
+        "update_channel": channel,
+        "nightly": is_nightly(),
+        "notify_desktop": notify_desktop,
+        "notify_activity": notify_activity,
+    })))
+}
+
+#[derive(Deserialize)]
+struct NotifyPrefs {
+    notify_desktop: String,
+    notify_activity: bool,
+}
+
+async fn set_notify_prefs(State(app): State<Shared>, Json(r): Json<NotifyPrefs>) -> R {
+    if !matches!(r.notify_desktop.as_str(), "all" | "mentions" | "off") {
+        return Err(Fail("Unknown notification setting".into()));
+    }
+    let mut p: Value = std::fs::read_to_string(app.servers.prefs_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
+    p["notify_desktop"] = json!(r.notify_desktop);
+    p["notify_activity"] = json!(r.notify_activity);
+    std::fs::write(app.servers.prefs_file(), p.to_string()).map_err(|e| Fail(e.to_string()))?;
+    Ok(Json(json!({ "ok": true })))
 }
 
 #[derive(Deserialize)]
@@ -2650,5 +2682,11 @@ struct ChannelRef {
 
 async fn clear_mentions(State(app): State<Shared>, Json(r): Json<ChannelRef>) -> R {
     app.mentions.lock().unwrap().remove(&format!("{}|{}", r.server.trim_end_matches('/'), r.channel));
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn typing(State(app): State<Shared>, Json(r): Json<ChannelRef>) -> R {
+    let c = app.servers.get(&r.server).ok_or_else(|| Fail("Unknown server".into()))?;
+    let _ = c.typing(&r.channel).await;
     Ok(Json(json!({ "ok": true })))
 }

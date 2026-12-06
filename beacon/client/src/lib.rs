@@ -359,6 +359,12 @@ impl Client {
         Ok(())
     }
 
+    /// Tell people in `channel` that you're typing (best-effort, expires on clients after a few seconds).
+    pub async fn typing(&self, channel: &str) -> Result<()> {
+        self.server.post("/v1/typing", json!({ "channel": channel })).await?;
+        Ok(())
+    }
+
     /// Say you're sharing your screen in the call (or stopped).
     pub async fn voice_share(&self, channel: &str, on: bool) -> Result<()> {
         self.server.post(&format!("/v1/channels/{channel}/voice/share"), json!({ "on": on })).await?;

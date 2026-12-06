@@ -658,6 +658,7 @@ function render() {
   $("#chat").dataset.key = chatKey;
   $("#chat").innerHTML = `<header><h3>${kindMark(ch)} ${esc(dmPeer(sp, ch) ? "Direct message with " + (profileOf(dmPeer(sp, ch), sp.server).name || dmPeer(sp, ch)) : ch.name)}${ch.topic ? `<span class="topic">${esc(ch.topic)}</span>` : ""}</h3><button class="gear" id="search-msgs" title="Search messages (Ctrl+K)">🔍</button><button class="gear" id="toggle-members" title="Show or hide members">${ic("users")}</button><span class="lock" title="Only members' devices can read this channel; the server stores ciphertext.">${ic("lock")} end-to-end encrypted</span></header>
     <div class="msgs ${ch.kind === "media" ? "gallery" : ""}" id="msgs"></div><button type="button" class="new-msgs hidden" id="new-msgs">New messages ↓</button>
+    <div id="typing-bar" class="typing-bar hidden" aria-live="polite"></div>
     <div class="composer">${ch.ready && ch.post_rule === "admins" && !canAnnounce
       ? `<p class="muted read-only">${ic("lock")} Only admins can post in this channel.</p>`
       : ch.ready && ch.kind === "forum"
@@ -676,6 +677,7 @@ function render() {
   msgs.addEventListener("load", () => { if (msgs.dataset.stick) msgs.scrollTop = msgs.scrollHeight; }, true);
   $("#new-msgs").onclick = () => { msgs.scrollTop = msgs.scrollHeight; $("#new-msgs").classList.add("hidden"); };
   loadMessages();
+  renderTypingBar();
   $("#search-msgs").onclick = openSearchDialog;
   $("#toggle-members").onclick = () => { state.showMembers = !state.showMembers; renderMembers(current().sp); };
   const t = $("#text");
@@ -692,6 +694,7 @@ function render() {
     showReplyBar();
     t.focus();
     mentionPicker(t);
+    t.addEventListener("input", () => sendTyping(state.sel.server, state.sel.channel));
     t.addEventListener("keydown", async (e) => {
       if (e.defaultPrevented) return;
       if (e.key !== "Enter" || e.shiftKey) return;
@@ -863,9 +866,10 @@ async function loadMessages() {
   try {
     const r = await api(`/api/messages?server=${encodeURIComponent(state.sel.server)}&channel=${encodeURIComponent(ch.id)}`);
     if (state.sel.channel !== ch.id || !box.isConnected) return;
-    if (state.mentions?.[`${state.sel.server}|${ch.id}`]) {
+    if (state.mentions?.[`${state.sel.server}|${ch.id}`] || state.unread?.[`${state.sel.server}|${ch.id}`]) {
       clearMentions(state.sel.server, ch.id);
       document.querySelector(`.ch[data-channel="${CSS.escape(ch.id)}"] .mention-badge`)?.remove();
+      document.querySelector(`.ch[data-channel="${CSS.escape(ch.id)}"] .unread-diamond`)?.remove();
     }
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
     const reacts = new Map();
@@ -1366,6 +1370,7 @@ $("#status-menu").onclick = (e) => {
   if (b.hasAttribute("data-appearance")) return appearanceDialog();
   if (b.hasAttribute("data-devices")) return devicesDialog();
   if (b.hasAttribute("data-sound")) return soundDialog();
+  if (b.hasAttribute("data-notifications")) return notificationsDialog();
   if (b.hasAttribute("data-giphy")) return serverGiphyDialog();
   ask("Status message", `<label>What are you up to? <span class="muted">(up to 80 characters; empty to clear)</span><input name="text" maxlength="80" value="${esc(h.status_text || "")}"></label>`, "Save", (f) => setStatus(h.status || "online", String(f.get("text") || "")));
 };
@@ -1685,6 +1690,43 @@ async function loadPrefs() {
   try { state.prefs = await api("/api/prefs"); state.nightly = !!state.prefs.nightly; } catch {}
   applyPrefs();
 }
+function notificationsDialog() {
+  const mode = state.prefs.notify_desktop || "all";
+  const activity = state.prefs.notify_activity !== false;
+  ask("Notifications", `
+    <label>Desktop &amp; Lodestone notifications
+      <select name="notify_desktop">
+        <option value="all" ${mode === "all" ? "selected" : ""}>All messages</option>
+        <option value="mentions" ${mode === "mentions" ? "selected" : ""}>Mentions &amp; DMs only</option>
+        <option value="off" ${mode === "off" ? "selected" : ""}>Off</option>
+      </select>
+    </label>
+    <label class="row m-0"><input type="checkbox" name="notify_activity" ${activity ? "checked" : ""} class="w-auto"> Show a grey diamond (◆) next to channels with new activity</label>
+    <div class="row"><button type="button" class="ghost" id="notify-test-btn">Test desktop notification</button></div>
+    <p class="muted small">Saved on this PC. End-to-end encrypted message text is never sent to desktop notifications.</p>
+  `, "Save", async (f) => {
+    const body = {
+      notify_desktop: String(f.get("notify_desktop") || "all"),
+      notify_activity: !!f.get("notify_activity"),
+    };
+    await api("/api/prefs/notifications", body);
+    state.prefs = { ...state.prefs, ...body };
+    render();
+  });
+  const testBtn = $("#notify-test-btn");
+  if (testBtn) testBtn.onclick = () => {
+    try {
+      if (!("Notification" in window)) return toast("Desktop notifications aren't available in this browser", true);
+      const fire = () => new Notification("Lodestone Beacon", { body: "Notifications are working!", silent: false });
+      if (Notification.permission === "granted") fire();
+      else Notification.requestPermission().then((p) => {
+        if (p === "granted") fire();
+        else toast("Notification permission was not granted", true);
+      });
+    } catch { toast("Couldn't trigger desktop notification", true); }
+  };
+}
+
 function appearanceDialog() {
   ask("Appearance", `<label>Theme<select name="theme">${THEMES.map(([k, l]) => `<option value="${k}" ${state.prefs.theme === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
     <label>Accent colour</label>
@@ -2576,6 +2618,23 @@ async function listen() {
           if (ev.type === "state") { clearTimeout(listen.reload); listen.reload = setTimeout(loadState, 150); }
           else if (ev.type === "voice") setTimeout(pollVoice, 300);
           else if (ev.type === "game-started") gameStarted(ev.title, ev.emulated);
+          else if (ev.type === "new_message") {
+            const win = dmWinFor(ev.server, ev.channel);
+            const winOpen = win && !win.el.classList.contains("min") && document.visibilityState === "visible";
+            const inChan = winOpen || (ev.server === state.sel.server && ev.channel === state.sel.channel && !voice.view && !state.home && document.visibilityState === "visible");
+            const focused = inChan && document.hasFocus();
+            if (!inChan && state.prefs.notify_activity !== false) {
+              state.unread = state.unread || {};
+              state.unread[`${ev.server}|${ev.channel}`] = true;
+              render();
+            }
+            const mode = state.prefs.notify_desktop || "all";
+            if (!focused && mode === "all" && !ev.dm && !ev.mention) {
+              const who = profileOf(ev.from, ev.server).name || ev.from;
+              const ch = ev.channel_name ? `#${ev.channel_name}` : "Beacon";
+              notifyOS(`${who} in ${ch}`, "Sent a new message");
+            }
+          }
           else if (ev.type === "mention") {
             const win = dmWinFor(ev.server, ev.channel);
             const winOpen = win && !win.el.classList.contains("min") && document.visibilityState === "visible";
@@ -2586,7 +2645,9 @@ async function listen() {
               render();
               const who = profileOf(ev.from, ev.server).name || ev.from;
               toast(ev.dm ? `${who} sent you a direct message` : `${who} mentioned you`);
-              notifyOS(ev.dm ? who : `${who} mentioned you`, ev.dm ? "Sent you a direct message" : "");
+              if ((state.prefs.notify_desktop || "all") !== "off") {
+                notifyOS(ev.dm ? who : `${who} mentioned you`, ev.dm ? "Sent you a direct message" : "");
+              }
             }
             if (ev.dm && win) refreshDmWin(win);
             updateTitleCount();
@@ -2594,7 +2655,10 @@ async function listen() {
           else if (ev.type === "theme") applyTheme(ev.data);
           else if (ev.type === "call-app") handleCallApp(ev.data);
           else if (ev.type === "profiles") { forgetAvatars(ev.server); loadProfiles(ev.server).then(render); }
-          else if (ev.type === "messages" && ev.server === state.sel.server && ev.channels.includes(state.sel.channel)) loadMessages();
+          else if (ev.type === "typing") noteTyping(ev.server, ev.channel, ev.username);
+          else if (ev.type === "messages") {
+            if (ev.server === state.sel.server && ev.channels.includes(state.sel.channel)) loadMessages();
+          }
         }
       }
     } catch {}
@@ -5941,7 +6005,7 @@ function renderStage() {
   const ch = communities().find((x) => x.server === call.server)?.channels.find((c) => c.id === call.channel);
   const person = (slot) => call.participants.find((x) => x.slot === slot);
   const lat = call.rtt_ms >= 0 ? `<span class="lock" id="call-rtt" title="End-to-end encrypted round-trip latency / jitter">⚡ ${call.rtt_ms} ms${call.jitter_ms >= 0 ? ` (±${call.jitter_ms} ms)` : ""}</span>` : "";
-  setHTML(stage.querySelector(".stage-head"), `<b>${call.rehearsal ? ic("drum") : ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock">${ic("lock")} end-to-end encrypted</span>${call.rehearsal ? `<span class="lock" title="5 ms Opus frames, no voice gate/DSP, minimal jitter buffer">${ic("drum")} ultra-low-latency · audio priority</span>` : ""}${lat}<span class="grow"></span>
+  setHTML(stage.querySelector(".stage-head"), `<b>${call.rehearsal ? ic("drum") : ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock" title="End-to-end encrypted">${ic("lock")} <span class="lock-txt">end-to-end encrypted</span></span>${call.rehearsal ? `<span class="lock" title="5 ms Opus frames, no voice gate/DSP, minimal jitter buffer">${ic("drum")} ultra-low-latency · audio priority</span>` : ""}${lat}<span class="grow"></span>
     ${callApp.kind && callApp.joined && callApp.hidden ? '<button type="button" class="ghost" id="show-call-app">Show ' + esc(callAppTitle()) + '</button>' : ""}
     <button type="button" class="ghost toggle${voice.hideNoVideo ? " on" : ""}" id="hide-novideo" role="switch" aria-checked="${voice.hideNoVideo}" title="Hide people whose camera is off">${voice.hideNoVideo ? "Showing video only" : "Hide people without video"}</button>
     ${gridMode ? `<label class="hide-nv" title="How many cells the stage grid has across and down">Grid <select id="grid-size">${[10, 15, 20, 25, 30, 35, 40, 45, 50].map((n) => `<option value="${n}"${n === gridN() ? " selected" : ""}>${n}x${n}</option>`).join("")}</select></label><button type="button" class="ghost toggle${layoutPopOpen() ? " on" : ""}" id="grid-layout-btn" aria-haspopup="dialog" aria-expanded="${layoutPopOpen()}" title="Choose a layout or save this arrangement">Layouts <span class="caret" aria-hidden="true">▾</span></button><button type="button" class="ghost" id="grid-reset" title="Put every card back where Beacon placed it">Reset layout</button>` : ""}
@@ -6077,6 +6141,58 @@ function notifyOS(title, body) {
     else if (Notification.permission !== "denied") Notification.requestPermission().then((p) => p === "granted" && send());
   } catch {}
 }
+
+const typingByChan = new Map(); // "server|channel" -> Map<username, expiresAt>
+let lastTypingSent = { key: "", at: 0 };
+let typingPruneTimer = null;
+
+function sendTyping(server, channel) {
+  if (!server || !channel) return;
+  const key = `${server}|${channel}`;
+  const now = Date.now();
+  if (lastTypingSent.key === key && now - lastTypingSent.at < 3000) return;
+  lastTypingSent = { key, at: now };
+  api("/api/typing", { server, channel }).catch(() => {});
+}
+
+function noteTyping(server, channel, username) {
+  if (!server || !channel || !username) return;
+  const me = state.servers.find((s) => s.url === server)?.username || state.identity?.username || "";
+  if (username === me) return;
+  const key = `${server}|${channel}`;
+  let map = typingByChan.get(key);
+  if (!map) { map = new Map(); typingByChan.set(key, map); }
+  map.set(username, Date.now() + 5000);
+  if (server === state.sel.server && channel === state.sel.channel) renderTypingBar();
+  if (!typingPruneTimer) typingPruneTimer = setInterval(pruneTyping, 1000);
+}
+
+function pruneTyping() {
+  const now = Date.now();
+  let any = false;
+  for (const [key, map] of typingByChan) {
+    for (const [u, exp] of map) if (exp <= now) map.delete(u);
+    if (!map.size) typingByChan.delete(key);
+    else any = true;
+  }
+  if (!any && typingPruneTimer) { clearInterval(typingPruneTimer); typingPruneTimer = null; }
+  renderTypingBar();
+}
+
+function renderTypingBar() {
+  const el = $("#typing-bar");
+  if (!el) return;
+  const key = `${state.sel.server}|${state.sel.channel}`;
+  const map = typingByChan.get(key);
+  const now = Date.now();
+  const who = map ? [...map.entries()].filter(([, exp]) => exp > now).map(([u]) => profileOf(u, state.sel.server).name || u) : [];
+  if (!who.length) { el.classList.add("hidden"); el.textContent = ""; return; }
+  el.classList.remove("hidden");
+  const txt = who.length === 1 ? `${who[0]} is typing…`
+    : who.length === 2 ? `${who[0]} and ${who[1]} are typing…`
+    : `${who.length} people are typing…`;
+  setHTML(el, `<span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>${esc(txt)}</span>`);
+}
 function updateTitleCount() {
   const n = Object.values(state.mentions || {}).reduce((a, b) => a + b, 0);
   document.title = (n ? `(${n}) ` : "") + document.title.replace(/^\(\d+\) /, "");
@@ -6128,11 +6244,17 @@ function withMentions(text, me) {
   return frag;
 }
 function mentionBadge(server, channel) {
-  const n = (state.mentions || {})[`${server}|${channel}`];
-  return n ? `<span class="mention-badge" title="${n} mention${n > 1 ? "s" : ""} of you">@${n > 1 ? n : ""}</span>` : "";
+  const k = `${server}|${channel}`;
+  const n = (state.mentions || {})[k];
+  if (n) return `<span class="mention-badge" title="${n} mention${n > 1 ? "s" : ""} of you">@${n > 1 ? n : ""}</span>`;
+  if (state.prefs.notify_activity !== false && state.unread?.[k]) {
+    return `<span class="unread-diamond" title="New activity" aria-label="New activity">◆</span>`;
+  }
+  return "";
 }
 function clearMentions(server, channel) {
   const k = `${server}|${channel}`;
+  if (state.unread?.[k]) delete state.unread[k];
   if (!state.mentions?.[k]) return;
   delete state.mentions[k];
   api("/api/mentions/clear", { server, channel }).catch(() => {});
