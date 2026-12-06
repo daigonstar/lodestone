@@ -4837,8 +4837,12 @@ function layoutGrid(stage, call, cams, screens) {
   }
 }
 function applyGridRect(el, r) {
+  // Every refresh calls this; touching a card's style when nothing changed can disturb the speaking light's animation.
+  const g = el._grid;
+  const n = String(gridN());
+  if (el.parentElement && el.parentElement.style.getPropertyValue("--gn") !== n) el.parentElement.style.setProperty("--gn", n);
+  if (g && g.x === r.x && g.y === r.y && g.w === r.w && g.h === r.h) return;
   el._grid = r;
-  el.parentElement?.style.setProperty("--gn", gridN());
   el.style.setProperty("--gx", r.x);
   el.style.setProperty("--gy", r.y);
   el.style.setProperty("--gw", r.w);
