@@ -28,7 +28,9 @@ fn run(fx: &mut VoiceFx, input: &[f32]) -> Vec<f32> {
 
 fn sine(freq: f32, db: f32, seconds: f32) -> Vec<f32> {
     let a = db_to_lin(db) * std::f32::consts::SQRT_2; // RMS level `db`
-    (0..(seconds * RATE) as usize).map(|i| a * (2.0 * std::f32::consts::PI * freq * i as f32 / RATE).sin()).collect()
+    (0..(seconds * RATE) as usize)
+        .map(|i| a * (2.0 * std::f32::consts::PI * freq * i as f32 / RATE).sin())
+        .collect()
 }
 
 /// Deterministic white noise at an RMS level.
@@ -53,19 +55,33 @@ fn syllables(db: f32, seconds: f32) -> (Vec<f32>, Vec<bool>) {
     let mut on = vec![false; n];
     let syl = (0.3 * RATE) as usize;
     for i in 0..n {
-        if (i / syl) % 2 == 0 {
+        if (i / syl).is_multiple_of(2) {
             let t = i as f32 / RATE;
-            x[i] = (1..=10).map(|k| (2.0 * std::f32::consts::PI * 150.0 * k as f32 * t).sin() / k as f32).sum();
+            x[i] = (1..=10)
+                .map(|k| (2.0 * std::f32::consts::PI * 150.0 * k as f32 * t).sin() / k as f32)
+                .sum();
             on[i] = true;
         }
     }
-    let scale = db_to_lin(db) / rms(&x.iter().zip(&on).filter(|(_, o)| **o).map(|(v, _)| *v).collect::<Vec<_>>());
+    let scale = db_to_lin(db)
+        / rms(&x
+            .iter()
+            .zip(&on)
+            .filter(|(_, o)| **o)
+            .map(|(v, _)| *v)
+            .collect::<Vec<_>>());
     x.iter_mut().for_each(|v| *v *= scale);
     (x, on)
 }
 
 fn effects_off(fx: &mut VoiceFx) {
-    for p in [Param::NoiseOn, Param::GateOn, Param::CompOn, Param::DeessOn, Param::LowCutOn] {
+    for p in [
+        Param::NoiseOn,
+        Param::GateOn,
+        Param::CompOn,
+        Param::DeessOn,
+        Param::LowCutOn,
+    ] {
         fx.set(p, 0.0);
     }
 }
@@ -85,7 +101,11 @@ fn delay_of(input: &[f32], output: &[f32]) -> usize {
 fn silence_stays_silent() {
     let mut fx = VoiceFx::new();
     let out = run(&mut fx, &vec![0.0; 50 * FRAME]);
-    assert!(out.iter().all(|v| v.abs() < 1e-4), "max {}", out.iter().fold(0.0f32, |m, v| m.max(v.abs())));
+    assert!(
+        out.iter().all(|v| v.abs() < 1e-4),
+        "max {}",
+        out.iter().fold(0.0f32, |m, v| m.max(v.abs()))
+    );
 }
 
 #[test]
@@ -115,7 +135,11 @@ fn gate_closes_on_quiet_noise() {
         rms_db(&out[out.len() / 2..])
     };
     let (open, gated) = (level(0.0), level(1.0));
-    assert!(open - gated >= 20.0, "gate took only {:.1} dB off quiet noise", open - gated);
+    assert!(
+        open - gated >= 20.0,
+        "gate took only {:.1} dB off quiet noise",
+        open - gated
+    );
 }
 
 #[test]
@@ -134,7 +158,10 @@ fn gate_opens_on_voice_like_signal() {
             let mid = i * FRAME + FRAME / 2;
             let syl = (0.3 * RATE) as usize;
             if mid > RATE as usize && on[mid] && mid % syl > syl / 2 {
-                assert!(gate < 0.5 || open, "gate shut during a syllable at sample {mid}");
+                assert!(
+                    gate < 0.5 || open,
+                    "gate shut during a syllable at sample {mid}"
+                );
                 opened |= open;
             }
         }
@@ -143,9 +170,18 @@ fn gate_opens_on_voice_like_signal() {
     let (ungated, _) = run_with(0.0);
     let (gated, opened) = run_with(1.0);
     assert!(opened);
-    let pick = |x: &[f32]| x.iter().enumerate().filter(|(i, _)| *i > RATE as usize && on[*i]).map(|(_, v)| *v).collect::<Vec<_>>();
+    let pick = |x: &[f32]| {
+        x.iter()
+            .enumerate()
+            .filter(|(i, _)| *i > RATE as usize && on[*i])
+            .map(|(_, v)| *v)
+            .collect::<Vec<_>>()
+    };
     let diff = rms_db(&pick(&ungated)) - rms_db(&pick(&gated));
-    assert!(diff.abs() <= 12.0, "speech level changed {diff:.1} dB with the gate on");
+    assert!(
+        diff.abs() <= 12.0,
+        "speech level changed {diff:.1} dB with the gate on"
+    );
 }
 
 #[test]
@@ -157,7 +193,9 @@ fn all_effects_off_passes_through() {
     let out = run(&mut fx, &input);
     let d = delay_of(&input, &out);
     let start = (0.1 * RATE) as usize;
-    let worst = (start..input.len() - d).map(|i| (out[i + d] - input[i]).abs()).fold(0.0f32, f32::max);
+    let worst = (start..input.len() - d)
+        .map(|i| (out[i + d] - input[i]).abs())
+        .fold(0.0f32, f32::max);
     assert!(worst < 1e-3, "differs by {worst} (delay {d})");
 }
 
@@ -165,16 +203,22 @@ fn all_effects_off_passes_through() {
 fn settings_spam_between_frames_stays_finite() {
     let mut fx = VoiceFx::new();
     let mut input = noise(-30.0, 1000.0 * FRAME as f32 / RATE);
-    for (x, t) in input.iter_mut().zip(sine(300.0, -12.0, 1000.0 * FRAME as f32 / RATE)) {
+    for (x, t) in input
+        .iter_mut()
+        .zip(sine(300.0, -12.0, 1000.0 * FRAME as f32 / RATE))
+    {
         *x += t;
     }
     for (i, chunk) in input.chunks_mut(FRAME).enumerate() {
-        let hi = i % 2 == 0;
+        let hi = i.is_multiple_of(2);
         fx.set(Param::GateThreshold, if hi { -80.0 } else { 0.0 });
         fx.set(Param::CompRatio, if hi { 1.0 } else { 20.0 });
         fx.set(Param::NoiseAmount, if hi { 0.0 } else { 100.0 });
         fx.process(chunk);
-        assert!(chunk.iter().all(|v| v.is_finite()), "non-finite output in frame {i}");
+        assert!(
+            chunk.iter().all(|v| v.is_finite()),
+            "non-finite output in frame {i}"
+        );
     }
 }
 

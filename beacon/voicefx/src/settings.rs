@@ -43,7 +43,10 @@ pub struct Noise {
 
 impl Default for Noise {
     fn default() -> Self {
-        Self { on: true, amount: 100.0 }
+        Self {
+            on: true,
+            amount: 100.0,
+        }
     }
 }
 
@@ -59,7 +62,12 @@ pub struct GateFx {
 
 impl Default for GateFx {
     fn default() -> Self {
-        Self { on: true, threshold: -20.0, close_check: false, closeness: 6.0 }
+        Self {
+            on: true,
+            threshold: -20.0,
+            close_check: false,
+            closeness: 6.0,
+        }
     }
 }
 
@@ -74,7 +82,11 @@ pub struct Comp {
 
 impl Default for Comp {
     fn default() -> Self {
-        Self { on: true, threshold: -24.0, ratio: 3.0 }
+        Self {
+            on: true,
+            threshold: -24.0,
+            ratio: 3.0,
+        }
     }
 }
 
@@ -88,7 +100,10 @@ pub struct LowCut {
 
 impl Default for LowCut {
     fn default() -> Self {
-        Self { on: true, freq: 80.0 }
+        Self {
+            on: true,
+            freq: 80.0,
+        }
     }
 }
 
@@ -103,7 +118,11 @@ pub struct Deess {
 
 impl Default for Deess {
     fn default() -> Self {
-        Self { on: false, threshold: -30.0, max: 8.0 }
+        Self {
+            on: false,
+            threshold: -30.0,
+            max: 8.0,
+        }
     }
 }
 

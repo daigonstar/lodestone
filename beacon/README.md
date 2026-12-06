@@ -13,6 +13,16 @@ share come later.
 - The server never sees message text. It stores and forwards MLS ciphertext, usernames, device public keys,
   community and channel names, and who is in which community.
 
+## Voice processing (from MicForge)
+
+`voicefx/` builds [MicForge](https://github.com/StuartW-Source/micforge)'s voice processing into calls: noise
+removal (RNNoise 0.2, built in), a voice gate that can also keep quieter, further-away voices out, a
+compressor, low cut and a de-esser. It's **off by default**; switch it on under Sound & call settings → Voice
+processing. While it's on, Beacon's own noise suppression and automatic gain control are turned off so your
+voice isn't cleaned twice; echo cancellation stays on. It isn't used in rehearsal rooms. It runs on your PC
+only: nothing is recorded or sent anywhere. MicForge's code is copied unchanged (`voicefx/cpp/micforge`, see
+its `SOURCE.md`). Tested on Linux only; not yet built or tested on Windows.
+
 ## Run a server
 
 With Docker or Podman, and a domain pointing at the machine (ports 80 and 443 open):
