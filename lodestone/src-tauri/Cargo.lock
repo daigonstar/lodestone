@@ -1955,7 +1955,7 @@ dependencies = [
 
 [[package]]
 name = "lodestone"
-version = "0.3.2"
+version = "0.3.3-rc.1"
 dependencies = [
  "crc32fast",
  "dirs",
