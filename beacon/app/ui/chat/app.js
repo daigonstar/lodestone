@@ -4929,12 +4929,67 @@ function readLayouts() {
   try { const l = JSON.parse(localStorage.getItem(LAYOUTS_KEY) || "[]"); return Array.isArray(l) ? l.filter((x) => x && typeof x.name === "string" && Array.isArray(x.people) && Array.isArray(x.streams)) : []; } catch { return []; }
 }
 function writeLayouts(list) { try { localStorage.setItem(LAYOUTS_KEY, JSON.stringify(list.slice(0, 50))); } catch {} }
-function layoutOptionsHTML() {
+let layoutPopEl = null;
+const layoutPopOpen = () => !!(layoutPopEl && !layoutPopEl.classList.contains("hidden"));
+function closeLayoutPop() {
+  if (!layoutPopEl) return;
+  layoutPopEl.classList.add("hidden");
+  const btn = $("#grid-layout-btn");
+  if (btn) { btn.classList.remove("on"); btn.setAttribute("aria-expanded", "false"); }
+}
+function layoutPreviewHTML(layout) {
+  const n = Math.max(1, Number(layout?.n) || 10);
+  const pct = (v) => Math.max(0, Math.min(100, (Number(v) || 0) * 100 / n)).toFixed(2);
+  const box = (r, cls) => `<span class="lp-r ${cls}" style="--lx:${pct(r.x)}%;--ly:${pct(r.y)}%;--lw:${pct(r.w)}%;--lh:${pct(r.h)}%"></span>`;
+  const streams = (layout.streams || []).map((r) => box(r, "lp-s")).join("");
+  const people = (layout.people || []).map((r) => box(r, "lp-p")).join("");
+  return `<div class="lp-prev" aria-hidden="true">${streams}${people}</div>`;
+}
+function renderLayoutPop() {
+  if (!layoutPopEl) return;
   const saved = readLayouts();
-  return `<option value="">Layouts…</option>
-    <optgroup label="Ready-made">${LAYOUT_EXAMPLES.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join("")}</optgroup>
-    ${saved.length ? `<optgroup label="Yours">${saved.map((l, i) => `<option value="my:${i}">${esc(l.name)}</option>`).join("")}</optgroup>` : ""}
-    <option value="save">Save this layout…</option>${saved.length ? '<option value="delete">Delete a saved layout…</option>' : ""}`;
+  const card = (l, id, delIdx) => `<div class="lp-item">
+    <button type="button" class="lp-card" data-lp-pick="${esc(id)}" title="Apply ${esc(l.name)}">
+      ${layoutPreviewHTML(l)}
+      <span class="lp-name">${esc(l.name)}</span>
+    </button>${delIdx !== undefined ? `<button type="button" class="lp-del" data-lp-del="${delIdx}" title="Delete ${esc(l.name)}" aria-label="Delete ${esc(l.name)}">&times;</button>` : ""}
+  </div>`;
+  layoutPopEl.innerHTML = `<div class="lp-head">
+      <b>Layouts</b>
+      <span class="lp-legend"><span><i class="lp-dot lp-s"></i>Stream</span><span><i class="lp-dot lp-p"></i>Person</span></span>
+    </div>
+    <div class="lp-body">
+      <div class="lp-sec">Ready-made</div>
+      <div class="lp-grid">${LAYOUT_EXAMPLES.map((l) => card(l, l.id)).join("")}</div>
+      ${saved.length ? `<div class="lp-sec">Yours</div><div class="lp-grid">${saved.map((l, i) => card(l, `my:${i}`, i)).join("")}</div>` : ""}
+    </div>
+    <div class="lp-foot"><button type="button" class="primary" data-lp-save>Save current layout…</button></div>`;
+}
+function positionLayoutPop() {
+  const btn = $("#grid-layout-btn");
+  if (!layoutPopEl || !btn) return;
+  const r = btn.getBoundingClientRect();
+  const w = layoutPopEl.offsetWidth || 360;
+  const h = layoutPopEl.offsetHeight || 320;
+  const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w));
+  const top = Math.max(8, Math.min(window.innerHeight - h - 8, r.bottom + 6));
+  layoutPopEl.style.left = `${left}px`;
+  layoutPopEl.style.top = `${top}px`;
+}
+function toggleLayoutPop() {
+  if (layoutPopOpen()) { closeLayoutPop(); return; }
+  if (!layoutPopEl) {
+    layoutPopEl = document.createElement("div");
+    layoutPopEl.className = "layout-pop hidden";
+    layoutPopEl.setAttribute("role", "dialog");
+    layoutPopEl.setAttribute("aria-label", "Stage layouts");
+    document.body.appendChild(layoutPopEl);
+  }
+  renderLayoutPop();
+  layoutPopEl.classList.remove("hidden");
+  positionLayoutPop();
+  const btn = $("#grid-layout-btn");
+  if (btn) { btn.classList.add("on"); btn.setAttribute("aria-expanded", "true"); }
 }
 function scaleLayoutRect(r, from) {
   const n = gridN(), f = n / from;
@@ -4967,15 +5022,6 @@ function saveCurrentLayout() {
     toast(`Saved layout "${name}"`);
   });
 }
-function deleteSavedLayout() {
-  const saved = readLayouts();
-  if (!saved.length) return;
-  ask("Delete a saved layout", `<label>Layout<select name="i">${saved.map((l, i) => `<option value="${i}">${esc(l.name)}</option>`).join("")}</select></label>`, "Delete", async (f) => {
-    const i = Number(f.get("i"));
-    writeLayouts(saved.filter((_, j) => j !== i));
-    renderStage();
-  });
-}
 function applyLayout(layout) {
   const call = voice.call;
   if (!call || !layout) return;
@@ -4992,15 +5038,40 @@ function applyLayout(layout) {
   gridAuto.clear();
   renderStage();
 }
-document.addEventListener("change", (e) => {
-  if (e.target.id !== "grid-layout") return;
-  const v = e.target.value;
-  e.target.value = "";
-  if (v === "save") return saveCurrentLayout();
-  if (v === "delete") return deleteSavedLayout();
-  if (v.startsWith("ex:")) return applyLayout(LAYOUT_EXAMPLES.find((l) => l.id === v));
-  if (v.startsWith("my:")) return applyLayout(readLayouts()[Number(v.slice(3))]);
+document.addEventListener("click", (e) => {
+  if (e.target.closest("#grid-layout-btn")) { toggleLayoutPop(); return; }
+  if (!layoutPopOpen()) return;
+  const del = e.target.closest("[data-lp-del]");
+  if (del && layoutPopEl.contains(del)) {
+    const i = Number(del.dataset.lpDel);
+    const saved = readLayouts();
+    const removed = saved[i];
+    writeLayouts(saved.filter((_, j) => j !== i));
+    renderLayoutPop();
+    positionLayoutPop();
+    if (removed) toast(`Deleted layout "${removed.name}"`);
+    return;
+  }
+  const pick = e.target.closest("[data-lp-pick]");
+  if (pick && layoutPopEl.contains(pick)) {
+    const v = pick.dataset.lpPick;
+    closeLayoutPop();
+    if (v.startsWith("ex:")) applyLayout(LAYOUT_EXAMPLES.find((l) => l.id === v));
+    else if (v.startsWith("my:")) applyLayout(readLayouts()[Number(v.slice(3))]);
+    return;
+  }
+  const save = e.target.closest("[data-lp-save]");
+  if (save && layoutPopEl.contains(save)) {
+    closeLayoutPop();
+    saveCurrentLayout();
+    return;
+  }
+  if (!layoutPopEl.contains(e.target)) closeLayoutPop();
 });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && layoutPopOpen()) closeLayoutPop();
+});
+window.addEventListener("resize", () => { if (layoutPopOpen()) positionLayoutPop(); });
 
 function renderStagePeople(stage, call, cams, screens, appActive, who) {
   const people = stage.querySelector(".stage-people");
@@ -5162,6 +5233,7 @@ function renderStage() {
   const cams = show ? call.participants.filter((p) => p.me ? call.camera : p.camera && call.cameras.includes(p.slot)).map((p) => p.slot) : [];
   const keys = [...screens.map((x) => `s${x}`), ...cams.map((x) => `c${x}`)];
   for (const key of [...streams.keys()]) if (!keys.includes(key)) stopStream(key);
+  if (!show) closeLayoutPop();
   if (!show && !isPip) {
     stage.classList.add("hidden");
     stage.classList.remove("focus", "pip", "pip-active", "pip-users", "hide-controls", "grid-mode");
@@ -5259,6 +5331,7 @@ function renderStage() {
   if (voice.layout === "classic" && !screens.includes(voice.classicSlot)) voice.layout = "grid"; // that stream ended
   const gridMode = !appActive && voice.layout !== "classic";
   stage.classList.toggle("grid-mode", gridMode);
+  if (!gridMode && layoutPopOpen()) closeLayoutPop();
   const hideCtrls = !!(appActive && callApp.hideControls && callApp.kind !== "jellyfin");
   stage.classList.toggle("hide-controls", hideCtrls);
   stage.querySelector("#stage-restore-ctrls")?.classList.toggle("hidden", !hideCtrls);
@@ -5269,7 +5342,7 @@ function renderStage() {
   setHTML(stage.querySelector(".stage-head"), `<b>${call.rehearsal ? ic("drum") : ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock">${ic("lock")} end-to-end encrypted</span>${call.rehearsal ? `<span class="lock" title="5 ms Opus frames, no voice gate/DSP, minimal jitter buffer">${ic("drum")} ultra-low-latency · audio priority</span>` : ""}${lat}<span class="grow"></span>
     ${callApp.kind && callApp.joined && callApp.hidden ? '<button type="button" class="ghost" id="show-call-app">Show ' + esc(callAppTitle()) + '</button>' : ""}
     <button type="button" class="ghost toggle${voice.hideNoVideo ? " on" : ""}" id="hide-novideo" role="switch" aria-checked="${voice.hideNoVideo}" title="Hide people whose camera is off">${voice.hideNoVideo ? "Showing video only" : "Hide people without video"}</button>
-    ${gridMode ? `<label class="hide-nv" title="How many cells the stage grid has across and down">Grid <select id="grid-size">${[10, 15, 20, 25, 30, 35, 40, 45, 50].map((n) => `<option value="${n}"${n === gridN() ? " selected" : ""}>${n}x${n}</option>`).join("")}</select></label><select id="grid-layout" title="Save this arrangement, or use a ready-made one">${layoutOptionsHTML()}</select><button type="button" class="ghost" id="grid-reset" title="Put every card back where Beacon placed it">Reset layout</button>` : ""}
+    ${gridMode ? `<label class="hide-nv" title="How many cells the stage grid has across and down">Grid <select id="grid-size">${[10, 15, 20, 25, 30, 35, 40, 45, 50].map((n) => `<option value="${n}"${n === gridN() ? " selected" : ""}>${n}x${n}</option>`).join("")}</select></label><button type="button" class="ghost toggle${layoutPopOpen() ? " on" : ""}" id="grid-layout-btn" aria-haspopup="dialog" aria-expanded="${layoutPopOpen()}" title="Choose a layout or save this arrangement">Layouts <span class="caret" aria-hidden="true">▾</span></button><button type="button" class="ghost" id="grid-reset" title="Put every card back where Beacon placed it">Reset layout</button>` : ""}
     <button type="button" class="ghost" data-stage="close" title="Back to the chat (you stay in the call)">Back to chat</button>`);
   const showBtn = $("#show-call-app");
   if (showBtn) showBtn.onclick = () => { callApp.hidden = false; renderStage(); };
