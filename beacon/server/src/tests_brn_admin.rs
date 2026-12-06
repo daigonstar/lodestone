@@ -391,3 +391,49 @@ async fn brn_claim_closes_admin_port_replicates_writes_and_fails_over_to_deputy(
     assert_eq!(s, StatusCode::OK);
     assert_eq!(n1_msgs2["messages"].as_array().unwrap().len(), 2);
 }
+
+#[tokio::test]
+async fn inplace_v1_upgrade_with_existing_accounts_becomes_og_with_node_row() {
+    let dir = std::env::temp_dir().join(format!("beacon-upgrade-v1-{}-{}", std::process::id(), new_id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let db_path = dir.join("beacon.db");
+
+    // Simulate an active v1 database with an existing admin account.
+    {
+        let c = rusqlite::Connection::open(&db_path).unwrap();
+        c.execute_batch(
+            "CREATE TABLE accounts (id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, server_admin INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'online', status_text TEXT NOT NULL DEFAULT '', identity_key TEXT);
+             CREATE TABLE communities (id TEXT PRIMARY KEY, name TEXT NOT NULL, owner INTEGER NOT NULL, created INTEGER NOT NULL, description TEXT NOT NULL DEFAULT '', icon BLOB, icon_type TEXT, banner BLOB, banner_type TEXT);
+             CREATE TABLE channels (id TEXT PRIMARY KEY, community TEXT NOT NULL, name TEXT NOT NULL, epoch INTEGER NOT NULL DEFAULT 0, next_seq INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL, topic TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL DEFAULT 'text', category TEXT, parent TEXT, post_rule TEXT NOT NULL DEFAULT 'everyone', private INTEGER NOT NULL DEFAULT 0, share_history INTEGER NOT NULL DEFAULT 0);
+             INSERT INTO accounts (username, server_admin, created) VALUES ('founder', 1, 1700000000);
+             PRAGMA user_version = 1;",
+        )
+        .unwrap();
+    }
+
+    // Open with v2 server code: should back up, migrate, auto-set OG mode, and register OG in brn_nodes.
+    let db = Db::open(&db_path).unwrap();
+    let state = crate::app_with_data_dir(
+        Config {
+            public_url: "https://existing.beacon.test".into(),
+            admin_only_communities: false,
+            blob_dir: dir.join("blobs"),
+            max_file: 10 * 1024 * 1024,
+            community_quota: 2048 * 1024 * 1024,
+            media_addr: None,
+            media_bind: String::new(),
+        },
+        db,
+        Some(&dir),
+    );
+
+    assert_eq!(state.brn.mode(), BrnMode::Og);
+    assert!(state.brn.claim_code_if_wait(&state.db).unwrap().is_none());
+    let nodes = state.brn.list_nodes(&state.db).unwrap();
+    assert_eq!(nodes.len(), 1);
+    assert_eq!(nodes[0].role, "og");
+    assert_eq!(nodes[0].url, "https://existing.beacon.test");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+

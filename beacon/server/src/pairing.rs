@@ -63,7 +63,7 @@ pub async fn claim(State(app): State<Shared>, Json(r): Json<Claim>) -> ApiResult
         return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "Too many attempts; try again in a minute".into()));
     }
     let code = r.code.trim().to_ascii_lowercase();
-    verify(&r.device_key, &format!("{PREFIX} pair {} {code} {}", app.cfg.public_url, r.device_key), &r.signature)?;
+    verify(&r.device_key, &format!("{PREFIX} pair {} {code} {}", app.canonical_public_url(), r.device_key), &r.signature)?;
     let res = app.db.with(|c| {
         let tx = c.transaction()?;
         if tx.query_row("SELECT 1 FROM devices WHERE key = ?1", [&r.device_key], |_| Ok(())).optional()?.is_some() {
@@ -255,7 +255,7 @@ pub async fn adopt(State(app): State<Shared>, me: Auth, Json(r): Json<Adopt>) ->
     if (now() - r.ts).abs() > VALID_FOR {
         return Err(ApiError::bad("That QR code has expired; make a new one on the other device"));
     }
-    verify(&r.device_key, &format!("{PREFIX} adopt {} {} {}", app.cfg.public_url, r.ts, r.device_key), &r.signature)?;
+    verify(&r.device_key, &format!("{PREFIX} adopt {} {} {}", app.canonical_public_url(), r.ts, r.device_key), &r.signature)?;
     if r.blob.as_ref().is_some_and(|b| b.len() > 1024) {
         return Err(ApiError::bad("The hand-over data can be at most 1 KiB"));
     }

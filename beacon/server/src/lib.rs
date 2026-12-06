@@ -79,6 +79,22 @@ pub struct App {
 
 pub type Shared = Arc<App>;
 
+impl App {
+    /// The canonical public URL bound into client Ed25519 signatures (login, register, pairing,
+    /// recovery). On a claimed BRN HA Node this is the OG's public URL so clients can sign in
+    /// seamlessly through an Acting Deputy while the OG is offline.
+    pub fn canonical_public_url(&self) -> String {
+        if self.brn.mode() == brn::BrnMode::Node {
+            if let Ok(Some(og_url)) = self.db.get_setting("brn_og_url") {
+                if !og_url.trim().is_empty() {
+                    return og_url;
+                }
+            }
+        }
+        self.cfg.public_url.clone()
+    }
+}
+
 pub fn app(cfg: Config, db: db::Db) -> Shared {
     app_with_data_dir(cfg, db, None)
 }
@@ -86,6 +102,10 @@ pub fn app(cfg: Config, db: db::Db) -> Shared {
 pub fn app_with_data_dir(cfg: Config, db: db::Db, data_dir: Option<&Path>) -> Shared {
     let runtime = runtime_config::RuntimeConfig::load(&cfg, &db);
     let brn = brn::Brn::init(data_dir, &db);
+    if brn.mode() == brn::BrnMode::Og {
+        // Ensure upgraded v1 servers that became OG in-place have their own row in `brn_nodes`.
+        let _ = brn.promote_to_og(&db, &cfg.public_url);
+    }
     let voice = voice::Voice::start(cfg.media_addr.clone(), &cfg.media_bind);
     let (shutdown_tx, _) = tokio::sync::watch::channel(false);
     let (admin_shutdown_tx, _) = tokio::sync::watch::channel(brn.mode() == brn::BrnMode::Node);

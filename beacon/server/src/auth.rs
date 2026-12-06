@@ -85,10 +85,11 @@ pub async fn register(State(app): State<Shared>, Json(r): Json<Register>) -> Api
     if !app.limits.allow(&format!("register:{}", r.device_key), 5, Duration::from_secs(600)) {
         return Err(ApiError(axum::http::StatusCode::TOO_MANY_REQUESTS, "Too many attempts; try again later".into()));
     }
-    verify(&r.device_key, &format!("{PREFIX} register {} {username} {}", app.cfg.public_url, r.device_key), &r.signature)?;
+    let canonical = app.canonical_public_url();
+    verify(&r.device_key, &format!("{PREFIX} register {canonical} {username} {}", r.device_key), &r.signature)?;
     if let Some(identity) = &r.identity_key {
         let sig = r.identity_signature.as_deref().ok_or_else(|| ApiError::bad("identity_signature is required with identity_key"))?;
-        verify(identity, &format!("{PREFIX} identity {} {username} {}", app.cfg.public_url, r.device_key), sig)?;
+        verify(identity, &format!("{PREFIX} identity {canonical} {username} {}", r.device_key), sig)?;
     }
     let code = r.invite.trim().to_string();
     let joined = app.db.with(|c| {
@@ -174,7 +175,7 @@ pub async fn new_session(State(app): State<Shared>, Json(r): Json<SessionReq>) -
     if used != 1 {
         return Err(ApiError::unauthorized("That sign-in challenge expired; start again"));
     }
-    verify(&r.device_key, &format!("{PREFIX} login {} {}", app.cfg.public_url, r.nonce), &r.signature)?;
+    verify(&r.device_key, &format!("{PREFIX} login {} {}", app.canonical_public_url(), r.nonce), &r.signature)?;
     let token = new_token();
     let expires = now() + SESSION_SECS;
     app.db.with(|c| {
@@ -192,7 +193,7 @@ pub struct AddDevice {
 
 /// Add another device to your account. The new device signs, proving it holds its key.
 pub async fn add_device(State(app): State<Shared>, me: Auth, Json(r): Json<AddDevice>) -> ApiResult<Json<Value>> {
-    verify(&r.device_key, &format!("{PREFIX} add-device {} {} {}", app.cfg.public_url, me.username, r.device_key), &r.signature)?;
+    verify(&r.device_key, &format!("{PREFIX} add-device {} {} {}", app.canonical_public_url(), me.username, r.device_key), &r.signature)?;
     let added = app.db.with(|c| {
         let count: i64 = c.query_row("SELECT COUNT(*) FROM devices WHERE account = ?1", [me.account], |r| r.get(0))?;
         if count >= 10 {
@@ -256,8 +257,9 @@ pub async fn recover(State(app): State<Shared>, Json(r): Json<RecoverReq>) -> Ap
     if !app.limits.allow(&format!("recover:{}", r.identity_key), 10, Duration::from_secs(600)) {
         return Err(ApiError(axum::http::StatusCode::TOO_MANY_REQUESTS, "Too many attempts; try again later".into()));
     }
-    verify(&r.identity_key, &format!("{PREFIX} recover {} {} {} {}", app.cfg.public_url, r.identity_key, r.device_key, r.nonce), &r.identity_signature)?;
-    verify(&r.device_key, &format!("{PREFIX} recover-device {} {} {}", app.cfg.public_url, r.device_key, r.nonce), &r.device_signature)?;
+    let canonical = app.canonical_public_url();
+    verify(&r.identity_key, &format!("{PREFIX} recover {canonical} {} {} {}", r.identity_key, r.device_key, r.nonce), &r.identity_signature)?;
+    verify(&r.device_key, &format!("{PREFIX} recover-device {canonical} {} {}", r.device_key, r.nonce), &r.device_signature)?;
     let username = app.db.with(|c| {
         let tx = c.transaction()?;
         let used = tx.execute("DELETE FROM recover_challenges WHERE nonce = ?1 AND identity_key = ?2 AND expires >= ?3", params![r.nonce, r.identity_key, now()])?;
