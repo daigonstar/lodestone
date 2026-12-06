@@ -52,7 +52,7 @@ const state = {
   letter: "",
   visible: [],
 };
-const isGridView = (v = state.view) => !["home", "minecraft", "downloads", "beacon", "plugins"].includes(v) && !v.startsWith("shop:");
+const isGridView = (v = state.view) => !["home", "minecraft", "wow", "downloads", "beacon", "plugins"].includes(v) && !v.startsWith("shop:");
 
 // ---------- helpers ----------
 function imgSrc(p, width) {
@@ -382,6 +382,7 @@ function renderNav() {
   if (updN) lib.splice(1, 0, ["updates", "Updates", updN]);
   const kilnN = visible.filter((g) => g.kiln && (g.installed || g.kiln_managed)).length;
   if (kilnN) lib.push(["modded", "Modded (Kiln)", kilnN]);
+  lib.push(["wow", "WoW Addons", ""]);
   const missN = visible.filter((g) => g.art_missing && inst(g)).length;
   if (missN) lib.push(["missing", "Missing artwork", missN]);
   const hiddenN = state.games.filter((g) => g.hidden).length;
@@ -926,14 +927,14 @@ function render() {
   if (pluginsView && render.prevView !== "plugins") { checkBeaconRelease(); checkPluginReleases(); }
   render.prevView = state.view;
   if (pluginsView) {
-    for (const el of ["#empty", "#mini", "#mc", "#shop", "#downloads"]) $(el).classList.add("hidden");
+    for (const el of ["#empty", "#mini", "#mc", "#wow", "#shop", "#downloads"]) $(el).classList.add("hidden");
     shopHide();
     renderPluginsPage();
     return;
   }
   document.querySelector("main").classList.toggle("beacon-open", beaconView);
   if (beaconView) {
-    for (const el of ["#empty", "#mini", "#mc", "#shop", "#downloads"]) $(el).classList.add("hidden");
+    for (const el of ["#empty", "#mini", "#mc", "#wow", "#shop", "#downloads"]) $(el).classList.add("hidden");
     shopHide();
     openBeacon();
     return;
@@ -944,6 +945,7 @@ function render() {
     $("#empty").classList.add("hidden");
     $("#mini").classList.add("hidden");
     $("#mc").classList.add("hidden");
+    $("#wow").classList.add("hidden");
     $("#shop").classList.add("hidden");
     shopHide();
     renderDlView();
@@ -953,12 +955,15 @@ function render() {
   if (home) {
     $("#empty").classList.add("hidden");
     $("#mini").classList.add("hidden");
+    $("#mc").classList.add("hidden");
+    $("#wow").classList.add("hidden");
     shopHide();
     renderHome();
     renderRunning();
     return;
   }
   $("#mc").classList.toggle("hidden", state.view !== "minecraft");
+  $("#wow").classList.toggle("hidden", state.view !== "wow");
   $("#shop").classList.toggle("hidden", !shopView);
   document.querySelector("main").classList.toggle("no-scroll", shopView);
   if (shopView) {
@@ -969,9 +974,12 @@ function render() {
     return;
   }
   shopHide();
-  if (mc) {
+  if (state.view === "minecraft") {
     $("#empty").classList.add("hidden");
     window.mcShow && window.mcShow();
+  } else if (state.view === "wow") {
+    $("#empty").classList.add("hidden");
+    window.wowShow && window.wowShow();
   } else {
     renderGrid();
     renderHero();
@@ -1504,6 +1512,8 @@ $("#btn-settings").onclick = async () => {
   state.updateChannel = s.update_channel || "stable";
   if ($("#update-channel")) $("#update-channel").value = state.updateChannel;
   $("#form-settings").cf.value = s.curseforge_api_key || "";
+  if ($("#form-settings").wago) $("#form-settings").wago.value = s.wago_api_key || "";
+  if ($("#form-settings").wowdir) $("#form-settings").wowdir.value = s.wow_dir || "";
   $("#form-settings").gamesdir.value = s.games_dir || "";
   $("#form-settings").steamkey.value = s.steam_api_key || "";
   $("#form-settings").sgdb.value = s.steamgriddb_key || "";
@@ -1537,7 +1547,7 @@ $("#form-settings").onsubmit = async (e) => {
   try {
     const keyChanged = e.target.steamkey.value.trim() !== ((await invoke("get_settings")).steam_api_key || "");
     const before = await invoke("get_settings");
-    await invoke("save_settings", { curseforgeApiKey: e.target.cf.value, gamesDir: e.target.gamesdir.value, steamApiKey: e.target.steamkey.value, steamgriddbKey: e.target.sgdb.value, raUser: e.target.rauser.value, raKey: e.target.rakey.value, minimizeToTray: !!$("#minimize-to-tray")?.checked });
+    await invoke("save_settings", { curseforgeApiKey: e.target.cf.value, wagoApiKey: e.target.wago ? e.target.wago.value : null, wowDir: e.target.wowdir ? e.target.wowdir.value : null, gamesDir: e.target.gamesdir.value, steamApiKey: e.target.steamkey.value, steamgriddbKey: e.target.sgdb.value, raUser: e.target.rauser.value, raKey: e.target.rakey.value, minimizeToTray: !!$("#minimize-to-tray")?.checked });
     if ((e.target.rauser.value.trim() && e.target.rakey.value.trim()) && (before.ra_user !== e.target.rauser.value.trim() || before.ra_key !== e.target.rakey.value.trim())) {
       toast("Matching your ROMs with RetroAchievements in the background…");
       invoke("ra_sync").catch((err) => toast(String(err), true));
@@ -2155,7 +2165,7 @@ $("#form-add").onsubmit = async (e) => {
 // Keyboard: arrows move, Enter plays, / searches, F favorites
 document.addEventListener("keydown", (e) => {
   if (document.querySelector("dialog[open]") || !$("#onboard").classList.contains("hidden")) return;
-  if (state.view === "minecraft" || state.view.startsWith("shop:")) return;
+  if (state.view === "minecraft" || state.view === "wow" || state.view.startsWith("shop:")) return;
   const inSearch = document.activeElement === $("#search");
   if (e.key === "/" && !inSearch) {
     e.preventDefault();
@@ -2190,6 +2200,7 @@ if (T) {
     renderRunning();
     if (changed && isGridView()) { renderGrid(); renderHero(); }
     if (changed && state.view === "minecraft") window.mcShow && window.mcShow(true);
+    if (changed && state.view === "wow") window.wowShow && window.wowShow(true);
   });
   T.event.listen("stopped", ({ payload }) => {
     const g = state.games.find((x) => x.id === payload.id);
@@ -2536,7 +2547,7 @@ async function renderAchievements(g) {
 
 async function renderAbout(g) {
   const el = $("#about");
-  if (!g || ["home", "minecraft", "downloads", "beacon", "plugins"].includes(state.view) || state.view.startsWith("shop:")) return el.classList.add("hidden");
+  if (!g || ["home", "minecraft", "wow", "downloads", "beacon", "plugins"].includes(state.view) || state.view.startsWith("shop:")) return el.classList.add("hidden");
   el.classList.remove("hidden");
   const id = g.id;
   const facts = (d) => {

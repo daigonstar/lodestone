@@ -39,6 +39,7 @@ mod stores;
 mod vdf;
 mod winget;
 mod workshop;
+mod wow;
 
 use launcher::{Running, Session, Sessions, Tick};
 use model::{Game, LaunchSpec};
@@ -1206,6 +1207,71 @@ fn mc_open_folder(instance: String, kind: String) -> Result<(), String> {
     launcher::spawn(&crate::os::open_spec(&dir.to_string_lossy()), launcher::log_path("xdg-open")).map(|_| ()).map_err(|e| e.to_string())
 }
 
+// ---------------- World of Warcraft addon manager ----------------
+
+fn find_wow_flavor(state: &Shared, flavor_id: &str) -> Result<wow::install::WowFlavor, String> {
+    let games: Vec<Game> = state.games.lock().unwrap().values().cloned().collect();
+    wow::install::discover_flavors(&games)
+        .into_iter()
+        .find(|f| f.id == flavor_id)
+        .ok_or_else(|| format!("World of Warcraft flavor '{flavor_id}' not found"))
+}
+
+#[tauri::command]
+fn wow_flavors(state: State<'_, Shared>) -> Vec<wow::install::WowFlavor> {
+    let games: Vec<Game> = state.games.lock().unwrap().values().cloned().collect();
+    wow::install::discover_flavors(&games)
+}
+
+#[tauri::command]
+async fn wow_installed(state: State<'_, Shared>, flavor: String, updates: bool) -> Result<Vec<wow::install::InstalledAddon>, String> {
+    let fl = find_wow_flavor(&state, &flavor)?;
+    let list = wow::install::list_installed(&fl);
+    if updates {
+        Ok(wow::providers::check_updates(&fl, list).await)
+    } else {
+        Ok(list)
+    }
+}
+
+#[tauri::command]
+async fn wow_search(state: State<'_, Shared>, flavor: String, source: String, query: String, offset: u32) -> Result<Vec<wow::providers::SearchHit>, String> {
+    let fl = find_wow_flavor(&state, &flavor)?;
+    wow::providers::search(&source, &fl, &query, offset).await
+}
+
+#[tauri::command]
+async fn wow_install(state: State<'_, Shared>, flavor: String, source: String, project_id: String) -> Result<wow::install::ManagedAddon, String> {
+    let fl = find_wow_flavor(&state, &flavor)?;
+    wow::providers::install_addon(&source, &fl, &project_id).await
+}
+
+#[tauri::command]
+fn wow_toggle(state: State<'_, Shared>, flavor: String, addon_id: String, enable: bool) -> Result<(), String> {
+    let fl = find_wow_flavor(&state, &flavor)?;
+    wow::install::toggle_addon(&fl, &addon_id, enable)
+}
+
+#[tauri::command]
+fn wow_remove(state: State<'_, Shared>, flavor: String, addon_id: String) -> Result<(), String> {
+    let fl = find_wow_flavor(&state, &flavor)?;
+    wow::install::remove_addon(&fl, &addon_id)
+}
+
+#[tauri::command]
+fn wow_open_folder(state: State<'_, Shared>, flavor: String) -> Result<(), String> {
+    let fl = find_wow_flavor(&state, &flavor)?;
+    let _ = std::fs::create_dir_all(&fl.addons_dir);
+    launcher::spawn(&crate::os::open_spec(&fl.addons_dir.to_string_lossy()), launcher::log_path("xdg-open")).map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_wow_auto_update(enabled: bool) -> Result<(), String> {
+    let mut s = settings::load();
+    s.wow_auto_update = enabled;
+    settings::save(&s)
+}
+
 // ---------------- Proton + Windows launchers ----------------
 
 #[tauri::command]
@@ -1666,7 +1732,7 @@ fn get_settings() -> settings::Settings {
 }
 
 #[tauri::command]
-fn save_settings(curseforge_api_key: String, games_dir: Option<String>, steam_api_key: Option<String>, steamgriddb_key: Option<String>, ra_user: Option<String>, ra_key: Option<String>, minimize_to_tray: Option<bool>) -> Result<(), String> {
+fn save_settings(curseforge_api_key: String, wago_api_key: Option<String>, wow_dir: Option<String>, games_dir: Option<String>, steam_api_key: Option<String>, steamgriddb_key: Option<String>, ra_user: Option<String>, ra_key: Option<String>, minimize_to_tray: Option<bool>) -> Result<(), String> {
     let mut s = settings::load();
     if let Some(u) = ra_user {
         s.ra_user = u.trim().to_string();
@@ -1681,6 +1747,12 @@ fn save_settings(curseforge_api_key: String, games_dir: Option<String>, steam_ap
         s.steam_api_key = k.trim().to_string();
     }
     s.curseforge_api_key = curseforge_api_key.trim().to_string();
+    if let Some(k) = wago_api_key {
+        s.wago_api_key = k.trim().to_string();
+    }
+    if let Some(d) = wow_dir {
+        s.wow_dir = d.trim().to_string();
+    }
     if let Some(d) = games_dir {
         s.games_dir = d.trim().to_string();
     }
@@ -1837,6 +1909,14 @@ fn main() {
             mc_toggle,
             mc_remove,
             mc_open_folder,
+            wow_flavors,
+            wow_installed,
+            wow_search,
+            wow_install,
+            wow_toggle,
+            wow_remove,
+            wow_open_folder,
+            set_wow_auto_update,
             get_settings,
             startup_view,
             refresh_series,
