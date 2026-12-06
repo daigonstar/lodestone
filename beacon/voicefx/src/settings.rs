@@ -12,6 +12,8 @@ pub struct Settings {
     pub enabled: bool,
     /// Mic boost in dB, before everything else (MicForge's input gain).
     pub boost: f32,
+    /// Slowly steer speaking volume towards a clear call level (freezes during pauses so background noise isn't raised).
+    pub auto_level: bool,
     pub noise: Noise,
     pub gate: GateFx,
     pub comp: Comp,
@@ -24,6 +26,7 @@ impl Default for Settings {
         Self {
             enabled: false,
             boost: 15.0,
+            auto_level: true,
             noise: Noise::default(),
             gate: GateFx::default(),
             comp: Comp::default(),
@@ -144,6 +147,7 @@ impl VoiceFx {
     pub fn apply(&mut self, s: &Settings) {
         let values = [
             (Param::InputGain, s.boost),
+            (Param::AutoLevelOn, flag(s.auto_level)),
             (Param::NoiseOn, flag(s.noise.on)),
             (Param::NoiseAmount, s.noise.amount),
             (Param::GateOn, flag(s.gate.on)),

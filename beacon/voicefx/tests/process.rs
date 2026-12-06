@@ -267,3 +267,33 @@ fn defaults_keep_quiet_speech() {
     }
     assert!(open * 100 >= total * 80, "gate open in only {open} of {total} speech frames");
 }
+
+/// With Auto-level on (the default), a quiet microphone (-50 dBFS speech) is lifted noticeably closer
+/// to normal call loudness instead of staying quiet without WebRTC's AGC.
+#[test]
+fn auto_level_lifts_quiet_speech() {
+    let (input, on) = syllables(-50.0, 5.0);
+    let measure = |auto_level: bool| {
+        let mut s = lodestone_beacon_voicefx::Settings::default();
+        s.noise.on = false; // synthetic buzz isn't speech to RNNoise
+        s.auto_level = auto_level;
+        let mut fx = VoiceFx::new();
+        fx.apply(&s);
+        let out = run(&mut fx, &input);
+        let tail_start = out.len() * 3 / 5;
+        let speech: Vec<f32> = out[tail_start..]
+            .iter()
+            .zip(&on[tail_start..])
+            .filter(|(_, o)| **o)
+            .map(|(v, _)| *v)
+            .collect();
+        rms_db(&speech)
+    };
+    let (off, on_db) = (measure(false), measure(true));
+    assert!(
+        on_db - off >= 5.0,
+        "auto-level lifted quiet speech by only {:.1} dB (off={off:.1}, on={on_db:.1})",
+        on_db - off
+    );
+    assert!(on_db >= -26.0, "quiet speech still too quiet with auto-level: {on_db:.1} dBFS");
+}

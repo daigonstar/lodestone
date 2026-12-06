@@ -228,6 +228,7 @@ button.live.on { background: var(--accent); }
 .stage-head .lock { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1180px) { .stage-head .lock-txt { display: none; } }
 .stage-head .grow { flex: 1 1 8px; min-width: 4px; }
+.stage-head-info, .stage-grid-ctrls { display: inline-flex; align-items: center; gap: 8px; }
 .stage-head button.ghost { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; font-size: 13px; }
 .stage-head .caret { font-size: 10px; opacity: .75; }
 .stage-people { flex: 1; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 12px; padding: 16px; overflow-y: auto; }
@@ -341,9 +342,9 @@ html, body { overflow: hidden; }
 .new-msgs { position: absolute; left: 50%; transform: translateX(-50%); bottom: 84px; z-index: 3; background: var(--accent); color: #fff; border-radius: 999px; padding: 6px 14px; box-shadow: 0 6px 20px #0008; }
 
 /* per-person volume */
-.tile .pvol { position: absolute; top: 6px; left: 6px; right: 6px; display: none; align-items: center; gap: 6px; padding: 4px 8px; margin: 0; border-radius: 8px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; z-index: 2; }
+.tile .pvol { position: absolute; top: 6px; left: 6px; right: 6px; display: none; align-items: center; gap: 6px; padding: 4px 8px; margin: 0; border-radius: 8px; background: rgba(0,0,0,.72); color: #fff; font-size: 11px; z-index: 6; cursor: default; touch-action: auto; }
 .tile:hover .pvol, .tile .pvol:focus-within { display: flex; }
-.tile .pvol input { flex: 1; padding: 0; background: none; border: 0; accent-color: var(--accent); }
+.tile .pvol input { flex: 1; min-width: 0; padding: 0; background: none; border: 0; accent-color: var(--accent); cursor: pointer; }
 /* Tiles fit the community: as many 16:9 columns as fit (at least 260 px, never wider than the view),
    up to 640 px each. The call view sits above everything in the chat area. */
 .stage-people:not(.strip) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); width: 100%; max-width: 1300px; margin: 0 auto; justify-items: center; }

@@ -24,9 +24,14 @@ extern "C" {
 vfx *vfx_new(void) {
     auto *h = new vfx;
     auto &p = h->params;
-    for (int id : {mf::ToneAdded, mf::AutoLevelAdded, mf::EqAdded, mf::VcAdded, mf::WarmthAdded, mf::ExciterAdded,
+    for (int id : {mf::ToneAdded, mf::EqAdded, mf::VcAdded, mf::WarmthAdded, mf::ExciterAdded,
                    mf::DoublerAdded, mf::EchoAdded, mf::ReverbAdded, mf::HumAdded, mf::PluginsAdded, mf::BreathOn})
         p.set(id, 0);
+    p.set(mf::AutoLevelAdded, 1);
+    p.set(mf::AutoLevelOn, 0);
+    p.set(mf::AutoLevelTarget, -16);
+    p.set(mf::AutoLevelMaxGain, 18);
+    p.set(mf::AutoLevelSpeed, 1);
     p.set(mf::LimiterOn, 1);
     p.set(mf::LimiterCeiling, -1);
     p.set(mf::NoiseAdded, 1);

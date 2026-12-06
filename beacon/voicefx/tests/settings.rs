@@ -7,6 +7,7 @@ fn defaults_match_design() {
     let s = Settings::default();
     assert!(!s.enabled);
     assert_eq!(s.boost, 15.0);
+    assert!(s.auto_level);
     assert_eq!(
         s.noise,
         Noise {
@@ -78,6 +79,7 @@ fn apply_maps_every_field() {
     let s = Settings {
         enabled: true,
         boost: 10.0,
+        auto_level: false,
         noise: Noise {
             on: false,
             amount: 55.0,
