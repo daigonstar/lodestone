@@ -4744,7 +4744,11 @@ window.addEventListener("resize", () => {
 // ---- Voice grid: an invisible 10x10 grid over the stage. Person cards and stream cards snap to it; drag a card to
 // move it, drag its corner to resize. Layouts are per person and only kept in this app's own storage (the server never
 // sees them). Cards you have not moved are placed automatically, and a stream opens under the person who started it.
-const GRID_N = 10;
+const GRID_SIZE_KEY = "beacon.stage.gridSize";
+const gridN = () => {
+  const n = parseInt(localStorage.getItem(GRID_SIZE_KEY) || "10", 10);
+  return Number.isInteger(n) && n >= 10 && n <= 50 ? n : 10;
+};
 const GRID_KEY = "beacon.stage.grid.v1";
 const gridAuto = new Map(); // auto-placed cards of the current call
 let gridZ = 10;
@@ -4753,12 +4757,22 @@ function readGridStore() {
   try { const o = JSON.parse(localStorage.getItem(GRID_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch { return {}; }
 }
 function gridOk(r) {
-  return !!r && [r.x, r.y, r.w, r.h].every(Number.isInteger) && r.w >= 1 && r.h >= 1 && r.x >= 0 && r.y >= 0 && r.x + r.w <= GRID_N && r.y + r.h <= GRID_N;
+  return !!r && [r.x, r.y, r.w, r.h].every(Number.isInteger) && r.w >= 1 && r.h >= 1 && r.x >= 0 && r.y >= 0 && r.x + r.w <= gridN() && r.y + r.h <= gridN();
 }
 function saveGridRect(call, key, r) {
   const all = readGridStore();
-  (all[gridScope(call)] ||= {})[key] = r;
+  (all[gridScope(call)] ||= {})[key] = { ...r, n: gridN() };
   try { localStorage.setItem(GRID_KEY, JSON.stringify(all)); } catch {}
+}
+// A saved card is scaled to the grid size you use now (cards made on a 10x10 grid keep their place on a 30x30 one).
+function scaledRect(r) {
+  if (!r || !Number.isInteger(r.n) || r.n < 10 || r.n > 50) r = r && { ...r, n: 10 };
+  if (!r) return r;
+  const n = gridN();
+  if (r.n === n) return { x: r.x, y: r.y, w: r.w, h: r.h };
+  const f = n / r.n;
+  const w = Math.max(1, Math.round(r.w * f)), h = Math.max(1, Math.round(r.h * f));
+  return { x: Math.min(Math.round(r.x * f), n - w), y: Math.min(Math.round(r.y * f), n - h), w, h };
 }
 function resetGridLayout(call) {
   const all = readGridStore();
@@ -4773,7 +4787,7 @@ function gridSpot(sizes, taken, prefer) {
       const r = { x, y, w, h };
       if (gridOk(r) && gridFree(r, taken)) return r;
     }
-    for (let y = 0; y + h <= GRID_N; y++) for (let x = 0; x + w <= GRID_N; x++) {
+    for (let y = 0; y + h <= gridN(); y++) for (let x = 0; x + w <= gridN(); x++) {
       const r = { x, y, w, h };
       if (gridFree(r, taken)) return r;
     }
@@ -4787,16 +4801,18 @@ function layoutGrid(stage, call, cams, screens) {
   const custom = readGridStore()[gridScope(call)] || {};
   const items = [];
   const shown = new Set();
+  const f = gridN() / 10; // default card sizes keep the same share of the stage at every grid size
+  const sz = (list) => list.map(([w, h]) => [Math.max(1, Math.round(w * f)), Math.max(1, Math.round(h * f))]);
   for (const p of call.participants) {
-    items.push({ key: "p:" + p.username, el: board.querySelector(`:scope > .tile[data-tile="${p.slot}"]`), sizes: [[3, 3], [2, 2]], hidden: voice.hideNoVideo && !cams.includes(p.slot) });
-    for (const slot of screens) if (slot === p.slot) { items.push({ key: "s:" + p.username, owner: "p:" + p.username, el: board.querySelector(`:scope > figure[data-slot="${slot}"]`), sizes: [[6, 6], [5, 5], [4, 4], [3, 3], [2, 2]] }); shown.add(slot); }
+    items.push({ key: "p:" + p.username, el: board.querySelector(`:scope > .tile[data-tile="${p.slot}"]`), sizes: sz([[3, 3], [2, 2]]), hidden: voice.hideNoVideo && !cams.includes(p.slot) });
+    for (const slot of screens) if (slot === p.slot) { items.push({ key: "s:" + p.username, owner: "p:" + p.username, el: board.querySelector(`:scope > figure[data-slot="${slot}"]`), sizes: sz([[6, 6], [5, 5], [4, 4], [3, 3], [2, 2]]) }); shown.add(slot); }
   }
-  for (const slot of screens) if (!shown.has(slot)) items.push({ key: "s:slot" + slot, el: board.querySelector(`:scope > figure[data-slot="${slot}"]`), sizes: [[6, 6], [4, 4], [2, 2]] });
+  for (const slot of screens) if (!shown.has(slot)) items.push({ key: "s:slot" + slot, el: board.querySelector(`:scope > figure[data-slot="${slot}"]`), sizes: sz([[6, 6], [4, 4], [2, 2]]) });
   const rects = new Map();
   const live = items.filter((i) => i.el && !i.hidden);
   const liveKeys = new Set(live.map((i) => i.key));
   for (const k of [...gridAuto.keys()]) if (!liveKeys.has(k)) gridAuto.delete(k);
-  for (const i of live) { const r = custom[i.key] || gridAuto.get(i.key); if (gridOk(r)) rects.set(i.key, r); }
+  for (const i of live) { const r = custom[i.key] ? scaledRect(custom[i.key]) : gridAuto.get(i.key); if (gridOk(r)) rects.set(i.key, r); }
   for (const i of live) {
     if (rects.has(i.key)) continue;
     const taken = [...rects.values()];
@@ -4814,6 +4830,7 @@ function layoutGrid(stage, call, cams, screens) {
 }
 function applyGridRect(el, r) {
   el._grid = r;
+  el.parentElement?.style.setProperty("--gn", gridN());
   el.style.setProperty("--gx", r.x);
   el.style.setProperty("--gy", r.y);
   el.style.setProperty("--gw", r.w);
@@ -4827,7 +4844,7 @@ document.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   const board = card.parentElement;
   const box = board.getBoundingClientRect();
-  const cw = box.width / GRID_N, ch = box.height / GRID_N;
+  const cw = box.width / gridN(), ch = box.height / gridN();
   const resize = !!e.target.closest(".gz-rz");
   const r0 = { ...card._grid };
   const sx = e.clientX, sy = e.clientY;
@@ -4840,8 +4857,8 @@ document.addEventListener("pointerdown", (e) => {
     }
     if (!moved) return;
     cur = resize
-      ? { x: r0.x, y: r0.y, w: clamp(r0.w + dx, 2, GRID_N - r0.x), h: clamp(r0.h + dy, 2, GRID_N - r0.y) }
-      : { x: clamp(r0.x + dx, 0, GRID_N - r0.w), y: clamp(r0.y + dy, 0, GRID_N - r0.h), w: r0.w, h: r0.h };
+      ? { x: r0.x, y: r0.y, w: clamp(r0.w + dx, 2, gridN() - r0.x), h: clamp(r0.h + dy, 2, gridN() - r0.y) }
+      : { x: clamp(r0.x + dx, 0, gridN() - r0.w), y: clamp(r0.y + dy, 0, gridN() - r0.h), w: r0.w, h: r0.h };
     applyGridRect(card, cur);
   };
   const onUp = () => {
@@ -4858,6 +4875,12 @@ document.addEventListener("pointerdown", (e) => {
   document.addEventListener("pointercancel", onUp);
 });
 document.addEventListener("change", (e) => {
+  if (e.target.id === "grid-size") {
+    try { localStorage.setItem(GRID_SIZE_KEY, e.target.value); } catch {}
+    gridAuto.clear();
+    renderStage();
+    return;
+  }
   if (e.target.id !== "hide-novideo") return;
   voice.hideNoVideo = e.target.checked;
   try { if (voice.hideNoVideo) localStorage.setItem(HIDE_NOVIDEO_KEY, "1"); else localStorage.removeItem(HIDE_NOVIDEO_KEY); } catch {}
@@ -5134,7 +5157,7 @@ function renderStage() {
   setHTML(stage.querySelector(".stage-head"), `<b>${call.rehearsal ? ic("drum") : ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock">${ic("lock")} end-to-end encrypted</span>${call.rehearsal ? `<span class="lock" title="5 ms Opus frames, no voice gate/DSP, minimal jitter buffer">${ic("drum")} ultra-low-latency · audio priority</span>` : ""}${lat}<span class="grow"></span>
     ${callApp.kind && callApp.joined && callApp.hidden ? '<button type="button" class="ghost" id="show-call-app">Show ' + esc(callAppTitle()) + '</button>' : ""}
     <label class="hide-nv" title="Hide people whose camera is off"><input type="checkbox" id="hide-novideo"${voice.hideNoVideo ? " checked" : ""}> Hide people without video</label>
-    ${gridMode ? '<button type="button" class="ghost" id="grid-reset" title="Put every card back where Beacon placed it">Reset layout</button>' : ""}
+    ${gridMode ? `<label class="hide-nv" title="How many cells the stage grid has across and down">Grid <select id="grid-size">${[10, 15, 20, 25, 30, 35, 40, 45, 50].map((n) => `<option value="${n}"${n === gridN() ? " selected" : ""}>${n}x${n}</option>`).join("")}</select></label><button type="button" class="ghost" id="grid-reset" title="Put every card back where Beacon placed it">Reset layout</button>` : ""}
     <button type="button" class="ghost" data-stage="close" title="Back to the chat (you stay in the call)">Back to chat</button>`);
   const showBtn = $("#show-call-app");
   if (showBtn) showBtn.onclick = () => { callApp.hidden = false; renderStage(); };
