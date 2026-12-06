@@ -2713,8 +2713,13 @@ async function callAction(act) {
       if (!c.camera) { voice.view = true; toast("Your camera is on. People see it with the call open."); }
     }
     if (act === "leave") {
-      // Gone from the screen at once; the call closes in the background.
-      leaveGameSession();
+      // Gone from the screen at once; notify other participants of any hosted app before closing the call.
+      const me = myCallUsername();
+      if (callApp.kind && callApp.host === me && !(callApp.kind in GAME_TITLES)) {
+        if (callApp.kind === "emu") stopEmuInput();
+        try { await sendCallApp({ app: callApp.kind, action: "stop", host: me }); } catch {}
+      }
+      await leaveGameSession();
       voice.call = null; voice.view = false; voice.camsOn = false;
       resetCallApp();
       renderVoice(); renderStage();
@@ -2797,7 +2802,7 @@ function pickScreen(sources, prefer) {
       if (!grid) return;
       if (hasNativeSources) {
         const list = sources.filter((x) => x.kind === tab);
-        const hint = tab === "window" ? '<p class="muted" style="grid-column:1/-1;font-size:12px;margin:4px 0 0">Tip: If your mouse cursor disappears in a fullscreen game, share its Screen instead.</p>' : "";
+        const hint = tab === "window" ? '<p class="muted share-window-tip">Tip: If your mouse cursor disappears in a fullscreen game, share its Screen instead.</p>' : "";
         grid.innerHTML = (list.length ? list.map((x) => `
           <button type="button" class="share-card ${selectedSource === x.id ? "on" : ""}" data-src="${esc(x.id)}">
             <span class="share-card-ic">${tab === "monitor" ? "🖥️" : "🪟"}</span>
@@ -2990,9 +2995,9 @@ async function soundDialog(initialCat = "voice") {
   dlg.classList.add("wide");
   ask("Sound & call settings", `<div id="sound-dlg">
     <nav class="tabs" id="sound-tabs" role="tablist">
-      <button type="button" data-cat="voice" class="${initialCat === "voice" ? "on" : ""}">Voice &amp; audio</button>
-      <button type="button" data-cat="sounds" class="${initialCat === "sounds" ? "on" : ""}">Call sounds</button>
-      <button type="button" data-cat="sharing" class="${initialCat === "sharing" ? "on" : ""}">Camera &amp; sharing</button>
+      <button type="button" role="tab" aria-selected="${initialCat === "voice" ? "true" : "false"}" data-cat="voice" class="${initialCat === "voice" ? "on" : ""}">Voice &amp; audio</button>
+      <button type="button" role="tab" aria-selected="${initialCat === "sounds" ? "true" : "false"}" data-cat="sounds" class="${initialCat === "sounds" ? "on" : ""}">Call sounds</button>
+      <button type="button" role="tab" aria-selected="${initialCat === "sharing" ? "true" : "false"}" data-cat="sharing" class="${initialCat === "sharing" ? "on" : ""}">Camera &amp; sharing</button>
     </nav>
 
     <div class="sound-panel ${initialCat === "voice" ? "" : "hidden"}" data-cat="voice">
@@ -3062,7 +3067,11 @@ async function soundDialog(initialCat = "voice") {
     const b = e.target.closest("[data-cat]");
     if (!b) return;
     const cat = b.dataset.cat;
-    for (const tab of form.querySelectorAll("#sound-tabs [data-cat]")) tab.classList.toggle("on", tab.dataset.cat === cat);
+    for (const tab of form.querySelectorAll("#sound-tabs [data-cat]")) {
+      const on = tab.dataset.cat === cat;
+      tab.classList.toggle("on", on);
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+    }
     for (const panel of form.querySelectorAll(".sound-panel")) panel.classList.toggle("hidden", panel.dataset.cat !== cat);
   };
 
@@ -5204,7 +5213,7 @@ function closeLayoutPop() {
 function layoutPreviewHTML(layout) {
   const n = Math.max(1, Number(layout?.n) || 30);
   const pct = (v) => Math.max(0, Math.min(100, (Number(v) || 0) * 100 / n)).toFixed(2);
-  const box = (r, cls, inner = "") => `<span class="lp-r ${cls}" style="--lx:${pct(r.x)}%;--ly:${pct(r.y)}%;--lw:${pct(r.w)}%;--lh:${pct(r.h)}%">${inner}</span>`;
+  const box = (r, cls, inner = "") => `<span class="lp-r ${cls}" data-lx="${pct(r.x)}%" data-ly="${pct(r.y)}%" data-lw="${pct(r.w)}%" data-lh="${pct(r.h)}%">${inner}</span>`;
   if (Array.isArray(layout?.areas)) {
     const clsFor = (k) => k === "streams" ? "lp-s" : k === "speaker" ? "lp-k" : k === "any" ? "lp-a" : "lp-p";
     const flowHint = (a) => {
@@ -5242,6 +5251,12 @@ function renderLayoutPop() {
       <button type="button" class="primary" data-lp-new>Layout editor…</button>
       <button type="button" class="ghost" data-lp-save title="Save where cards are placed right now">Save snapshot…</button>
     </div>`;
+  for (const el of layoutPopEl.querySelectorAll(".lp-r")) {
+    el.style.setProperty("--lx", el.dataset.lx);
+    el.style.setProperty("--ly", el.dataset.ly);
+    el.style.setProperty("--lw", el.dataset.lw);
+    el.style.setProperty("--lh", el.dataset.lh);
+  }
 }
 function positionLayoutPop() {
   const btn = $("#grid-layout-btn");
@@ -5368,7 +5383,7 @@ function openLayoutEditor(initial, editIndex = -1) {
       </div>
     </div>
     <p class="le-hint muted">Drag on empty cells to draw an area, drag an area to move it, or drag its bottom-right corner to resize.</p>
-    <div class="le-board" id="le-board" style="--en:${N}"></div>
+    <div class="le-board" id="le-board"></div>
     <div class="le-insp" id="le-insp"></div>
     <p class="err" id="le-err"></p>
     <div class="row end">
@@ -5381,6 +5396,7 @@ function openLayoutEditor(initial, editIndex = -1) {
   document.body.appendChild(dlg);
 
   const board = dlg.querySelector("#le-board");
+  board.style.setProperty("--en", String(N));
   const insp = dlg.querySelector("#le-insp");
   const errEl = dlg.querySelector("#le-err");
   const nameInput = dlg.querySelector("#le-name");
@@ -5402,12 +5418,19 @@ function openLayoutEditor(initial, editIndex = -1) {
 
   function renderBoard() {
     board.innerHTML = areas.map((a, i) => `
-      <div class="le-area ${kindClass(a.kind)}${i === sel ? " sel" : ""}" data-le-i="${i}"
-        style="--ex:${a.x};--ey:${a.y};--ew:${a.w};--eh:${a.h}">
+      <div class="le-area ${kindClass(a.kind)}${i === sel ? " sel" : ""}" data-le-i="${i}">
         <span class="le-lbl"><b>${esc(BL.KIND_LABELS[a.kind] || a.kind)}</b><small>${esc(BL.FLOW_LABELS[a.flow] || a.flow)}</small></span>
         <span class="le-dim">${a.w}×${a.h}</span>
         <span class="le-rz" title="Drag to resize"></span>
       </div>`).join("");
+    for (const el of board.querySelectorAll(".le-area")) {
+      const a = areas[Number(el.dataset.leI)];
+      if (!a) continue;
+      el.style.setProperty("--ex", String(a.x));
+      el.style.setProperty("--ey", String(a.y));
+      el.style.setProperty("--ew", String(a.w));
+      el.style.setProperty("--eh", String(a.h));
+    }
     renderInsp();
   }
 
@@ -5805,8 +5828,10 @@ function renderStage() {
   if (call) seeCameras(show); else voice.camsOn = false;
   // Screens: shares you watch, and the preview of your own. Cameras: everyone's that is on.
   // Minimized with a stream open: the stream keeps playing in the small floating card.
-  const pipShare = isPip && voice.pipStream && !appActive ? call.watching[0] : undefined;
-  const screens = show ? [...(call.sharing ? [call.slot] : []), ...call.watching] : pipShare !== undefined ? [pipShare] : [];
+  const activeSharers = new Set(call ? call.participants.filter((p) => !p.me && p.sharing).map((p) => p.slot) : []);
+  const watching = call ? call.watching.filter((slot) => activeSharers.has(slot)) : [];
+  const pipShare = isPip && voice.pipStream && !appActive ? watching[0] : undefined;
+  const screens = show ? [...(call.sharing ? [call.slot] : []), ...watching] : pipShare !== undefined ? [pipShare] : [];
   const cams = show ? call.participants.filter((p) => p.me ? call.camera : p.camera && call.cameras.includes(p.slot)).map((p) => p.slot) : [];
   const keys = [...screens.map((x) => `s${x}`), ...cams.map((x) => `c${x}`)];
   for (const key of [...streams.keys()]) if (!keys.includes(key)) stopStream(key);

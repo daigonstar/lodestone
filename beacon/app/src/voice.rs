@@ -667,6 +667,8 @@ pub fn refresh_soon(app: &Shared, channel: &str) {
 /// Leave the call you're in, if any.
 pub async fn leave(app: &Shared) {
     let Some(s) = app.voice.session.lock().await.take() else { return };
+    // Tell the server right away so the roster updates immediately even if media teardown takes a moment.
+    let _ = s.client.voice_leave(&s.channel).await;
     // The "left" chime, heard before the sound closes.
     let pack = app.voice.levels.sound_pack();
     if pack != SoundPack::Off {
@@ -676,8 +678,11 @@ pub async fn leave(app: &Shared) {
         let wait_ms = ((len * 1000 / chimes::RATE) as u64 + 120).clamp(250, 900);
         tokio::time::sleep(Duration::from_millis(wait_ms)).await;
     }
-    let _ = tokio::task::spawn_blocking(move || s.call.stop()).await;
-    let _ = s.client.voice_leave(&s.channel).await;
+    let _ = tokio::time::timeout(
+        Duration::from_secs(3),
+        tokio::task::spawn_blocking(move || s.call.stop()),
+    )
+    .await;
 }
 
 /// Mute or deafen in the call (deafening also mutes, as in most chat apps).
@@ -708,14 +713,27 @@ pub async fn status(app: &Shared) -> Value {
     let muted = ctl.muted.load(Ordering::Relaxed);
     let mut people = sess.participants.lock().unwrap().clone();
     let vols = s.user_volumes.clone();
+    let mut active_sharers = std::collections::HashSet::new();
+    let mut active_cameras = std::collections::HashSet::new();
+    let has_people = people.as_array().is_some_and(|a| !a.is_empty());
     for p in people.as_array_mut().into_iter().flatten() {
         let slot = p["slot"].as_u64().unwrap_or(u64::MAX);
         let me = slot == sess.slot;
+        if !me && p["sharing"].as_bool() == Some(true) {
+            active_sharers.insert(slot as usize);
+        }
+        if !me && p["camera"].as_bool() == Some(true) {
+            active_cameras.insert(slot as usize);
+        }
         let talking = if me { v.levels.talking() && !muted } else { speaking.contains(&(slot as usize)) };
         p["speaking"] = json!(talking);
         p["me"] = json!(me);
         let user = p["username"].as_str().unwrap_or_default().to_string();
         p["volume"] = json!(vols.get(&format!("{}|{user}", sess.server)).copied().unwrap_or(100.0));
+    }
+    if has_people {
+        sess.video.viewers.lock().unwrap().retain(|slot, _| active_sharers.contains(slot));
+        sess.video.cams.lock().unwrap().retain(|slot, _| active_cameras.contains(slot));
     }
     json!({
         "call": {
