@@ -1,6 +1,6 @@
 [package]
 name = "lodestone"
-version = "0.3.2"
+version = "0.3.3-rc.1"
 description = "One launcher for every game library on Linux"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/daigonstar/lodestone"
