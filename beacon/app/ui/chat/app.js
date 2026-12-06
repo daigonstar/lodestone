@@ -5194,11 +5194,14 @@ function renderStage() {
       const focusTitle = gridMode ? "Fill the Beacon window (double-click the picture for the classic stream view)" : "Fill the Beacon window (double-click the picture to go back to the grid)";
       return `<figure data-slot="${slot}"${gridMode ? ` data-gkey="s:${esc(p ? p.username : "slot" + slot)}"` : ""}>
       <img data-stream="s${slot}" alt="${mine ? "Preview of your screen share" : "Screen share"}">
-      <button type="button" class="stream-full" data-fullscreen title="Full screen (Esc to leave)">${ic("expand")}</button>
+      <div class="stream-ctl">
+        <button type="button" data-fullscreen title="Full screen (Esc to leave)">${ic("expand")}</button>
+        <button type="button" data-stage="focus" title="${focusTitle}">${ic("screen")}</button>
+        ${mine ? `<button type="button" class="stream-x" data-call="share" title="Stop sharing">${ic("close")}</button>` : `<button type="button" class="stream-x" data-watch="${slot}" title="Stop watching this stream">${ic("close")}</button>`}
+      </div>
       <figcaption><span class="live">LIVE</span> <b>${mine ? "Your screen" : p ? who(p) : "Someone"}</b>${mine ? '<small class="muted">preview: what others see, smaller</small>' : ""}<span class="grow"></span>
         ${mine ? "" : `<label class="svol" title="Stream volume"><span>${ic("volume")}</span><input type="range" min="0" max="200" step="5" value="${voice.audio?.settings?.stream_volume ?? 100}" data-svol><span>${voice.audio?.settings?.stream_volume ?? 100}%</span></label>`}
-        <button type="button" class="ghost" data-stage="focus" title="${focusTitle}">${ic("expand")}</button>
-        ${mine ? '<button type="button" class="ghost" data-call="share" title="Stop sharing">Stop sharing</button>' : `<button type="button" class="ghost" data-watch="${slot}" title="Stop watching">${ic("close")}</button>`}</figcaption>${gridMode ? '<span class="gz-rz" title="Drag to resize"></span>' : ""}</figure>`;
+      </figcaption>${gridMode ? '<span class="gz-rz" title="Drag to resize"></span>' : ""}</figure>`;
     };
     if (gridMode) {
       gridWrap.classList.add("hidden");

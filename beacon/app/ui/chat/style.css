@@ -1063,3 +1063,10 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 /* Voice grid: the speaking light is also backed by a plain accent edge (and sits above its neighbours), so a person who is talking is always marked */
 .stage.grid-mode .stage-people > .tile.speaking { border-color: color-mix(in srgb, var(--accent) 70%, transparent); z-index: 4; }
 .stage.grid-mode .stage-people > .tile.speaking.gdrag { z-index: 30; }
+
+/* Every stream card carries its own controls (full screen, fill window, close), always visible in the top corner */
+.stream-ctl { position: absolute; top: 6px; right: 6px; z-index: 6; display: flex; gap: 4px; }
+.stream-ctl button { width: 28px; height: 28px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 8px; border: 0; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; opacity: .75; }
+.stream-ctl button:hover { opacity: 1; }
+.stream-ctl button.stream-x:hover { background: var(--danger); }
+.stream-ctl svg { width: 16px; height: 16px; }
