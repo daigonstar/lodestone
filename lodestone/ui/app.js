@@ -3030,14 +3030,52 @@ for (const id of ["dlg-settings", "dlg-accounts", "dlg-log", "dlg-shot", "dlg-wo
   d.addEventListener("click", (e) => { if (downOutside && outside(e)) d.close(); downOutside = false; });
 }
 
-// The sidebar folds away for more room (remembered).
+// The sidebar folds away for more room and can be dragged wider/narrower (both remembered).
+const SIDEBAR_DEFAULT = 228;
+const SIDEBAR_MIN = 170;
+const SIDEBAR_MAX = 420;
+function applySidebarWidth(w) {
+  const max = Math.min(SIDEBAR_MAX, Math.floor(window.innerWidth * 0.45));
+  const clamped = Math.max(SIDEBAR_MIN, Math.min(max, Math.round(w || SIDEBAR_DEFAULT)));
+  document.documentElement.style.setProperty("--sidebar-w", `${clamped}px`);
+  return clamped;
+}
 function setSidebar(collapsed) {
   document.body.classList.toggle("side-collapsed", collapsed);
   ls.set("sideCollapsed", collapsed);
+  window.dispatchEvent(new Event("resize"));
 }
 $("#side-collapse").onclick = () => setSidebar(true);
 $("#side-expand").onclick = () => setSidebar(false);
+applySidebarWidth(ls.get("sideWidth", SIDEBAR_DEFAULT));
 setSidebar(!!ls.get("sideCollapsed", false));
+
+const sideResizer = $("#side-resizer");
+if (sideResizer) {
+  sideResizer.addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || document.body.classList.contains("side-collapsed")) return;
+    e.preventDefault();
+    document.body.classList.add("side-resizing");
+    let latest = ls.get("sideWidth", SIDEBAR_DEFAULT);
+    const onMove = (ev) => {
+      latest = applySidebarWidth(ev.clientX);
+    };
+    const onUp = () => {
+      document.body.classList.remove("side-resizing");
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      ls.set("sideWidth", latest);
+      window.dispatchEvent(new Event("resize"));
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  });
+  sideResizer.addEventListener("dblclick", () => {
+    const w = applySidebarWidth(SIDEBAR_DEFAULT);
+    ls.set("sideWidth", w);
+    window.dispatchEvent(new Event("resize"));
+  });
+}
 
 // ---------- updates for the programs Lodestone installs ----------
 // Only when you press "Check for updates" (Settings → Programs). The result also shows as Update
