@@ -7,4 +7,5 @@ pub mod frames;
 #[cfg(not(windows))]
 pub mod appsound;
 pub mod audio;
+pub mod chimes;
 pub mod video;

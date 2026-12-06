@@ -2251,6 +2251,20 @@ function ask(title, body, okText, onOk) {
   if (first) first.focus();
 }
 $("#dlg-cancel").onclick = () => $("#dlg").close();
+function enableBackdropClose(dlg) {
+  let downOutside = false;
+  const isOutside = (e) => {
+    const r = dlg.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  dlg.addEventListener("pointerdown", (e) => { downOutside = e.target === dlg && isOutside(e); });
+  dlg.addEventListener("click", (e) => {
+    if (downOutside && e.target === dlg && isOutside(e)) dlg.close();
+    downOutside = false;
+  });
+}
+enableBackdropClose($("#dlg"));
+enableBackdropClose($("#settings"));
 
 function joinDialog() {
   ask("Join a community", `<label>Invite link<input name="link" placeholder="beacon.yourdomain.com/join/…" autocomplete="off" spellcheck="false" required></label>
@@ -2890,51 +2904,255 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => { if (e.key === PTT_KEY) setPtt(false); });
 addEventListener("blur", () => setPtt(false));
 
-async function soundDialog() {
+const CHIME_PACKS = [
+  ["warm", "Warm chime (default)"],
+  ["arcade", "Retro arcade"],
+  ["bubble", "Pop & bubble"],
+  ["sonar", "Beacon sonar"],
+  ["scifi", "Starship comm"],
+  ["classic", "Classic"],
+  ["custom", "Custom sounds"],
+  ["off", "Off (silent)"],
+];
+
+let chimeAudioCtx = null;
+async function previewChime(pack, kind = "join") {
+  if (pack === "off") return;
+  try {
+    const r = await fetch(`/api/voice/chime?pack=${encodeURIComponent(pack)}&kind=${encodeURIComponent(kind)}`, {
+      headers: { "x-beacon-token": TOKEN },
+    });
+    if (!r.ok) return;
+    const buf = await r.arrayBuffer();
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!chimeAudioCtx) chimeAudioCtx = new Ctx();
+    if (chimeAudioCtx.state === "suspended") await chimeAudioCtx.resume();
+    const decoded = await chimeAudioCtx.decodeAudioData(buf);
+    const src = chimeAudioCtx.createBufferSource();
+    src.buffer = decoded;
+    src.connect(chimeAudioCtx.destination);
+    src.start();
+  } catch {}
+}
+
+function encodeWav48kMono(samples) {
+  const dataBytes = samples.length * 2;
+  const buf = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(buf);
+  const str = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+  str(0, "RIFF");
+  view.setUint32(4, 36 + dataBytes, true);
+  str(8, "WAVE");
+  str(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 48000, true);
+  view.setUint32(28, 48000 * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  str(36, "data");
+  view.setUint32(40, dataBytes, true);
+  let off = 44;
+  for (let i = 0; i < samples.length; i++) {
+    const v = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(off, Math.round(v * 32767), true);
+    off += 2;
+  }
+  return new Uint8Array(buf);
+}
+
+async function decodeFileToWav48k(file) {
+  const raw = await file.arrayBuffer();
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!chimeAudioCtx) chimeAudioCtx = new Ctx();
+  const decoded = await chimeAudioCtx.decodeAudioData(raw.slice(0));
+  const dur = Math.min(decoded.duration, 3.0);
+  const length = Math.max(1, Math.round(dur * 48000));
+  const off = new OfflineAudioContext(1, length, 48000);
+  const src = off.createBufferSource();
+  src.buffer = decoded;
+  src.connect(off.destination);
+  src.start(0, 0, dur);
+  const rendered = await off.startRendering();
+  return encodeWav48kMono(rendered.getChannelData(0));
+}
+
+async function soundDialog(initialCat = "voice") {
   try { voice.audio = (await api("/api/voice")).audio; } catch {}
-  const s = voice.audio?.settings || { mic: "", speakers: "", mode: "voice", threshold: -45, volume: 100 };
+  const s = voice.audio?.settings || { mic: "", speakers: "", mode: "voice", threshold: -45, volume: 100, chime_sound: "warm" };
+  let custom = voice.audio?.custom_chimes || { join: false, leave: false };
   // The dialog opens at once; the device lists fill in when they arrive (never wait on the sound system).
   const opts = (list, kind, cur) => `<option value="">System default</option>` + list.filter((d) => d.kind === kind).map((d) => `<option value="${esc(d.name)}" ${d.name === cur ? "selected" : ""}>${esc(d.label)}</option>`).join("")
     + (cur && !list.some((d) => d.name === cur) ? `<option value="${esc(cur)}" selected>${list.length ? "Chosen device (not connected?)" : "Chosen device"}</option>` : "");
-  ask("Sound, camera and sharing", `<div id="sound-dlg">
-    <label>Microphone<select name="mic">${opts([], "microphone", s.mic)}</select></label>
-    <label>Speakers<select name="speakers">${opts([], "speakers", s.speakers)}</select></label>
-    <label>Speaker volume: <b id="vol-val">${Math.round(s.volume ?? 100)}%</b><input type="range" name="volume" min="0" max="200" step="5" value="${s.volume ?? 100}"></label>
-    <label>Send my voice<select name="mode">
-      <option value="voice" ${s.mode === "voice" ? "selected" : ""}>When I talk (voice activity)</option>
-      <option value="ptt" ${s.mode === "ptt" ? "selected" : ""}>While I hold \` (push to talk, while Beacon has focus)</option>
-      <option value="open" ${s.mode === "open" ? "selected" : ""}>All the time</option></select></label>
-    <label>Camera<span class="row"><select name="camera" id="cam-select"><option value="${esc(s.camera || "")}">${s.camera ? "Chosen camera" : "First camera"}</option></select><button type="button" class="ghost" id="cam-find" title="Lists your cameras (your desktop may ask to allow camera access)">Find cameras</button></span></label>
-    <label>Camera brightness: <b id="bri-val">${s.camera_brightness ?? 25}</b><input type="range" name="camera_brightness" min="-100" max="100" step="5" value="${s.camera_brightness ?? 25}"></label>
-    <label>Sound with your screen share<select name="share_sound">${shareSoundOpts([], s.share_sound ?? "default")}</select></label>
-    <p class="muted small">Beacon's own sound (your friends' voices and chimes) isn't sent. On Linux you can also share just one app that's playing, such as a game or a DAW. A whole output is everything on it: on Linux the call is taken out by echo cancelling, which may not be perfect; on Windows the call is included.</p>
-    <label>When I start a game during a call<select name="game_share">
-      <option value="ask" ${(s.game_share || "ask") === "ask" ? "selected" : ""}>Offer to share it</option>
-      <option value="auto" ${s.game_share === "auto" ? "selected" : ""}>Share it right away</option>
-      <option value="off" ${s.game_share === "off" ? "selected" : ""}>Do nothing</option></select></label>
-    <label>Screen share quality<select name="share_quality">
-      <option value="1080p60" ${s.share_quality === "1080p60" ? "selected" : ""}>1080p, 60 frames a second (about 7.5 Mbps per viewer)</option>
-      <option value="1080p" ${!s.share_quality || s.share_quality === "1080p" ? "selected" : ""}>1080p, 30 frames a second (about 5 Mbps per viewer)</option>
-      <option value="720p" ${s.share_quality === "720p" ? "selected" : ""}>720p, 30 frames a second (about 2.5 Mbps per viewer)</option></select></label>
-    <label>Sensitivity: send when louder than <b id="thr-val">${Math.round(s.threshold)} dB</b><input type="range" name="threshold" min="-80" max="-10" step="1" value="${s.threshold}"></label>
-    <div class="meter" title="Your microphone's level after noise suppression"><div class="meter-fill" id="meter-fill"></div><div class="meter-mark" id="meter-mark"></div></div>
-    <div class="row"><button type="button" class="ghost" id="mic-test">Test microphone</button><small class="muted">Talk, and set the marker just below your voice.</small></div>
-    <p class="muted small">Device changes apply from your next call. Noise suppression and echo cancellation are always on. Nothing is recorded.</p>
+  const chimeOpts = CHIME_PACKS.map(([k, l]) => `<option value="${k}" ${(s.chime_sound || "warm") === k ? "selected" : ""}>${esc(l)}</option>`).join("");
+  const dlg = $("#dlg");
+  dlg.classList.add("wide");
+  ask("Sound & call settings", `<div id="sound-dlg">
+    <nav class="tabs" id="sound-tabs" role="tablist">
+      <button type="button" data-cat="voice" class="${initialCat === "voice" ? "on" : ""}">Voice &amp; audio</button>
+      <button type="button" data-cat="sounds" class="${initialCat === "sounds" ? "on" : ""}">Call sounds</button>
+      <button type="button" data-cat="sharing" class="${initialCat === "sharing" ? "on" : ""}">Camera &amp; sharing</button>
+    </nav>
+
+    <div class="sound-panel ${initialCat === "voice" ? "" : "hidden"}" data-cat="voice">
+      <label>Microphone<select name="mic">${opts([], "microphone", s.mic)}</select></label>
+      <label>Speakers<select name="speakers">${opts([], "speakers", s.speakers)}</select></label>
+      <label>Speaker volume: <b id="vol-val">${Math.round(s.volume ?? 100)}%</b><input type="range" name="volume" min="0" max="200" step="5" value="${s.volume ?? 100}"></label>
+      <label>Send my voice<select name="mode">
+        <option value="voice" ${s.mode === "voice" ? "selected" : ""}>When I talk (voice activity)</option>
+        <option value="ptt" ${s.mode === "ptt" ? "selected" : ""}>While I hold \` (push to talk, while Beacon has focus)</option>
+        <option value="open" ${s.mode === "open" ? "selected" : ""}>All the time</option></select></label>
+      <label>Sensitivity: send when louder than <b id="thr-val">${Math.round(s.threshold)} dB</b><input type="range" name="threshold" min="-80" max="-10" step="1" value="${s.threshold}"></label>
+      <div class="meter" title="Your microphone's level after noise suppression"><div class="meter-fill" id="meter-fill"></div><div class="meter-mark" id="meter-mark"></div></div>
+      <div class="row"><button type="button" class="ghost" id="mic-test">Test microphone</button><small class="muted">Talk, and set the marker just below your voice.</small></div>
+      <p class="muted small">Device changes apply from your next call. Noise suppression and echo cancellation are always on. Nothing is recorded.</p>
+    </div>
+
+    <div class="sound-panel ${initialCat === "sounds" ? "" : "hidden"}" data-cat="sounds">
+      <label>Join &amp; leave sound pack<select name="chime_sound" id="chime-select">${chimeOpts}</select></label>
+      <div class="chime-preview-row">
+        <button type="button" class="ghost" id="chime-prev-join">Preview join</button>
+        <button type="button" class="ghost" id="chime-prev-leave">Preview leave</button>
+      </div>
+      <div class="custom-chime-box">
+        <h4>Your own sounds</h4>
+        <p class="muted small">Pick any short audio file (WAV, MP3, OGG, FLAC — trimmed to 3 seconds and saved locally on this PC). Uploading a sound switches the pack to Custom sounds.</p>
+        <div class="custom-chime-row">
+          <div class="grow"><b>Join sound</b><br><small class="muted" id="custom-join-st"></small></div>
+          <button type="button" class="ghost" data-chime-pick="join">Choose file…</button>
+          <button type="button" class="ghost hidden" data-chime-clear="join">Remove</button>
+        </div>
+        <div class="custom-chime-row">
+          <div class="grow"><b>Leave sound</b><br><small class="muted" id="custom-leave-st"></small></div>
+          <button type="button" class="ghost" data-chime-pick="leave">Choose file…</button>
+          <button type="button" class="ghost hidden" data-chime-clear="leave">Remove</button>
+        </div>
+        <input type="file" id="chime-file" accept="audio/*" class="hidden">
+      </div>
+    </div>
+
+    <div class="sound-panel ${initialCat === "sharing" ? "" : "hidden"}" data-cat="sharing">
+      <label>Camera<span class="row"><select name="camera" id="cam-select"><option value="${esc(s.camera || "")}">${s.camera ? "Chosen camera" : "First camera"}</option></select><button type="button" class="ghost" id="cam-find" title="Lists your cameras (your desktop may ask to allow camera access)">Find cameras</button></span></label>
+      <label>Camera brightness: <b id="bri-val">${s.camera_brightness ?? 25}</b><input type="range" name="camera_brightness" min="-100" max="100" step="5" value="${s.camera_brightness ?? 25}"></label>
+      <label>Sound with your screen share<select name="share_sound">${shareSoundOpts([], s.share_sound ?? "default")}</select></label>
+      <p class="muted small">Beacon's own sound (your friends' voices and chimes) isn't sent. On Linux you can also share just one app that's playing, such as a game or a DAW. A whole output is everything on it: on Linux the call is taken out by echo cancelling, which may not be perfect; on Windows the call is included.</p>
+      <label>When I start a game during a call<select name="game_share">
+        <option value="ask" ${(s.game_share || "ask") === "ask" ? "selected" : ""}>Offer to share it</option>
+        <option value="auto" ${s.game_share === "auto" ? "selected" : ""}>Share it right away</option>
+        <option value="off" ${s.game_share === "off" ? "selected" : ""}>Do nothing</option></select></label>
+      <label>Screen share quality<select name="share_quality">
+        <option value="1080p60" ${s.share_quality === "1080p60" ? "selected" : ""}>1080p, 60 frames a second (about 7.5 Mbps per viewer)</option>
+        <option value="1080p" ${!s.share_quality || s.share_quality === "1080p" ? "selected" : ""}>1080p, 30 frames a second (about 5 Mbps per viewer)</option>
+        <option value="720p" ${s.share_quality === "720p" ? "selected" : ""}>720p, 30 frames a second (about 2.5 Mbps per viewer)</option></select></label>
+    </div>
   </div>`, "Done", async () => true);
+
   const form = $("#dlg-form");
+  const updateCustomStatus = () => {
+    const jSt = $("#custom-join-st"), lSt = $("#custom-leave-st");
+    if (jSt) jSt.textContent = custom.join ? "Custom join sound saved" : "Not set (falls back to Warm chime)";
+    if (lSt) lSt.textContent = custom.leave ? "Custom leave sound saved" : "Not set (falls back to Warm chime)";
+    form.querySelector('[data-chime-clear="join"]')?.classList.toggle("hidden", !custom.join);
+    form.querySelector('[data-chime-clear="leave"]')?.classList.toggle("hidden", !custom.leave);
+  };
+  updateCustomStatus();
+
+  $("#sound-tabs").onclick = (e) => {
+    const b = e.target.closest("[data-cat]");
+    if (!b) return;
+    const cat = b.dataset.cat;
+    for (const tab of form.querySelectorAll("#sound-tabs [data-cat]")) tab.classList.toggle("on", tab.dataset.cat === cat);
+    for (const panel of form.querySelectorAll(".sound-panel")) panel.classList.toggle("hidden", panel.dataset.cat !== cat);
+  };
+
   const save = async () => {
     const f = new FormData(form);
-    const body = { mic: f.get("mic"), speakers: f.get("speakers"), mode: f.get("mode"), threshold: Number(f.get("threshold")), share_quality: f.get("share_quality"), camera: f.get("camera") || "", camera_brightness: Number(f.get("camera_brightness")), volume: Number(f.get("volume")), share_sound: f.get("share_sound") || "default", game_share: f.get("game_share") || "ask", user_volumes: voice.audio?.settings?.user_volumes || {} };
+    const body = {
+      mic: f.get("mic"),
+      speakers: f.get("speakers"),
+      mode: f.get("mode"),
+      threshold: Number(f.get("threshold")),
+      share_quality: f.get("share_quality"),
+      camera: f.get("camera") || "",
+      camera_brightness: Number(f.get("camera_brightness")),
+      volume: Number(f.get("volume")),
+      stream_volume: voice.audio?.settings?.stream_volume ?? 100,
+      share_sound: f.get("share_sound") || "default",
+      game_share: f.get("game_share") || "ask",
+      chime_sound: f.get("chime_sound") || "warm",
+      user_volumes: voice.audio?.settings?.user_volumes || {},
+    };
     $("#vol-val").textContent = `${body.volume}%`;
     $("#thr-val").textContent = `${body.threshold} dB`;
     $("#bri-val").textContent = body.camera_brightness;
     try { await api("/api/voice/settings", body); if (voice.audio) voice.audio.settings = body; } catch (e) { toast(e.message, true); }
     soundMeter();
   };
-  form.querySelectorAll("#sound-dlg select").forEach((el) => (el.onchange = save));
+  form.querySelectorAll("#sound-dlg select").forEach((el) => {
+    el.onchange = async () => {
+      await save();
+      if (el.name === "chime_sound") previewChime(el.value, "join");
+    };
+  });
   form.querySelector("[name=threshold]").oninput = save;
   form.querySelector("[name=volume]").oninput = save;
   form.querySelector("[name=camera_brightness]").oninput = save;
+
+  $("#chime-prev-join").onclick = () => previewChime($("#chime-select").value, "join");
+  $("#chime-prev-leave").onclick = () => previewChime($("#chime-select").value, "leave");
+
+  let pickingKind = "join";
+  const fileInput = $("#chime-file");
+  form.querySelectorAll("[data-chime-pick]").forEach((btn) => {
+    btn.onclick = () => {
+      pickingKind = btn.dataset.chimePick;
+      fileInput.value = "";
+      fileInput.click();
+    };
+  });
+  fileInput.onchange = async () => {
+    const file = fileInput.files?.[0];
+    if (!file) return;
+    try {
+      const wav = await decodeFileToWav48k(file);
+      const r = await fetch(`/api/voice/chime/custom?kind=${encodeURIComponent(pickingKind)}`, {
+        method: "POST",
+        headers: { "x-beacon-token": TOKEN, "content-type": "audio/wav" },
+        body: wav,
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || `Error ${r.status}`);
+      custom = j.custom_chimes || { ...custom, [pickingKind]: true };
+      if (voice.audio) voice.audio.custom_chimes = custom;
+      updateCustomStatus();
+      $("#chime-select").value = "custom";
+      await save();
+      previewChime("custom", pickingKind);
+      toast(`Saved custom ${pickingKind} sound.`);
+    } catch (e) {
+      toast(e.message || "Couldn't use that audio file.", true);
+    }
+  };
+  form.querySelectorAll("[data-chime-clear]").forEach((btn) => {
+    btn.onclick = async () => {
+      const kind = btn.dataset.chimeClear;
+      try {
+        const r = await fetch(`/api/voice/chime/custom?kind=${encodeURIComponent(kind)}`, {
+          method: "DELETE",
+          headers: { "x-beacon-token": TOKEN },
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || `Error ${r.status}`);
+        custom = j.custom_chimes || { ...custom, [kind]: false };
+        if (voice.audio) voice.audio.custom_chimes = custom;
+        updateCustomStatus();
+        toast(`Removed custom ${kind} sound.`);
+      } catch (e) {
+        toast(e.message, true);
+      }
+    };
+  });
   api("/api/voice/devices").then(({ devices, apps }) => {
     if (!$("#sound-dlg")) return;
     const mic = form.querySelector("[name=mic]"), spk = form.querySelector("[name=speakers]");
@@ -2956,7 +3174,11 @@ async function soundDialog() {
     try { await api("/api/voice/test", { on: !voice.audio?.testing }); } catch (e) { toast(e.message, true); }
     pollVoice();
   };
-  $("#dlg").addEventListener("close", () => { if (voice.audio?.testing) api("/api/voice/test", { on: false }).catch(() => {}); setTimeout(pollVoice, 300); }, { once: true });
+  dlg.addEventListener("close", () => {
+    dlg.classList.remove("wide");
+    if (voice.audio?.testing) api("/api/voice/test", { on: false }).catch(() => {});
+    setTimeout(pollVoice, 300);
+  }, { once: true });
   pollVoice();
 }
 // Choices for a screen share's sound: off, every app but Beacon, one app (Linux), or one output
