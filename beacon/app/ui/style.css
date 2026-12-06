@@ -80,6 +80,13 @@ dialog.wide { width: min(720px, 94vw); }
 .set-row .grow { flex: 1; min-width: 140px; }
 .set-row small { color: var(--muted); }
 .set-row select { background: var(--bg-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px; }
+.sound-panel { display: grid; gap: 10px; }
+.sound-panel.hidden { display: none; }
+.chime-preview-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.custom-chime-box { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 8px; background: var(--bg-3); }
+.custom-chime-box h4 { margin: 0; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.custom-chime-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.custom-chime-row .grow { flex: 1; min-width: 140px; }
 button.danger { background: transparent; border: 1px solid var(--danger); color: var(--danger); }
 .icon-preview { width: 72px; height: 72px; border-radius: 18px; background: var(--bg-3) center/cover; display: grid; place-items: center; font-weight: 700; font-size: 22px; }
 .srv img, .icon-preview img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }

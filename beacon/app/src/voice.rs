@@ -8,6 +8,7 @@ use crate::Shared;
 use lodestone_beacon_client::Client;
 use lodestone_beacon_media::audio::{self, Gate, GstAudio, Levels, Options};
 use lodestone_beacon_media::call::{self, Call, Controls};
+use lodestone_beacon_media::chimes::{self, SoundPack};
 use lodestone_beacon_media::video::{self, Capture, Picture, Quality, Viewer};
 use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
@@ -51,6 +52,13 @@ pub struct Settings {
     /// Screen share quality: "1080p" (the default) or "720p".
     #[serde(default = "full")]
     pub share_quality: String,
+    /// Call join/leave sound pack: "warm" (the default), "arcade", "bubble", "sonar", "scifi", "classic", "custom" or "off".
+    #[serde(default = "default_chime")]
+    pub chime_sound: String,
+}
+
+fn default_chime() -> String {
+    "warm".into()
 }
 
 fn hundred() -> f64 {
@@ -78,7 +86,7 @@ fn threshold() -> f64 {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { mic: String::new(), speakers: String::new(), mode: voice(), threshold: threshold(), camera: String::new(), volume: hundred(), user_volumes: HashMap::new(), share_sound: default_sound(), game_share: ask(), share_quality: full() }
+        Self { mic: String::new(), speakers: String::new(), mode: voice(), threshold: threshold(), camera: String::new(), volume: hundred(), user_volumes: HashMap::new(), share_sound: default_sound(), game_share: ask(), share_quality: full(), chime_sound: default_chime() }
     }
 }
 
@@ -132,7 +140,56 @@ impl Voice {
         let settings: Settings = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         let levels = Arc::new(Levels::default());
         apply(&levels, &settings);
-        Self { levels, session: Default::default(), test: Mutex::new(None), settings: Mutex::new(settings), file, devices: Mutex::new(None), listing: AtomicBool::new(false) }
+        let voice = Self { levels, session: Default::default(), test: Mutex::new(None), settings: Mutex::new(settings), file, devices: Mutex::new(None), listing: AtomicBool::new(false) };
+        voice.load_custom_chimes();
+        voice
+    }
+
+    fn custom_chime_path(&self, joined: bool) -> std::path::PathBuf {
+        let dir = self.file.parent().unwrap_or_else(|| std::path::Path::new(".")).join("sounds");
+        dir.join(if joined { "join.wav" } else { "leave.wav" })
+    }
+
+    fn load_custom_chimes(&self) {
+        for joined in [true, false] {
+            if let Ok(bytes) = std::fs::read(self.custom_chime_path(joined)) {
+                if let Ok(samples) = chimes::decode_wav(&bytes) {
+                    self.levels.set_custom_chime(joined, Some(samples));
+                }
+            }
+        }
+    }
+
+    pub fn set_custom_chime(&self, joined: bool, wav: &[u8]) -> Result<(), String> {
+        let samples = chimes::decode_wav(wav)?;
+        let canonical = chimes::to_wav(&samples);
+        let path = self.custom_chime_path(joined);
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&path, canonical).map_err(|e| e.to_string())?;
+        self.levels.set_custom_chime(joined, Some(samples));
+        Ok(())
+    }
+
+    pub fn clear_custom_chime(&self, joined: bool) -> Result<(), String> {
+        let path = self.custom_chime_path(joined);
+        if path.exists() {
+            std::fs::remove_file(&path).map_err(|e| e.to_string())?;
+        }
+        self.levels.set_custom_chime(joined, None);
+        Ok(())
+    }
+
+    pub fn has_custom_chime(&self, joined: bool) -> bool {
+        self.levels.has_custom_chime(joined)
+    }
+
+    pub fn preview_chime_wav(&self, pack: &str, joined: bool) -> Result<Vec<u8>, String> {
+        let pack = SoundPack::parse(pack).ok_or_else(|| "Unknown call sound choice".to_string())?;
+        let custom = self.levels.custom_chime(joined);
+        let samples = chimes::render_pcm(pack, joined, custom.as_deref());
+        Ok(chimes::to_wav(&samples))
     }
 
     pub fn settings(&self) -> Settings {
@@ -166,6 +223,9 @@ impl Voice {
         if Quality::parse(&s.share_quality).is_none() {
             return Err("Unknown screen share quality".into());
         }
+        if SoundPack::parse(&s.chime_sound).is_none() {
+            return Err("Unknown call sound choice".into());
+        }
         for d in [&s.mic, &s.speakers] {
             if !audio::valid_device(d) {
                 return Err("That isn't a sound device name".into());
@@ -182,6 +242,7 @@ fn apply(levels: &Levels, s: &Settings) {
     levels.set_gate(Gate::parse(&s.mode).unwrap_or(Gate::VoiceActivity));
     levels.set_threshold(s.threshold);
     levels.set_volume(s.volume);
+    levels.set_sound_pack(SoundPack::parse(&s.chime_sound).unwrap_or_default());
 }
 
 /// Sound devices, from a list kept up to date in the background: opening the settings never waits on
@@ -586,8 +647,14 @@ pub fn refresh_soon(app: &Shared, channel: &str) {
 pub async fn leave(app: &Shared) {
     let Some(s) = app.voice.session.lock().await.take() else { return };
     // The "left" chime, heard before the sound closes.
-    app.voice.levels.chime(false);
-    tokio::time::sleep(Duration::from_millis(250)).await;
+    let pack = app.voice.levels.sound_pack();
+    if pack != SoundPack::Off {
+        app.voice.levels.chime(false);
+        let custom = app.voice.levels.custom_chime(false);
+        let len = chimes::render_pcm(pack, false, custom.as_deref()).len();
+        let wait_ms = ((len * 1000 / chimes::RATE) as u64 + 120).clamp(250, 900);
+        tokio::time::sleep(Duration::from_millis(wait_ms)).await;
+    }
     let _ = tokio::task::spawn_blocking(move || s.call.stop()).await;
     let _ = s.client.voice_leave(&s.channel).await;
 }
@@ -610,6 +677,7 @@ pub async fn status(app: &Shared) -> Value {
         "mic_db": v.levels.mic_db(),
         "testing": v.test.lock().unwrap().is_some(),
         "settings": s,
+        "custom_chimes": { "join": v.has_custom_chime(true), "leave": v.has_custom_chime(false) },
         "error": v.levels.error(),
     });
     let g = v.session.lock().await;
@@ -861,4 +929,65 @@ pub async fn send_data(app: &Shared, data: Value) -> Result<(), String> {
     }
     q.push_back(data.to_string().into_bytes());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_voice_file(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("beacon_voice_test_{name}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir.join("voice.json")
+    }
+
+    #[test]
+    fn settings_without_chime_sound_defaults_to_warm() {
+        let parsed: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(parsed.chime_sound, "warm");
+    }
+
+    #[test]
+    fn set_settings_validates_and_applies_chime_sound() {
+        let file = temp_voice_file("pack");
+        let voice = Voice::load(file.clone());
+        assert_eq!(voice.levels.sound_pack(), SoundPack::Warm);
+
+        let mut s = voice.settings();
+        s.chime_sound = "arcade".into();
+        voice.set_settings(s).unwrap();
+        assert_eq!(voice.levels.sound_pack(), SoundPack::Arcade);
+
+        let mut bad = voice.settings();
+        bad.chime_sound = "not-a-pack".into();
+        assert!(voice.set_settings(bad).is_err());
+
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    }
+
+    #[test]
+    fn custom_chime_persists_previews_and_clears() {
+        let file = temp_voice_file("custom");
+        let voice = Voice::load(file.clone());
+        assert!(!voice.has_custom_chime(true));
+        assert!(!voice.has_custom_chime(false));
+
+        let clip = chimes::to_wav(&vec![3000i16; 2400]);
+        voice.set_custom_chime(true, &clip).unwrap();
+        assert!(voice.has_custom_chime(true));
+        assert!(!voice.has_custom_chime(false));
+
+        // Reloading from disk restores the saved custom sound.
+        let reloaded = Voice::load(file.clone());
+        assert!(reloaded.has_custom_chime(true));
+        let preview = reloaded.preview_chime_wav("custom", true).unwrap();
+        assert_eq!(&preview[0..4], b"RIFF");
+        assert_eq!(preview.len(), 44 + 2400 * 2);
+
+        reloaded.clear_custom_chime(true).unwrap();
+        assert!(!reloaded.has_custom_chime(true));
+
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    }
 }

@@ -95,6 +95,11 @@ pub struct Levels {
     slot_volume: Mutex<[i32; SLOTS]>,
     /// A sound to play: 1 = someone joined, 2 = someone left.
     tone: AtomicU8,
+    /// Selected join/leave chime pack.
+    sound_pack: AtomicU8,
+    /// Optional user-supplied custom chimes (48 kHz mono S16LE).
+    custom_join: Mutex<Option<Vec<i16>>>,
+    custom_leave: Mutex<Option<Vec<i16>>>,
     error: Mutex<Option<String>>,
     /// The current call's echo reference (so a screen share's sound can have the call removed from it).
     probe: Mutex<String>,
@@ -113,6 +118,9 @@ impl Default for Levels {
             volume: AtomicI32::new(100),
             slot_volume: Mutex::new([100; SLOTS]),
             tone: AtomicU8::new(0),
+            sound_pack: AtomicU8::new(crate::chimes::SoundPack::Warm as u8),
+            custom_join: Mutex::new(None),
+            custom_leave: Mutex::new(None),
             error: Mutex::new(None),
             probe: Mutex::new(String::new()),
             frames_in: AtomicU64::new(0),
@@ -151,6 +159,24 @@ impl Levels {
     /// Play the "someone joined" (true) or "someone left" (false) sound.
     pub fn chime(&self, joined: bool) {
         self.tone.store(if joined { 1 } else { 2 }, Ordering::Relaxed);
+    }
+    pub fn set_sound_pack(&self, pack: crate::chimes::SoundPack) {
+        self.sound_pack.store(pack as u8, Ordering::Relaxed);
+    }
+    pub fn sound_pack(&self) -> crate::chimes::SoundPack {
+        crate::chimes::SoundPack::from_u8(self.sound_pack.load(Ordering::Relaxed))
+    }
+    pub fn set_custom_chime(&self, joined: bool, samples: Option<Vec<i16>>) {
+        let slot = if joined { &self.custom_join } else { &self.custom_leave };
+        *slot.lock().unwrap() = samples;
+    }
+    pub fn custom_chime(&self, joined: bool) -> Option<Vec<i16>> {
+        let slot = if joined { &self.custom_join } else { &self.custom_leave };
+        slot.lock().unwrap().clone()
+    }
+    pub fn has_custom_chime(&self, joined: bool) -> bool {
+        let slot = if joined { &self.custom_join } else { &self.custom_leave };
+        slot.lock().unwrap().as_ref().is_some_and(|v| !v.is_empty())
     }
     pub fn talking(&self) -> bool {
         self.talking.load(Ordering::Relaxed)
@@ -478,7 +504,13 @@ impl Audio for GstAudio {
             0 => {}
             t => {
                 if let Some(src) = &self.tone_src {
-                    let _ = src.push_buffer(chime(t == 1));
+                    let joined = t == 1;
+                    let pack = self.levels.sound_pack();
+                    let custom = self.levels.custom_chime(joined);
+                    let samples = crate::chimes::render_pcm(pack, joined, custom.as_deref());
+                    if !samples.is_empty() {
+                        let _ = src.push_buffer(pcm_buffer(&samples));
+                    }
                 }
             }
         }
@@ -574,19 +606,10 @@ impl Drop for GstAudio {
     }
 }
 
-/// A short two-note chime: rising when someone joins, falling when someone leaves. Made here (no sound
-/// files), quiet, with soft edges so it doesn't click.
-fn chime(joined: bool) -> gst::Buffer {
-    let notes: [f64; 2] = if joined { [660.0, 880.0] } else { [880.0, 587.0] };
-    let per = RATE / 10; // 100 ms a note
-    let mut pcm: Vec<u8> = Vec::with_capacity(per * 2 * 2);
-    for (n, f) in notes.iter().enumerate() {
-        for i in 0..per {
-            let t = i as f64 / RATE as f64;
-            let fade = (i.min(per - i) as f64 / (RATE as f64 * 0.01)).min(1.0);
-            let s = (2.0 * std::f64::consts::PI * f * t).sin() * 0.18 * fade * if n == 1 { 0.9 } else { 1.0 };
-            pcm.extend_from_slice(&((s * 32767.0) as i16).to_le_bytes());
-        }
+fn pcm_buffer(samples: &[i16]) -> gst::Buffer {
+    let mut pcm: Vec<u8> = Vec::with_capacity(samples.len() * 2);
+    for s in samples {
+        pcm.extend_from_slice(&s.to_le_bytes());
     }
     gst::Buffer::from_mut_slice(pcm)
 }

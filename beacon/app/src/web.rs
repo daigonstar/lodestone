@@ -103,6 +103,13 @@ pub fn router(app: Shared) -> Router {
         .route("/api/voice/state", post(voice_state))
         .route("/api/voice/devices", get(voice_devices))
         .route("/api/voice/settings", post(voice_settings))
+        .route("/api/voice/chime", get(voice_chime_preview))
+        .route(
+            "/api/voice/chime/custom",
+            post(voice_chime_upload)
+                .delete(voice_chime_delete)
+                .layer(axum::extract::DefaultBodyLimit::max(lodestone_beacon_media::chimes::MAX_WAV_BYTES)),
+        )
         .route("/api/voice/test", post(voice_test))
         .route("/api/voice/ptt", post(voice_ptt))
         .route("/api/voice/share", post(voice_share))
@@ -1285,6 +1292,50 @@ async fn voice_settings(State(app): State<Shared>, Json(r): Json<crate::voice::S
         crate::voice::share_sound_changed(&app).await;
     }
     Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct ChimeQuery {
+    #[serde(default)]
+    pack: Option<String>,
+    #[serde(default)]
+    kind: Option<String>,
+}
+
+async fn voice_chime_preview(State(app): State<Shared>, Query(q): Query<ChimeQuery>) -> Result<Response, Fail> {
+    let pack = q.pack.unwrap_or_else(|| app.voice.settings().chime_sound);
+    let joined = q.kind.as_deref() != Some("leave");
+    let wav = app.voice.preview_chime_wav(&pack, joined).map_err(Fail)?;
+    let mut r = Response::new(Body::from(wav));
+    r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("audio/wav"));
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(r)
+}
+
+async fn voice_chime_upload(State(app): State<Shared>, Query(q): Query<ChimeQuery>, bytes: axum::body::Bytes) -> R {
+    let joined = match q.kind.as_deref() {
+        Some("join") => true,
+        Some("leave") => false,
+        _ => return Err(Fail("Choose join or leave".into())),
+    };
+    app.voice.set_custom_chime(joined, &bytes).map_err(Fail)?;
+    Ok(Json(json!({
+        "ok": true,
+        "custom_chimes": { "join": app.voice.has_custom_chime(true), "leave": app.voice.has_custom_chime(false) }
+    })))
+}
+
+async fn voice_chime_delete(State(app): State<Shared>, Query(q): Query<ChimeQuery>) -> R {
+    let joined = match q.kind.as_deref() {
+        Some("join") => true,
+        Some("leave") => false,
+        _ => return Err(Fail("Choose join or leave".into())),
+    };
+    app.voice.clear_custom_chime(joined).map_err(Fail)?;
+    Ok(Json(json!({
+        "ok": true,
+        "custom_chimes": { "join": app.voice.has_custom_chime(true), "leave": app.voice.has_custom_chime(false) }
+    })))
 }
 
 #[derive(Deserialize)]
