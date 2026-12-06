@@ -4812,7 +4812,15 @@ function layoutGrid(stage, call, cams, screens) {
   const live = items.filter((i) => i.el && !i.hidden);
   const liveKeys = new Set(live.map((i) => i.key));
   for (const k of [...gridAuto.keys()]) if (!liveKeys.has(k)) gridAuto.delete(k);
-  for (const i of live) { const r = custom[i.key] ? scaledRect(custom[i.key]) : gridAuto.get(i.key); if (gridOk(r)) rects.set(i.key, r); }
+  // Saved cards first, then cards Beacon placed. One that would sit on another (an old layout, or a smaller grid)
+  // is placed again.
+  for (const pass of [true, false]) {
+    for (const i of live) {
+      if (rects.has(i.key) || !!custom[i.key] !== pass) continue;
+      const r = pass ? scaledRect(custom[i.key]) : gridAuto.get(i.key);
+      if (gridOk(r) && gridFree(r, [...rects.values()])) rects.set(i.key, r);
+    }
+  }
   for (const i of live) {
     if (rects.has(i.key)) continue;
     const taken = [...rects.values()];
@@ -4850,16 +4858,22 @@ document.addEventListener("pointerdown", (e) => {
   const sx = e.clientX, sy = e.clientY;
   let cur = r0, moved = false;
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  // Cards can't overlap: the other cards on the board are in the way.
+  const others = [...board.querySelectorAll(":scope > .tile, :scope > figure")].filter((o) => o !== card && o._grid && o.offsetParent !== null).map((o) => o._grid);
+  const blocked = (r) => !gridFree(r, others);
   const onMove = (ev) => {
     const dx = Math.round((ev.clientX - sx) / cw), dy = Math.round((ev.clientY - sy) / ch);
     if (!moved && (Math.abs(ev.clientX - sx) > 4 || Math.abs(ev.clientY - sy) > 4)) {
       moved = true; card._dragging = true; card.classList.add("gdrag"); card.style.zIndex = ++gridZ; stage.classList.add("gdragging");
     }
     if (!moved) return;
-    cur = resize
+    const want = resize
       ? { x: r0.x, y: r0.y, w: clamp(r0.w + dx, 2, gridN() - r0.x), h: clamp(r0.h + dy, 2, gridN() - r0.y) }
       : { x: clamp(r0.x + dx, 0, gridN() - r0.w), y: clamp(r0.y + dy, 0, gridN() - r0.h), w: r0.w, h: r0.h };
-    applyGridRect(card, cur);
+    // If the card would land on another one, slide along one direction only, or stay where it was.
+    const tries = [want, { ...cur, x: want.x, w: want.w }, { ...cur, y: want.y, h: want.h }];
+    const ok = tries.find((r) => !blocked(r));
+    if (ok) { cur = ok; applyGridRect(card, cur); }
   };
   const onUp = () => {
     document.removeEventListener("pointermove", onMove);
