@@ -4,6 +4,9 @@
 //! microphone at 48 kHz mono. The processing itself is MicForge's C++ code (`cpp/micforge`, copied
 //! unchanged); this crate is the small bridge to it. Nothing here records, keeps or sends audio.
 
+mod settings;
+pub use settings::{Comp, Deess, GateFx, LowCut, Noise, Settings};
+
 use std::ffi::{c_char, c_float, c_int, CString};
 
 #[repr(C)]
