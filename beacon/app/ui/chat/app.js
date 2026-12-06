@@ -2591,7 +2591,8 @@ async function listen() {
 // ---------- calls ----------
 // One call at a time. The call's sound runs in the Beacon program, not in this page; the page shows who's
 // there and who's speaking, and holds push-to-talk while it has focus.
-const voice = { call: null, audio: null, timer: null, busy: false, ptt: false, view: false, pipStream: false, camsOn: false, lastSpeaker: "", askedSync: "" };
+const HIDE_NOVIDEO_KEY = "beacon.stage.hideNoVideo";
+const voice = { layout: "grid", hideNoVideo: localStorage.getItem(HIDE_NOVIDEO_KEY) === "1", call: null, audio: null, timer: null, busy: false, ptt: false, view: false, pipStream: false, camsOn: false, lastSpeaker: "", askedSync: "" };
 async function pollVoice() {
   try {
     const v = await api("/api/voice");
@@ -4740,19 +4741,148 @@ window.addEventListener("resize", () => {
   if (stage && stage.classList.contains("pip") && pipPos) applyPipPos(stage);
 });
 
+// ---- Voice grid: an invisible 10x10 grid over the stage. Person cards and stream cards snap to it; drag a card to
+// move it, drag its corner to resize. Layouts are per person and only kept in this app's own storage (the server never
+// sees them). Cards you have not moved are placed automatically, and a stream opens under the person who started it.
+const GRID_N = 10;
+const GRID_KEY = "beacon.stage.grid.v1";
+const gridAuto = new Map(); // auto-placed cards of the current call
+let gridZ = 10;
+const gridScope = (call) => `${call.server}/${call.channel}`;
+function readGridStore() {
+  try { const o = JSON.parse(localStorage.getItem(GRID_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch { return {}; }
+}
+function gridOk(r) {
+  return !!r && [r.x, r.y, r.w, r.h].every(Number.isInteger) && r.w >= 1 && r.h >= 1 && r.x >= 0 && r.y >= 0 && r.x + r.w <= GRID_N && r.y + r.h <= GRID_N;
+}
+function saveGridRect(call, key, r) {
+  const all = readGridStore();
+  (all[gridScope(call)] ||= {})[key] = r;
+  try { localStorage.setItem(GRID_KEY, JSON.stringify(all)); } catch {}
+}
+function resetGridLayout(call) {
+  const all = readGridStore();
+  delete all[gridScope(call)];
+  try { localStorage.setItem(GRID_KEY, JSON.stringify(all)); } catch {}
+  gridAuto.clear();
+}
+const gridFree = (r, taken) => taken.every((t) => r.x >= t.x + t.w || t.x >= r.x + r.w || r.y >= t.y + t.h || t.y >= r.y + r.h);
+function gridSpot(sizes, taken, prefer) {
+  for (const [w, h] of sizes) {
+    for (const [x, y] of prefer) {
+      const r = { x, y, w, h };
+      if (gridOk(r) && gridFree(r, taken)) return r;
+    }
+    for (let y = 0; y + h <= GRID_N; y++) for (let x = 0; x + w <= GRID_N; x++) {
+      const r = { x, y, w, h };
+      if (gridFree(r, taken)) return r;
+    }
+  }
+  const [w, h] = sizes[sizes.length - 1]; // no room: stack it over the corner, you can move it
+  const n = taken.length % 4;
+  return { x: n, y: n, w, h };
+}
+function layoutGrid(stage, call, cams, screens) {
+  const board = stage.querySelector(".stage-people");
+  const custom = readGridStore()[gridScope(call)] || {};
+  const items = [];
+  const shown = new Set();
+  for (const p of call.participants) {
+    items.push({ key: "p:" + p.username, el: board.querySelector(`:scope > .tile[data-tile="${p.slot}"]`), sizes: [[3, 3], [2, 2]], hidden: voice.hideNoVideo && !cams.includes(p.slot) });
+    for (const slot of screens) if (slot === p.slot) { items.push({ key: "s:" + p.username, owner: "p:" + p.username, el: board.querySelector(`:scope > figure[data-slot="${slot}"]`), sizes: [[6, 6], [5, 5], [4, 4], [3, 3], [2, 2]] }); shown.add(slot); }
+  }
+  for (const slot of screens) if (!shown.has(slot)) items.push({ key: "s:slot" + slot, el: board.querySelector(`:scope > figure[data-slot="${slot}"]`), sizes: [[6, 6], [4, 4], [2, 2]] });
+  const rects = new Map();
+  const live = items.filter((i) => i.el && !i.hidden);
+  const liveKeys = new Set(live.map((i) => i.key));
+  for (const k of [...gridAuto.keys()]) if (!liveKeys.has(k)) gridAuto.delete(k);
+  for (const i of live) { const r = custom[i.key] || gridAuto.get(i.key); if (gridOk(r)) rects.set(i.key, r); }
+  for (const i of live) {
+    if (rects.has(i.key)) continue;
+    const taken = [...rects.values()];
+    const o = i.owner && rects.get(i.owner);
+    const prefer = o ? [[o.x, o.y + o.h], [o.x + o.w, o.y], [o.x, o.y - i.sizes[0][1]]] : [];
+    const r = gridSpot(i.sizes, taken, prefer);
+    gridAuto.set(i.key, r);
+    rects.set(i.key, r);
+  }
+  for (const i of live) {
+    const r = rects.get(i.key);
+    if (i.el._dragging) continue;
+    applyGridRect(i.el, r);
+  }
+}
+function applyGridRect(el, r) {
+  el._grid = r;
+  el.style.setProperty("--gx", r.x);
+  el.style.setProperty("--gy", r.y);
+  el.style.setProperty("--gw", r.w);
+  el.style.setProperty("--gh", r.h);
+}
+document.addEventListener("pointerdown", (e) => {
+  const stage = $("#stage");
+  if (e.button !== 0 || !stage || !stage.classList.contains("grid-mode") || !voice.call) return;
+  const card = e.target.closest(".stage-people > .tile, .stage-people > figure");
+  if (!card || !card._grid || e.target.closest("button, input, label, a, select")) return;
+  e.preventDefault();
+  const board = card.parentElement;
+  const box = board.getBoundingClientRect();
+  const cw = box.width / GRID_N, ch = box.height / GRID_N;
+  const resize = !!e.target.closest(".gz-rz");
+  const r0 = { ...card._grid };
+  const sx = e.clientX, sy = e.clientY;
+  let cur = r0, moved = false;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const onMove = (ev) => {
+    const dx = Math.round((ev.clientX - sx) / cw), dy = Math.round((ev.clientY - sy) / ch);
+    if (!moved && (Math.abs(ev.clientX - sx) > 4 || Math.abs(ev.clientY - sy) > 4)) {
+      moved = true; card._dragging = true; card.classList.add("gdrag"); card.style.zIndex = ++gridZ; stage.classList.add("gdragging");
+    }
+    if (!moved) return;
+    cur = resize
+      ? { x: r0.x, y: r0.y, w: clamp(r0.w + dx, 2, GRID_N - r0.x), h: clamp(r0.h + dy, 2, GRID_N - r0.y) }
+      : { x: clamp(r0.x + dx, 0, GRID_N - r0.w), y: clamp(r0.y + dy, 0, GRID_N - r0.h), w: r0.w, h: r0.h };
+    applyGridRect(card, cur);
+  };
+  const onUp = () => {
+    document.removeEventListener("pointermove", onMove);
+    document.removeEventListener("pointerup", onUp);
+    document.removeEventListener("pointercancel", onUp);
+    stage.classList.remove("gdragging");
+    card.classList.remove("gdrag");
+    card._dragging = false;
+    if (moved && voice.call && card.dataset.gkey) saveGridRect(voice.call, card.dataset.gkey, cur);
+  };
+  document.addEventListener("pointermove", onMove);
+  document.addEventListener("pointerup", onUp);
+  document.addEventListener("pointercancel", onUp);
+});
+document.addEventListener("change", (e) => {
+  if (e.target.id !== "hide-novideo") return;
+  voice.hideNoVideo = e.target.checked;
+  try { if (voice.hideNoVideo) localStorage.setItem(HIDE_NOVIDEO_KEY, "1"); else localStorage.removeItem(HIDE_NOVIDEO_KEY); } catch {}
+  renderStage();
+});
+document.addEventListener("click", (e) => {
+  if (e.target.closest("#grid-reset") && voice.call) { resetGridLayout(voice.call); renderStage(); }
+});
+
 function renderStagePeople(stage, call, cams, screens, appActive, who) {
   const people = stage.querySelector(".stage-people");
   if (!people) return;
-  people.classList.toggle("strip", screens.length > 0 || appActive);
+  const gridMode = stage.classList.contains("grid-mode");
+  people.classList.toggle("strip", !gridMode && (screens.length > 0 || appActive));
+  const hideNoVideo = voice.hideNoVideo && !stage.classList.contains("pip");
   const want = call.participants.map((p) => String(p.slot));
-  for (const t of [...people.children]) if (!want.includes(t.dataset.tile)) t.remove();
+  for (const t of people.querySelectorAll(":scope > .tile")) if (!want.includes(t.dataset.tile)) t.remove();
   for (const p of call.participants) {
     let t = people.querySelector(`[data-tile="${p.slot}"]`);
     if (!t) {
       t = document.createElement("div");
       t.className = "tile";
       t.dataset.tile = p.slot;
-      t.innerHTML = SPEAK_RING + '<div class="tile-media"></div><div class="tile-foot"><b></b><span class="tile-state"></span></div>';
+      t.innerHTML = SPEAK_RING + '<div class="tile-media"></div><div class="tile-foot"><b></b><span class="tile-state"></span></div><span class="gz-rz" title="Drag to resize"></span>';
+      t.dataset.gkey = "p:" + p.username;
       if (!p.me) {
         // Their volume, just for you: made once per tile so refreshes never fight your dragging.
         t.insertAdjacentHTML("beforeend", `<label class="pvol" title="${who(p)}'s volume, just for you"><span>${ic("volume")}</span><input type="range" min="0" max="200" step="5" value="${p.volume ?? 100}" data-pvol="${esc(p.username)}"><output>${Math.round(p.volume ?? 100)}%</output></label>`);
@@ -4762,6 +4892,7 @@ function renderStagePeople(stage, call, cams, screens, appActive, who) {
     const camOn = cams.includes(p.slot);
     t.classList.toggle("speaking", !!p.speaking);
     t.classList.toggle("has-cam", camOn);
+    t.classList.toggle("nv-hidden", hideNoVideo && !camOn);
     t.classList.toggle("pip-speaker", p.username === voice.lastSpeaker);
     setHTML(t.querySelector(".tile-media"), camOn ? `<img data-stream="c${p.slot}" alt="${who(p)}'s camera">` : avatarHTML(p.username));
     setHTML(t.querySelector("b"), `${who(p)}${p.me ? " (you)" : ""}${profileOf(p.username).playing ? `<small class="playing">${ic("gamepad")} ${esc(profileOf(p.username).playing)}</small>` : ""}${spotifyHTML(profileOf(p.username).spotify)}`);
@@ -4860,6 +4991,7 @@ function renderStage() {
   const call = voice.call;
   if (!call) {
     voice.lastSpeaker = "";
+    voice.layout = "grid"; gridAuto.clear();
     gameSessions.clear(); sessionMembers.clear(); migratedHosts.clear();
     if (callApp.kind) resetCallApp();
   } else {
@@ -4897,7 +5029,7 @@ function renderStage() {
   for (const key of [...streams.keys()]) if (!keys.includes(key)) stopStream(key);
   if (!show && !isPip) {
     stage.classList.add("hidden");
-    stage.classList.remove("focus", "pip", "pip-active", "pip-users", "hide-controls");
+    stage.classList.remove("focus", "pip", "pip-active", "pip-users", "hide-controls", "grid-mode");
     clearPipStyle(stage);
     const appBox = stage.querySelector("#call-app-stage");
     if (appBox) { appBox.className = "hidden"; appBox.innerHTML = ""; }
@@ -4953,7 +5085,7 @@ function renderStage() {
   const who = (p) => esc(profileOf(p.username).name || p.username);
 
   if (isPip) {
-    stage.classList.remove("focus", "hide-controls", "app-active");
+    stage.classList.remove("focus", "hide-controls", "app-active", "grid-mode");
     stage.classList.add("pip");
     stage.classList.toggle("pip-users", !appActive && pipShare === undefined);
     stage.classList.toggle("pip-stream", pipShare !== undefined);
@@ -4987,6 +5119,11 @@ function renderStage() {
   stage.classList.remove("pip", "pip-active", "pip-users", "pip-stream");
   clearPipStyle(stage);
   stage.classList.toggle("app-active", appActive);
+  // Voice channels lay people and streams out on an invisible 10x10 grid. Apps keep their own layout, and
+  // "classic" (double-click a stream) is the old stream-over-strip view; with no stream open it is always the grid.
+  if (!screens.length) voice.layout = "grid";
+  const gridMode = !appActive && voice.layout !== "classic";
+  stage.classList.toggle("grid-mode", gridMode);
   const hideCtrls = !!(appActive && callApp.hideControls && callApp.kind !== "jellyfin");
   stage.classList.toggle("hide-controls", hideCtrls);
   stage.querySelector("#stage-restore-ctrls")?.classList.toggle("hidden", !hideCtrls);
@@ -4996,28 +5133,41 @@ function renderStage() {
   const lat = call.rtt_ms >= 0 ? `<span class="lock" id="call-rtt" title="End-to-end encrypted round-trip latency / jitter">⚡ ${call.rtt_ms} ms${call.jitter_ms >= 0 ? ` (±${call.jitter_ms} ms)` : ""}</span>` : "";
   setHTML(stage.querySelector(".stage-head"), `<b>${call.rehearsal ? ic("drum") : ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock">${ic("lock")} end-to-end encrypted</span>${call.rehearsal ? `<span class="lock" title="5 ms Opus frames, no voice gate/DSP, minimal jitter buffer">${ic("drum")} ultra-low-latency · audio priority</span>` : ""}${lat}<span class="grow"></span>
     ${callApp.kind && callApp.joined && callApp.hidden ? '<button type="button" class="ghost" id="show-call-app">Show ' + esc(callAppTitle()) + '</button>' : ""}
+    <label class="hide-nv" title="Hide people whose camera is off"><input type="checkbox" id="hide-novideo"${voice.hideNoVideo ? " checked" : ""}> Hide people without video</label>
+    ${gridMode ? '<button type="button" class="ghost" id="grid-reset" title="Put every card back where Beacon placed it">Reset layout</button>' : ""}
     <button type="button" class="ghost" data-stage="close" title="Back to the chat (you stay in the call)">Back to chat</button>`);
   const showBtn = $("#show-call-app");
   if (showBtn) showBtn.onclick = () => { callApp.hidden = false; renderStage(); };
 
-  const screensKey = screens.join();
+  const screensKey = (gridMode ? "g" : "c") + screens.join();
   if (stage.dataset.screens !== screensKey) {
     stage.dataset.screens = screensKey;
     const gridWrap = stage.querySelector(".stage-grid-wrap");
-    gridWrap.classList.toggle("hidden", !screens.length);
-    gridWrap.innerHTML = screens.length ? `<div class="stage-grid n${Math.min(screens.length, 4)}">${screens.map((slot) => {
+    const board = stage.querySelector(".stage-people");
+    for (const f of board.querySelectorAll(":scope > figure")) f.remove();
+    const figure = (slot) => {
       const mine = slot === call.slot;
       const p = person(slot);
-      return `<figure data-slot="${slot}">
+      const focusTitle = gridMode ? "Fill the Beacon window (double-click the picture for the classic stream view)" : "Fill the Beacon window (double-click the picture to go back to the grid)";
+      return `<figure data-slot="${slot}"${gridMode ? ` data-gkey="s:${esc(p ? p.username : "slot" + slot)}"` : ""}>
       <img data-stream="s${slot}" alt="${mine ? "Preview of your screen share" : "Screen share"}">
       <button type="button" class="stream-full" data-fullscreen title="Full screen (Esc to leave)">${ic("expand")}</button>
       <figcaption><span class="live">LIVE</span> <b>${mine ? "Your screen" : p ? who(p) : "Someone"}</b>${mine ? '<small class="muted">preview: what others see, smaller</small>' : ""}<span class="grow"></span>
         ${mine ? "" : `<label class="svol" title="Stream volume"><span>${ic("volume")}</span><input type="range" min="0" max="200" step="5" value="${voice.audio?.settings?.stream_volume ?? 100}" data-svol><span>${voice.audio?.settings?.stream_volume ?? 100}%</span></label>`}
-        <button type="button" class="ghost" data-stage="focus" title="Fill the Beacon window (double-click the picture to minimize it to the call card)">${ic("expand")}</button>
-        ${mine ? '<button type="button" class="ghost" data-call="share" title="Stop sharing">Stop sharing</button>' : `<button type="button" class="ghost" data-watch="${slot}" title="Stop watching">${ic("close")}</button>`}</figcaption></figure>`;
-    }).join("")}</div>` : "";
+        <button type="button" class="ghost" data-stage="focus" title="${focusTitle}">${ic("expand")}</button>
+        ${mine ? '<button type="button" class="ghost" data-call="share" title="Stop sharing">Stop sharing</button>' : `<button type="button" class="ghost" data-watch="${slot}" title="Stop watching">${ic("close")}</button>`}</figcaption>${gridMode ? '<span class="gz-rz" title="Drag to resize"></span>' : ""}</figure>`;
+    };
+    if (gridMode) {
+      gridWrap.classList.add("hidden");
+      gridWrap.innerHTML = "";
+      board.insertAdjacentHTML("beforeend", screens.map(figure).join(""));
+    } else {
+      gridWrap.classList.toggle("hidden", !screens.length);
+      gridWrap.innerHTML = screens.length ? `<div class="stage-grid n${Math.min(screens.length, 4)}">${screens.map(figure).join("")}</div>` : "";
+    }
   }
   renderStagePeople(stage, call, cams, screens, appActive, who);
+  if (gridMode) layoutGrid(stage, call, cams, screens);
   updateRehearsalStats(stage, call);
   updateShareBanner();
   for (const k of keys) {
@@ -5056,8 +5206,15 @@ document.addEventListener("dblclick", (e) => {
   const img = e.target.closest("#stage img");
   if (!img) return;
   // Full screen has its own button; a double-click leaves full screen, or minimizes the stream to the call card.
-  if (document.fullscreenElement) document.exitFullscreen?.();
-  else if (!$("#stage").classList.contains("pip")) minimizeStage();
+  const stage = $("#stage");
+  if (document.fullscreenElement) { document.exitFullscreen?.(); return; }
+  if (stage.classList.contains("pip")) return;
+  const onStream = !!img.closest("figure");
+  // Voice grid: double-click a stream for the classic stream view, and again to go back to the grid.
+  if (onStream && stage.classList.contains("grid-mode")) { voice.layout = "classic"; renderStage(); return; }
+  if (onStream && voice.layout === "classic") { voice.layout = "grid"; renderStage(); return; }
+  if (stage.classList.contains("grid-mode")) return; // a camera picture on the grid: nothing to do
+  minimizeStage(); // an app is open: the old behaviour
 });
 
 loadPrefs().then(loadState);

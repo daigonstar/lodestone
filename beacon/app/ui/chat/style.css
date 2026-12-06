@@ -1016,8 +1016,8 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .dm-form { padding: 8px; border-top: 1px solid var(--bg-3); }
 .dm-form textarea { width: 100%; resize: none; box-sizing: border-box; }
 
-.stage-grid figcaption .svol { display: flex; align-items: center; gap: 6px; font-size: 11px; margin: 0; }
-.stage-grid figcaption .svol input { width: 90px; padding: 0; background: none; border: 0; accent-color: var(--accent); }
+.stage figcaption .svol { display: flex; align-items: center; gap: 6px; font-size: 11px; margin: 0; }
+.stage figcaption .svol input { width: 90px; padding: 0; background: none; border: 0; accent-color: var(--accent); }
 .stage figure { position: relative; }
 .stream-full { position: absolute; top: 8px; right: 8px; z-index: 2; display: none; width: 34px; height: 34px; padding: 0; align-items: center; justify-content: center; border-radius: 8px; border: 0; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; }
 .stream-full svg { width: 18px; height: 18px; }
@@ -1035,3 +1035,27 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .msg .quote.gone { font-style: italic; cursor: default; }
 .msg.flash { animation: msgflash 1.6s ease-out; }
 @keyframes msgflash { from { background: #7aa2ff40; } to { background: transparent; } }
+
+/* Voice grid: an invisible 10x10 grid over the stage (see layoutGrid in app.js) */
+.hide-nv { display: flex; align-items: center; gap: 6px; font-size: 12px; margin: 0; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.hide-nv input { margin: 0; }
+.stage .tile.nv-hidden { display: none !important; }
+.stage.grid-mode .stage-people { position: relative; display: block; flex: 1; min-height: 0; width: 100%; max-width: none; margin: 0; padding: 0; gap: 0; overflow: hidden; }
+.stage.grid-mode .stage-people > .tile,
+.stage.grid-mode .stage-people > figure {
+  position: absolute; box-sizing: border-box; max-width: none; aspect-ratio: auto; margin: 0;
+  left: calc(var(--gx) * 10% + 4px); top: calc(var(--gy) * 10% + 4px);
+  width: calc(var(--gw) * 10% - 8px); height: calc(var(--gh) * 10% - 8px);
+  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.stage.grid-mode .stage-people img { cursor: inherit; -webkit-user-drag: none; }
+.stage.grid-mode .stage-people > figure figcaption { flex-wrap: wrap; row-gap: 2px; padding: 4px 8px; font-size: 12px; }
+.stage.grid-mode .stage-people > .gdrag { cursor: grabbing; z-index: 30; opacity: .92; box-shadow: 0 10px 28px rgba(0,0,0,.5); }
+.stage.grid-mode.gdragging .stage-people {
+  background-size: 10% 10%;
+  background-image: linear-gradient(to right, rgba(255,255,255,.07) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,.07) 1px, transparent 1px);
+}
+.gz-rz { display: none; position: absolute; right: 0; bottom: 0; width: 20px; height: 20px; z-index: 5; cursor: nwse-resize; opacity: 0; transition: opacity .12s;
+  background: linear-gradient(135deg, transparent 52%, color-mix(in srgb, var(--accent) 85%, #fff) 52%); border-bottom-right-radius: var(--radius); }
+.stage.grid-mode .gz-rz { display: block; }
+.stage.grid-mode .stage-people > *:hover .gz-rz, .stage.grid-mode .gdrag .gz-rz { opacity: .95; }
