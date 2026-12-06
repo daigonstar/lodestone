@@ -136,6 +136,10 @@ impl Voice {
         !self.addrs.is_empty()
     }
 
+    pub fn active_participants(&self) -> usize {
+        self.calls.lock().unwrap().values().map(Vec::len).sum()
+    }
+
     /// Who's in a voice channel (usernames, each once), for channel lists.
     pub fn usernames(&self, channel: &str) -> Vec<String> {
         let mut v: Vec<String> = self.calls.lock().unwrap().get(channel).map(|p| p.iter().map(|x| x.username.clone()).collect()).unwrap_or_default();
@@ -427,7 +431,8 @@ pub struct JoinReq {
 /// SLOTS receive-only ones). Returns the answer, your slot and who's in the call.
 pub async fn join(State(app): State<Shared>, me: Auth, Path(channel): Path<String>, Json(r): Json<JoinReq>) -> ApiResult<Json<Value>> {
     let (community, kind) = voice_channel_kind(&app, &channel, &me)?;
-    if !app.voice.enabled() {
+    let rt = app.runtime.get();
+    if !rt.voice_enabled || !app.voice.enabled() {
         return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE, "Voice isn't set up on this server yet (BEACON_MEDIA_ADDR)".into()));
     };
     if !app.limits.allow(&format!("voice-join:{}", me.device), 20, Duration::from_secs(60)) {
@@ -442,12 +447,13 @@ pub async fn join(State(app): State<Shared>, me: Auth, Path(channel): Path<Strin
     };
 
     // A slot: the lowest one free in this call (rejoining keeps yours).
+    let max_slots = rt.max_voice_participants.min(SLOTS);
     let slot = {
         let mut calls = app.voice.calls.lock().unwrap();
         let list = calls.entry(channel.clone()).or_default();
         list.retain(|p| p.device != me.device);
         let used: Vec<usize> = list.iter().map(|p| p.slot).collect();
-        let slot = (0..SLOTS).find(|s| !used.contains(s)).ok_or_else(|| ApiError::bad("This voice channel is full"))?;
+        let slot = (0..max_slots).find(|s| !used.contains(s)).ok_or_else(|| ApiError::bad("This voice channel is full"))?;
         list.push(Participant { username: me.username.clone(), device: me.device.clone(), slot, muted: r.muted, deafened: r.deafened, sharing: false, camera: false, account: me.account });
         slot
     };
@@ -465,6 +471,7 @@ pub async fn join(State(app): State<Shared>, me: Auth, Path(channel): Path<Strin
         }
     };
     app.voice.send(Cmd::Add(Box::new(Peer { addr: public, channel: channel.clone(), device: me.device.clone(), slot, rtc, from_client: None, to_client: Vec::new(), from_client_video: None, to_client_video: Vec::new(), watching: Vec::new(), from_client_cam: None, to_client_cam: Vec::new(), cameras: false, from_client_share: None, to_client_share: Vec::new(), data_cid: None, deafened: r.deafened })));
+    crate::stats::record_call_join(&app.db, me.account, &community, &channel, &me.device, crate::util::now());
     voice_changed(&app, &community, &channel);
     Ok(Json(json!({ "answer": answer, "slot": slot, "rehearsal": kind == "rehearsal", "participants": app.voice.participants(&channel) })))
 }
@@ -561,6 +568,7 @@ pub async fn cameras(State(app): State<Shared>, me: Auth, Path(channel): Path<St
 pub async fn leave(State(app): State<Shared>, me: Auth, Path(channel): Path<String>) -> ApiResult<Json<Value>> {
     let community = voice_channel(&app, &channel, &me)?;
     app.voice.remove(&channel, &me.device);
+    crate::stats::record_call_leave(&app.db, &channel, &me.device, crate::util::now());
     voice_changed(&app, &community, &channel);
     Ok(Json(json!({ "ok": true })))
 }

@@ -78,8 +78,12 @@ pub fn router(app: Shared) -> Router {
         .route("/v1/channels/{channel}/voice/cameras", post(crate::voice::cameras))
         .route("/v1/welcomes", post(send_welcome).get(take_welcomes))
         .route("/v1/live", get(crate::live::connect))
+        .route("/v1/cluster/relays", get(cluster_relays))
         .route("/join/{code}", get(join_page))
         .route("/.well-known/lodestone-beacon", get(discovery))
+        .merge(crate::brn::router())
+        // Maintenance/drain enforcement and transparent BRN write forwarding for non-orchestrator nodes.
+        .layer(axum::middleware::from_fn_with_state(app.clone(), brn_and_maintenance_middleware))
         // Bodies are capped well above the 64 KiB message limit (base64 and JSON overhead, key package batches).
         .layer(axum::extract::DefaultBodyLimit::max(1024 * 1024))
         // Nothing here may be cached by a proxy or CDN (Cloudflare and others sit in front of many servers).
@@ -88,6 +92,50 @@ pub fn router(app: Shared) -> Router {
             r
         }))
         .with_state(app)
+}
+
+async fn brn_and_maintenance_middleware(
+    State(app): State<Shared>,
+    req: axum::http::Request<axum::body::Body>,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let path = req.uri().path().to_string();
+    let method = req.method().clone();
+    let is_write = matches!(
+        method,
+        axum::http::Method::POST | axum::http::Method::PUT | axum::http::Method::PATCH | axum::http::Method::DELETE
+    );
+    // BRN cluster endpoints and read-only endpoints always bypass maintenance/forwarding.
+    if !is_write || !path.starts_with("/v1/") {
+        return next.run(req).await;
+    }
+    if app.runtime.get().maintenance_mode {
+        return ApiError(StatusCode::SERVICE_UNAVAILABLE, "This server is currently in maintenance/drain mode".into()).into_response();
+    }
+    // Forward JSON writes to the active Orchestrator when this server is a non-orchestrator BRN Node.
+    // Binary blob uploads and local WebRTC voice signalling stay on the local node (blobs replicate async).
+    let is_local_only = path.ends_with("/blobs") || path.contains("/voice/");
+    if !is_local_only && !req.headers().contains_key("x-brn-forwarded") && app.brn.remote_orchestrator_url(&app.db).is_some() {
+        let (parts, body) = req.into_parts();
+        let path_and_query = parts
+            .uri
+            .path_and_query()
+            .map(|pq| pq.as_str().to_string())
+            .unwrap_or_else(|| path.clone());
+        let bytes = axum::body::to_bytes(body, 2 * 1024 * 1024).await.unwrap_or_default();
+        let val: Value = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null)
+        };
+        return match crate::brn::maybe_forward_write(&app, &parts.headers, method.as_str(), &path_and_query, val).await {
+            Ok(Some((st, body_val))) => (st, Json(body_val)).into_response(),
+            Ok(None) => ApiError(StatusCode::INTERNAL_SERVER_ERROR, "Forwarding skipped unexpectedly".into()).into_response(),
+            Err(e) => e.into_response(),
+        };
+    }
+    next.run(req).await
 }
 
 // ---------- helpers shared with auth.rs ----------
@@ -203,7 +251,7 @@ struct NameReq {
 }
 
 async fn create_community(State(app): State<Shared>, me: Auth, Json(r): Json<NameReq>) -> ApiResult<Json<Value>> {
-    if app.cfg.admin_only_communities && !me.server_admin {
+    if app.runtime.get().admin_only_communities && !me.server_admin {
         return Err(ApiError::forbidden("On this server only its admins can create communities"));
     }
     let name = clean_name(&r.name)?;
@@ -282,8 +330,9 @@ async fn create_channel(State(app): State<Shared>, me: Auth, Path(community): Pa
     let post_rule = if kind == "announcement" { "admins" } else { "everyone" };
     let id = new_id();
     let count: i64 = app.db.with(|c| c.query_row("SELECT COUNT(*) FROM channels WHERE community = ?1", [&community], |r| r.get(0)))?;
-    if count >= 200 {
-        return Err(ApiError::bad("A community can have at most 200 channels"));
+    let max_ch = app.runtime.get().max_channels_per_community;
+    if count >= max_ch {
+        return Err(ApiError::bad(format!("A community can have at most {max_ch} channels")));
     }
     let (category, parent) = (r.category.clone().map(Some), r.parent.clone().map(Some));
     crate::settings::check_placement(&app, &community, &id, category.as_ref(), parent.as_ref())?;
@@ -319,8 +368,9 @@ struct InviteReq {
 
 async fn create_invite(State(app): State<Shared>, me: Auth, Path(community): Path<String>, Json(r): Json<InviteReq>) -> ApiResult<Json<Value>> {
     require_member(&app, &community, &me)?;
-    if !(1..=100).contains(&r.max_uses) || !(60..=30 * 24 * 3600).contains(&r.expires_in) {
-        return Err(ApiError::bad("Invites allow 1 to 100 uses and last from a minute to 30 days"));
+    let rt = app.runtime.get();
+    if !(1..=rt.max_invite_uses).contains(&r.max_uses) || !(60..=rt.max_invite_days * 24 * 3600).contains(&r.expires_in) {
+        return Err(ApiError::bad(format!("Invites allow 1 to {} uses and last from a minute to {} days", rt.max_invite_uses, rt.max_invite_days)));
     }
     let code = new_code();
     let expires = now() + r.expires_in;
@@ -404,7 +454,9 @@ async fn remove_member(State(app): State<Shared>, me: Auth, Path((community, use
         }
         Ok(())
     })?;
-    app.voice.remove_account(target, &crate::voice::community_channels(&app, &community));
+    let chs = crate::voice::community_channels(&app, &community);
+    app.voice.remove_account(target, &chs);
+    crate::stats::record_account_call_leave(&app.db, target, &chs, now());
     // Their live connection stops getting this community's events at once (the hub checks membership on send).
     app.live.to_community(&app, &community, json!({ "type": "member_left", "community": community, "username": username.to_ascii_lowercase() }));
     Ok(Json(json!({ "ok": true })))
@@ -497,9 +549,11 @@ async fn send_message(State(app): State<Shared>, me: Auth, Path(channel): Path<S
             return Err(ApiError::forbidden("Only admins can post in this channel"));
         }
     }
-    let body = b64_decode(&r.body).filter(|b| !b.is_empty() && b.len() <= MAX_BODY).ok_or_else(|| ApiError::bad("body must be base64, up to 64 KiB"))?;
-    if !app.limits.allow(&format!("send:{}", me.device), 60, Duration::from_secs(60)) {
-        return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "Slow down: at most 60 messages a minute".into()));
+    let rt = app.runtime.get();
+    let max_body = rt.max_message_body_bytes().max(MAX_BODY.min(rt.max_message_body_bytes()));
+    let body = b64_decode(&r.body).filter(|b| !b.is_empty() && b.len() <= max_body).ok_or_else(|| ApiError::bad(format!("body must be base64, up to {} KiB", rt.max_message_body_kb)))?;
+    if !app.limits.allow(&format!("send:{}", me.device), rt.messages_per_minute, Duration::from_secs(60)) {
+        return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, format!("Slow down: at most {} messages a minute", rt.messages_per_minute)));
     }
     let sent_at = now();
     let seq = app.db.with(|c| {
@@ -526,6 +580,7 @@ async fn send_message(State(app): State<Shared>, me: Auth, Path(channel): Path<S
         &channel,
         json!({ "type": "message", "channel": channel, "seq": seq, "kind": r.kind, "epoch": r.epoch, "sender": me.device, "sender_name": me.username, "body": r.body, "sent_at": sent_at }),
     );
+    app.brn.replicate_state(&app, "message");
     Ok(Json(json!({ "seq": seq, "sent_at": sent_at })))
 }
 
@@ -587,7 +642,7 @@ async fn send_welcome(State(app): State<Shared>, me: Auth, Json(r): Json<Welcome
         Ok(n)
     })?;
     for d in &delivered {
-        app.live.to_device(d, json!({ "type": "welcome", "channel": r.channel }));
+        app.live.to_device(&app, d, json!({ "type": "welcome", "channel": r.channel }));
     }
     Ok(Json(json!({ "delivered": delivered.len() })))
 }
@@ -607,9 +662,29 @@ async fn take_welcomes(State(app): State<Shared>, me: Auth) -> ApiResult<Json<Va
 // ---------- discovery ----------
 
 /// Lets a client that was given just a domain check it's a Beacon server and learn its exact address
-/// (the one signatures are bound to).
+/// (the one signatures are bound to), plus healthy BRN relay URLs when clustered.
 async fn discovery(State(app): State<Shared>) -> Json<Value> {
-    Json(json!({ "protocol": "lodestone-beacon/v1", "public_url": app.cfg.public_url, "version": env!("CARGO_PKG_VERSION") }))
+    let rt = app.runtime.get();
+    let relays = app.brn.healthy_relay_urls(&app.db, &app.cfg.public_url);
+    Json(json!({
+        "protocol": "lodestone-beacon/v1",
+        "public_url": app.cfg.public_url,
+        "version": env!("CARGO_PKG_VERSION"),
+        "server_name": rt.server_name,
+        "motd": rt.server_motd,
+        "brn_mode": app.brn.mode_str(),
+        "relays": relays,
+    }))
+}
+
+/// `GET /v1/cluster/relays`: lists healthy BRN relay URLs for load balancers and client failover.
+async fn cluster_relays(State(app): State<Shared>) -> Json<Value> {
+    let relays = app.brn.healthy_relay_urls(&app.db, &app.cfg.public_url);
+    Json(json!({
+        "mode": app.brn.mode_str(),
+        "acting_orchestrator": app.brn.acting_orchestrator(),
+        "relays": relays,
+    }))
 }
 
 // ---------- invite links ----------

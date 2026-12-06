@@ -121,9 +121,14 @@ pub async fn register(State(app): State<Shared>, Json(r): Json<Register>) -> Api
         tx.commit()?;
         Ok(Ok(invite_community))
     })??;
+    if joined.is_none() {
+        // First admin registered with the setup code: transition from wait -> OG and revoke BRN claim code.
+        let _ = app.brn.promote_to_og(&app.db, &app.cfg.public_url);
+    }
     if let Some(community) = &joined {
         app.live.member_joined(&app, community, &username);
     }
+    app.brn.replicate_state(&app, "register");
     Ok(Json(json!({ "username": username, "server_admin": joined.is_none(), "joined_community": joined })))
 }
 

@@ -34,6 +34,8 @@ services:
       # Reaching Beacon, option A: on the server itself at 127.0.0.1:8095. Point the proxy at
       # http://127.0.0.1:8095 only if the proxy runs directly on the server (not in a container).
       - "127.0.0.1:${BEACON_PORT:-8095}:8080"
+      # Separate-port Server Settings & BRN Admin UI (localhost only by default; closed automatically if claimed as a BRN Node).
+      - "127.0.0.1:${BEACON_ADMIN_PORT:-8081}:8081"
       # Voice and video calls (forward this UDP port on your router).
       - "7881:7881/udp"
     # Reaching Beacon, option B: the proxy runs in Docker (like Zoraxy usually does). Uncomment both

@@ -13,6 +13,9 @@ services:
       - beacon-data:/data
     expose:
       - "8080"
+    ports:
+      # Separate-port Server Settings & BRN Admin UI (localhost only by default; closed automatically if claimed as a BRN Node).
+      - "127.0.0.1:${BEACON_ADMIN_PORT:-8081}:8081"
 
   caddy:
     image: docker.io/library/caddy:2

@@ -33,9 +33,10 @@ The server's logs never contain session tokens or invite codes.
 
 ## Finding a server by its domain
 
-`GET /.well-known/lodestone-beacon` returns `{ "protocol": "lodestone-beacon/v1", "public_url": "...", "version": "..." }`.
+`GET /.well-known/lodestone-beacon` returns `{ "protocol": "lodestone-beacon/v1", "public_url": "...", "version": "...", "server_name": "...", "motd": "...", "brn_mode": "...", "relays": [...] }`.
 A client given only a domain (`beacon.example.com`) asks `https://<domain>/.well-known/lodestone-beacon`,
 checks the protocol, and uses `public_url` as the server's address, provided it's HTTPS on that same domain.
+When clustered via the Beacon Relay Network (BRN), `relays` (and `GET /v1/cluster/relays`) lists the currently healthy HA relay node URLs; all inter-node BRN traffic (`/brn/v1/*`) carries only existing ciphertext and metadata, authenticated with Ed25519 node keys.
 
 Every answer from a server carries `Cache-Control: no-store`, so proxies and CDNs never cache it.
 

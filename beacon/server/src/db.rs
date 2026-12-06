@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Current database schema version, stored in SQLite's `PRAGMA user_version`.
 /// Bump this whenever adding a migration step in `migrate()`.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// Maximum number of automatic pre-migration backups to keep in `<data>/backups/`.
 const MAX_BACKUPS: usize = 10;
@@ -148,6 +148,54 @@ CREATE TABLE IF NOT EXISTS server_settings (
     k TEXT PRIMARY KEY,
     v TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS call_sessions (
+    id INTEGER PRIMARY KEY,
+    account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    community TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+    channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+    device_key TEXT NOT NULL,
+    joined_at INTEGER NOT NULL,
+    left_at INTEGER,
+    duration_secs INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS call_sessions_account ON call_sessions(account);
+CREATE INDEX IF NOT EXISTS call_sessions_open ON call_sessions(device_key, channel) WHERE left_at IS NULL;
+CREATE TABLE IF NOT EXISTS admin_sessions (
+    token_hash TEXT PRIMARY KEY,
+    created INTEGER NOT NULL,
+    expires INTEGER NOT NULL,
+    label TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS brn_nodes (
+    node_id TEXT PRIMARY KEY,
+    public_key TEXT NOT NULL UNIQUE,
+    url TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'node',
+    status TEXT NOT NULL DEFAULT 'healthy',
+    is_tls INTEGER NOT NULL DEFAULT 1,
+    last_seen INTEGER NOT NULL DEFAULT 0,
+    last_seq INTEGER NOT NULL DEFAULT 0,
+    latency_ms INTEGER NOT NULL DEFAULT 0,
+    version TEXT NOT NULL DEFAULT '',
+    joined_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS brn_oplog (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts INTEGER NOT NULL,
+    origin_node TEXT NOT NULL,
+    op_type TEXT NOT NULL,
+    payload TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS brn_commands (
+    id TEXT PRIMARY KEY,
+    target_node TEXT NOT NULL,
+    command TEXT NOT NULL,
+    payload TEXT NOT NULL DEFAULT '{}',
+    issued_by TEXT NOT NULL,
+    issued_at INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    acked_at INTEGER
+);
 ";
 
 /// Columns added after the first release of the schema, added in place to existing databases.
@@ -168,6 +216,12 @@ const ADDED: &[(&str, &str, &str)] = &[
     ("channels", "post_rule", "TEXT NOT NULL DEFAULT 'everyone'"),
     ("channels", "private", "INTEGER NOT NULL DEFAULT 0"),
     ("channels", "share_history", "INTEGER NOT NULL DEFAULT 0"),
+];
+
+/// Columns added in schema version 2.
+const ADDED_V2: &[(&str, &str, &str)] = &[
+    ("communities", "quota_mb", "INTEGER"),
+    ("communities", "max_file_mb", "INTEGER"),
 ];
 
 fn db_err(msg: impl Into<String>) -> rusqlite::Error {
@@ -199,6 +253,21 @@ fn migrate(c: &Connection, from_version: u32) -> rusqlite::Result<()> {
         }
         // One account per identity on a server (an identity can still use a different username on each server).
         c.execute_batch("CREATE UNIQUE INDEX IF NOT EXISTS accounts_identity ON accounts(identity_key) WHERE identity_key IS NOT NULL")?;
+    }
+    if from_version < 2 {
+        for (table, column, kind) in ADDED_V2 {
+            let has: bool = c
+                .prepare(&format!("SELECT 1 FROM pragma_table_info('{table}') WHERE name = ?1"))?
+                .exists([column])?;
+            if !has {
+                c.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))?;
+            }
+        }
+        // Existing servers that already have accounts are automatically treated as OG servers.
+        let accounts: i64 = c.query_row("SELECT COUNT(*) FROM accounts", [], |r| r.get(0))?;
+        if accounts > 0 {
+            c.execute("INSERT OR IGNORE INTO server_settings (k, v) VALUES ('brn_mode', 'og')", [])?;
+        }
     }
     Ok(())
 }
@@ -315,8 +384,16 @@ impl Db {
 
     /// On a server with no accounts, make a one-time setup code for the first (admin) account.
     /// Returns it only when it was just made; afterwards only its hash exists.
+    /// Returns `None` if the server has already been claimed as a BRN node.
     pub fn setup_code_if_new(&self) -> rusqlite::Result<Option<String>> {
         self.with(|c| {
+            use rusqlite::OptionalExtension;
+            let mode: Option<String> = c
+                .query_row("SELECT v FROM server_settings WHERE k = 'brn_mode'", [], |r| r.get(0))
+                .optional()?;
+            if mode.as_deref() == Some("node") {
+                return Ok(None);
+            }
             let accounts: i64 = c.query_row("SELECT COUNT(*) FROM accounts", [], |r| r.get(0))?;
             if accounts > 0 {
                 return Ok(None);
@@ -326,6 +403,42 @@ impl Db {
             let code = new_code();
             c.execute("INSERT INTO setup (code_hash) VALUES (?1)", [hash(&code)])?;
             Ok(Some(code))
+        })
+    }
+
+    /// Read a key from `server_settings`.
+    pub fn get_setting(&self, key: &str) -> rusqlite::Result<Option<String>> {
+        use rusqlite::OptionalExtension;
+        self.with(|c| c.query_row("SELECT v FROM server_settings WHERE k = ?1", [key], |r| r.get(0)).optional())
+    }
+
+    /// Write a key to `server_settings`.
+    pub fn set_setting(&self, key: &str, value: &str) -> rusqlite::Result<()> {
+        self.with(|c| {
+            c.execute(
+                "INSERT INTO server_settings (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
+                rusqlite::params![key, value],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Delete a key from `server_settings`.
+    pub fn delete_setting(&self, key: &str) -> rusqlite::Result<()> {
+        self.with(|c| {
+            c.execute("DELETE FROM server_settings WHERE k = ?1", [key])?;
+            Ok(())
+        })
+    }
+
+    /// Close any voice call sessions left open by an ungraceful shutdown.
+    pub fn close_stale_call_sessions(&self, now_ts: i64) -> rusqlite::Result<()> {
+        self.with(|c| {
+            c.execute(
+                "UPDATE call_sessions SET left_at = ?1, duration_secs = MAX(0, ?1 - joined_at) WHERE left_at IS NULL",
+                [now_ts],
+            )?;
+            Ok(())
         })
     }
 }

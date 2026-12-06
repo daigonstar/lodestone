@@ -22,14 +22,25 @@ fn valid_id(id: &str) -> bool {
 /// `POST /v1/channels/{channel}/blobs` with the encrypted file as the body.
 pub async fn upload(State(app): State<Shared>, me: Auth, Path(channel): Path<String>, body: Bytes) -> ApiResult<Json<Value>> {
     let community = crate::api::channel_community(&app, &channel, &me)?;
-    if body.is_empty() || body.len() as u64 > app.cfg.max_file {
-        return Err(ApiError::bad(format!("Files can be at most {} MB", app.cfg.max_file / 1024 / 1024)));
+    let rt = app.runtime.get();
+    let (comm_quota_mb, comm_max_file_mb): (Option<i64>, Option<i64>) = app.db.with(|c| {
+        c.query_row("SELECT quota_mb, max_file_mb FROM communities WHERE id = ?1", [&community], |r| Ok((r.get(0)?, r.get(1)?)))
+    })?;
+    let max_file = comm_max_file_mb
+        .map(|mb| (mb as u64) * 1024 * 1024)
+        .unwrap_or_else(|| app.runtime.effective_max_file(&app.cfg));
+    let community_quota = comm_quota_mb
+        .map(|mb| (mb as u64) * 1024 * 1024)
+        .unwrap_or_else(|| app.runtime.effective_community_quota(&app.cfg));
+
+    if body.is_empty() || body.len() as u64 > max_file {
+        return Err(ApiError::bad(format!("Files can be at most {} MB", (max_file / 1024 / 1024).max(1))));
     }
-    if !app.limits.allow(&format!("blob:{}", me.device), 30, Duration::from_secs(60)) {
-        return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "Slow down: at most 30 files a minute".into()));
+    if !app.limits.allow(&format!("blob:{}", me.device), rt.uploads_per_minute, Duration::from_secs(60)) {
+        return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, format!("Slow down: at most {} files a minute", rt.uploads_per_minute)));
     }
     let used: i64 = app.db.with(|c| c.query_row("SELECT COALESCE(SUM(size), 0) FROM blobs WHERE community = ?1", [&community], |r| r.get(0)))?;
-    if used as u64 + body.len() as u64 > app.cfg.community_quota {
+    if used as u64 + body.len() as u64 > community_quota {
         return Err(ApiError::bad("This community is out of space for files; ask its owner to delete old channels"));
     }
     let id = new_id();
@@ -45,6 +56,8 @@ pub async fn upload(State(app): State<Shared>, me: Auth, Path(channel): Path<Str
             params![id, community, channel, me.account, body.len() as i64, now()],
         )
     })?;
+    app.brn.replicate_blob(&app, id.clone(), body.to_vec());
+    app.brn.replicate_state(&app, "blob_upload");
     Ok(Json(json!({ "id": id, "size": body.len() })))
 }
 
@@ -61,7 +74,14 @@ pub async fn download(State(app): State<Shared>, me: Auth, Path(id): Path<String
     if !app.db.with(|c| crate::api::can_read(c, &channel, me.account)).unwrap_or(false) {
         return Err(ApiError::not_found("No such file"));
     }
-    let bytes = std::fs::read(app.cfg.blob_dir.join(&id)).map_err(|_| ApiError::not_found("No such file"))?;
+    let bytes = match std::fs::read(app.cfg.blob_dir.join(&id)) {
+        Ok(b) => b,
+        Err(_) => app
+            .brn
+            .fetch_blob_from_peers(&app, &id)
+            .await
+            .ok_or_else(|| ApiError::not_found("No such file"))?,
+    };
     let mut h = HeaderMap::new();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
     h.insert(header::CONTENT_DISPOSITION, HeaderValue::from_static("attachment"));

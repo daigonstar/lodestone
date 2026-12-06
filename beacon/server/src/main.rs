@@ -1,6 +1,6 @@
 //! The Lodestone Beacon server program. Settings are described in lib.rs.
 
-use lodestone_beacon_server::{app, api, db, Config};
+use lodestone_beacon_server::{admin, api, app_with_data_dir, brn, db, util, Config};
 
 #[tokio::main]
 async fn main() {
@@ -18,21 +18,89 @@ async fn main() {
     };
     std::fs::create_dir_all(&data).expect("can't create the data folder");
     let db = db::Db::open(&data.join("beacon.db")).expect("can't open the database");
-    if let Some(code) = db.setup_code_if_new().expect("database error") {
-        println!("Lodestone Beacon: no accounts yet. Register the first (admin) account with this setup code:");
-        println!("    {code}");
-        println!("It works once. (A restart before anyone registers makes a new one.)");
+    let _ = db.close_stale_call_sessions(util::now());
+
+    let state = app_with_data_dir(cfg, db, Some(&data));
+
+    if state.brn.mode() == brn::BrnMode::Wait {
+        println!("Lodestone Beacon: starting in WAIT mode (unclaimed).");
+        if let Some(code) = state.db.setup_code_if_new().expect("database error") {
+            println!("  -> To become an OG server, register the first (admin) account with setup code:");
+            println!("       {code}");
+        }
+        if let Some(claim) = state.brn.claim_code_if_wait(&state.db).expect("database error") {
+            println!("  -> Or to join an existing OG as a BRN HA Node, claim this server with code:");
+            println!("       {claim}");
+            println!("     (Claiming will immediately close the Admin Settings port and hand control to the OG.)");
+        }
     }
+
+    let env_admin_token = std::env::var("BEACON_ADMIN_TOKEN").ok();
+    if let Some(tok) = admin::bootstrap_token_if_needed(&state.db, env_admin_token.as_deref()).expect("database error") {
+        println!("Lodestone Beacon Admin Settings: initial one-time login token (set your own password after signing in):");
+        println!("    {tok}");
+    }
+
     let bind = env("BEACON_BIND", "0.0.0.0:8080");
-    println!("Lodestone Beacon listening on {bind}, public address {}", cfg.public_url);
-    let state = app(cfg, db);
+    println!(
+        "Lodestone Beacon ({}, node {}) listening on {bind}, public address {}",
+        state.brn.mode_str(),
+        state.brn.node_id(),
+        state.cfg.public_url
+    );
     lodestone_beacon_server::blobs::sweep(&state);
+
+    // Start BRN background heartbeat & failover monitor.
+    brn::Brn::spawn_background(state.clone());
+
+    // Start the separate-port Admin Settings UI unless disabled or already a claimed BRN Node.
+    let admin_bind = env("BEACON_ADMIN_BIND", "127.0.0.1:8081");
+    let admin_handle = if !admin_bind.trim().is_empty() && state.brn.mode() != brn::BrnMode::Node {
+        match tokio::net::TcpListener::bind(&admin_bind).await {
+            Ok(admin_listener) => {
+                println!("Lodestone Beacon Admin Settings UI listening on http://{admin_bind}");
+                let admin_state = state.clone();
+                Some(tokio::spawn(async move {
+                    if let Err(e) = lodestone_beacon_server::serve_admin(admin_listener, admin_state).await {
+                        eprintln!("Lodestone Beacon Admin Settings error: {e}");
+                    } else {
+                        println!("Lodestone Beacon Admin Settings UI closed.");
+                    }
+                }))
+            }
+            Err(e) => {
+                eprintln!("Lodestone Beacon: could not bind BEACON_ADMIN_BIND ({admin_bind}): {e}");
+                None
+            }
+        }
+    } else {
+        if state.brn.mode() == brn::BrnMode::Node {
+            println!("Lodestone Beacon: running as BRN HA Node; Admin Settings port is closed.");
+        }
+        None
+    };
+
     let listener = tokio::net::TcpListener::bind(&bind).await.expect("can't listen on BEACON_BIND");
+    if let Ok(local) = listener.local_addr() {
+        *state.local_addr.write().unwrap() = Some(format!("http://127.0.0.1:{}", local.port()));
+    }
     let shutdown_state = state.clone();
+    let mut brn_shutdown_rx = state.shutdown_tx.subscribe();
     axum::serve(listener, api::router(state))
-        .with_graceful_shutdown(shutdown_signal())
+        .with_graceful_shutdown(async move {
+            tokio::select! {
+                _ = shutdown_signal() => {}
+                _ = brn_shutdown_rx.wait_for(|v| *v) => {}
+            }
+        })
         .await
         .expect("server error");
+
+    let _ = shutdown_state.admin_shutdown_tx.send(true);
+    if let Some(h) = admin_handle {
+        let _ = h.await;
+    }
+    let _ = shutdown_state.db.close_stale_call_sessions(util::now());
     if let Err(e) = shutdown_state.db.checkpoint() {
         eprintln!("Lodestone Beacon: database checkpoint on shutdown failed: {e}");
     } else {
