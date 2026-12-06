@@ -790,8 +790,21 @@ function renderHome() {
     <div class="chlist">${all.length ? '<h4 class="chhead">Your communities</h4>' : ""}${all.map((s) => `<button class="ch" data-community="${esc(s.id)}" data-server="${esc(s.server)}">${esc(s.name)}</button>`).join("")}</div>
     ${servers.length ? meBar() : ""}`;
   renderVoice();
-  $("#chat").dataset.key = "";
-  if (state.wizard) return renderWizard();
+  if (state.wizard) { $("#chat").dataset.key = ""; return renderWizard(); }
+  // Only rebuild the Home page when its data actually changes, and keep the user's scroll position
+  // when it does, so periodic refreshes and live events never snap the page or updates list back to the top.
+  const homeKey = JSON.stringify([
+    "home",
+    idName,
+    all.map((s) => [s.server, s.id, s.name, s.icon || "", s.banner || "", (s.members || []).length, (s.channels || []).length]),
+    servers.map((h) => [h.url, h.username]),
+    state.pairing || [],
+    state.prefs.update_channel || "stable",
+  ]);
+  if ($("#chat").dataset.key === homeKey && $(".home-page")) return;
+  const prevHomeScroll = $(".home-page")?.scrollTop ?? 0;
+  const prevNewsScroll = $("#home-news-list")?.scrollTop ?? 0;
+  $("#chat").dataset.key = homeKey;
   $("#chat").innerHTML = `<div class="home-page">
     <div class="hero">
       <div class="hero-mark"><span class="hero-rings" aria-hidden="true"></span>${ic("beacon")}</div>
@@ -888,6 +901,8 @@ function renderHome() {
   };
   if (state.news && state.news.channel === (state.prefs.update_channel || "stable")) renderNewsList(state.news);
   else fetchNews(state.prefs.update_channel || "stable");
+  if (prevHomeScroll) { const hp = $(".home-page"); if (hp) hp.scrollTop = prevHomeScroll; }
+  if (prevNewsScroll) { const nl = $("#home-news-list"); if (nl) nl.scrollTop = prevNewsScroll; }
   $("#home-join").onsubmit = async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
