@@ -854,11 +854,14 @@ function renderHome() {
     if (sub) sub.textContent = `Current: v${data.current_version} · Channel: ${data.channel === "test" ? "Test builds" : "Stable"}`;
     const rels = data.releases || [];
     if (!rels.length) { list.innerHTML = '<p class="muted">No releases found for this update channel.</p>'; return; }
+    const fmtNewsItem = (s) => esc(s)
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/`([^`]+)`/g, "<code>$1</code>");
     list.innerHTML = rels.map((rel) => {
       const date = rel.published_at ? new Date(rel.published_at).toLocaleDateString() : "";
-      const feat = rel.features?.length ? `<div class="news-sec"><b>✨ New Features</b><ul>${rel.features.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
-      const fix = rel.fixes?.length ? `<div class="news-sec"><b>🐛 Bug Fixes</b><ul>${rel.fixes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
-      const other = !feat && !fix && rel.other?.length ? `<div class="news-sec"><ul>${rel.other.slice(0, 6).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+      const feat = rel.features?.length ? `<div class="news-sec"><b>✨ New Features</b><ul>${rel.features.map((x) => `<li>${fmtNewsItem(x)}</li>`).join("")}</ul></div>` : "";
+      const fix = rel.fixes?.length ? `<div class="news-sec"><b>🐛 Bug Fixes</b><ul>${rel.fixes.map((x) => `<li>${fmtNewsItem(x)}</li>`).join("")}</ul></div>` : "";
+      const other = !feat && !fix && rel.other?.length ? `<div class="news-sec"><ul>${rel.other.slice(0, 6).map((x) => `<li>${fmtNewsItem(x)}</li>`).join("")}</ul></div>` : "";
       return `<article class="news-rel">
         <div class="row row-between"><b>${esc(rel.name || rel.tag)}</b><span class="muted small">${rel.prerelease ? '<span class="news-tag">Test build</span> ' : ""}${esc(date)}</span></div>
         ${feat}${fix}${other || (!feat && !fix ? '<p class="muted small">No changelog details in this release.</p>' : "")}
@@ -3682,7 +3685,7 @@ function beaconGamesDialog() {
       <button type="button" class="app-card" id="app-brawl"><span class="app-card-ic">⚔️</span><span class="app-card-body"><b>Beacon Brawl (Platform Fighter)</b><small>32-bit Smash-style fighter across 5 gimmick stages; knock rivals out of the arena</small></span></button>
       <button type="button" class="app-card" id="app-streets"><span class="app-card-ic">🥊</span><span class="app-card-body"><b>Beacon Streets (Beat 'Em Up)</b><small>32-bit 4-stage scrolling co-op brawler: Rooftop, Volcano, Military Base &amp; Lab</small></span></button>
       <button type="button" class="app-card" id="app-cards"><span class="app-card-ic">🃏</span><span class="app-card-body"><b>Beacon Cards (Poker &amp; Blackjack)</b><small>Texas Hold'em or Blackjack at one table with the call; Beacon fighters take the empty seats</small></span></button>
-      <button type="button" class="app-card" id="app-beacon-shop"><span class="app-card-ic">✦</span><span class="app-card-body"><b>Beacon Shop &amp; Costumes</b><small>Unlock &amp; equip heroes, full costumes (with ability variants) &amp; bomb skins across all 3 games</small></span></button>
+      <button type="button" class="app-card" id="app-beacon-shop"><span class="app-card-ic">✦</span><span class="app-card-body"><b>Beacon Shop &amp; Costumes</b><small>Unlock &amp; equip heroes, bomb skins, card tables &amp; backs across all 4 Beacon games</small></span></button>
     </div>
     <div class="row mt-sm">
       <button type="button" class="ghost" id="app-games-back">← Back to Call Apps</button>

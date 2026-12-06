@@ -1108,13 +1108,14 @@
     const list = [];
     const seen = new Set();
     const add = (username, charId, isBot = false) => {
-      if (seen.has(username)) return;
+      if (!username || seen.has(username)) return;
       if (!isBot && state.spectators.has(username)) return;
       seen.add(username);
       const prof = isBot ? null : ctx.profileOf?.(username);
       list.push({ username, name: isBot ? username : (prof?.name || username), isBot, charId });
     };
     const myId = SPRITE_SHEETS[state.save.brawlChar] ? state.save.brawlChar : "renji";
+    if (ctx.host && ctx.host !== ctx.me) add(ctx.host, SPRITE_SHEETS[state.joinedUsers.get(ctx.host)] ? state.joinedUsers.get(ctx.host) : "renji", false);
     add(ctx.me, myId, false);
     for (const [u, cid] of state.joinedUsers.entries()) add(u, SPRITE_SHEETS[cid] ? cid : "sakura", false);
     const botPool = CHARACTERS.map((c) => c.id).filter((id) => id !== myId);
@@ -1124,11 +1125,12 @@
 
   function broadcastLobby() {
     if (!state.ctx?.isHost) return;
+    const joined = [...new Set([state.ctx.host, ...state.joinedUsers.keys()].filter(Boolean))];
     state.ctx.sendApp({
       app: "brawl",
       action: "lobby-sync",
       host: state.ctx.host,
-      joined: [...state.joinedUsers.keys()],
+      joined,
       ready: [...state.readyUsers],
       spectators: [...state.spectators],
     });
@@ -1453,7 +1455,7 @@
     box.innerHTML = `
       <div class="app-bar">
         <b>⚔️ Beacon Brawl</b> <small class="muted">hosted by ${ctx.esc(ctx.profileOf?.(ctx.host)?.name || ctx.host)}</small>
-        <span id="brawl-spec-badge" class="pill hidden" style="margin-left:8px">👁 Spectating</span>
+        <span id="brawl-spec-badge" class="pill app-spec-badge hidden">👁 Spectating</span>
         <span class="grow"></span>
         <button type="button" class="ghost" id="brawl-controls" title="Controls &amp; Controller">🎮 Controls</button>
         <button type="button" class="ghost" id="brawl-mute" title="Toggle game sound">${window.BeaconSfx?.label?.() || "🔊"}</button>
