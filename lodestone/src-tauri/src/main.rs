@@ -1806,6 +1806,77 @@ fn tracker(app: AppHandle, inner: Shared) {
     });
 }
 
+/// Show, unminimize, and focus the main Lodestone window, optionally switching to a view (e.g. "beacon").
+pub fn focus_main_window(app: &AppHandle, view: Option<&str>) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+    if let Some(v) = view {
+        if !v.is_empty() {
+            let _ = app.emit("focus-view", v);
+        }
+    }
+}
+
+#[cfg(unix)]
+fn single_instance_socket() -> std::path::PathBuf {
+    if let Ok(dir) = std::env::var("XDG_RUNTIME_DIR") {
+        let p = std::path::PathBuf::from(dir);
+        if p.is_dir() {
+            return p.join("lodestone.sock");
+        }
+    }
+    dirs::config_dir()
+        .unwrap_or_else(|| model::home().join(".config"))
+        .join("lodestone/lodestone.sock")
+}
+
+/// If another Lodestone instance is already running, ask it to focus its window and return `true`.
+#[cfg(unix)]
+fn try_focus_existing_instance() -> bool {
+    use std::io::Write;
+    use std::os::unix::net::UnixStream;
+    let sock = single_instance_socket();
+    let Ok(mut stream) = UnixStream::connect(&sock) else { return false };
+    let msg = match startup_view() {
+        Some(v) => format!("show:{v}\n"),
+        None => "show\n".to_string(),
+    };
+    let _ = stream.write_all(msg.as_bytes());
+    let _ = stream.flush();
+    true
+}
+
+/// Bind the single-instance Unix socket and listen for focus requests from subsequent launches.
+#[cfg(unix)]
+fn start_single_instance_listener(app: AppHandle) {
+    use std::io::Read;
+    use std::os::unix::net::UnixListener;
+    let sock = single_instance_socket();
+    if let Some(parent) = sock.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::remove_file(&sock);
+    let Ok(listener) = UnixListener::bind(&sock) else { return };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&sock, std::fs::Permissions::from_mode(0o600));
+    }
+    std::thread::spawn(move || {
+        for conn in listener.incoming().flatten() {
+            let mut buf = String::new();
+            let mut r = conn.take(256);
+            let _ = r.read_to_string(&mut buf);
+            let line = buf.trim();
+            let view = line.strip_prefix("show:").filter(|v| !v.is_empty());
+            focus_main_window(&app, view);
+        }
+    });
+}
+
 fn main() {
     #[cfg(not(windows))]
     host::use_host_dirs();
@@ -1814,6 +1885,10 @@ fn main() {
     gog_setup::main_hook();
     #[cfg(not(windows))]
     stores::bnet_agent::play_hook();
+    #[cfg(unix)]
+    if try_focus_existing_instance() {
+        return;
+    }
     launcher::ORIGINAL_ENV.get_or_init(|| std::env::vars().collect());
     // WebKitGTK's DMA-BUF renderer shows a blank window with NVIDIA's proprietary driver. Everywhere else
     // it's the fast GPU path, so only turn it off there.
@@ -1827,6 +1902,8 @@ fn main() {
     tauri::Builder::default()
         .manage(inner.clone())
         .setup(move |app| {
+            #[cfg(unix)]
+            start_single_instance_listener(app.handle().clone());
             tracker(app.handle().clone(), inner.clone());
             // Steam in the tray from the start, so playing or installing never pops its window up.
             if steam_bg::enabled() {
@@ -2027,6 +2104,8 @@ fn main() {
         .run(|_, event| {
             if let tauri::RunEvent::Exit = event {
                 plugins::stop();
+                #[cfg(unix)]
+                let _ = std::fs::remove_file(single_instance_socket());
             }
         });
 }
