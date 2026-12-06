@@ -4914,6 +4914,94 @@ document.addEventListener("click", (e) => {
   if (e.target.closest("#grid-reset") && voice.call) { resetGridLayout(voice.call); renderStage(); }
 });
 
+// ---- Saved layouts: the arrangement of the cards (people in call order, streams in the order they were open),
+// kept by name in this app's own storage. Applying one hands the cards to its places one by one, at any grid size.
+const LAYOUTS_KEY = "beacon.stage.layouts.v1";
+const R = (x, y, w, h) => ({ x, y, w, h });
+const PEOPLE_ROW = [R(0, 6, 2, 4), R(2, 6, 2, 4), R(4, 6, 2, 4), R(6, 6, 2, 4), R(8, 6, 2, 4)];
+const LAYOUT_EXAMPLES = [
+  { id: "ex:focus", name: "Stream focus (people on the side)", n: 10, streams: [R(0, 0, 7, 10)], people: [R(7, 0, 3, 2), R(7, 2, 3, 2), R(7, 4, 3, 2), R(7, 6, 3, 2), R(7, 8, 3, 2)] },
+  { id: "ex:top", name: "Stream on top, people below", n: 10, streams: [R(0, 0, 10, 6)], people: PEOPLE_ROW },
+  { id: "ex:two", name: "Two streams side by side", n: 10, streams: [R(0, 0, 5, 6), R(5, 0, 5, 6)], people: PEOPLE_ROW },
+  { id: "ex:spot", name: "Spotlight (first person big)", n: 10, streams: [R(6, 6, 4, 4)], people: [R(0, 0, 6, 6), R(6, 0, 4, 3), R(6, 3, 4, 3), R(0, 6, 3, 4), R(3, 6, 3, 4)] },
+];
+function readLayouts() {
+  try { const l = JSON.parse(localStorage.getItem(LAYOUTS_KEY) || "[]"); return Array.isArray(l) ? l.filter((x) => x && typeof x.name === "string" && Array.isArray(x.people) && Array.isArray(x.streams)) : []; } catch { return []; }
+}
+function writeLayouts(list) { try { localStorage.setItem(LAYOUTS_KEY, JSON.stringify(list.slice(0, 50))); } catch {} }
+function layoutOptionsHTML() {
+  const saved = readLayouts();
+  return `<option value="">Layouts…</option>
+    <optgroup label="Ready-made">${LAYOUT_EXAMPLES.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join("")}</optgroup>
+    ${saved.length ? `<optgroup label="Yours">${saved.map((l, i) => `<option value="my:${i}">${esc(l.name)}</option>`).join("")}</optgroup>` : ""}
+    <option value="save">Save this layout…</option>${saved.length ? '<option value="delete">Delete a saved layout…</option>' : ""}`;
+}
+function scaleLayoutRect(r, from) {
+  const n = gridN(), f = n / from;
+  const w = Math.max(1, Math.round(r.w * f)), h = Math.max(1, Math.round(r.h * f));
+  return { x: Math.min(Math.round(r.x * f), n - w), y: Math.min(Math.round(r.y * f), n - h), w, h };
+}
+// The cards on the board now, people in call order and streams in their order.
+function boardCards() {
+  const board = $("#stage .stage-people");
+  const call = voice.call;
+  if (!board || !call) return { people: [], streams: [] };
+  const order = call.participants.map((p) => String(p.slot));
+  const live = (el) => el._grid && el.offsetParent !== null;
+  const people = [...board.querySelectorAll(":scope > .tile")].filter(live).sort((a, b) => order.indexOf(a.dataset.tile) - order.indexOf(b.dataset.tile));
+  const streams = [...board.querySelectorAll(":scope > figure")].filter(live);
+  return { people, streams };
+}
+function saveCurrentLayout() {
+  const { people, streams } = boardCards();
+  if (!people.length && !streams.length) return toast("There is nothing on the grid to save yet", true);
+  ask("Save this layout", `<label>Name<input name="name" maxlength="40" required placeholder="Movie night"></label>
+    <p class="muted">Saves where the ${people.length} ${people.length === 1 ? "person" : "people"} and ${streams.length} ${streams.length === 1 ? "stream" : "streams"} are now, at grid size ${gridN()}x${gridN()}. It's only kept on this PC, and works with any calls and other grid sizes.</p>`, "Save", async (f) => {
+    const name = String(f.get("name") || "").trim().slice(0, 40);
+    if (!name) throw new Error("Give the layout a name");
+    const rect = (el) => ({ ...el._grid });
+    const list = readLayouts().filter((l) => l.name !== name);
+    list.push({ name, n: gridN(), people: people.map(rect), streams: streams.map(rect) });
+    writeLayouts(list);
+    renderStage();
+    toast(`Saved layout "${name}"`);
+  });
+}
+function deleteSavedLayout() {
+  const saved = readLayouts();
+  if (!saved.length) return;
+  ask("Delete a saved layout", `<label>Layout<select name="i">${saved.map((l, i) => `<option value="${i}">${esc(l.name)}</option>`).join("")}</select></label>`, "Delete", async (f) => {
+    const i = Number(f.get("i"));
+    writeLayouts(saved.filter((_, j) => j !== i));
+    renderStage();
+  });
+}
+function applyLayout(layout) {
+  const call = voice.call;
+  if (!call || !layout) return;
+  const { people, streams } = boardCards();
+  const store = readGridStore();
+  const mine = (store[gridScope(call)] = {});
+  const give = (cards, rects) => cards.forEach((el, i) => {
+    const r = rects[i] && scaleLayoutRect(rects[i], layout.n || 10);
+    if (r && gridOk(r) && el.dataset.gkey) mine[el.dataset.gkey] = { ...r, n: gridN() };
+  });
+  give(people, layout.people);
+  give(streams, layout.streams);
+  try { localStorage.setItem(GRID_KEY, JSON.stringify(store)); } catch {}
+  gridAuto.clear();
+  renderStage();
+}
+document.addEventListener("change", (e) => {
+  if (e.target.id !== "grid-layout") return;
+  const v = e.target.value;
+  e.target.value = "";
+  if (v === "save") return saveCurrentLayout();
+  if (v === "delete") return deleteSavedLayout();
+  if (v.startsWith("ex:")) return applyLayout(LAYOUT_EXAMPLES.find((l) => l.id === v));
+  if (v.startsWith("my:")) return applyLayout(readLayouts()[Number(v.slice(3))]);
+});
+
 function renderStagePeople(stage, call, cams, screens, appActive, who) {
   const people = stage.querySelector(".stage-people");
   if (!people) return;
@@ -5181,7 +5269,7 @@ function renderStage() {
   setHTML(stage.querySelector(".stage-head"), `<b>${call.rehearsal ? ic("drum") : ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock">${ic("lock")} end-to-end encrypted</span>${call.rehearsal ? `<span class="lock" title="5 ms Opus frames, no voice gate/DSP, minimal jitter buffer">${ic("drum")} ultra-low-latency · audio priority</span>` : ""}${lat}<span class="grow"></span>
     ${callApp.kind && callApp.joined && callApp.hidden ? '<button type="button" class="ghost" id="show-call-app">Show ' + esc(callAppTitle()) + '</button>' : ""}
     <button type="button" class="ghost toggle${voice.hideNoVideo ? " on" : ""}" id="hide-novideo" role="switch" aria-checked="${voice.hideNoVideo}" title="Hide people whose camera is off">${voice.hideNoVideo ? "Showing video only" : "Hide people without video"}</button>
-    ${gridMode ? `<label class="hide-nv" title="How many cells the stage grid has across and down">Grid <select id="grid-size">${[10, 15, 20, 25, 30, 35, 40, 45, 50].map((n) => `<option value="${n}"${n === gridN() ? " selected" : ""}>${n}x${n}</option>`).join("")}</select></label><button type="button" class="ghost" id="grid-reset" title="Put every card back where Beacon placed it">Reset layout</button>` : ""}
+    ${gridMode ? `<label class="hide-nv" title="How many cells the stage grid has across and down">Grid <select id="grid-size">${[10, 15, 20, 25, 30, 35, 40, 45, 50].map((n) => `<option value="${n}"${n === gridN() ? " selected" : ""}>${n}x${n}</option>`).join("")}</select></label><select id="grid-layout" title="Save this arrangement, or use a ready-made one">${layoutOptionsHTML()}</select><button type="button" class="ghost" id="grid-reset" title="Put every card back where Beacon placed it">Reset layout</button>` : ""}
     <button type="button" class="ghost" data-stage="close" title="Back to the chat (you stay in the call)">Back to chat</button>`);
   const showBtn = $("#show-call-app");
   if (showBtn) showBtn.onclick = () => { callApp.hidden = false; renderStage(); };
