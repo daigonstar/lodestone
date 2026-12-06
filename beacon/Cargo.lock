@@ -2936,6 +2936,7 @@ dependencies = [
  "hkdf 0.12.4",
  "lodestone-beacon-client",
  "lodestone-beacon-server",
+ "lodestone-beacon-voicefx",
  "serde",
  "serde_json",
  "sha2 0.10.9",

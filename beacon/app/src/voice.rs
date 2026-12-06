@@ -102,7 +102,7 @@ impl Default for Settings {
 
 impl Settings {
     fn options(&self, rehearsal: bool) -> Options {
-        Options { mic: Some(self.mic.clone()).filter(|s| !s.is_empty()), speakers: Some(self.speakers.clone()).filter(|s| !s.is_empty()), silent: false, rehearsal }
+        Options { mic: Some(self.mic.clone()).filter(|s| !s.is_empty()), speakers: Some(self.speakers.clone()).filter(|s| !s.is_empty()), silent: false, rehearsal, processing: None }
     }
 }
 
