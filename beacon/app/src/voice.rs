@@ -693,9 +693,11 @@ pub async fn start_share(app: &Shared, source: Option<String>) -> Result<(), Str
     let ctl = controls.clone();
     let share = Capture::start(quality, source.as_deref(), move |frame| {
         let mut q = ctl.video_out.lock().unwrap();
-        // If sending falls behind, drop the oldest rather than build up delay.
+        // If sending falls behind, drop the oldest rather than build up delay. A dropped frame breaks the
+        // picture for everyone watching (blocky patches) until the next keyframe, so ask for one now.
         while q.len() >= 4 {
             q.pop_front();
+            ctl.keyframe_wanted.store(true, Ordering::Relaxed);
         }
         q.push_back(frame);
     })
@@ -837,8 +839,10 @@ pub async fn set_camera(app: &Shared, on: bool) -> Result<(), String> {
     let ctl = controls.clone();
     let cam = Capture::camera(which.as_deref(), move |frame| {
         let mut q = ctl.cam_out.lock().unwrap();
+        // A dropped frame leaves blocky patches for viewers until the next keyframe: ask for one now.
         while q.len() >= 4 {
             q.pop_front();
+            ctl.cam_keyframe_wanted.store(true, Ordering::Relaxed);
         }
         q.push_back(frame);
     })
