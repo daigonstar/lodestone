@@ -713,14 +713,27 @@ pub async fn status(app: &Shared) -> Value {
     let muted = ctl.muted.load(Ordering::Relaxed);
     let mut people = sess.participants.lock().unwrap().clone();
     let vols = s.user_volumes.clone();
+    let mut active_sharers = std::collections::HashSet::new();
+    let mut active_cameras = std::collections::HashSet::new();
+    let has_people = people.as_array().is_some_and(|a| !a.is_empty());
     for p in people.as_array_mut().into_iter().flatten() {
         let slot = p["slot"].as_u64().unwrap_or(u64::MAX);
         let me = slot == sess.slot;
+        if !me && p["sharing"].as_bool() == Some(true) {
+            active_sharers.insert(slot as usize);
+        }
+        if !me && p["camera"].as_bool() == Some(true) {
+            active_cameras.insert(slot as usize);
+        }
         let talking = if me { v.levels.talking() && !muted } else { speaking.contains(&(slot as usize)) };
         p["speaking"] = json!(talking);
         p["me"] = json!(me);
         let user = p["username"].as_str().unwrap_or_default().to_string();
         p["volume"] = json!(vols.get(&format!("{}|{user}", sess.server)).copied().unwrap_or(100.0));
+    }
+    if has_people {
+        sess.video.viewers.lock().unwrap().retain(|slot, _| active_sharers.contains(slot));
+        sess.video.cams.lock().unwrap().retain(|slot, _| active_cameras.contains(slot));
     }
     json!({
         "call": {

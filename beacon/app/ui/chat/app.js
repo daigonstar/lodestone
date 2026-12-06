@@ -2713,8 +2713,13 @@ async function callAction(act) {
       if (!c.camera) { voice.view = true; toast("Your camera is on. People see it with the call open."); }
     }
     if (act === "leave") {
-      // Gone from the screen at once; the call closes in the background.
-      leaveGameSession();
+      // Gone from the screen at once; notify other participants of any hosted app before closing the call.
+      const me = myCallUsername();
+      if (callApp.kind && callApp.host === me && !(callApp.kind in GAME_TITLES)) {
+        if (callApp.kind === "emu") stopEmuInput();
+        try { await sendCallApp({ app: callApp.kind, action: "stop", host: me }); } catch {}
+      }
+      await leaveGameSession();
       voice.call = null; voice.view = false; voice.camsOn = false;
       resetCallApp();
       renderVoice(); renderStage();
@@ -5823,8 +5828,10 @@ function renderStage() {
   if (call) seeCameras(show); else voice.camsOn = false;
   // Screens: shares you watch, and the preview of your own. Cameras: everyone's that is on.
   // Minimized with a stream open: the stream keeps playing in the small floating card.
-  const pipShare = isPip && voice.pipStream && !appActive ? call.watching[0] : undefined;
-  const screens = show ? [...(call.sharing ? [call.slot] : []), ...call.watching] : pipShare !== undefined ? [pipShare] : [];
+  const activeSharers = new Set(call ? call.participants.filter((p) => !p.me && p.sharing).map((p) => p.slot) : []);
+  const watching = call ? call.watching.filter((slot) => activeSharers.has(slot)) : [];
+  const pipShare = isPip && voice.pipStream && !appActive ? watching[0] : undefined;
+  const screens = show ? [...(call.sharing ? [call.slot] : []), ...watching] : pipShare !== undefined ? [pipShare] : [];
   const cams = show ? call.participants.filter((p) => p.me ? call.camera : p.camera && call.cameras.includes(p.slot)).map((p) => p.slot) : [];
   const keys = [...screens.map((x) => `s${x}`), ...cams.map((x) => `c${x}`)];
   for (const key of [...streams.keys()]) if (!keys.includes(key)) stopStream(key);
