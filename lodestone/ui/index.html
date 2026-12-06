@@ -9,8 +9,7 @@
 </head>
 <body>
   <aside class="sidebar">
-    <button id="side-expand" class="side-expand" title="Show the sidebar">»</button>
-    <div class="brand"><img class="brand-icon" src="lodestone.svg" alt="" />Lodestone<a href="#" class="app-version" id="app-version" title="What's new in this version"></a></div>
+    <div class="brand"><img class="brand-icon" src="lodestone.svg" alt="" /><span class="brand-name">Lodestone</span><a href="#" class="app-version" id="app-version" title="What's new in this version"></a></div>
     <nav id="nav-library" class="nav"></nav>
     <button type="button" class="nav-label" data-section="nav-stores" aria-expanded="true">Stores</button>
     <nav id="nav-stores" class="nav"></nav>
@@ -27,6 +26,8 @@
       <button id="btn-settings" class="ghost">⚙ Settings</button>
       <button id="side-collapse" class="side-collapse" title="Fold the sidebar away for more room">« Hide sidebar</button>
     </div>
+    <button id="side-expand" class="side-expand" title="Show sidebar">»</button>
+    <div id="side-resizer" class="side-resizer" title="Drag to resize sidebar (double-click to reset)"></div>
   </aside>
 
   <main>
@@ -517,13 +518,20 @@
         <p class="hint">For your ROMs: proper names, box art and details from RetroAchievements, and each game's achievements with your progress. Get the key from your <a href="#" data-href="https://retroachievements.org/controlpanel.php">RetroAchievements settings → Keys</a>. Lodestone matches ROMs to RA on your PC (no ROM or fingerprint is sent) and only sends your username and key to RA. Your progress counts when you play with achievements turned on in the emulator (RetroArch: Settings → Achievements).</p>
       </div>
 
-      <div class="dlg-actions">
-        <button type="button" class="ghost" id="btn-rerun-setup">Run setup guide again</button>
-        <small class="muted settings-version" id="settings-version" style="margin-right:auto"></small>
-        <button type="button" class="ghost" id="btn-app-check">Check for updates</button>
-        <button type="button" class="play hidden" id="btn-app-update"></button>
-        <button type="button" class="ghost" data-close-dialog>Cancel</button>
-        <button type="submit" class="play">Save</button>
+      <div class="settings-footer">
+        <div class="settings-meta">
+          <small class="muted settings-version" id="settings-version"></small>
+          <div class="settings-update-btns">
+            <button type="button" class="ghost small" id="btn-app-check">Check for updates</button>
+            <button type="button" class="play small hidden" id="btn-app-update"></button>
+          </div>
+        </div>
+        <div class="dlg-actions">
+          <button type="button" class="ghost" id="btn-rerun-setup">Run setup guide again</button>
+          <span class="grow"></span>
+          <button type="button" class="ghost" data-close-dialog>Cancel</button>
+          <button type="submit" class="play">Save</button>
+        </div>
       </div>
     </form>
   </dialog>

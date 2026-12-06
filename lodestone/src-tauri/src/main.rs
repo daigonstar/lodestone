@@ -1749,6 +1749,9 @@ fn main() {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     }
     let inner: Shared = Arc::new(Inner { store: Mutex::new(state::Store::load()), ..Default::default() });
+    let tray_ready = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let tray_ready_setup = tray_ready.clone();
+    let tray_ready_close = tray_ready.clone();
     tauri::Builder::default()
         .manage(inner.clone())
         .setup(move |app| {
@@ -1789,12 +1792,21 @@ fn main() {
             if let Some(icon) = app.default_window_icon().cloned() {
                 tray = tray.icon(icon);
             }
-            let _ = tray.build(app);
+            // libappindicator-sys panics via dlopen if neither libayatana-appindicator3 nor
+            // libappindicator3 is present on Linux; catch that so Lodestone still starts cleanly.
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tray.build(app))) {
+                Ok(Ok(_)) => tray_ready_setup.store(true, std::sync::atomic::Ordering::Relaxed),
+                Ok(Err(e)) => eprintln!("lodestone: system tray unavailable: {e}"),
+                Err(_) => eprintln!("lodestone: system tray unavailable (missing libayatana-appindicator3 / libappindicator3)"),
+            }
             Ok(())
         })
-        .on_window_event(|window, event| {
+        .on_window_event(move |window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" && settings::load().minimize_to_tray {
+                if window.label() == "main"
+                    && tray_ready_close.load(std::sync::atomic::Ordering::Relaxed)
+                    && settings::load().minimize_to_tray
+                {
                     api.prevent_close();
                     let _ = window.hide();
                 }
