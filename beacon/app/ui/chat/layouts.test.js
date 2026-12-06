@@ -128,3 +128,28 @@ test("normalizeLayout accepts both legacy snapshot and dynamic area layouts", ()
   assert.strictEqual(L.normalizeLayout({ name: "" }), null);
   assert.strictEqual(L.normalizeLayout(null), null);
 });
+
+test("tiled (Discord-style) flow keeps single card compact and centers partial rows", () => {
+  const full = { x: 0, y: 0, w: 30, h: 30 };
+
+  const one = L.subdivideArea(full, 1, "tiled");
+  assert.strictEqual(one.length, 1);
+  assertInside(one[0], 30);
+  assert.ok(one[0].w < 30 && one[0].h < 30, "single tiled card should not fill whole area");
+  assert.ok(one[0].x > 0 && one[0].y > 0, "single tiled card should be centered");
+
+  const three = L.subdivideArea(full, 3, "tiled");
+  assert.strictEqual(three.length, 3);
+  for (const r of three) assertInside(r, 30);
+  assertNoOverlap(three);
+  // Uniform tile widths, with the 3rd card centered on the bottom row
+  assert.strictEqual(three[0].w, three[1].w);
+  assert.strictEqual(three[1].w, three[2].w);
+  assert.ok(three[2].x > three[0].x && three[2].x < three[1].x, "3rd card should be horizontally centered");
+
+  // Also works cleanly on narrow sidebar and wide bottom strip
+  const sidebar = L.subdivideArea({ x: 21, y: 0, w: 9, h: 30 }, 1, "tiled");
+  assert.strictEqual(sidebar.length, 1);
+  assert.strictEqual(sidebar[0].w, 9);
+  assert.ok(sidebar[0].h < 30 && sidebar[0].y > 0);
+});

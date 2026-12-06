@@ -3,7 +3,7 @@
 (function (root) {
   const EDITOR_N = 30;
   const AREA_KINDS = ["streams", "people", "speaker", "any"];
-  const AREA_FLOWS = ["grid", "row", "col", "single"];
+  const AREA_FLOWS = ["grid", "tiled", "row", "col", "single"];
   const KIND_LABELS = {
     streams: "Streams",
     people: "People",
@@ -11,7 +11,8 @@
     any: "Anything",
   };
   const FLOW_LABELS = {
-    grid: "Auto grid",
+    grid: "Auto grid (fill)",
+    tiled: "Centered tiles (Discord-style)",
     row: "Row",
     col: "Column",
     single: "Single",
@@ -19,13 +20,19 @@
 
   const A = (x, y, w, h, kind, flow = "grid") => ({ x, y, w, h, kind, flow });
 
-  // Eight ready-made dynamic layouts on the 30x30 editor grid (30 divides evenly by 2, 3, 5, 6, 10, 15).
+  // Ready-made dynamic layouts on the 30x30 editor grid (30 divides evenly by 2, 3, 5, 6, 10, 15).
   const EXAMPLES = [
     {
       id: "ex:even",
       name: "Even grid",
       n: EDITOR_N,
       areas: [A(0, 0, 30, 30, "any", "grid")],
+    },
+    {
+      id: "ex:discord",
+      name: "Centered tiles (Discord-style)",
+      n: EDITOR_N,
+      areas: [A(0, 0, 30, 30, "any", "tiled")],
     },
     {
       id: "ex:focus",
@@ -109,8 +116,51 @@
   function subdivideArea(area, count, flow) {
     if (!area || count <= 0 || area.w < 1 || area.h < 1) return [];
     const f = AREA_FLOWS.includes(flow) ? flow : "grid";
-    if (f === "single" || count === 1) {
+    if (f === "single" || (count === 1 && f !== "tiled")) {
       return [{ x: area.x, y: area.y, w: area.w, h: area.h }];
+    }
+    if (f === "tiled") {
+      // Discord-style centered tiling: uniform card sizes, centered rows, and a single card
+      // stays a compact centered tile instead of stretching to fill the whole area.
+      const cap = Math.min(count, area.w * area.h);
+      let cols = Math.ceil(Math.sqrt(cap * (area.w / Math.max(1, area.h))));
+      cols = Math.max(1, Math.min(cap, area.w, cols));
+      let rows = Math.ceil(cap / cols);
+      if (rows > area.h) {
+        rows = area.h;
+        cols = Math.min(area.w, Math.ceil(cap / rows));
+      }
+      let maxW = Math.floor(area.w / cols);
+      let maxH = Math.floor(area.h / rows);
+      if (cap === 1) {
+        if (area.w > area.h * 1.5) {
+          maxW = Math.max(1, Math.round(area.w * 0.35));
+        } else if (area.h > area.w * 1.5) {
+          maxH = Math.max(1, Math.round(area.h * 0.35));
+        } else {
+          maxW = Math.max(1, Math.round(area.w * 0.5));
+          maxH = Math.max(1, Math.round(area.h * 0.55));
+        }
+      } else if (rows === 1 && area.w <= area.h * 1.5) {
+        maxH = Math.max(1, Math.round(area.h * 0.55));
+      }
+      const tileW = Math.max(1, Math.min(Math.floor(area.w / cols), maxW));
+      const tileH = Math.max(1, Math.min(Math.floor(area.h / rows), maxH));
+      const totalH = rows * tileH;
+      const startY = area.y + Math.floor((area.h - totalH) / 2);
+      const out = [];
+      let idx = 0;
+      for (let r = 0; r < rows && idx < cap; r++) {
+        const inRow = Math.min(cols, cap - idx);
+        const rowW = inRow * tileW;
+        const startX = area.x + Math.floor((area.w - rowW) / 2);
+        const y = startY + r * tileH;
+        for (let c = 0; c < inRow; c++) {
+          out.push({ x: startX + c * tileW, y, w: tileW, h: tileH });
+          idx++;
+        }
+      }
+      return out;
     }
     if (f === "row") {
       const k = Math.min(count, area.w);
