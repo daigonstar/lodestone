@@ -58,6 +58,9 @@ pub struct Settings {
     /// Volume of the screen shares you watch, in percent (up to 200).
     #[serde(default = "hundred")]
     pub stream_volume: f64,
+    /// MicForge voice processing (off unless switched on; see the voicefx crate).
+    #[serde(default)]
+    pub processing: lodestone_beacon_voicefx::Settings,
     /// Call join/leave sound pack: "warm" (the default), "arcade", "bubble", "sonar", "scifi", "classic", "custom" or "off".
     #[serde(default = "default_chime")]
     pub chime_sound: String,
@@ -96,13 +99,13 @@ fn threshold() -> f64 {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { mic: String::new(), speakers: String::new(), mode: voice(), threshold: threshold(), camera: String::new(), camera_brightness: brightness(), volume: hundred(), user_volumes: HashMap::new(), share_sound: default_sound(), game_share: ask(), share_quality: full(), stream_volume: hundred(), chime_sound: default_chime() }
+        Self { mic: String::new(), speakers: String::new(), mode: voice(), threshold: threshold(), camera: String::new(), camera_brightness: brightness(), volume: hundred(), user_volumes: HashMap::new(), share_sound: default_sound(), game_share: ask(), share_quality: full(), stream_volume: hundred(), chime_sound: default_chime(), processing: Default::default() }
     }
 }
 
 impl Settings {
     fn options(&self, rehearsal: bool) -> Options {
-        Options { mic: Some(self.mic.clone()).filter(|s| !s.is_empty()), speakers: Some(self.speakers.clone()).filter(|s| !s.is_empty()), silent: false, rehearsal }
+        Options { mic: Some(self.mic.clone()).filter(|s| !s.is_empty()), speakers: Some(self.speakers.clone()).filter(|s| !s.is_empty()), silent: false, rehearsal, processing: Some(self.processing.clone()).filter(|p| p.enabled) }
     }
 }
 
@@ -263,6 +266,7 @@ fn apply(levels: &Levels, s: &Settings) {
     levels.set_volume(s.volume);
     levels.set_sound_pack(SoundPack::parse(&s.chime_sound).unwrap_or_default());
     levels.set_stream_volume(s.stream_volume);
+    levels.set_processing(s.processing.clone());
     video::set_camera_brightness(s.camera_brightness);
 }
 
@@ -1032,5 +1036,27 @@ mod tests {
         assert!(!reloaded.has_custom_chime(true));
 
         let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    }
+}
+
+#[cfg(test)]
+mod processing_tests {
+    use super::*;
+
+    #[test]
+    fn voice_json_without_processing_loads() {
+        let old = r#"{"mic":"micforge_mic","speakers":"","mode":"voice","threshold":-45.0,"camera":"","camera_brightness":0,"volume":100.0,"user_volumes":{},"share_sound":"default","game_share":"ask","share_quality":"1080p","stream_volume":100.0}"#;
+        let s: Settings = serde_json::from_str(old).unwrap();
+        assert_eq!(s.processing, lodestone_beacon_voicefx::Settings::default());
+        assert_eq!(s.mic, "micforge_mic");
+    }
+
+    #[test]
+    fn options_follow_master_switch() {
+        let mut s = Settings::default();
+        assert!(s.options(false).processing.is_none());
+        s.processing.enabled = true;
+        s.processing.boost = 9.0;
+        assert_eq!(s.options(false).processing, Some(s.processing.clone()));
     }
 }

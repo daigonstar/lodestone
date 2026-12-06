@@ -1,4 +1,5 @@
 ## What's new
+- Calls: new Voice processing tab with MicForge's noise removal, voice gate, compressor, low cut and de-esser for your microphone. Off unless you switch it on; echo cancellation stays on.
 - Beacon Cards: new Blackjack and Texas Hold'em tables in Beacon Games. People in the call can play at the same table, and Beacon fighters take the empty seats. Choose which fighter you play as. Hold'em names the hand you're holding and outlines its cards, with a checkbox to turn that off. New card tables and card backs in the Beacon store.
 - Beacon Games: several games can now run at once in the same call. Each game shows up for everyone with a Join button.
 - Beacon Games: if you leave a game (or the call), you disappear from it for everyone else. If the host leaves, the game moves to another player and carries on.

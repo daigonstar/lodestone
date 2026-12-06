@@ -15,6 +15,7 @@ use crate::call::{Audio, SLOTS};
 use gstreamer as gst;
 use gstreamer::prelude::*;
 use gstreamer_app::{AppSink, AppSrc};
+use lodestone_beacon_voicefx::{Param, Settings as FxSettings, VoiceFx};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -109,6 +110,8 @@ pub struct Levels {
     /// A device change waiting to be applied to the running call or mic test: (mic, speakers), `None`
     /// inside meaning the system default.
     devices: Mutex<Option<(Option<String>, Option<String>)>>,
+    /// New voice processing settings waiting for the running call or mic test (taken between frames).
+    pending_fx: Mutex<Option<FxSettings>>,
 }
 
 impl Default for Levels {
@@ -131,6 +134,7 @@ impl Default for Levels {
             probe: Mutex::new(String::new()),
             frames_in: AtomicU64::new(0),
             devices: Mutex::new(None),
+            pending_fx: Mutex::new(None),
         }
     }
 }
@@ -140,6 +144,12 @@ impl Levels {
     pub fn set_devices(&self, mic: Option<String>, speakers: Option<String>) {
         let f = |d: Option<String>| d.filter(|s| !s.is_empty());
         *self.devices.lock().unwrap() = Some((f(mic), f(speakers)));
+    }
+
+    /// New voice processing settings for the running call or mic test. The master switch (`enabled`)
+    /// only takes effect when the microphone next starts.
+    pub fn set_processing(&self, s: FxSettings) {
+        *self.pending_fx.lock().unwrap() = Some(s);
     }
 
     pub fn set_gate(&self, g: Gate) {
@@ -317,6 +327,74 @@ pub struct Options {
     pub silent: bool,
     /// Ultra-low-latency audio-priority mode for band rehearsal (5 ms frames, no DSP gate/AEC, minimal jitter buffer).
     pub rehearsal: bool,
+    /// MicForge voice processing for this microphone start (`None`: off, Beacon's own noise cleaning as
+    /// before). Not used in rehearsal mode.
+    pub processing: Option<FxSettings>,
+}
+
+/// The echo canceller and cleanup element for the capture pipeline. With voice processing on, webrtcdsp
+/// keeps only echo cancellation (MicForge does the rest); off, it's exactly what Beacon always used.
+fn dsp_desc(probe: &str, rehearsal: bool, full: bool, processing: bool) -> String {
+    let clean = if processing { "noise-suppression=false gain-control=false" } else { "noise-suppression=true noise-suppression-level=high gain-control=true" };
+    if rehearsal {
+        "identity".to_string()
+    } else if full {
+        format!("webrtcdsp probe={probe} echo-cancel=true {clean}")
+    } else {
+        format!("webrtcdsp echo-cancel=false {clean}")
+    }
+}
+
+/// Run one frame through the voice processing, in place. `scratch` is reused so nothing is allocated
+/// once it has grown to a frame.
+fn process_frame(fx: &mut VoiceFx, frame: &mut [i16], scratch: &mut Vec<f32>) {
+    scratch.clear();
+    scratch.extend(frame.iter().map(|&s| s as f32 / 32768.0));
+    fx.process(scratch);
+    for (o, x) in frame.iter_mut().zip(scratch.iter()) {
+        *o = to_i16(*x);
+    }
+}
+
+/// A float sample (full scale 1.0) as 16-bit: clipped at full scale, never wrapped; NaN becomes silence.
+fn to_i16(x: f32) -> i16 {
+    (x * 32768.0).round().clamp(-32768.0, 32767.0) as i16
+}
+
+/// The voice processing step for one frame, if it was on when the microphone started: picks up new
+/// settings (the master switch in them is ignored until the next start), processes the frame in place,
+/// and returns whether MicForge's voice gate was open (`None` when processing or its gate is off).
+fn fx_frame(fx: &mut Option<VoiceFx>, levels: &Levels, frame: &mut [i16], scratch: &mut Vec<f32>) -> Option<bool> {
+    let fx = fx.as_mut()?;
+    if let Some(s) = take_pending(levels) {
+        fx.apply(&s);
+    }
+    process_frame(fx, frame, scratch);
+    // MicForge's gate listens ahead of its output (noise removal's delay, ~20-35 ms); Beacon's HANGOVER
+    // and PREROLL cover that gap so word ends and starts aren't cut.
+    (fx.get(Param::GateOn) > 0.5).then(|| fx.gate_open())
+}
+
+/// Whether this frame is sent. `fx_gate` is MicForge's voice gate (when it's on): in voice-activity mode
+/// it decides instead of Beacon's level threshold, so two gates don't both cut words.
+fn voice_open(gate: Gate, db: f64, threshold: f64, ptt: bool, fx_gate: Option<bool>, open_for: &mut u32) -> bool {
+    match gate {
+        Gate::Open => true,
+        Gate::PushToTalk => ptt,
+        Gate::VoiceActivity => {
+            if fx_gate.unwrap_or(db >= threshold) {
+                *open_for = HANGOVER;
+            } else {
+                *open_for = open_for.saturating_sub(1);
+            }
+            *open_for > 0
+        }
+    }
+}
+
+/// Voice processing settings waiting to be applied, if any (never blocks the audio thread).
+fn take_pending(levels: &Levels) -> Option<FxSettings> {
+    levels.pending_fx.try_lock().ok().and_then(|mut p| p.take())
 }
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -343,6 +421,9 @@ pub struct GstAudio {
     encoded: u64,
     /// Jitter buffer positions: voices in 0..SLOTS, shares' sound in SLOTS..2*SLOTS.
     next_pts: [Option<gst::ClockTime>; 2 * SLOTS],
+    /// MicForge voice processing, when it was on as the microphone started.
+    fx: Option<VoiceFx>,
+    scratch: Vec<f32>,
 }
 
 impl GstAudio {
@@ -408,13 +489,13 @@ impl GstAudio {
             None
         };
 
-        let dsp = if rehearsal {
-            "identity".to_string()
-        } else if full {
-            format!("webrtcdsp probe={probe} echo-cancel=true noise-suppression=true noise-suppression-level=high gain-control=true")
-        } else {
-            "webrtcdsp echo-cancel=false noise-suppression=true noise-suppression-level=high gain-control=true".to_string()
-        };
+        let processing = opts.processing.as_ref().filter(|_| !rehearsal);
+        let dsp = dsp_desc(&probe, rehearsal, full, processing.is_some());
+        let fx = processing.map(|s| {
+            let mut f = VoiceFx::new();
+            f.apply(s);
+            f
+        });
         let mic_props = if rehearsal {
             if cfg!(windows) { " low-latency=true" } else { " buffer-time=10000 latency-time=5000" }
         } else {
@@ -452,7 +533,7 @@ impl GstAudio {
         // A person's volume applies to their voice and their share's sound (inputs i and SLOTS + i).
         let slot_vols: Vec<gst::Element> = playback.as_ref().map(|(p, _)| (0..SLOTS).filter_map(|i| p.by_name(&format!("v{i}"))).chain((0..SLOTS).filter_map(|i| p.by_name(&format!("hv{i}")))).collect()).unwrap_or_default();
         let tone_src = playback.as_ref().and_then(|(p, _)| p.by_name("tone")).and_then(|e| e.downcast::<AppSrc>().ok());
-        Ok(Self { capture, pcm, encoder, playback, outvol, applied_volume: -1, slot_vols, applied_slots: [100; SLOTS], applied_stream: 100, tone_src, levels, rehearsal, frame_samples, frame_ms, pending: Vec::new(), preroll: VecDeque::new(), open_for: 0, encoded: 0, next_pts: [None; 2 * SLOTS] })
+        Ok(Self { capture, pcm, encoder, playback, outvol, applied_volume: -1, slot_vols, applied_slots: [100; SLOTS], applied_stream: 100, tone_src, levels, rehearsal, frame_samples, frame_ms, pending: Vec::new(), preroll: VecDeque::new(), open_for: 0, encoded: 0, next_pts: [None; 2 * SLOTS], fx, scratch: Vec::with_capacity(frame_samples) })
     }
 
     /// Move the microphone and speakers to newly chosen devices without ending the call.
@@ -497,25 +578,15 @@ impl GstAudio {
         let mut out = Vec::new();
         let n = self.frame_samples;
         while self.pending.len() >= n {
-            let frame: Vec<i16> = self.pending.drain(..n).collect();
+            let mut frame: Vec<i16> = self.pending.drain(..n).collect();
+            let fx_gate = fx_frame(&mut self.fx, &self.levels, &mut frame, &mut self.scratch);
             let power = frame.iter().map(|&s| (s as f64) * (s as f64)).sum::<f64>() / n as f64;
             let db = if power > 0.0 { 10.0 * (power.sqrt() / 32768.0).powi(2).log10() } else { -100.0 }.max(-100.0);
             self.levels.mic.store((db * 10.0) as i32, Ordering::Relaxed);
             let open = if self.rehearsal {
                 true
             } else {
-                match self.levels.gate() {
-                    Gate::Open => true,
-                    Gate::PushToTalk => self.levels.ptt.load(Ordering::Relaxed),
-                    Gate::VoiceActivity => {
-                        if db >= self.levels.threshold() {
-                            self.open_for = HANGOVER;
-                        } else {
-                            self.open_for = self.open_for.saturating_sub(1);
-                        }
-                        self.open_for > 0
-                    }
-                }
+                voice_open(self.levels.gate(), db, self.levels.threshold(), self.levels.ptt.load(Ordering::Relaxed), fx_gate, &mut self.open_for)
             };
             let was = self.levels.talking.swap(open, Ordering::Relaxed);
             if open {
@@ -782,5 +853,146 @@ impl Drop for ShareSound {
         #[cfg(not(windows))]
         self.apps.take();
         let _ = self.pipeline.set_state(gst::State::Null);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lodestone_beacon_voicefx::{Param, Settings, VoiceFx};
+
+    #[test]
+    fn dsp_off_is_unchanged() {
+        assert_eq!(
+            dsp_desc("p", false, true, false),
+            "webrtcdsp probe=p echo-cancel=true noise-suppression=true noise-suppression-level=high gain-control=true"
+        );
+        assert_eq!(
+            dsp_desc("p", false, false, false),
+            "webrtcdsp echo-cancel=false noise-suppression=true noise-suppression-level=high gain-control=true"
+        );
+        assert_eq!(dsp_desc("p", true, true, true), "identity");
+        assert_eq!(dsp_desc("p", true, true, false), "identity");
+    }
+
+    #[test]
+    fn dsp_on_keeps_echo_cancel() {
+        assert_eq!(dsp_desc("p", false, true, true), "webrtcdsp probe=p echo-cancel=true noise-suppression=false gain-control=false");
+        assert_eq!(dsp_desc("p", false, false, true), "webrtcdsp echo-cancel=false noise-suppression=false gain-control=false");
+    }
+
+    #[test]
+    fn loud_input_stays_in_range() {
+        let mut fx = VoiceFx::new();
+        for p in [Param::NoiseOn, Param::GateOn, Param::CompOn, Param::DeessOn, Param::LowCutOn] {
+            fx.set(p, 0.0);
+        }
+        fx.set(Param::InputGain, 36.0);
+        let mut scratch = Vec::with_capacity(FRAME);
+        let mut agree = 0;
+        let mut total = 0;
+        for _ in 0..25 {
+            let input: Vec<i16> = (0..FRAME).map(|i| if (i / 48) % 2 == 0 { 32767 } else { -32767 }).collect();
+            let mut frame = input.clone();
+            process_frame(&mut fx, &mut frame, &mut scratch);
+            // The chain delays by a fixed amount, so compare signs over the whole run loosely.
+            agree += frame.iter().filter(|s| **s != 0).count();
+            total += frame.len();
+            assert!(frame.iter().all(|s| (-32768..=32767).contains(&(*s as i32))));
+            // No wrap-around: a wrapped sample would flip a full-scale value to the other extreme mid-run.
+            let flips = frame.windows(2).filter(|w| (w[0] as i32 - w[1] as i32).abs() > 60000).count();
+            assert!(flips <= FRAME / 48 + 2, "{flips} full-scale jumps: samples wrapped around");
+        }
+        assert!(agree * 100 >= total * 95, "output mostly silent");
+    }
+
+    #[test]
+    fn voice_activity_follows_voice_gate() {
+        let mut open_for = 0;
+        assert!(voice_open(Gate::VoiceActivity, -90.0, -45.0, false, Some(true), &mut open_for));
+        let mut open_for = 0;
+        let mut last = true;
+        for _ in 0..=HANGOVER + 1 {
+            last = voice_open(Gate::VoiceActivity, -10.0, -45.0, false, Some(false), &mut open_for);
+        }
+        assert!(!last, "a loud sound the voice gate rejected was still sent");
+    }
+
+    #[test]
+    fn voice_activity_without_fx_unchanged() {
+        let mut open_for = 0;
+        assert!(voice_open(Gate::VoiceActivity, -40.0, -45.0, false, None, &mut open_for));
+        assert_eq!(open_for, HANGOVER);
+        for _ in 0..HANGOVER - 1 {
+            assert!(voice_open(Gate::VoiceActivity, -60.0, -45.0, false, None, &mut open_for));
+        }
+        assert!(!voice_open(Gate::VoiceActivity, -60.0, -45.0, false, None, &mut open_for));
+    }
+
+    #[test]
+    fn ptt_ignores_voice_gate() {
+        let mut open_for = 0;
+        assert!(voice_open(Gate::PushToTalk, -10.0, -45.0, true, Some(false), &mut open_for));
+        assert!(!voice_open(Gate::PushToTalk, -10.0, -45.0, false, Some(true), &mut open_for));
+        assert!(voice_open(Gate::Open, -90.0, -45.0, false, Some(false), &mut open_for));
+    }
+
+    #[test]
+    fn to_i16_clips_not_wraps() {
+        assert_eq!(to_i16(1.5), 32767);
+        assert_eq!(to_i16(-1.5), -32768);
+        assert_eq!(to_i16(1.0), 32767);
+        assert_eq!(to_i16(-1.0), -32768);
+        assert_eq!(to_i16(f32::INFINITY), 32767);
+        assert_eq!(to_i16(f32::NEG_INFINITY), -32768);
+        assert_eq!(to_i16(f32::NAN), 0);
+        assert_eq!(to_i16(0.5), 16384);
+    }
+
+    #[test]
+    fn running_chain_ignores_master_off() {
+        let levels = Levels::default();
+        let mut fx = Some(VoiceFx::new());
+        levels.set_processing(Settings { enabled: false, gate: lodestone_beacon_voicefx::GateFx { threshold: -33.0, ..Default::default() }, ..Settings::default() });
+        let mut frame = vec![0i16; FRAME];
+        let mut scratch = Vec::with_capacity(FRAME);
+        let gate = fx_frame(&mut fx, &levels, &mut frame, &mut scratch);
+        assert!(fx.is_some(), "master off must not stop a running chain");
+        assert_eq!(fx.as_ref().unwrap().get(Param::GateThreshold), -33.0, "effect values still applied");
+        assert!(gate.is_some(), "voice gate (on) still reports");
+        let mut none: Option<VoiceFx> = None;
+        let before = frame.clone();
+        assert_eq!(fx_frame(&mut none, &levels, &mut frame, &mut scratch), None);
+        assert_eq!(frame, before, "no processing when it was off at start");
+    }
+
+    #[test]
+    fn master_change_waits_for_next_start() {
+        let levels = Levels::default();
+        levels.set_processing(Settings { enabled: false, ..Settings::default() });
+        let pending = take_pending(&levels).expect("settings waiting");
+        assert!(take_pending(&levels).is_none());
+        // A running chain keeps processing after a master-off change: only `build` reads `enabled`.
+        let mut fx = VoiceFx::new();
+        fx.apply(&pending);
+        fx.set(Param::NoiseOn, 0.0);
+        let mut scratch = Vec::with_capacity(FRAME);
+        let mut s: u32 = 1;
+        let mut last = Vec::new();
+        for _ in 0..100 {
+            let mut frame: Vec<i16> = (0..FRAME)
+                .map(|_| {
+                    s ^= s << 13;
+                    s ^= s >> 17;
+                    s ^= s << 5;
+                    ((s >> 16) as i16) / 512 // about -60 dBFS
+                })
+                .collect();
+            let input_peak = frame.iter().map(|v| v.unsigned_abs()).max().unwrap();
+            process_frame(&mut fx, &mut frame, &mut scratch);
+            last = vec![input_peak, frame.iter().map(|v| v.unsigned_abs()).max().unwrap()];
+        }
+        // Boost (+15 dB) would make it ~5.6x louder; gated, it comes out quieter than it went in.
+        assert!(last[1] < last[0], "quiet noise not gated: in {} out {}", last[0], last[1]);
     }
 }
