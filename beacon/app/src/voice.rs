@@ -667,6 +667,8 @@ pub fn refresh_soon(app: &Shared, channel: &str) {
 /// Leave the call you're in, if any.
 pub async fn leave(app: &Shared) {
     let Some(s) = app.voice.session.lock().await.take() else { return };
+    // Tell the server right away so the roster updates immediately even if media teardown takes a moment.
+    let _ = s.client.voice_leave(&s.channel).await;
     // The "left" chime, heard before the sound closes.
     let pack = app.voice.levels.sound_pack();
     if pack != SoundPack::Off {
@@ -676,8 +678,11 @@ pub async fn leave(app: &Shared) {
         let wait_ms = ((len * 1000 / chimes::RATE) as u64 + 120).clamp(250, 900);
         tokio::time::sleep(Duration::from_millis(wait_ms)).await;
     }
-    let _ = tokio::task::spawn_blocking(move || s.call.stop()).await;
-    let _ = s.client.voice_leave(&s.channel).await;
+    let _ = tokio::time::timeout(
+        Duration::from_secs(3),
+        tokio::task::spawn_blocking(move || s.call.stop()),
+    )
+    .await;
 }
 
 /// Mute or deafen in the call (deafening also mutes, as in most chat apps).

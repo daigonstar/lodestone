@@ -273,7 +273,7 @@
     const binds = getBinds(gameId);
     const parts = binds
       .filter((b) => !["up", "down", "left", "right"].includes(b.id))
-      .map((b) => `<b>${b.label}:</b> ${b.keys.map(keyLabel).join("/")}`);
+      .map((b) => `<b>${b.label}:</b> ${[...new Set(b.keys.map(keyLabel))].join("/")}`);
     const gp = activeGamepad();
     const gpTag = gp ? ` · <span class="bi-pad-on">🎮 Controller Ready</span>` : ` · 🎮 Controller Supported`;
     return `<b>Move:</b> WASD / Arrows · ${parts.join(" · ")}${gpTag}`;

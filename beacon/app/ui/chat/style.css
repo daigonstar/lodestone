@@ -1233,3 +1233,4 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .stream-ctl button:hover { opacity: 1; }
 .stream-ctl button.stream-x:hover { background: var(--danger); }
 .stream-ctl svg { width: 16px; height: 16px; }
+.share-window-tip { grid-column: 1 / -1; font-size: 12px; margin: 4px 0 0; }
