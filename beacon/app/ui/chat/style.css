@@ -82,6 +82,8 @@ dialog.wide { width: min(720px, 94vw); }
 .set-row select { background: var(--bg-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px; }
 .sound-panel { display: grid; gap: 10px; }
 .sound-panel.hidden { display: none; }
+.fx-group { display: grid; gap: 8px; padding: 10px; border-radius: 8px; background: var(--bg-3); }
+.fx-group p { margin: 0; }
 .chime-preview-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .custom-chime-box { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 8px; background: var(--bg-3); }
 .custom-chime-box h4 { margin: 0; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }

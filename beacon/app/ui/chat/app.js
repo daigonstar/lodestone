@@ -3047,6 +3047,46 @@ async function decodeFileToWav48k(file) {
   return encodeWav48kMono(rendered.getChannelData(0));
 }
 
+// ---------- MicForge voice processing (Sound & call settings tab) ----------
+
+const FX_DEFAULTS = {
+  enabled: false, boost: 15,
+  noise: { on: true, amount: 100 },
+  gate: { on: true, threshold: -20, close_check: false, closeness: 6 },
+  comp: { on: true, threshold: -24, ratio: 3 },
+  low_cut: { on: true, freq: 80 },
+  deess: { on: false, threshold: -30, max: 8 },
+};
+
+// Saved settings over the defaults, so a missing part never shows as blank.
+function fxSettings(p) {
+  p = p || {};
+  const part = (k) => ({ ...FX_DEFAULTS[k], ...(p[k] || {}) });
+  return { enabled: !!p.enabled, boost: p.boost ?? FX_DEFAULTS.boost, noise: part("noise"), gate: part("gate"), comp: part("comp"), low_cut: part("low_cut"), deess: part("deess") };
+}
+
+function fxLabel(v, unit) {
+  const n = Number.isInteger(v) ? String(v) : v.toFixed(1);
+  return unit === ":1" ? `${n}:1` : unit === "%" ? `${n}%` : `${n} ${unit}`;
+}
+
+function fxSlider(name, label, value, min, max, step, unit) {
+  return `<label>${esc(label)}: <b data-fx-val="${name}" data-unit="${esc(unit)}">${esc(fxLabel(Number(value), unit))}</b><input type="range" name="${name}" min="${min}" max="${max}" step="${step}" value="${Number(value)}"></label>`;
+}
+
+function fxFromForm(f) {
+  const on = (n) => f.get(n) === "on";
+  const num = (n) => Number(f.get(n));
+  return {
+    enabled: on("fx_enabled"), boost: num("fx_boost"),
+    noise: { on: on("fx_noise_on"), amount: num("fx_noise_amount") },
+    gate: { on: on("fx_gate_on"), threshold: num("fx_gate_threshold"), close_check: on("fx_gate_close"), closeness: num("fx_gate_closeness") },
+    comp: { on: on("fx_comp_on"), threshold: num("fx_comp_threshold"), ratio: num("fx_comp_ratio") },
+    low_cut: { on: on("fx_lowcut_on"), freq: num("fx_lowcut_freq") },
+    deess: { on: on("fx_deess_on"), threshold: num("fx_deess_threshold"), max: num("fx_deess_max") },
+  };
+}
+
 async function soundDialog(initialCat = "voice") {
   try { voice.audio = (await api("/api/voice")).audio; } catch {}
   const s = voice.audio?.settings || { mic: "", speakers: "", mode: "voice", threshold: -45, volume: 100, chime_sound: "warm" };
@@ -3054,6 +3094,7 @@ async function soundDialog(initialCat = "voice") {
   // The dialog opens at once; the device lists fill in when they arrive (never wait on the sound system).
   const opts = (list, kind, cur) => `<option value="">System default</option>` + list.filter((d) => d.kind === kind).map((d) => `<option value="${esc(d.name)}" ${d.name === cur ? "selected" : ""}>${esc(d.label)}</option>`).join("")
     + (cur && !list.some((d) => d.name === cur) ? `<option value="${esc(cur)}" selected>${list.length ? "Chosen device (not connected?)" : "Chosen device"}</option>` : "");
+  const fx = fxSettings(s.processing);
   const chimeOpts = CHIME_PACKS.map(([k, l]) => `<option value="${k}" ${(s.chime_sound || "warm") === k ? "selected" : ""}>${esc(l)}</option>`).join("");
   const dlg = $("#dlg");
   dlg.classList.add("wide");
@@ -3062,6 +3103,7 @@ async function soundDialog(initialCat = "voice") {
       <button type="button" role="tab" aria-selected="${initialCat === "voice" ? "true" : "false"}" data-cat="voice" class="${initialCat === "voice" ? "on" : ""}">Voice &amp; audio</button>
       <button type="button" role="tab" aria-selected="${initialCat === "sounds" ? "true" : "false"}" data-cat="sounds" class="${initialCat === "sounds" ? "on" : ""}">Call sounds</button>
       <button type="button" role="tab" aria-selected="${initialCat === "sharing" ? "true" : "false"}" data-cat="sharing" class="${initialCat === "sharing" ? "on" : ""}">Camera &amp; sharing</button>
+      <button type="button" role="tab" aria-selected="${initialCat === "processing" ? "true" : "false"}" data-cat="processing" class="${initialCat === "processing" ? "on" : ""}">Voice processing</button>
     </nav>
 
     <div class="sound-panel ${initialCat === "voice" ? "" : "hidden"}" data-cat="voice">
@@ -3075,7 +3117,7 @@ async function soundDialog(initialCat = "voice") {
       <label>Sensitivity: send when louder than <b id="thr-val">${Math.round(s.threshold)} dB</b><input type="range" name="threshold" min="-80" max="-10" step="1" value="${s.threshold}"></label>
       <div class="meter" title="Your microphone's level after noise suppression"><div class="meter-fill" id="meter-fill"></div><div class="meter-mark" id="meter-mark"></div></div>
       <div class="row"><button type="button" class="ghost" id="mic-test">Test microphone</button><small class="muted">Talk, and set the marker just below your voice.</small></div>
-      <p class="muted small">Device changes apply from your next call. Noise suppression and echo cancellation are always on. Nothing is recorded.</p>
+      <p class="muted small">Device changes apply from your next call. Echo cancellation is always on; noise suppression too, unless you use MicForge voice processing (its own tab). Nothing is recorded.</p>
     </div>
 
     <div class="sound-panel ${initialCat === "sounds" ? "" : "hidden"}" data-cat="sounds">
@@ -3099,6 +3141,43 @@ async function soundDialog(initialCat = "voice") {
         </div>
         <input type="file" id="chime-file" accept="audio/*" class="hidden">
       </div>
+    </div>
+
+    <div class="sound-panel ${initialCat === "processing" ? "" : "hidden"}" data-cat="processing">
+      <label class="check"><input type="checkbox" name="fx_enabled" ${fx.enabled ? "checked" : ""}> <b>Use MicForge voice processing</b></label>
+      <p class="muted small">MicForge's noise removal, voice gate and compressor clean up your microphone before it's sent. This turns off Beacon's own noise cleaning (echo cancellation stays on). Switching it on or off applies from your next call or microphone test; the settings below change your sound straight away. Not used in rehearsal rooms. Nothing is recorded or sent anywhere else.</p>
+      ${fxSlider("fx_boost", "Mic boost", fx.boost, -12, 36, 0.5, "dB")}
+      <p class="muted small">Raises your microphone before everything else. If the voice gate keeps cutting you off, raise this; if you sound distorted, lower it.</p>
+      <div class="fx-group">
+        <label class="check"><input type="checkbox" name="fx_noise_on" ${fx.noise.on ? "checked" : ""}> <b>Noise removal</b></label>
+        ${fxSlider("fx_noise_amount", "Amount", fx.noise.amount, 0, 100, 1, "%")}
+        <p class="muted small">AI noise removal (RNNoise): fans, keyboards and hum are taken out of your voice.</p>
+      </div>
+      <div class="fx-group">
+        <label class="check"><input type="checkbox" name="fx_gate_on" ${fx.gate.on ? "checked" : ""}> <b>Voice gate</b></label>
+        ${fxSlider("fx_gate_threshold", "Opens above", fx.gate.threshold, -80, 0, 1, "dB")}
+        <label class="check"><input type="checkbox" name="fx_gate_close" ${fx.gate.close_check ? "checked" : ""}> Closeness check: only open for a voice close to the mic</label>
+        ${fxSlider("fx_gate_closeness", "Closeness", fx.gate.closeness, -30, 40, 0.5, "dB")}
+        <p class="muted small">Silences your mic between words, and keeps quieter sounds and other people in the room out. When it's on and you send your voice "when I talk", it decides when you're heard.</p>
+      </div>
+      <div class="fx-group">
+        <label class="check"><input type="checkbox" name="fx_comp_on" ${fx.comp.on ? "checked" : ""}> <b>Compressor</b></label>
+        ${fxSlider("fx_comp_threshold", "Starts at", fx.comp.threshold, -60, 0, 1, "dB")}
+        ${fxSlider("fx_comp_ratio", "Ratio", fx.comp.ratio, 1, 20, 0.1, ":1")}
+        <p class="muted small">Evens out your level, so shouting isn't too loud and quiet talk isn't lost.</p>
+      </div>
+      <div class="fx-group">
+        <label class="check"><input type="checkbox" name="fx_lowcut_on" ${fx.low_cut.on ? "checked" : ""}> <b>Low cut</b></label>
+        ${fxSlider("fx_lowcut_freq", "Below", fx.low_cut.freq, 20, 300, 1, "Hz")}
+        <p class="muted small">Removes rumble from desks, traffic and breath pops below this pitch.</p>
+      </div>
+      <div class="fx-group">
+        <label class="check"><input type="checkbox" name="fx_deess_on" ${fx.deess.on ? "checked" : ""}> <b>De-esser</b></label>
+        ${fxSlider("fx_deess_threshold", "Starts at", fx.deess.threshold, -60, 0, 1, "dB")}
+        ${fxSlider("fx_deess_max", "At most", fx.deess.max, 0, 24, 0.5, "dB")}
+        <p class="muted small">Softens sharp "s" and "t" sounds.</p>
+      </div>
+      <p class="muted small">To check your sound, use Test microphone on the Voice &amp; audio tab. Processing by MicForge.</p>
     </div>
 
     <div class="sound-panel ${initialCat === "sharing" ? "" : "hidden"}" data-cat="sharing">
@@ -3155,7 +3234,9 @@ async function soundDialog(initialCat = "voice") {
       game_share: f.get("game_share") || "ask",
       chime_sound: f.get("chime_sound") || "warm",
       user_volumes: voice.audio?.settings?.user_volumes || {},
+      processing: fxFromForm(f),
     };
+    for (const el of form.querySelectorAll("[data-fx-val]")) el.textContent = fxLabel(Number(f.get(el.dataset.fxVal)), el.dataset.unit);
     $("#vol-val").textContent = `${body.volume}%`;
     $("#thr-val").textContent = `${body.threshold} dB`;
     $("#bri-val").textContent = body.camera_brightness;
@@ -3171,6 +3252,7 @@ async function soundDialog(initialCat = "voice") {
   form.querySelector("[name=threshold]").oninput = save;
   form.querySelector("[name=volume]").oninput = save;
   form.querySelector("[name=camera_brightness]").oninput = save;
+  form.querySelectorAll("[data-cat=processing] input").forEach((el) => { el[el.type === "checkbox" ? "onchange" : "oninput"] = save; });
 
   $("#chime-prev-join").onclick = () => previewChime($("#chime-select").value, "join");
   $("#chime-prev-leave").onclick = () => previewChime($("#chime-select").value, "leave");
