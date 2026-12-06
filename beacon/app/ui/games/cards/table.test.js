@@ -191,3 +191,81 @@ test("blackjack: many rounds with fighters never get stuck", () => {
   }
   assert.equal(t.round, 150);
 });
+
+test("poker: spectatorSecrets reveals every player's hole cards only to non-seated spectators", () => {
+  const t = poker(2);
+  join(t, "ann");
+  t.tick(0);
+  join(t, "bob");
+  finishHand(t);
+  t.request("ann", { type: "next" }, 1e6);
+  const spec = t.spectatorSecrets("cara");
+  assert.equal(Object.keys(spec).length, 4, "spectator sees both seats' hole cards");
+  assert.deepEqual(t.spectatorSecrets("ann"), {}, "seated player cannot get spectator secrets");
+  // Once a spectator queues to sit down, they immediately stop getting spectator secrets
+  join(t, "cara");
+  assert.deepEqual(t.spectatorSecrets("cara"), {}, "waiting player cannot get spectator secrets");
+});
+
+test("blackjack: spectatorSecrets reveals the dealer's hidden hole card", () => {
+  const t = bj({ size: 1, rng: seeded(5) });
+  join(t, "ann", 100);
+  t.request("ann", { type: "bet", amount: 10, chips: 100 }, 0);
+  t.tick(1);
+  assert.equal(t.phase, "player");
+  assert.equal(t.holeShown, false);
+  const spec = t.spectatorSecrets("cara");
+  assert.equal(Object.keys(spec).length, 1);
+  assert.ok(spec[t.dealer[1].id]);
+  assert.deepEqual(t.spectatorSecrets("ann"), {});
+});
+
+test("poker: broke player buying back in mid-hand is dealt into the next hand", () => {
+  const t = poker(4);
+  join(t, "ann", 1000, 1);
+  join(t, "bob", 5, 1);
+  t.tick(0);
+  const clock = { now: 0 };
+  finishHand(t, clock);
+  // Bob busts out and hand 2 starts without him
+  t.game.players[t.seatOf("bob")].stack = 0;
+  assert.ok(t.request("ann", { type: "next" }, clock.now += 100));
+  assert.equal(t.hand, 2);
+  assert.equal(t.game.players[t.seatOf("bob")].out, true);
+  // Bob buys back in mid-hand during hand 2
+  assert.ok(join(t, "bob", 1000, 2));
+  finishHand(t, clock);
+  assert.ok(t.request("ann", { type: "next" }, clock.now += 100));
+  assert.equal(t.hand, 3);
+  const bobIdx = t.seatOf("bob");
+  assert.ok(bobIdx >= 0);
+  assert.equal(t.game.players[bobIdx].out, false);
+  assert.equal(t.game.players[bobIdx].hole.length, 2);
+});
+
+test("poker: beacons mode uses 1/2 blinds, caps AI stacks and buy-ins at 100, and restores currency", () => {
+  const t = poker(2, { currency: "beacons" });
+  join(t, "ann", 250, 1); // capped to 100 max buy-in
+  t.tick(0);
+  const v = t.view();
+  assert.equal(v.currency, "beacons");
+  assert.equal(v.maxBuyIn, 100);
+  assert.equal(v.game.sb, 1);
+  assert.equal(v.game.bb, 2);
+  assert.equal(t.seats[0].stack, 100);
+  assert.equal(t.seats[1].stack, 100);
+  const restored = Table.restore(JSON.parse(JSON.stringify(v)));
+  assert.equal(restored.currency, "beacons");
+});
+
+test("blackjack: beacons mode uses whole-beacon payouts and 100 beacon AI stacks", () => {
+  const t = bj({ currency: "beacons", rng: seeded(11) });
+  join(t, "ann", 50);
+  assert.equal(t.view().currency, "beacons");
+  assert.equal(t.seats.find((s) => !s.user).chips, 100);
+  assert.ok(t.request("ann", { type: "bet", amount: 5, chips: 50 }, 0));
+  t.tick(1);
+  assert.equal(t.seats[t.seatOf("ann")].engine.wholePayout, true);
+  finishRound(t);
+  assert.equal(Number.isInteger(t.seats[t.seatOf("ann")].chips), true);
+});

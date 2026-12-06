@@ -24,6 +24,7 @@ const EMOJI: &str = include_str!("../ui/chat/emoji.js");
 const SFX: &str = include_str!("../ui/games/sfx.js");
 const INPUT: &str = include_str!("../ui/games/input.js");
 const COSMETICS: &str = include_str!("../ui/games/cosmetics.js");
+const GAME_LOBBY: &str = include_str!("../ui/games/lobby.js");
 const MN_MENU_BOMBER_BG: &[u8] = include_bytes!("../ui/games/menu/menu_bomber_bg.jpg");
 const MN_MENU_BRAWL_BG: &[u8] = include_bytes!("../ui/games/menu/menu_brawl_bg.jpg");
 const MN_MENU_STREETS_BG: &[u8] = include_bytes!("../ui/games/menu/menu_streets_bg.jpg");
@@ -283,6 +284,7 @@ pub fn router(app: Shared) -> Router {
         .route("/sfx.js", get(|| async { page(SFX, "text/javascript; charset=utf-8") }))
         .route("/input.js", get(|| async { page(INPUT, "text/javascript; charset=utf-8") }))
         .route("/cosmetics.js", get(|| async { page(COSMETICS, "text/javascript; charset=utf-8") }))
+        .route("/lobby.js", get(|| async { page(GAME_LOBBY, "text/javascript; charset=utf-8") }))
         .route("/menu/menu_bomber_bg.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], MN_MENU_BOMBER_BG) }))
         .route("/menu/menu_brawl_bg.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], MN_MENU_BRAWL_BG) }))
         .route("/menu/menu_streets_bg.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], MN_MENU_STREETS_BG) }))

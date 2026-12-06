@@ -5,6 +5,8 @@
   const R = root.BeaconCardRules || require("./rules.js");
 
   const AI_CHIPS = 1000;
+  const CHIPS_MAX_BUY_IN = 1000;
+  const BEACONS_MAX_BUY_IN = 100;
   const MAX_SEATS = 4;
   const TURN_MS = 30000;   // a person who doesn't move is stood or folded (only with other people waiting)
   const NEXT_MS = 10000;   // with several people, the next hand starts by itself
@@ -33,6 +35,8 @@
     // rival (the fighter across the table), rng, decide (AI poker move, for tests).
     constructor(opts = {}) {
       this.mode = opts.mode === "poker" ? "poker" : "blackjack";
+      this.currency = opts.currency === "beacons" ? "beacons" : "chips";
+      this.maxBuyIn = this.currency === "beacons" ? BEACONS_MAX_BUY_IN : CHIPS_MAX_BUY_IN;
       this.size = this.mode === "poker" ? (opts.size === 4 ? 4 : 2) : (opts.size === 1 ? 1 : 4);
       this.rival = FIGHTER_IDS.includes(opts.rival) ? opts.rival : "dealer";
       this.rng = opts.rng;
@@ -74,8 +78,9 @@
 
     // Sitting down, or buying back in. `chips` is the buy-in (poker) or the person's bankroll (Blackjack).
     join(user, info) {
-      const chips = Number(info.chips);
+      let chips = Number(info.chips);
       if (!user || !Number.isFinite(chips) || chips < 0) return false;
+      if (this.mode === "poker") chips = Math.min(Math.floor(chips), this.maxBuyIn);
       // `sit` numbers each time someone sits down, so a late message can't be mistaken for the current seat.
       const person = { user, name: String(info.name || user).slice(0, 24), char: FIGHTER_IDS.includes(info.char) ? info.char : "renji", chips, sit: info.sit || 0 };
       let i = this.seatOf(user);
@@ -137,7 +142,8 @@
 
     aiSeat() {
       const char = this.freeFighter();
-      return { user: null, char, name: NAMES[char], stack: AI_CHIPS, chips: AI_CHIPS, bet: 0, engine: null };
+      const stack = this.currency === "beacons" ? BEACONS_MAX_BUY_IN : AI_CHIPS;
+      return { user: null, char, name: NAMES[char], stack, chips: stack, bet: 0, engine: null };
     }
 
     personSeat(p) {
@@ -193,7 +199,8 @@
         const at = this.seats.findIndex((s) => !s.user && s.char === this.rival);
         if (at >= 0 && at !== 2 && !this.seats[2].user) [this.seats[at], this.seats[2]] = [this.seats[2], this.seats[at]];
       }
-      const g = new R.Holdem(this.seats.map((s) => ({ id: s.user || s.char, name: s.name, stack: s.stack })), { rng: this.rng });
+      const blinds = this.currency === "beacons" ? { sb: 1, bb: 2 } : { sb: 5, bb: 10 };
+      const g = new R.Holdem(this.seats.map((s) => ({ id: s.user || s.char, name: s.name, stack: s.stack })), { rng: this.rng, ...blinds });
       g.button = this.button;
       g.handNo = this.hand;
       // Card ids say nothing about the card, so a face-down card can be sent by id alone.
@@ -277,14 +284,17 @@
       const playing = [];
       for (const s of this.seats) {
         if (!s.user) {
-          if (s.chips < 10) s.chips = AI_CHIPS;
-          s.bet = [10, 25, 50][Math.floor((this.rng || Math.random)() * 3)];
+          const aiStack = this.currency === "beacons" ? BEACONS_MAX_BUY_IN : AI_CHIPS;
+          const aiMin = this.currency === "beacons" ? 1 : 10;
+          const aiBets = this.currency === "beacons" ? [1, 5, 10] : [10, 25, 50];
+          if (s.chips < aiMin) s.chips = aiStack;
+          s.bet = aiBets[Math.floor((this.rng || Math.random)() * aiBets.length)];
           s.bet = Math.min(s.bet, Math.floor(s.chips));
         }
         s.engine = null;
         if (!(s.bet > 0)) continue;
         const bank = { get chips() { return s.chips; }, set chips(v) { s.chips = v; } };
-        const engine = new R.Blackjack(bank);
+        const engine = new R.Blackjack(bank, { wholePayout: this.currency === "beacons" });
         engine.draw = () => this.draw();
         s.chips -= s.bet;
         s.engine = engine;
@@ -441,7 +451,7 @@
     // Everything anyone in the call may see.
     view() {
       const out = {
-        v: this.version, mode: this.mode, size: this.size, rival: this.rival,
+        v: this.version, mode: this.mode, currency: this.currency, maxBuyIn: this.maxBuyIn, size: this.size, rival: this.rival,
         waiting: copy(this.waiting),
         seats: this.seats.map((s, i) => ({ user: s.user, sit: s.sit, char: s.char, name: s.name, gone: !!s.gone, stack: this.mode === "poker" ? (this.game?.players[i]?.stack ?? s.stack) : s.stack })),
       };
@@ -479,10 +489,26 @@
       return Object.fromEntries((this.game.players[i]?.hole || []).map((c) => [c.id, { r: c.r, s: c.s }]));
     }
 
+    // Spectators (not seated and not waiting for a seat) see every player's hole cards
+    // in Hold'em, and the dealer's hidden hole card in Blackjack.
+    spectatorSecrets(user) {
+      if (!user || this.seatOf(user) >= 0 || this.waiting.some((w) => w.user === user)) return {};
+      const out = {};
+      if (this.mode === "poker" && this.game) {
+        for (const p of this.game.players) {
+          for (const c of p.hole || []) out[c.id] = { r: c.r, s: c.s };
+        }
+      } else if (this.mode === "blackjack" && this.dealer.length > 1 && !this.holeShown) {
+        const hole = this.dealer[1];
+        if (hole && hole.id !== undefined) out[hole.id] = { r: hole.r, s: hole.s };
+      }
+      return out;
+    }
+
     // A new host carries on from the last published view. It never saw the old deck or shoe, so a hand
     // in progress is called off and every chip bet in it goes back.
     static restore(view, opts = {}) {
-      const t = new Table({ ...opts, mode: view.mode, size: view.size, rival: view.rival });
+      const t = new Table({ ...opts, mode: view.mode, currency: view.currency, size: view.size, rival: view.rival });
       const live = view.mode === "poker" ? view.game && view.game.street !== "done" : view.phase === "player" || view.phase === "dealer";
       t.seats = view.seats.map((s, i) => {
         let stack = s.stack, chips = s.chips;
@@ -506,7 +532,7 @@
     }
   }
 
-  const api = { Table, blackjackMove, MAX_SEATS, AI_CHIPS };
+  const api = { Table, blackjackMove, MAX_SEATS, AI_CHIPS, CHIPS_MAX_BUY_IN, BEACONS_MAX_BUY_IN };
   root.BeaconCardTable = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -3594,7 +3594,8 @@ function handleGameApp(kind, mod, ctxFn, d, me) {
   }
   if (kind === "cards" && d.action === "state") {
     const table = [...(d.view?.seats || []), ...(d.view?.waiting || [])];
-    sessionMembers.set(`cards:${sessionHost}`, new Set(table.filter((s) => s.user && !s.gone).map((s) => s.user)));
+    const lobbyUsers = (d.lobby?.members || []).map((m) => m.user);
+    sessionMembers.set(`cards:${sessionHost}`, new Set([...table.filter((s) => s.user && !s.gone).map((s) => s.user), ...lobbyUsers]));
   }
   if (sessionHost && sessionHost !== me) noteGameSession(kind, sessionHost);
   noteSessionMember(kind, sessionHost, sessionHost);

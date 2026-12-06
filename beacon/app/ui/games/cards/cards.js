@@ -7,6 +7,7 @@
   const SAVE_KEY = "beacon_cards_v1";
   const START_CHIPS = 1000;
   const BUY_IN = 1000;
+  const BEACONS_MAX_BUY_IN = 100;
   const DEAL_WAIT = 1500;
 
   const FIGHTERS = [
@@ -28,7 +29,7 @@
     art: null, loading: 0, error: "",
     picking: "me", // which choice the lobby's character grid is making: "me" or "rival"
     look: null, // the equipped table and card back, from the Beacon store
-    save: null, screen: "lobby", rules: false,
+    save: null, screen: "lobby", rules: false, hadTable: false,
     bj: null, bet: 0, bjRound: -1, bjPhase: "", bjAnnounced: 0, bjDoneAt: 0,
     net: null, poker: null, raiseTo: 0, turn: null,
     hits: [], press: null, drag: false, focus: null, padPrev: {},
@@ -38,18 +39,42 @@
 
   // ---------------------------------------------------------------- saving
 
+  function getBeacons() {
+    return Math.max(0, Math.floor(window.BeaconCosmetics?.loadSave?.().beacons || 0));
+  }
+
+  function refreshBeaconsBadge() {
+    const btn = state.box?.querySelector("#cards-beacons");
+    if (btn) btn.textContent = `✦ ${getBeacons()}`;
+  }
+
+  function setBeacons(amount) {
+    const cos = window.BeaconCosmetics;
+    if (!cos) return;
+    const s = cos.loadSave();
+    s.beacons = Math.max(0, Math.floor(amount));
+    cos.saveState(s);
+    refreshBeaconsBadge();
+  }
+
   function loadSave() {
     let d = {};
     try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || "{}"); } catch {}
     const n = (v, fallback) => (Number.isFinite(v) && v >= 0 ? v : fallback);
     const heroId = window.BeaconCosmetics?.loadSave().selectedHero; // first guess: the hero used elsewhere
+    // Beacons that were on a table when Beacon last closed come back to the shared Beacons balance.
+    const recoverBeacons = n(d.pokerBeacons, 0) + n(d.bjBeaconsAtRisk, 0);
+    if (recoverBeacons > 0) setBeacons(getBeacons() + recoverBeacons);
     const s = {
       // Chips that were on a table when Beacon last closed come back to the bankroll.
       bankroll: n(d.bankroll, START_CHIPS) + n(d.pokerStack, 0) + n(d.bjAtRisk, 0),
       pokerStack: 0, bjAtRisk: 0,
+      pokerBeacons: 0, bjBeaconsAtRisk: 0,
       lastBet: n(d.lastBet, 0),
+      lastBeaconBet: n(d.lastBeaconBet, 0),
       bjWins: n(d.bjWins, 0),
       mode: d.mode === "poker" ? "poker" : "blackjack",
+      currency: d.currency === "beacons" ? "beacons" : "chips",
       fighter: fighter(d.fighter).id,
       me: playable(d.me) ? d.me : playable(heroId) ? heroId : "renji",
       seats: d.seats === 4 ? 4 : 2,
@@ -63,20 +88,38 @@
   function persist() {
     const s = state.save;
     if (!s) return;
-    // Chips on a table are noted, so they come back if Beacon closes without leaving it.
-    s.pokerStack = state.net?.held || 0;
-    s.bjAtRisk = state.net?.atRisk || 0;
+    // Chips or Beacons on a table are noted, so they come back if Beacon closes without leaving it.
+    if (state.net?.currency === "beacons") {
+      s.pokerStack = 0;
+      s.bjAtRisk = 0;
+      s.pokerBeacons = state.net?.held || 0;
+      s.bjBeaconsAtRisk = state.net?.atRisk || 0;
+    } else {
+      s.pokerStack = state.net?.held || 0;
+      s.bjAtRisk = state.net?.atRisk || 0;
+      s.pokerBeacons = 0;
+      s.bjBeaconsAtRisk = 0;
+    }
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch {}
   }
 
   function awardBeacons(amount, why) {
     const cos = window.BeaconCosmetics;
     if (!cos) return;
-    const s = cos.loadSave();
-    s.beacons += amount;
-    cos.saveState(s);
+    setBeacons(getBeacons() + amount);
     note(`✦ +${amount} Beacons: ${why}`);
   }
+
+  const activeCurrency = () => view()?.currency || state.net?.lobbyConfig?.currency || (hosting() ? state.save?.currency : "chips") || "chips";
+  const isBeaconsMode = () => activeCurrency() === "beacons";
+  const balanceOf = (currency) => (currency === "beacons" ? getBeacons() : state.save.bankroll);
+  const setBalanceOf = (currency, val) => {
+    if (currency === "beacons") setBeacons(val);
+    else state.save.bankroll = Math.max(0, val);
+  };
+  const maxBuyInFor = (currency) => (currency === "beacons" ? BEACONS_MAX_BUY_IN : BUY_IN);
+  const minBuyInFor = (mode, currency) => (mode === "poker" ? (currency === "beacons" ? 2 : 10) : 1);
+  const moneyText = (v, currency = activeCurrency()) => (currency === "beacons" ? `✦ ${chipsText(v)}` : chipsText(v));
 
   // ---------------------------------------------------------------- small helpers
 
@@ -249,19 +292,36 @@
 
   function hud(title) {
     const s = state.save;
+    const beacons = isBeaconsMode();
     iconButton("back", "back", 14, 12, 50, goBack);
     iconButton("sound", window.BeaconSfx?.isMuted() ? "soundOff" : "soundOn", W - 120, 12, 50, () => { window.BeaconSfx?.toggleMute(); });
     iconButton("info", "info", W - 64, 12, 50, () => { state.rules = !state.rules; sfx("click"); });
     pill(74, 18, 240, 38);
-    text(`BANK ${chipsText(s.bankroll)}`, 194, 37, 17, "#ffe27a");
+    text(beacons ? `✦ ${chipsText(getBeacons())} BEACONS` : `BANK ${chipsText(s.bankroll)}`, 194, 37, 16, beacons ? "#7dd3fc" : "#ffe27a", "center", 216);
+    if (state.net?.watchingTable && state.screen !== "lobby") {
+      pill(326, 18, 210, 38);
+      text("👁 SPECTATING", 431, 37, 15, "#a5f3fc");
+    }
     if (title) { pill(W - 428, 18, 296, 38); text(title, W - 280, 37, 15, "#bfeaff", "center", 270); }
   }
 
   // ---------------------------------------------------------------- lobby
 
+  function syncHostConfig() {
+    if (!hosting() || !state.net || view()) return;
+    const s = state.save;
+    state.net.setConfig({
+      mode: s.mode,
+      currency: s.currency,
+      size: s.mode === "poker" ? s.seats : s.bjSeats,
+      rival: s.fighter,
+    });
+  }
+
   function choose(patch) {
     Object.assign(state.save, patch);
     persist();
+    syncHostConfig();
     sfx("click");
   }
 
@@ -276,18 +336,22 @@
     const poker = mode === "poker";
     const options = poker ? [[2, "HEADS-UP"], [4, "4 SEATS"]] : [[1, "NO FIGHTERS"], [4, "FILL 4 SEATS"]];
     options.forEach(([n, label], i) => {
-      const x = 800 + i * 140;
-      button((poker ? "seats-" : "bjseats-") + n, "blue", x, 82, 130, 60, label, () => choose(poker ? { seats: n } : { bjSeats: n }), { on: size === n, size: 14, disabled: locked });
-      if (size === n) { state.g.strokeStyle = "#38e8ff"; state.g.lineWidth = 3; state.g.strokeRect(x - 4, 78, 138, 68); }
+      const x = 852 + i * 155;
+      button((poker ? "seats-" : "bjseats-") + n, "blue", x, 82, 150, 60, label, () => choose(poker ? { seats: n } : { bjSeats: n }), { on: size === n, size: 13, disabled: locked });
+      if (size === n) { state.g.strokeStyle = "#38e8ff"; state.g.lineWidth = 3; state.g.strokeRect(x - 4, 78, 158, 68); }
     });
   }
 
   function drawLobby() {
-    const s = state.save, table = view();
-    // The host sets the table up. Once it exists, its game is fixed until it closes.
+    const s = state.save, table = view(), cfg = state.net?.lobbyConfig;
+    // The host sets the table up. Once it exists, its game and stakes are fixed until it closes.
     const locked = !hosting() || !!table;
-    const mode = table?.mode || (hosting() ? s.mode : "");
-    const rival = table?.rival || s.fighter;
+    const mode = table?.mode || cfg?.mode || (hosting() ? s.mode : "");
+    const currency = table?.currency || cfg?.currency || (hosting() ? s.currency : "chips");
+    const rival = table?.rival || cfg?.rival || s.fighter;
+    const size = table ? table.size : (cfg ? cfg.size : (mode === "poker" ? s.seats : s.bjSeats));
+    const beacons = currency === "beacons";
+    const isSpec = !!state.net?.spectating;
     if (locked) state.picking = "me";
     background();
     state.g.fillStyle = "rgba(5,6,14,.45)";
@@ -296,13 +360,16 @@
     banner(390, 8, 500, 62);
     text("BEACON CARDS", 640, 39, 30, "#ffe27a");
 
-    button("mode-bj", "green", 310, 82, 220, 60, "BLACKJACK", () => choose({ mode: "blackjack" }), { on: mode === "blackjack", size: 20, disabled: locked && mode !== "blackjack" });
-    button("mode-poker", "gold", 550, 82, 220, 60, "TEXAS HOLD'EM", () => choose({ mode: "poker" }), { on: mode === "poker", size: 20, disabled: locked && mode !== "poker" });
+    button("mode-bj", "green", 118, 82, 185, 60, "BLACKJACK", () => choose({ mode: "blackjack" }), { on: mode === "blackjack", size: 18, disabled: locked && mode !== "blackjack" });
+    button("mode-poker", "gold", 313, 82, 195, 60, "TEXAS HOLD'EM", () => choose({ mode: "poker" }), { on: mode === "poker", size: 17, disabled: locked && mode !== "poker" });
+    button("cur-chips", "blue", 530, 82, 145, 60, "PLAY CHIPS", () => choose({ currency: "chips" }), { on: !beacons, size: 14, disabled: locked && beacons });
+    button("cur-beacons", "gold", 685, 82, 145, 60, "✦ BEACONS", () => choose({ currency: "beacons" }), { on: beacons, size: 14, disabled: locked && !beacons });
     if (mode) {
-      seatButtons(mode, table ? table.size : mode === "poker" ? s.seats : s.bjSeats, locked);
+      seatButtons(mode, size, locked);
       state.g.strokeStyle = "#38e8ff";
       state.g.lineWidth = 3;
-      state.g.strokeRect(mode === "poker" ? 546 : 306, 78, 228, 68);
+      state.g.strokeRect(mode === "poker" ? 309 : 114, 78, mode === "poker" ? 203 : 193, 68);
+      state.g.strokeRect(beacons ? 681 : 526, 78, 153, 68);
     }
 
     const other = mode === "poker" ? "RIVAL" : "DEALER";
@@ -332,22 +399,61 @@
     });
 
     panel(118, 544, 1044, 148);
-    img(state.art.backs[state.look.back.back], 152, 562, 72, 113);
+    img(state.art.backs[state.look.back.back], 144, 562, 68, 108);
     const host = nameOf(state.ctx?.host);
-    const people = table ? table.seats.filter((x) => x.user && !x.gone).map((x) => (x.user === state.ctx?.me ? "you" : x.name)) : [];
-    text(mode ? fighter(rival).name : `${host}'s table`, 250, 582, 22, "#ffe27a", "left", 440);
-    text(table ? `At the table: ${people.join(", ") || "only fighters"}` : hosting() ? "People in the call can join your table once you sit down." : `Waiting for ${host} to sit down…`, 250, 612, 15, "#fff", "left", 450);
-    text(`${state.look.table.name} · ${state.look.back.name} backs`, 250, 640, 14, "#bfeaff", "left", 450);
-    text(mode === "poker" ? `Blinds 5/10 · buy-in up to ${BUY_IN}` : "6 decks · dealer stands on 17 · blackjack pays 3:2", 250, 664, 13, "#9fb4d8", "left", 450);
-    button("store", "blue", 720, 580, 190, 74, "STORE", openStore, { size: 20 });
-    if (mode && broke(mode)) button("rebuy", "gold", 930, 580, 200, 74, "FREE REBUY", rebuy, { size: 18 });
-    else button("sit", "green", 930, 580, 200, 74, hosting() && !table ? "TAKE A SEAT" : "JOIN TABLE", sit, { size: 20, key: "SPACE", disabled: !mode });
+    const lobby = state.net?.lobby;
+    const fmtLobby = (u) => (u === state.ctx?.me ? "You" : (lobby?.metaOf(u)?.name || nameOf(u)));
+    const lobbyPlayers = lobby ? lobby.players().map(fmtLobby) : [];
+    const lobbySpecs = lobby ? lobby.spectators().map(fmtLobby) : [];
+    const seatedNames = table ? table.seats.filter((x) => x.user && !x.gone).map((x) => (x.user === state.ctx?.me ? "You" : x.name)) : [];
+    text(mode ? `${fighter(rival).name} · ${beacons ? "✦ Beacons Stakes" : "Play Chips"}` : `${host}'s table`, 228, 574, 19, beacons ? "#7dd3fc" : "#ffe27a", "left", 360);
+    const whoLine = table
+      ? `At table: ${seatedNames.join(", ") || "fighters"}${lobbySpecs.length ? ` · 👁 ${lobbySpecs.join(", ")}` : ""}`
+      : `Lobby: ${lobbyPlayers.join(", ") || "—"}${lobbySpecs.length ? ` · 👁 ${lobbySpecs.join(", ")}` : ""}`;
+    text(whoLine, 228, 604, 14, "#fff", "left", 370);
+    text(`${state.look.table.name} · ${state.look.back.name} backs`, 228, 632, 13, "#bfeaff", "left", 370);
+    const rulesLine = mode === "poker"
+      ? (beacons ? `Blinds 1/2 ✦ · max buy-in ${BEACONS_MAX_BUY_IN} ✦ Beacons` : `Blinds 5/10 · buy-in up to ${BUY_IN}`)
+      : (beacons ? `6 decks · max bet ${BEACONS_MAX_BUY_IN} ✦ · 3:2 (whole ✦)` : "6 decks · dealer stands on 17 · blackjack pays 3:2");
+    text(rulesLine, 228, 658, 12, "#9fb4d8", "left", 370);
+
+    button("store", "blue", 610, 580, 122, 74, "STORE", openStore, { size: 17 });
+    if (table) {
+      button("spectate", "blue", 742, 580, 168, 74, "👁 SPECTATE", spectate, { size: 15 });
+    } else {
+      button("role", isSpec ? "gold" : "blue", 742, 580, 168, 74, isSpec ? "👁 SPECTATOR" : "🎮 PLAYER", toggleLobbyRole, { size: 14 });
+    }
+    const isBroke = mode && broke(mode, currency);
+    if (isSpec && !table) {
+      button("sit", "blue", 920, 580, 220, 74, "WAITING TO WATCH", () => {}, { size: 14, disabled: true });
+    } else if (isBroke && !beacons) {
+      button("rebuy", "gold", 920, 580, 220, 74, "FREE REBUY", rebuy, { size: 17 });
+    } else if (isBroke && beacons) {
+      button("sit", "red", 920, 580, 220, 74, `NEED ${minBuyInFor(mode, "beacons")}+ ✦`, () => note(`You need at least ${minBuyInFor(mode, "beacons")} ✦ Beacons to play.`), { size: 15, disabled: true });
+    } else {
+      button("sit", "green", 920, 580, 220, 74, hosting() && !table ? "START TABLE" : "JOIN TABLE", sit, { size: 18, key: "SPACE", disabled: !mode || (!hosting() && !table) });
+    }
   }
 
-  const broke = (mode) => state.save.bankroll < (mode === "poker" ? 10 : 1);
+  const broke = (mode, currency = activeCurrency()) => balanceOf(currency) < minBuyInFor(mode, currency);
+
+  function toggleLobbyRole() {
+    if (!state.net) return;
+    state.net.setRole(state.net.spectating ? "player" : "spectator");
+    sfx("click");
+  }
+
+  function spectate() {
+    if (!state.net || !view()) return;
+    state.net.spectateTable();
+    state.screen = view().mode;
+    resetTable();
+    sfx("click");
+  }
 
   function refreshLook() {
     state.look = window.BeaconCosmetics.cardLook();
+    refreshBeaconsBadge();
   }
 
   // Tables and card backs are bought with Beacons in the shared Beacon store.
@@ -363,13 +469,24 @@
     note(`Bankroll topped up with ${START_CHIPS} free chips.`);
   }
 
+  function buyBackIn() {
+    const currency = activeCurrency();
+    if (currency === "beacons") {
+      if (getBeacons() < 2) return note("Need at least 2 ✦ Beacons to buy back in.");
+    } else if (broke("poker", "chips")) {
+      rebuy();
+    }
+    sit();
+  }
+
   function sit() {
     const s = state.save;
     const mode = view()?.mode || (hosting() ? s.mode : "");
-    if (!mode || !state.net || broke(mode)) return;
+    const currency = view()?.currency || (hosting() ? s.currency : "chips");
+    if (!mode || !state.net || broke(mode, currency)) return;
     const seated = state.net.takeSeat(
-      { name: nameOf(state.ctx.me), char: s.me, buyIn: BUY_IN },
-      { mode: s.mode, size: s.mode === "poker" ? s.seats : s.bjSeats, rival: s.fighter },
+      { name: nameOf(state.ctx.me), char: s.me, buyIn: maxBuyInFor(currency) },
+      { mode: s.mode, currency: s.currency, size: s.mode === "poker" ? s.seats : s.bjSeats, rival: s.fighter },
     );
     if (!seated) return;
     state.bet = 0;
@@ -385,13 +502,21 @@
   function goBack() {
     if (state.rules) { state.rules = false; return; }
     if (state.screen === "lobby") return;
+    if (state.net?.watchingTable && !state.net?.wantSeat) {
+      state.notice = null;
+      state.net.stopWatching();
+      state.screen = "lobby";
+      resetTable();
+      sfx("click");
+      return;
+    }
     if (state.screen === "blackjack") {
       if (state.net.atRisk) return note("Finish the hand before leaving the table.");
     } else {
       const pk = state.poker, g = pk?.game;
       if (pk?.me && g.street !== "done" && g.players[0].total > 0 && now() > state.leaveArmed) {
         state.leaveArmed = now() + 3000;
-        return note("Press Back again to leave. Chips you put in this pot are lost.");
+        return note("Press Back again to leave. Stakes you put in this pot are lost.");
       }
     }
     state.notice = null;
@@ -405,13 +530,19 @@
 
   // A table was published (by us, if we're the host): follow it.
   function onTable(table) {
-    const screen = state.net?.wantSeat && table ? table.mode : "lobby";
+    // Spectators waiting in the lobby automatically join as spectators when the table starts.
+    if (table && !state.hadTable && state.net?.spectating && !state.net?.wantSeat) {
+      state.net.watchingTable = true;
+    }
+    state.hadTable = !!table;
+    const screen = (state.net?.wantSeat || state.net?.watchingTable) && table ? table.mode : "lobby";
     if (screen !== state.screen) {
       // A joiner waits on the table screen until the host's first answer arrives.
       if (!(screen === "lobby" && state.net?.wantSeat)) { state.screen = screen; resetTable(); }
     }
     followPoker(table?.mode === "poker" ? table : null);
     followBlackjack(table?.mode === "blackjack" ? table : null);
+    refreshBeaconsBadge();
   }
 
   // ---------------------------------------------------------------- Blackjack
@@ -457,7 +588,10 @@
   }
 
   function addBet(value) {
-    if (state.bet + value > state.save.bankroll) return note("Not enough chips for that.");
+    const beacons = isBeaconsMode();
+    const bal = balanceOf(activeCurrency());
+    const cap = beacons ? Math.min(bal, BEACONS_MAX_BUY_IN) : bal;
+    if (state.bet + value > cap) return note(beacons ? `Max bet is ${cap} ✦ Beacons.` : "Not enough chips for that.");
     state.bet += value;
     sfx("chip");
   }
@@ -465,12 +599,16 @@
   function dealBlackjack() {
     const b = bjState();
     if (!b.canBet || busy()) return;
-    const bet = state.bet || state.save.lastBet; // nothing picked: the same bet again
+    const beacons = isBeaconsMode();
+    const bal = balanceOf(activeCurrency());
+    const last = beacons ? state.save.lastBeaconBet : state.save.lastBet;
+    const bet = state.bet || last; // nothing picked: the same bet again
     if (!bet) return note("Click chips to place a bet first.");
-    if (bet > state.save.bankroll) return note("Not enough chips for that bet.");
-    state.save.lastBet = bet;
+    if (beacons && bet > BEACONS_MAX_BUY_IN) return note(`Max bet in Beacons mode is ${BEACONS_MAX_BUY_IN} ✦.`);
+    if (bet > bal) return note(beacons ? "Not enough Beacons for that bet." : "Not enough chips for that bet.");
+    if (beacons) state.save.lastBeaconBet = bet; else state.save.lastBet = bet;
     state.bet = 0;
-    if (!state.net.request({ type: "bet", amount: bet, chips: state.save.bankroll })) state.bet = bet;
+    if (!state.net.request({ type: "bet", amount: bet, chips: bal })) state.bet = bet;
     sfx("chip");
     persist();
   }
@@ -495,10 +633,12 @@
     else if (paid === staked && results.includes("push")) { showCallout("push", { burst: false }); sfx("click"); }
     else if (results.includes("bust")) { showCallout("bust", { burst: false }); sfx("bust"); }
     else { note("Dealer wins."); sfx("lose"); }
-    const wins = results.filter((r) => r === "win" || r === "blackjack").length;
-    for (let i = 0; i < wins; i++) {
-      state.save.bjWins += 1;
-      if (state.save.bjWins % 10 === 0) awardBeacons(8, "10 Blackjack hands won");
+    if (!isBeaconsMode()) {
+      const wins = results.filter((r) => r === "win" || r === "blackjack").length;
+      for (let i = 0; i < wins; i++) {
+        state.save.bjWins += 1;
+        if (state.save.bjWins % 10 === 0) awardBeacons(8, "10 Blackjack hands won");
+      }
     }
     persist();
   }
@@ -543,12 +683,14 @@
     if (t.shuffled && t.phase !== "betting") fit(art.props.cutCard, 1010, 190, 58, 44);
 
     const CW = 100, CH = 157, alone = t.seats.length === 1;
+    const secrets = state.net?.secrets || {};
+    const dealerCards = t.dealer.map((c) => (c.r === undefined && secrets[c.id] ? { ...c, ...secrets[c.id] } : c));
     const dealerCW = alone ? CW : 86, dealerCH = dealerCW * 1.57, dealerY = alone ? 100 : 86;
-    const dealerW = dealerCW + Math.max(0, t.dealer.length - 1) * 60;
-    t.dealer.forEach((c, i) => card("d" + c.id, c, 640 - dealerW / 2 + i * 60, dealerY, dealerCW, dealerCH, c.r !== undefined, SHOE));
-    if (t.dealer.length) {
+    const dealerW = dealerCW + Math.max(0, dealerCards.length - 1) * 60;
+    dealerCards.forEach((c, i) => card("d" + c.id, c, 640 - dealerW / 2 + i * 60, dealerY, dealerCW, dealerCH, c.r !== undefined, SHOE));
+    if (dealerCards.length) {
       pill(595, dealerY + dealerCH + 7, 90, 28);
-      text(String(R.handValue(t.dealer.filter((c) => c.r !== undefined)).total), 640, dealerY + dealerCH + 22, 16, "#fff");
+      text(String(R.handValue(dealerCards.filter((c) => c.r !== undefined)).total), 640, dealerY + dealerCH + 22, 16, "#fff");
     } else {
       fit(art.props.slot, 590, 100, 100, 157);
       text("Dealer hits to 16 and stands on all 17s", 640, 285, 14, "#d7f5df");
@@ -590,15 +732,30 @@
         if (me) vipChip(cx - 54, 520, 30);
         pill(cx - 34, 486, 150, 26);
         text(me ? "You" : seat.name, cx + 41, 500, 13, me ? "#8dffa8" : "#fff", "center", 134);
-        text(`${chipsText(me ? s.bankroll : seat.chips)} chips${seat.user ? "" : " · AI"}`, cx + 41, 527, 12, "#bfeaff", "center", 130);
+        const balShow = me ? balanceOf(activeCurrency()) : seat.chips;
+        text(`${moneyText(balShow)}${isBeaconsMode() ? "" : " chips"}${seat.user ? "" : " · AI"}`, cx + 41, 527, 12, "#bfeaff", "center", 130);
         state.g.restore();
       });
     }
 
+    const beacons = isBeaconsMode();
+    const bal = balanceOf(activeCurrency());
+    const last = beacons ? s.lastBeaconBet : s.lastBet;
     const turnName = t.phase === "player" && t.turnSeat >= 0 && !b.myTurn ? t.seats[t.turnSeat].name : "";
     if (!b.mine) {
-      text(state.net?.wantSeat ? "The table is full or mid-round: you're in as soon as there's a seat." : "", 640, 625, 16, "#fff");
+      if (state.net?.watchingTable && !state.net?.wantSeat) {
+        text("👁 Spectating — all cards visible", 640, 600, 15, "#a5f3fc");
+        if (!broke("blackjack")) button("join-play", "green", 390, 622, 230, 66, "JOIN AS PLAYER", sit, { size: 17 });
+        button("leave-spec", "blue", broke("blackjack") ? 520 : 640, 622, 230, 66, "BACK TO LOBBY", goBack, { size: 17 });
+      } else {
+        text(state.net?.wantSeat ? "The table is full or mid-round: you're in as soon as there's a seat." : "", 640, 625, 16, "#fff");
+      }
     } else if (b.between) {
+      if (!beacons && bal < 1 && !state.bet) {
+        text("You are out of chips. Rebuy to play the next hand.", 640, 600, 15, "#ffe27a");
+        button("rebuy", "green", 520, 624, 240, 66, "FREE REBUY", rebuy, { size: 18, key: "SPACE" });
+        return;
+      }
       if (!b.canBet) {
         if (t.phase === "betting" && b.mine.bet) {
           const left = t.seats.filter((x) => x.user && !x.gone && !x.bet).map((x) => x.name);
@@ -608,22 +765,24 @@
         return;
       }
       if (busy()) return;
-      window.BeaconCardArt.CHIP_VALUES.forEach((v, i) => {
-        const x = 96 + i * 82, off = state.bet + v > s.bankroll;
+      const chipCap = beacons ? Math.min(bal, BEACONS_MAX_BUY_IN) : bal;
+      const chipVals = beacons ? [1, 5, 25, 100] : window.BeaconCardArt.CHIP_VALUES;
+      chipVals.forEach((v, i) => {
+        const x = 96 + i * 82, off = state.bet + v > chipCap;
         state.g.save();
         if (off) state.g.globalAlpha = 0.35;
         fit(art.chips[v], x, 588 + (state.press === "chip" + v ? 3 : 0), 74, 74);
         state.g.restore();
         hit("chip" + v, x, 588, 74, 74, () => addBet(v), off);
       });
-      if (state.bet === 0 && s.lastBet) {
+      if (state.bet === 0 && last) {
         pill(96, 665, 492, 26);
-        text(`New bet: click a chip, or Space to repeat ${chipsText(s.lastBet)}`, 342, 678, 13, "#d7f5df");
+        text(`New bet: click a chip, or Space to repeat ${moneyText(last)}`, 342, 678, 13, "#d7f5df");
       }
       button("clear", "red", 620, 590, 120, 70, "CLEAR", () => { state.bet = 0; sfx("click"); }, { disabled: !state.bet });
-      button("rebet", "blue", 750, 590, 120, 70, "REBET", () => { if (s.lastBet <= s.bankroll) { state.bet = s.lastBet; sfx("chip"); } else note("Not enough chips to repeat that bet."); }, { disabled: !s.lastBet });
-      button("deal", "gold", 880, 590, 170, 70, others(t) ? "PLACE BET" : "DEAL", dealBlackjack, { disabled: !(state.bet || (s.lastBet && s.lastBet <= s.bankroll)), key: "SPACE" });
-      if (s.bankroll < 1 && !state.bet) button("rebuy", "green", 1060, 590, 150, 70, "REBUY", rebuy);
+      button("rebet", "blue", 750, 590, 120, 70, "REBET", () => { if (last <= chipCap) { state.bet = last; sfx("chip"); } else note(beacons ? "Not enough Beacons to repeat that bet." : "Not enough chips to repeat that bet."); }, { disabled: !last });
+      button("deal", "gold", 880, 590, 170, 70, others(t) ? "PLACE BET" : "DEAL", dealBlackjack, { disabled: !(state.bet || (last && last <= chipCap)), key: "SPACE" });
+      if (beacons && bal < 1 && !state.bet) button("leave", "red", 1060, 590, 150, 70, "LOBBY", goBack);
     } else if (b.myTurn) {
       button("hit", "green", 340, 590, 140, 70, "HIT", () => bjAction("hit"), { disabled: !b.act, key: "H" });
       button("stand", "red", 495, 590, 140, 70, "STAND", () => bjAction("stand"), { disabled: !b.act, key: "S / SPACE" });
@@ -739,9 +898,10 @@
   function afterHand() {
     const pk = state.poker;
     if (!pk || busy() || state.net.pending()) return;
-    if (pk.me && pk.game.players[0].stack === 0) broke("poker") ? goBack() : sit();
+    const isQueuedRebuy = !!view()?.waiting?.some((w) => w.user === state.ctx?.me);
+    if (pk.me && (pk.game.players[0].stack === 0 || pk.game.players[0].out) && !isQueuedRebuy) buyBackIn();
     else if (pk.won) state.net.request({ type: "challengers" });
-    else if (pk.me) state.net.request({ type: "next" });
+    else if (pk.me || isQueuedRebuy) state.net.request({ type: "next" });
   }
 
   function announcePoker() {
@@ -755,10 +915,12 @@
     else if (pk.me && g.players[0].stack === 0) { showCallout("bust", { burst: false }); sfx("bust"); }
     else sfx(!pk.me || g.players[0].folded ? "click" : "lose");
     if (!pk.me) return;
-    // Beacons are for beating the fighters, not for passing chips between friends.
-    const knocked = g.players.filter((p, i) => i > 0 && !p.human && !p.out && p.stack === 0).length;
-    if (knocked && res.winners.includes(0)) awardBeacons(8 * knocked, "opponent knocked out");
-    if (pk.won && g.players.slice(1).every((p) => !p.human)) awardBeacons(40, "table won");
+    // Bonus free Beacons are for beating fighters in Play Chips mode (Beacons mode settles directly).
+    if (!isBeaconsMode()) {
+      const knocked = g.players.filter((p, i) => i > 0 && !p.human && !p.out && p.stack === 0).length;
+      if (knocked && res.winners.includes(0)) awardBeacons(8 * knocked, "opponent knocked out");
+      if (pk.won && g.players.slice(1).every((p) => !p.human)) awardBeacons(40, "table won");
+    }
     persist();
   }
 
@@ -785,8 +947,9 @@
     if (!p.out && p.hole.length) {
       const glow = winningIds(res);
       const mine = i === 0 && pk.me;
+      const specView = !pk.me && !!state.net?.watchingTable;
       p.hole.forEach((c, k) => {
-        if (p.folded && !mine) return;
+        if (p.folded && !mine && !specView) return;
         const win = glow.has(c.id) && res.winners.includes(i);
         card("h" + c.id, c, at.cx + k * (at.w + 8), at.cy, at.w, at.h, c.r !== undefined, { x: 600, y: 270 }, { dim: p.folded, glow: win, lift: win });
       });
@@ -872,11 +1035,12 @@
 
   function drawPoker() {
     const pk = state.poker, art = state.art;
+    const beacons = isBeaconsMode();
     background();
-    if (!pk) { hud("HOLD'EM 5/10"); return text("Joining the table…", 640, 360, 22, "#ffe27a"); }
+    if (!pk) { hud(beacons ? "HOLD'EM 1/2 ✦" : "HOLD'EM 5/10"); return text("Joining the table…", 640, 360, 22, "#ffe27a"); }
     const g = pk.game;
     const layout = seatLayout(g.players.length);
-    hud(`HOLD'EM 5/10 · HAND ${g.handNo}`);
+    hud(`HOLD'EM ${g.sb}/${g.bb}${beacons ? " ✦" : ""} · HAND ${g.handNo}`);
     fit(art.props.shoe, 372, 168, 76, 76);
 
     const CW = 82, CH = 129, bx = 640 - (5 * CW + 4 * 10) / 2;
@@ -899,17 +1063,31 @@
     drawToken("bb", g.bbSeat, layout, g.bbSeat === g.button ? 1 : 0);
     if (pk.me) drawHandAid(layout[0], bx, CW);
 
+    const isQueuedRebuy = !!view()?.waiting?.some((w) => w.user === state.ctx?.me);
+    const outOfChips = pk.me && (g.players[0].out || (g.street === "done" && g.players[0].stack === 0));
+    const canBuyBack = !beacons || getBeacons() >= 2;
+    const buyLabel = !beacons && broke("poker", "chips") ? "FREE REBUY & BUY IN" : "BUY BACK IN";
+
     if (g.street === "done") {
       if (!res) return;
       banner(340, 386, 600, 30);
       text(pk.summary || "", 640, 402, 15, "#ffe27a", "center", 560);
-      if (!pk.me) text("You'll be dealt in at the next hand.", 640, 625, 17, "#d7f5df");
-      else if (g.players[0].stack === 0) {
-        text("You are out of chips at this table.", 640, 600, 16, "#fff");
-        if (broke("poker")) button("leave", "red", 520, 625, 240, 68, "BACK TO LOBBY", goBack, { key: "SPACE" });
-        else {
-          button("buyin", "green", 390, 625, 240, 68, "BUY BACK IN", afterHand, { key: "SPACE" });
-          button("leave", "red", 650, 625, 240, 68, "BACK TO LOBBY", goBack);
+      if (!pk.me) {
+        if (state.net?.watchingTable && !state.net?.wantSeat) {
+          text("👁 Spectating — all cards visible", 640, 600, 15, "#a5f3fc");
+          if (canBuyBack) button("join-play", "green", 390, 622, 230, 66, "JOIN NEXT HAND", buyBackIn, { size: 16 });
+          button("leave-spec", "blue", canBuyBack ? 640 : 520, 622, 230, 66, "BACK TO LOBBY", goBack, { size: 16 });
+        } else {
+          text("You'll be dealt in at the next hand.", 640, 625, 17, "#d7f5df");
+        }
+      } else if (outOfChips) {
+        if (isQueuedRebuy) {
+          text("Buy-in queued — you'll be dealt into the next hand.", 640, 600, 16, "#8dffa8");
+          button("next", "green", 520, 625, 240, 68, "NEXT HAND", afterHand, { key: "SPACE", disabled: state.net.pending() });
+        } else {
+          text(beacons && !canBuyBack ? "Out of Beacons — need at least 2 ✦ to buy back in." : "You are out of stakes at this table.", 640, 600, 16, "#fff");
+          button("buyin", "green", 370, 625, 270, 68, buyLabel, buyBackIn, { size: 16, key: "SPACE", disabled: !canBuyBack });
+          button("leave", "red", 660, 625, 240, 68, "BACK TO LOBBY", goBack);
         }
       } else if (pk.won) {
         fit(art.props.trophy, 870, 560, 90, 130);
@@ -918,7 +1096,26 @@
       } else button("next", "green", 520, 625, 240, 68, "NEXT HAND", afterHand, { key: "SPACE", disabled: state.net.pending() });
       return;
     }
-    if (!pk.me) return text("You'll be dealt in at the next hand.", 640, 640, 17, "#d7f5df");
+    if (!pk.me) {
+      if (state.net?.watchingTable && !state.net?.wantSeat) {
+        text("👁 Spectating — all cards visible", 640, 600, 15, "#a5f3fc");
+        if (canBuyBack) button("join-play", "green", 390, 622, 230, 66, "JOIN NEXT HAND", buyBackIn, { size: 16 });
+        button("leave-spec", "blue", canBuyBack ? 640 : 520, 622, 230, 66, "BACK TO LOBBY", goBack, { size: 16 });
+      } else {
+        text("You'll be dealt in at the next hand.", 640, 640, 17, "#d7f5df");
+      }
+      return;
+    }
+    if (outOfChips) {
+      if (isQueuedRebuy) {
+        text("Buy-in queued — you'll be dealt into the next hand.", 640, 635, 16, "#8dffa8");
+      } else {
+        text(beacons && !canBuyBack ? "Out of Beacons — need at least 2 ✦ to buy back in." : "You are out of stakes — buy back in for the next hand.", 640, 600, 15, "#ffe27a");
+        button("buyin", "green", 370, 622, 270, 68, buyLabel, buyBackIn, { size: 16, disabled: !canBuyBack });
+        button("leave", "red", 660, 622, 240, 68, "BACK TO LOBBY", goBack);
+      }
+      return;
+    }
 
     const o = myOptions();
     noteTurn(!!o);
@@ -1176,7 +1373,16 @@
 
   function ensureSession() {
     if (!state.save) state.save = loadSave();
-    if (!state.net) state.net = new window.BeaconCardNet.Session({ save: () => state.save, persist, note, view: onTable });
+    if (!state.net) {
+      state.net = new window.BeaconCardNet.Session({
+        save: () => state.save,
+        balance: balanceOf,
+        setBalance: setBalanceOf,
+        persist,
+        note,
+        view: onTable,
+      });
+    }
     return state.net;
   }
 
@@ -1191,6 +1397,7 @@
       <div class="app-bar">
         <b>🃏 Beacon Cards</b> <small class="muted">hosted by ${ctx.esc(ctx.profileOf?.(ctx.host)?.name || ctx.host)}</small>
         <span class="grow"></span>
+        <button type="button" class="ghost" id="cards-beacons" title="Characters &amp; Cosmetics">✦ ${getBeacons()}</button>
         <button type="button" class="ghost" id="app-hide-ctrls">Hide controls</button>
         ${ctx.isHost ? `<button type="button" class="ghost" id="cards-leave" title="Someone else at the table takes over">Leave</button><button type="button" class="danger" id="cards-stop">End table</button>`
           : `<button type="button" class="ghost" id="app-hide">Hide</button><button type="button" class="ghost" data-leave-app="1">Leave</button>`}
@@ -1202,6 +1409,7 @@
     state.canvas = canvas;
     state.g = canvas.getContext("2d");
     const on = (id, fn) => { const el = box.querySelector(id); if (el) el.onclick = fn; };
+    on("#cards-beacons", openStore);
     on("#cards-stop", () => ctx.onStop?.());
     on("#cards-leave", () => ctx.onLeave?.());
     on("#app-hide", () => ctx.onHide?.());
@@ -1217,6 +1425,7 @@
         .catch((e) => { state.error = e.message; });
     }
     state.net.attach(ctx);
+    syncHostConfig();
     state.raf = requestAnimationFrame(loop);
   }
 
@@ -1238,6 +1447,7 @@
     state.net.close();
     state.net = null;
     state.screen = "lobby";
+    state.hadTable = false;
     state.poker = state.bj = null;
     state.bjRound = -1;
     state.bet = 0;
