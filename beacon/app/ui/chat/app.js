@@ -3160,6 +3160,18 @@ async function soundDialog(initialCat = "voice") {
   // The dialog opens at once; the device lists fill in when they arrive (never wait on the sound system).
   const opts = (list, kind, cur) => `<option value="">System default</option>` + list.filter((d) => d.kind === kind).map((d) => `<option value="${esc(d.name)}" ${d.name === cur ? "selected" : ""}>${esc(d.label)}</option>`).join("")
     + (cur && !list.some((d) => d.name === cur) ? `<option value="${esc(cur)}" selected>${list.length ? "Chosen device (not connected?)" : "Chosen device"}</option>` : "");
+  const micChOpts = (channels, cur) => {
+    const val = cur || "mix";
+    const saved = /^\d+$/.test(val) ? Number(val) : 0;
+    const count = Math.max(2, channels || 0, saved);
+    let html = `<option value="mix" ${val === "mix" ? "selected" : ""}>All channels (mix)</option>`;
+    for (let i = 1; i <= count; i++) {
+      const label = i === 1 ? "Channel 1 (Left)" : i === 2 ? "Channel 2 (Right)" : `Channel ${i}`;
+      html += `<option value="${i}" ${val === String(i) ? "selected" : ""}>${label}</option>`;
+    }
+    return html;
+  };
+  let loadedDevices = [];
   const fx = fxSettings(s.processing);
   const chimeOpts = CHIME_PACKS.map(([k, l]) => `<option value="${k}" ${(s.chime_sound || "warm") === k ? "selected" : ""}>${esc(l)}</option>`).join("");
   const dlg = $("#dlg");
@@ -3174,6 +3186,7 @@ async function soundDialog(initialCat = "voice") {
 
     <div class="sound-panel ${initialCat === "voice" ? "" : "hidden"}" data-cat="voice">
       <label>Microphone<select name="mic">${opts([], "microphone", s.mic)}</select></label>
+      <label>Microphone channel<select name="mic_channel">${micChOpts(2, s.mic_channel)}</select></label>
       <label>Speakers<select name="speakers">${opts([], "speakers", s.speakers)}</select></label>
       <label>Speaker volume: <b id="vol-val">${Math.round(s.volume ?? 100)}%</b><input type="range" name="volume" min="0" max="200" step="5" value="${s.volume ?? 100}"></label>
       <label>Send my voice<select name="mode">
@@ -3288,6 +3301,7 @@ async function soundDialog(initialCat = "voice") {
     const f = new FormData(form);
     const body = {
       mic: f.get("mic"),
+      mic_channel: f.get("mic_channel") || "mix",
       speakers: f.get("speakers"),
       mode: f.get("mode"),
       threshold: Number(f.get("threshold")),
@@ -3309,8 +3323,15 @@ async function soundDialog(initialCat = "voice") {
     try { await api("/api/voice/settings", body); if (voice.audio) voice.audio.settings = body; } catch (e) { toast(e.message, true); }
     soundMeter();
   };
+  const refreshMicChannels = () => {
+    const mic = form.querySelector("[name=mic]"), ch = form.querySelector("[name=mic_channel]");
+    if (!mic || !ch) return;
+    const dev = loadedDevices.find((d) => d.kind === "microphone" && d.name === mic.value);
+    ch.innerHTML = micChOpts(dev?.channels, ch.value);
+  };
   form.querySelectorAll("#sound-dlg select").forEach((el) => {
     el.onchange = async () => {
+      if (el.name === "mic") refreshMicChannels();
       await save();
       if (el.name === "chime_sound") previewChime(el.value, "join");
     };
@@ -3376,9 +3397,11 @@ async function soundDialog(initialCat = "voice") {
   });
   api("/api/voice/devices").then(({ devices, apps }) => {
     if (!$("#sound-dlg")) return;
+    loadedDevices = devices || [];
     const mic = form.querySelector("[name=mic]"), spk = form.querySelector("[name=speakers]");
     mic.innerHTML = opts(devices, "microphone", mic.value);
     spk.innerHTML = opts(devices, "speakers", spk.value);
+    refreshMicChannels();
     const ss = form.querySelector("[name=share_sound]");
     ss.innerHTML = shareSoundOpts(devices, ss.value, apps || []);
   }).catch((e) => toast(e.message, true));

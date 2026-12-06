@@ -6,7 +6,7 @@
 
 use crate::Shared;
 use lodestone_beacon_client::Client;
-use lodestone_beacon_media::audio::{self, Gate, GstAudio, Levels, Options};
+use lodestone_beacon_media::audio::{self, Gate, GstAudio, Levels, MicChannel, Options};
 use lodestone_beacon_media::call::{self, Call, Controls};
 use lodestone_beacon_media::chimes::{self, SoundPack};
 use lodestone_beacon_media::video::{self, Capture, Picture, Quality, Viewer};
@@ -23,6 +23,10 @@ use std::time::Duration;
 pub struct Settings {
     #[serde(default)]
     pub mic: String,
+    /// Which channel of a multi-channel microphone/interface to use: "mix" (all channels, default)
+    /// or a 1-based channel number ("1", "2", ...).
+    #[serde(default = "default_mic_channel")]
+    pub mic_channel: String,
     #[serde(default)]
     pub speakers: String,
     /// "voice" (voice activity, the default), "ptt" (push to talk) or "open".
@@ -66,6 +70,10 @@ pub struct Settings {
     pub chime_sound: String,
 }
 
+fn default_mic_channel() -> String {
+    "mix".into()
+}
+
 fn default_chime() -> String {
     "warm".into()
 }
@@ -99,13 +107,13 @@ fn threshold() -> f64 {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { mic: String::new(), speakers: String::new(), mode: voice(), threshold: threshold(), camera: String::new(), camera_brightness: brightness(), volume: hundred(), user_volumes: HashMap::new(), share_sound: default_sound(), game_share: ask(), share_quality: full(), stream_volume: hundred(), chime_sound: default_chime(), processing: Default::default() }
+        Self { mic: String::new(), mic_channel: default_mic_channel(), speakers: String::new(), mode: voice(), threshold: threshold(), camera: String::new(), camera_brightness: brightness(), volume: hundred(), user_volumes: HashMap::new(), share_sound: default_sound(), game_share: ask(), share_quality: full(), stream_volume: hundred(), chime_sound: default_chime(), processing: Default::default() }
     }
 }
 
 impl Settings {
     fn options(&self, rehearsal: bool) -> Options {
-        Options { mic: Some(self.mic.clone()).filter(|s| !s.is_empty()), speakers: Some(self.speakers.clone()).filter(|s| !s.is_empty()), silent: false, rehearsal, processing: Some(self.processing.clone()).filter(|p| p.enabled) }
+        Options { mic: Some(self.mic.clone()).filter(|s| !s.is_empty()), speakers: Some(self.speakers.clone()).filter(|s| !s.is_empty()), mic_channel: MicChannel::parse(&self.mic_channel).unwrap_or_default(), silent: false, rehearsal, processing: Some(self.processing.clone()).filter(|p| p.enabled) }
     }
 }
 
@@ -225,6 +233,10 @@ impl Voice {
         if Gate::parse(&s.mode).is_none() {
             return Err("Unknown microphone mode".into());
         }
+        let Some(mic_channel) = MicChannel::parse(&s.mic_channel) else {
+            return Err("Unknown microphone channel".into());
+        };
+        s.mic_channel = mic_channel.name();
         if !["ask", "auto", "off"].contains(&s.game_share.as_str()) {
             return Err("Unknown game sharing choice".into());
         }
@@ -264,6 +276,7 @@ fn apply(levels: &Levels, s: &Settings) {
     levels.set_gate(Gate::parse(&s.mode).unwrap_or(Gate::VoiceActivity));
     levels.set_threshold(s.threshold);
     levels.set_volume(s.volume);
+    levels.set_mic_channel(MicChannel::parse(&s.mic_channel).unwrap_or_default());
     levels.set_sound_pack(SoundPack::parse(&s.chime_sound).unwrap_or_default());
     levels.set_stream_volume(s.stream_volume);
     levels.set_processing(s.processing.clone());
@@ -1058,5 +1071,34 @@ mod processing_tests {
         s.processing.enabled = true;
         s.processing.boost = 9.0;
         assert_eq!(s.options(false).processing, Some(s.processing.clone()));
+    }
+
+    #[test]
+    fn voice_json_without_mic_channel_defaults_to_mix() {
+        let old = r#"{"mic":"presonus","speakers":"","mode":"voice","threshold":-45.0}"#;
+        let s: Settings = serde_json::from_str(old).unwrap();
+        assert_eq!(s.mic_channel, "mix");
+        assert_eq!(s.options(false).mic_channel, MicChannel::Mix);
+    }
+
+    #[test]
+    fn mic_channel_setting_validates_and_propagates() {
+        let dir = std::env::temp_dir().join(format!("beacon-voice-ch-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let file = dir.join("voice.json");
+        let voice = Voice::load(file.clone());
+
+        let mut bad = Settings::default();
+        bad.mic_channel = "0".into();
+        assert!(voice.set_settings(bad).is_err());
+
+        let mut ok = Settings::default();
+        ok.mic_channel = "left".into();
+        voice.set_settings(ok).unwrap();
+        assert_eq!(voice.settings().mic_channel, "1");
+        assert_eq!(voice.levels.mic_channel(), MicChannel::Single(0));
+        assert_eq!(voice.settings().options(false).mic_channel, MicChannel::Single(0));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

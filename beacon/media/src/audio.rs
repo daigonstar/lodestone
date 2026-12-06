@@ -78,6 +78,49 @@ impl Gate {
     }
 }
 
+/// Which input channel(s) of a multi-channel microphone or audio interface to capture.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MicChannel {
+    /// Mix all input channels into mono (the default).
+    #[default]
+    Mix,
+    /// Capture one 0-based channel at full level (0 = Channel 1 / Left, 1 = Channel 2 / Right).
+    Single(u32),
+}
+
+impl MicChannel {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "" | "mix" => Some(Self::Mix),
+            "left" => Some(Self::Single(0)),
+            "right" => Some(Self::Single(1)),
+            other => other
+                .parse::<u32>()
+                .ok()
+                .filter(|&n| (1..=32).contains(&n))
+                .map(|n| Self::Single(n - 1)),
+        }
+    }
+    pub fn name(self) -> String {
+        match self {
+            Self::Mix => "mix".to_string(),
+            Self::Single(i) => (i + 1).to_string(),
+        }
+    }
+    fn to_u8(self) -> u8 {
+        match self {
+            Self::Mix => 0,
+            Self::Single(i) => (i.min(31) + 1) as u8,
+        }
+    }
+    fn from_u8(v: u8) -> Self {
+        match v {
+            1..=32 => Self::Single((v - 1) as u32),
+            _ => Self::Mix,
+        }
+    }
+}
+
 /// Shared with the app: settings it can change live, and what the interface shows.
 pub struct Levels {
     gate: AtomicU8,
@@ -110,6 +153,8 @@ pub struct Levels {
     /// A device change waiting to be applied to the running call or mic test: (mic, speakers), `None`
     /// inside meaning the system default.
     devices: Mutex<Option<(Option<String>, Option<String>)>>,
+    /// Selected microphone input channel (0 = mix all, 1..=32 = single 1-based channel).
+    mic_channel: AtomicU8,
     /// New voice processing settings waiting for the running call or mic test (taken between frames).
     pending_fx: Mutex<Option<FxSettings>>,
 }
@@ -134,6 +179,7 @@ impl Default for Levels {
             probe: Mutex::new(String::new()),
             frames_in: AtomicU64::new(0),
             devices: Mutex::new(None),
+            mic_channel: AtomicU8::new(0),
             pending_fx: Mutex::new(None),
         }
     }
@@ -144,6 +190,14 @@ impl Levels {
     pub fn set_devices(&self, mic: Option<String>, speakers: Option<String>) {
         let f = |d: Option<String>| d.filter(|s| !s.is_empty());
         *self.devices.lock().unwrap() = Some((f(mic), f(speakers)));
+    }
+
+    pub fn set_mic_channel(&self, ch: MicChannel) {
+        self.mic_channel.store(ch.to_u8(), Ordering::Relaxed);
+    }
+
+    pub fn mic_channel(&self) -> MicChannel {
+        MicChannel::from_u8(self.mic_channel.load(Ordering::Relaxed))
     }
 
     /// New voice processing settings for the running call or mic test. The master switch (`enabled`)
@@ -232,6 +286,9 @@ pub struct Device {
     pub kind: &'static str,
     pub label: String,
     pub name: String,
+    /// Fixed input channel count when the sound server reports it (e.g. 2 for a stereo interface).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channels: Option<u32>,
 }
 
 /// Microphones and speakers the system offers (monitors of outputs left out).
@@ -263,6 +320,11 @@ pub fn devices() -> Result<Vec<Device>, String> {
             label: d.display_name().to_string(),
             // PulseAudio/PipeWire names its devices; WASAPI gives an endpoint id.
             name: ["internal-name", "device"].iter().find(|p| d.has_property(p)).and_then(|p| d.property_value(p).get::<String>().ok()).unwrap_or_default(),
+            channels: d
+                .caps()
+                .and_then(|c| c.structure(0).and_then(|s| s.get::<i32>("channels").ok()))
+                .filter(|&c| c > 0)
+                .map(|c| c as u32),
         })
         // Outputs' monitors (Linux) are what a screen share's sound can come from, not microphones.
         .map(|mut d| {
@@ -296,18 +358,109 @@ fn set_device(p: &gst::Pipeline, el: &str, name: Option<&str>) -> Result<(), Str
     }
 }
 
-/// Point the running element `el` at another device (or the default): stop it, change it, start it again.
-fn switch_device(p: &gst::Pipeline, el: &str, name: Option<&str>) -> Result<(), String> {
+/// Set (or clear to system default) the `device` property on a stopped element `el`.
+fn apply_device_prop(p: &gst::Pipeline, el: &str, name: Option<&str>) -> Result<(), String> {
     if name.is_some_and(|n| !valid_device(n)) {
         return Err("That isn't a sound device name".into());
     }
     let e = p.by_name(el).ok_or("sound setup failed")?;
-    let _ = e.set_state(gst::State::Null);
     match name {
         Some(n) => e.set_property_from_str("device", n),
         None => e.set_property("device", None::<String>),
     }
+    Ok(())
+}
+
+/// Point the running element `el` at another device (or the default): stop it, change it, start it again.
+fn switch_device(p: &gst::Pipeline, el: &str, name: Option<&str>) -> Result<(), String> {
+    let e = p.by_name(el).ok_or("sound setup failed")?;
+    let _ = e.set_state(gst::State::Null);
+    apply_device_prop(p, el, name)?;
     e.sync_state_with_parent().map_err(|_| "the device didn't open".to_string())
+}
+
+/// Caps for the microphone capsfilter: when picking a single channel, ask the sound server for a
+/// multi-channel stream so PipeWire/PulseAudio/WASAPI does not average all inputs down to mono first.
+fn channel_caps(ch: MicChannel) -> gst::Caps {
+    match ch {
+        MicChannel::Mix => gst::Caps::new_any(),
+        MicChannel::Single(i) => {
+            let min = (i as i32 + 1).max(2);
+            gst::Caps::builder("audio/x-raw")
+                .field("channels", gst::IntRange::new(min, 32))
+                .build()
+        }
+    }
+}
+
+/// 1 x `in_channels` `audioconvert` mix matrix: either an equal mix of all channels (`Mix`), or a
+/// single input channel at unity gain (`Single`, falling back to channel 0 if out of range).
+fn mix_matrix(ch: MicChannel, in_channels: usize) -> Option<gst::Array> {
+    if in_channels == 0 {
+        return None;
+    }
+    let row = match ch {
+        MicChannel::Mix => {
+            let w = 1.0f32 / in_channels as f32;
+            gst::Array::new((0..in_channels).map(|_| w))
+        }
+        MicChannel::Single(idx) => {
+            let pick = if (idx as usize) < in_channels { idx as usize } else { 0 };
+            gst::Array::new((0..in_channels).map(|i| if i == pick { 1.0f32 } else { 0.0f32 }))
+        }
+    };
+    Some(gst::Array::new([row]))
+}
+
+/// Update `downmix`'s `mix-matrix` whenever input caps are negotiated so channel selection matches
+/// the device's actual channel count (1, 2, 4, ...).
+fn install_channel_probe(downmix: &gst::Element, levels: Arc<Levels>) {
+    let Some(pad) = downmix.static_pad("sink") else { return };
+    let weak = downmix.downgrade();
+    pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_, info| {
+        if let Some(gst::PadProbeData::Event(ev)) = &info.data {
+            if let gst::EventView::Caps(c) = ev.view() {
+                if let Some(el) = weak.upgrade() {
+                    let in_ch = c
+                        .caps()
+                        .structure(0)
+                        .and_then(|s| s.get::<i32>("channels").ok())
+                        .unwrap_or(1)
+                        .max(1) as usize;
+                    if let Some(matrix) = mix_matrix(levels.mic_channel(), in_ch) {
+                        el.set_property("mix-matrix", &matrix);
+                    }
+                }
+            }
+        }
+        gst::PadProbeReturn::Ok
+    });
+}
+
+/// Start `capture` with the chosen channel filter; if strictly-mono hardware rejects multi-channel
+/// caps, retry with its native caps so the microphone still opens.
+fn start_capture(capture: &gst::Pipeline, ch: MicChannel) -> Result<(), String> {
+    let chcaps = capture.by_name("chcaps").ok_or("sound setup failed")?;
+    let downmix = capture.by_name("downmix").ok_or("sound setup failed")?;
+    // Clear any previous mix-matrix before caps negotiation so audioconvert accepts the new
+    // input channel count; the sink pad's Caps probe will install the right matrix once negotiated.
+    let clear_matrix = || {
+        downmix.set_property("mix-matrix", gst::Array::new(std::iter::empty::<gst::Array>()));
+    };
+    clear_matrix();
+    chcaps.set_property("caps", channel_caps(ch));
+    if capture.set_state(gst::State::Playing).is_ok() {
+        return Ok(());
+    }
+    if ch != MicChannel::Mix {
+        let _ = capture.set_state(gst::State::Null);
+        clear_matrix();
+        chcaps.set_property("caps", gst::Caps::new_any());
+        if capture.set_state(gst::State::Playing).is_ok() {
+            return Ok(());
+        }
+    }
+    Err("Couldn't open your microphone".into())
 }
 
 fn pipeline(desc: &str) -> Result<gst::Pipeline, String> {
@@ -323,6 +476,8 @@ fn by_name<T: IsA<gst::Element>>(p: &gst::Pipeline, name: &str) -> Result<T, Str
 pub struct Options {
     pub mic: Option<String>,
     pub speakers: Option<String>,
+    /// Which input channel of a multi-channel microphone/interface to use (`Mix` averages all channels).
+    pub mic_channel: MicChannel,
     /// Play into nothing instead of the speakers (for checks).
     pub silent: bool,
     /// Ultra-low-latency audio-priority mode for band rehearsal (5 ms frames, no DSP gate/AEC, minimal jitter buffer).
@@ -424,6 +579,7 @@ pub struct GstAudio {
     /// MicForge voice processing, when it was on as the microphone started.
     fx: Option<VoiceFx>,
     scratch: Vec<f32>,
+    applied_mic_channel: MicChannel,
 }
 
 impl GstAudio {
@@ -501,16 +657,19 @@ impl GstAudio {
         } else {
             ""
         };
+        levels.set_mic_channel(opts.mic_channel);
         let capture = pipeline(&format!(
-            "{MIC} name=mic{mic_props} ! queue ! audioconvert ! audioresample ! {raw} ! {dsp} ! audioconvert ! {raw} ! appsink name=pcm sync=false max-buffers=100 drop=true"
+            "{MIC} name=mic{mic_props} ! capsfilter name=chcaps ! queue ! audioconvert name=downmix ! audioresample ! {raw} ! {dsp} ! audioconvert ! {raw} ! appsink name=pcm sync=false max-buffers=100 drop=true"
         ))?;
         set_device(&capture, "mic", opts.mic.as_deref())?;
+        let downmix = capture.by_name("downmix").ok_or("sound setup failed: no downmix")?;
+        install_channel_probe(&downmix, levels.clone());
         let pcm = by_name::<AppSink>(&capture, "pcm")?;
-        if capture.set_state(gst::State::Playing).is_err() {
+        if let Err(e) = start_capture(&capture, opts.mic_channel) {
             if let Some((p, _)) = &playback {
                 let _ = p.set_state(gst::State::Null);
             }
-            return Err("Couldn't open your microphone".into());
+            return Err(e);
         }
 
         let encoder = if full {
@@ -533,16 +692,34 @@ impl GstAudio {
         // A person's volume applies to their voice and their share's sound (inputs i and SLOTS + i).
         let slot_vols: Vec<gst::Element> = playback.as_ref().map(|(p, _)| (0..SLOTS).filter_map(|i| p.by_name(&format!("v{i}"))).chain((0..SLOTS).filter_map(|i| p.by_name(&format!("hv{i}")))).collect()).unwrap_or_default();
         let tone_src = playback.as_ref().and_then(|(p, _)| p.by_name("tone")).and_then(|e| e.downcast::<AppSrc>().ok());
-        Ok(Self { capture, pcm, encoder, playback, outvol, applied_volume: -1, slot_vols, applied_slots: [100; SLOTS], applied_stream: 100, tone_src, levels, rehearsal, frame_samples, frame_ms, pending: Vec::new(), preroll: VecDeque::new(), open_for: 0, encoded: 0, next_pts: [None; 2 * SLOTS], fx, scratch: Vec::with_capacity(frame_samples) })
+        Ok(Self { capture, pcm, encoder, playback, outvol, applied_volume: -1, slot_vols, applied_slots: [100; SLOTS], applied_stream: 100, tone_src, levels, rehearsal, frame_samples, frame_ms, pending: Vec::new(), preroll: VecDeque::new(), open_for: 0, encoded: 0, next_pts: [None; 2 * SLOTS], fx, scratch: Vec::with_capacity(frame_samples), applied_mic_channel: opts.mic_channel })
     }
 
-    /// Move the microphone and speakers to newly chosen devices without ending the call.
+    /// Move the microphone and speakers to newly chosen devices or input channel without ending the call.
     fn apply_device_change(&mut self) {
-        let Some((mic, speakers)) = self.levels.devices.lock().unwrap().take() else { return };
-        if let Err(e) = switch_device(&self.capture, "mic", mic.as_deref()) {
-            self.levels.error.lock().unwrap().get_or_insert(format!("Couldn't switch microphone: {e}"));
+        let dev = self.levels.devices.lock().unwrap().take();
+        let ch = self.levels.mic_channel();
+        let ch_changed = ch != self.applied_mic_channel;
+        if dev.is_none() && !ch_changed {
+            return;
         }
-        if let Some((p, _)) = &self.playback {
+        let (mic, speakers) = match dev {
+            Some((m, s)) => (Some(m), Some(s)),
+            None => (None, None),
+        };
+        if mic.is_some() || ch_changed {
+            let _ = self.capture.set_state(gst::State::Null);
+            if let Some(m) = mic {
+                if let Err(e) = apply_device_prop(&self.capture, "mic", m.as_deref()) {
+                    self.levels.error.lock().unwrap().get_or_insert(format!("Couldn't switch microphone: {e}"));
+                }
+            }
+            if let Err(e) = start_capture(&self.capture, ch) {
+                self.levels.error.lock().unwrap().get_or_insert(format!("Couldn't switch microphone: {e}"));
+            }
+            self.applied_mic_channel = ch;
+        }
+        if let (Some(speakers), Some((p, _))) = (speakers, &self.playback) {
             if p.by_name("speakers").is_some_and(|e| e.has_property("device")) {
                 if let Err(e) = switch_device(p, "speakers", speakers.as_deref()) {
                     self.levels.error.lock().unwrap().get_or_insert(format!("Couldn't switch speakers: {e}"));
@@ -994,5 +1171,174 @@ mod tests {
         }
         // Boost (+15 dB) would make it ~5.6x louder; gated, it comes out quieter than it went in.
         assert!(last[1] < last[0], "quiet noise not gated: in {} out {}", last[0], last[1]);
+    }
+
+    #[test]
+    fn mic_channel_parse_and_round_trip() {
+        assert_eq!(MicChannel::parse(""), Some(MicChannel::Mix));
+        assert_eq!(MicChannel::parse("mix"), Some(MicChannel::Mix));
+        assert_eq!(MicChannel::parse("left"), Some(MicChannel::Single(0)));
+        assert_eq!(MicChannel::parse("right"), Some(MicChannel::Single(1)));
+        assert_eq!(MicChannel::parse("1"), Some(MicChannel::Single(0)));
+        assert_eq!(MicChannel::parse("2"), Some(MicChannel::Single(1)));
+        assert_eq!(MicChannel::parse("32"), Some(MicChannel::Single(31)));
+        assert_eq!(MicChannel::parse("0"), None);
+        assert_eq!(MicChannel::parse("33"), None);
+        assert_eq!(MicChannel::parse("-1"), None);
+        assert_eq!(MicChannel::parse("bogus"), None);
+
+        assert_eq!(MicChannel::Mix.name(), "mix");
+        assert_eq!(MicChannel::Single(0).name(), "1");
+        assert_eq!(MicChannel::Single(1).name(), "2");
+        assert_eq!(MicChannel::from_u8(MicChannel::Mix.to_u8()), MicChannel::Mix);
+        assert_eq!(MicChannel::from_u8(MicChannel::Single(0).to_u8()), MicChannel::Single(0));
+        assert_eq!(MicChannel::from_u8(MicChannel::Single(3).to_u8()), MicChannel::Single(3));
+    }
+
+    fn run_channel_extract(in_channels: usize, sample_frame: &[i16], pick: MicChannel) -> Vec<i16> {
+        gst::init().unwrap();
+        let raw = format!("audio/x-raw,format=S16LE,rate={RATE},channels=1,layout=interleaved");
+        let p = pipeline(&format!(
+            "appsrc name=src format=time ! capsfilter name=chcaps ! audioconvert name=downmix ! audioresample ! {raw} ! appsink name=out sync=false"
+        ))
+        .unwrap();
+        let src = by_name::<AppSrc>(&p, "src").unwrap();
+        let out = by_name::<AppSink>(&p, "out").unwrap();
+        let downmix = p.by_name("downmix").unwrap();
+        let chcaps = p.by_name("chcaps").unwrap();
+        let mut in_caps_b = gst::Caps::builder("audio/x-raw")
+            .field("format", "S16LE")
+            .field("rate", RATE as i32)
+            .field("channels", in_channels as i32)
+            .field("layout", "interleaved");
+        if in_channels == 2 {
+            in_caps_b = in_caps_b.field("channel-mask", gst::Bitmask::new(0x3));
+        } else if in_channels > 2 {
+            in_caps_b = in_caps_b.field("channel-mask", gst::Bitmask::new(0x0));
+        }
+        let in_caps = in_caps_b.build();
+        src.set_caps(Some(&in_caps));
+        let levels = Arc::new(Levels::default());
+        levels.set_mic_channel(pick);
+        install_channel_probe(&downmix, levels);
+        if in_channels >= 2 {
+            chcaps.set_property("caps", channel_caps(pick));
+        }
+        p.set_state(gst::State::Playing).unwrap();
+
+        let frames = 256;
+        let mut bytes = Vec::with_capacity(frames * in_channels * 2);
+        for _ in 0..frames {
+            for &s in sample_frame {
+                bytes.extend_from_slice(&s.to_le_bytes());
+            }
+        }
+        let mut buf = gst::Buffer::from_mut_slice(bytes);
+        buf.get_mut().unwrap().set_pts(gst::ClockTime::ZERO);
+        src.push_buffer(buf).unwrap();
+        src.end_of_stream().unwrap();
+
+        let mut samples = Vec::new();
+        while let Some(sample) = out.pull_sample().ok() {
+            if let Some(map) = sample.buffer().and_then(|b| b.map_readable().ok()) {
+                samples.extend(map.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])));
+            }
+        }
+        let _ = p.set_state(gst::State::Null);
+        samples
+    }
+
+    #[test]
+    fn single_channel_extraction_preserves_full_level_on_stereo_input() {
+        let mixed = run_channel_extract(2, &[16_000, 0], MicChannel::Mix);
+        assert!(!mixed.is_empty());
+        let mix_avg: i64 = mixed.iter().map(|&s| s as i64).sum::<i64>() / mixed.len() as i64;
+        assert!((mix_avg - 8_000).abs() < 200, "mix should average stereo to ~8000 (-6 dB), got {mix_avg}");
+
+        let left = run_channel_extract(2, &[16_000, 0], MicChannel::Single(0));
+        let left_avg: i64 = left.iter().map(|&s| s as i64).sum::<i64>() / left.len() as i64;
+        assert!((left_avg - 16_000).abs() < 200, "channel 1 should keep full ~16000 (0 dB), got {left_avg}");
+
+        let right_silent = run_channel_extract(2, &[16_000, 0], MicChannel::Single(1));
+        let rs_avg: i64 = right_silent.iter().map(|&s| s as i64).sum::<i64>() / right_silent.len() as i64;
+        assert!(rs_avg.abs() < 50, "channel 2 should be silent when mic is on channel 1, got {rs_avg}");
+
+        let right_hot = run_channel_extract(2, &[0, 16_000], MicChannel::Single(1));
+        let rh_avg: i64 = right_hot.iter().map(|&s| s as i64).sum::<i64>() / right_hot.len() as i64;
+        assert!((rh_avg - 16_000).abs() < 200, "channel 2 should keep full ~16000 when mic is on channel 2, got {rh_avg}");
+    }
+
+    #[test]
+    fn single_channel_extraction_works_on_4ch_and_falls_back_on_mono() {
+        let ch3 = run_channel_extract(4, &[0, 0, 16_000, 0], MicChannel::Single(2));
+        let ch3_avg: i64 = ch3.iter().map(|&s| s as i64).sum::<i64>() / ch3.len() as i64;
+        assert!((ch3_avg - 16_000).abs() < 200, "channel 3 of 4-ch interface should be ~16000, got {ch3_avg}");
+
+        let mono_fallback = run_channel_extract(1, &[16_000], MicChannel::Single(1));
+        let mono_avg: i64 = mono_fallback.iter().map(|&s| s as i64).sum::<i64>() / mono_fallback.len() as i64;
+        assert!((mono_avg - 16_000).abs() < 200, "out-of-range channel on mono mic should fall back to ch 0, got {mono_avg}");
+    }
+
+    #[test]
+    fn live_channel_switch_renegotiates_from_mono_to_stereo() {
+        gst::init().unwrap();
+        let raw = format!("audio/x-raw,format=S16LE,rate={RATE},channels=1,layout=interleaved");
+        let p = pipeline(&format!(
+            "appsrc name=src format=time ! capsfilter name=chcaps ! audioconvert name=downmix ! audioresample ! {raw} ! appsink name=out sync=false"
+        ))
+        .unwrap();
+        let src = by_name::<AppSrc>(&p, "src").unwrap();
+        let out = by_name::<AppSink>(&p, "out").unwrap();
+        let downmix = p.by_name("downmix").unwrap();
+        let levels = Arc::new(Levels::default());
+        install_channel_probe(&downmix, levels.clone());
+
+        // Start in Mix mode with 1-channel input (sets a 1x1 mix-matrix).
+        let mono_caps = gst::Caps::builder("audio/x-raw")
+            .field("format", "S16LE")
+            .field("rate", RATE as i32)
+            .field("channels", 1i32)
+            .field("layout", "interleaved")
+            .build();
+        src.set_caps(Some(&mono_caps));
+        levels.set_mic_channel(MicChannel::Mix);
+        start_capture(&p, MicChannel::Mix).unwrap();
+        let mut buf = gst::Buffer::from_mut_slice(16_000i16.to_le_bytes().repeat(128));
+        buf.get_mut().unwrap().set_pts(gst::ClockTime::ZERO);
+        src.push_buffer(buf).unwrap();
+        let _ = out.pull_sample().unwrap();
+
+        // Now switch live to Single(0) with 2-channel stereo input (must clear stale 1x1 matrix).
+        let _ = p.set_state(gst::State::Null);
+        let stereo_caps = gst::Caps::builder("audio/x-raw")
+            .field("format", "S16LE")
+            .field("rate", RATE as i32)
+            .field("channels", 2i32)
+            .field("layout", "interleaved")
+            .field("channel-mask", gst::Bitmask::new(0x3))
+            .build();
+        src.set_caps(Some(&stereo_caps));
+        levels.set_mic_channel(MicChannel::Single(0));
+        start_capture(&p, MicChannel::Single(0)).unwrap();
+        let mut stereo_bytes = Vec::with_capacity(128 * 4);
+        for _ in 0..128 {
+            stereo_bytes.extend_from_slice(&16_000i16.to_le_bytes());
+            stereo_bytes.extend_from_slice(&0i16.to_le_bytes());
+        }
+        let mut buf2 = gst::Buffer::from_mut_slice(stereo_bytes);
+        buf2.get_mut().unwrap().set_pts(gst::ClockTime::ZERO);
+        src.push_buffer(buf2).unwrap();
+        src.end_of_stream().unwrap();
+
+        let mut samples = Vec::new();
+        while let Ok(sample) = out.pull_sample() {
+            if let Some(map) = sample.buffer().and_then(|b| b.map_readable().ok()) {
+                samples.extend(map.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])));
+            }
+        }
+        let _ = p.set_state(gst::State::Null);
+        assert!(!samples.is_empty(), "expected stereo samples after live switch");
+        let avg: i64 = samples.iter().map(|&s| s as i64).sum::<i64>() / samples.len() as i64;
+        assert!((avg - 16_000).abs() < 200, "live switch to ch 1 should keep ~16000, got {avg}");
     }
 }
