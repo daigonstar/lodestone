@@ -106,9 +106,9 @@ impl Settings {
     }
 }
 
-struct Session {
-    server: String,
-    channel: String,
+pub(crate) struct Session {
+    pub(crate) server: String,
+    pub(crate) channel: String,
     client: Arc<Client>,
     call: Call,
     /// Who's in the call (from the server), refreshed every few seconds.
@@ -137,7 +137,7 @@ struct MicTest {
 
 pub struct Voice {
     pub levels: Arc<Levels>,
-    session: tokio::sync::Mutex<Option<Session>>,
+    pub(crate) session: tokio::sync::Mutex<Option<Session>>,
     test: Mutex<Option<MicTest>>,
     settings: Mutex<Settings>,
     file: std::path::PathBuf,

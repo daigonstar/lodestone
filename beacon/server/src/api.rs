@@ -62,6 +62,7 @@ pub fn router(app: Shared) -> Router {
         .route("/v1/invites/{code}/accept", post(accept_invite))
         .route("/v1/keypackages", post(upload_keypackages).get(count_keypackages))
         .route("/v1/keypackages/claim", post(claim_keypackages))
+        .route("/v1/typing", post(typing))
         .route("/v1/channels/{channel}/messages", post(send_message).get(list_messages))
         .route("/v1/channels/{channel}/groupinfo", get(get_group_info).put(put_group_info))
         .route(
@@ -478,6 +479,25 @@ async fn claim_keypackages(State(app): State<Shared>, me: Auth, Json(r): Json<Cl
 }
 
 // ---------- encrypted messages ----------
+
+#[derive(Deserialize)]
+struct TypingReq {
+    channel: String,
+}
+
+async fn typing(State(app): State<Shared>, me: Auth, Json(r): Json<TypingReq>) -> ApiResult<StatusCode> {
+    let community = channel_community(&app, &r.channel, &me)?;
+    if !app.limits.allow(&format!("typing:{}", me.device), 30, Duration::from_secs(60)) {
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    app.live.to_channel(
+        &app,
+        &community,
+        &r.channel,
+        json!({ "type": "typing", "channel": r.channel, "username": me.username }),
+    );
+    Ok(StatusCode::NO_CONTENT)
+}
 
 #[derive(Deserialize)]
 struct SendReq {

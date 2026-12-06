@@ -407,8 +407,12 @@ function renderNav() {
     .join("");
   // Plug-ins: the installed ones, then the management page.
   const PLUGIN_VIEW = { beacon: "beacon" };
-  $("#nav-plugins").innerHTML = (state.plugins || []).filter((p) => p.installed && PLUGIN_VIEW[p.id]).map((p) =>
-    `<button data-view="${PLUGIN_VIEW[p.id]}" class="${state.view === PLUGIN_VIEW[p.id] ? "active" : ""}"><span class="dot" style="background:${p.running ? "#3ddc97" : "#5b5f6a"}"></span>${esc(p.name.replace(/^Lodestone /, ""))}</button>`).join("")
+  $("#nav-plugins").innerHTML = (state.plugins || []).filter((p) => p.installed && PLUGIN_VIEW[p.id]).map((p) => {
+    const badge = p.id === "beacon" && state.beaconSummary?.total_mentions > 0
+      ? `<span class="update-badge" title="Unread Beacon mentions or direct messages">${state.beaconSummary.total_mentions}</span>`
+      : "";
+    return `<button data-view="${PLUGIN_VIEW[p.id]}" class="${state.view === PLUGIN_VIEW[p.id] ? "active" : ""}"><span class="dot" style="background:${p.running ? "#3ddc97" : "#5b5f6a"}"></span>${esc(p.name.replace(/^Lodestone /, ""))}${badge}</button>`;
+  }).join("")
     + `<button data-view="plugins" class="${state.view === "plugins" ? "active" : ""}"><span class="dot" style="background:transparent;border:1px solid #5b5f6a"></span>Manage plug-ins${pluginUpdateCount() ? `<span class="update-badge" title="A newer plug-in release is available">${pluginUpdateCount()} update${pluginUpdateCount() > 1 ? "s" : ""}</span>` : ""}</button>`;
 }
 
@@ -1719,7 +1723,25 @@ function showBeacon(st) {
 if (T) {
   T.event.listen("beacon-ready", () => refreshPlugins());
   T.event.listen("beacon-stopped", () => {
+    state.beaconSummary = null; renderHomeBeacon();
     refreshPlugins(); const f = $("#beacon-frame"); f.removeAttribute("src"); f.classList.add("hidden"); if (state.view === "beacon") openBeacon(); });
+  T.event.listen("beacon-summary", (e) => {
+    state.beaconSummary = e.payload || null;
+    renderNav();
+    renderHomeBeacon();
+  });
+  T.event.listen("beacon-notify", (e) => {
+    const d = e.payload || {};
+    if (state.view === "beacon" && document.visibilityState === "visible" && document.hasFocus()) return;
+    const from = d.from || "Someone";
+    const where = d.dm ? "sent you a direct message" : (d.channel_name ? `in #${d.channel_name}` : "sent a message");
+    toast(`Beacon: ${from} ${where}`);
+    try {
+      if ("Notification" in window && Notification.permission === "granted") {
+        new Notification(d.dm ? from : `${from} ${where}`, { body: d.dm ? "Sent you a direct message" : "New message in Beacon" });
+      }
+    } catch {}
+  });
   // Beacon asked to invite a friend: copy the invite (Lodestone opened their Steam chat) and say so.
   T.event.listen("beacon-open-chat", async (e) => {
     const { store, id, text } = e.payload || {};
@@ -2617,6 +2639,10 @@ $("#dlg-shot").addEventListener("click", (e) => { if (e.target.id === "dlg-shot"
 let homeNews = null, homeNewsAt = 0, newsFilter = "all", artChecked = false;
 function homeGames() { return state.games.filter((g) => !g.hidden); }
 async function renderHome() {
+  if (!state.beaconSummary && T) {
+    invoke("beacon_summary").then((s) => { if (s) { state.beaconSummary = s; renderNav(); renderHomeBeacon(); } }).catch(() => {});
+  }
+  renderHomeBeacon();
   const vis = homeGames();
   const inst = vis.filter((g) => g.installed);
   const played = vis.reduce((a, g) => a + (g.playtime || 0), 0);
@@ -2909,6 +2935,25 @@ $("#home-friends-all").onclick = () => toggleFriends(true);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && friends.open && !document.querySelector("dialog[open]")) toggleFriends(false); });
 // Opening a friend's game from the panel: close it so the details are visible.
 $("#friends").addEventListener("click", (e) => { if (e.target.closest("[data-open-game]")) toggleFriends(false); });
+
+function renderHomeBeacon() {
+  const panel = $("#home-beacon-panel"), el = $("#home-beacon");
+  if (!panel || !el) return;
+  const list = state.beaconSummary?.servers || [];
+  if (!list.length) { panel.classList.add("hidden"); el.innerHTML = ""; return; }
+  panel.classList.remove("hidden");
+  const openBtn = $("#home-beacon-open");
+  if (openBtn) openBtn.onclick = () => { state.view = "beacon"; render(); };
+  el.innerHTML = list.map((s) => `
+    <div class="beacon-sum-row">
+      <span class="dot" style="background:${s.connected ? "#3ddc97" : "#5b5f6a"}"></span>
+      <div class="grow">
+        <div class="title">${esc(s.name || s.url)}</div>
+        <div class="sub">${s.connected ? "Connected" : "Reconnecting…"}${s.communities ? ` · ${s.communities} ${s.communities === 1 ? "community" : "communities"}` : ""}${s.in_voice ? ` · In voice: ${esc(s.in_voice)}` : ""}</div>
+      </div>
+      ${s.mentions ? `<span class="update-badge">${s.mentions}</span>` : ""}
+    </div>`).join("");
+}
 
 function renderHomeFriends() {
   const el = $("#home-friends");

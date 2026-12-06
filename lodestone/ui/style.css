@@ -708,3 +708,8 @@ body:not(.win) .win-only { display: none !important; }
 .plugins-page .row-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 
 .check-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.beacon-sum-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.beacon-sum-row:last-child { border-bottom: 0; }
+.beacon-sum-row .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.beacon-sum-row .title { font-size: 13px; font-weight: 600; }
+.beacon-sum-row .sub { font-size: 12px; color: var(--muted); }

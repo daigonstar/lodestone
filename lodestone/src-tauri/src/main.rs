@@ -1592,6 +1592,12 @@ fn beacon_theme(vars: serde_json::Value) {
     plugins::send_theme(vars)
 }
 
+/// Latest live Beacon server summary pushed over the plug-in bridge.
+#[tauri::command]
+fn beacon_summary() -> Option<serde_json::Value> {
+    plugins::beacon_summary()
+}
+
 /// Open the folder a ROM is in, in the file manager.
 #[tauri::command]
 fn rom_reveal(id: String) -> Result<(), String> {
@@ -1797,6 +1803,7 @@ fn main() {
             beacon_start,
             beacon_approve,
             beacon_theme,
+            beacon_summary,
             plugins_list,
             plugin_stop,
             plugin_set_enabled,

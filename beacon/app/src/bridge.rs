@@ -17,7 +17,7 @@ pub struct Bridge {
     connected: AtomicBool,
     next: AtomicU64,
     pending: Mutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>,
-    out: tokio::sync::Mutex<Option<tokio::io::Stdout>>,
+    out: std::sync::Arc<tokio::sync::Mutex<Option<tokio::io::Stdout>>>,
     gone: Notify,
     pub theme: Mutex<Option<Value>>,
 }
@@ -25,6 +25,23 @@ pub struct Bridge {
 impl Bridge {
     pub fn connected(&self) -> bool {
         self.connected.load(Ordering::Relaxed)
+    }
+
+    /// Push a one-way event to Lodestone (no-op when not running under the bridge).
+    pub fn send_event(&self, name: &str, data: Value) {
+        if !self.connected() {
+            return;
+        }
+        let msg = json!({ "type": "event", "name": name, "data": data });
+        let out = self.out.clone();
+        tokio::spawn(async move {
+            let mut g = out.lock().await;
+            if let Some(o) = g.as_mut() {
+                let line = format!("{msg}\n");
+                let _ = o.write_all(line.as_bytes()).await;
+                let _ = o.flush().await;
+            }
+        });
     }
 
     async fn write(&self, v: &Value) -> bool {
