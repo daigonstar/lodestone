@@ -3116,7 +3116,7 @@ async function decodeFileToWav48k(file) {
 // ---------- MicForge voice processing (Sound & call settings tab) ----------
 
 const FX_DEFAULTS = {
-  enabled: false, boost: 15,
+  enabled: false, boost: 15, auto_level: true,
   noise: { on: true, amount: 100 },
   gate: { on: true, threshold: -45, close_check: false, closeness: 6 },
   comp: { on: true, threshold: -24, ratio: 3 },
@@ -3128,7 +3128,7 @@ const FX_DEFAULTS = {
 function fxSettings(p) {
   p = p || {};
   const part = (k) => ({ ...FX_DEFAULTS[k], ...(p[k] || {}) });
-  return { enabled: !!p.enabled, boost: p.boost ?? FX_DEFAULTS.boost, noise: part("noise"), gate: part("gate"), comp: part("comp"), low_cut: part("low_cut"), deess: part("deess") };
+  return { enabled: !!p.enabled, boost: p.boost ?? FX_DEFAULTS.boost, auto_level: p.auto_level ?? FX_DEFAULTS.auto_level, noise: part("noise"), gate: part("gate"), comp: part("comp"), low_cut: part("low_cut"), deess: part("deess") };
 }
 
 function fxLabel(v, unit) {
@@ -3144,7 +3144,7 @@ function fxFromForm(f) {
   const on = (n) => f.get(n) === "on";
   const num = (n) => Number(f.get(n));
   return {
-    enabled: on("fx_enabled"), boost: num("fx_boost"),
+    enabled: on("fx_enabled"), boost: num("fx_boost"), auto_level: on("fx_autolevel"),
     noise: { on: on("fx_noise_on"), amount: num("fx_noise_amount") },
     gate: { on: on("fx_gate_on"), threshold: num("fx_gate_threshold"), close_check: on("fx_gate_close"), closeness: num("fx_gate_closeness") },
     comp: { on: on("fx_comp_on"), threshold: num("fx_comp_threshold"), ratio: num("fx_comp_ratio") },
@@ -3227,6 +3227,8 @@ async function soundDialog(initialCat = "voice") {
       <p class="muted small">MicForge's noise removal, voice gate and compressor clean up your microphone before it's sent. This turns off Beacon's own noise cleaning (echo cancellation stays on). Switching it on or off applies from your next call or microphone test; the settings below change your sound straight away. Not used in rehearsal rooms. Nothing is recorded or sent anywhere else.</p>
       ${fxSlider("fx_boost", "Mic boost", fx.boost, -12, 36, 0.5, "dB")}
       <p class="muted small">Raises your microphone before everything else. If the voice gate keeps cutting you off, raise this; if you sound distorted, lower it.</p>
+      <label class="check"><input type="checkbox" name="fx_autolevel" ${fx.auto_level ? "checked" : ""}> <b>Auto-level</b></label>
+      <p class="muted small">Steers quiet or loud speech towards a clear, steady call volume (pauses during silence so room noise isn't raised).</p>
       <div class="fx-group">
         <label class="check"><input type="checkbox" name="fx_noise_on" ${fx.noise.on ? "checked" : ""}> <b>Noise removal</b></label>
         ${fxSlider("fx_noise_amount", "Amount", fx.noise.amount, 0, 100, 1, "%")}
@@ -5247,12 +5249,17 @@ function scaledRect(r) {
   const w = Math.max(1, Math.round(r.w * f)), h = Math.max(1, Math.round(r.h * f));
   return { x: Math.min(Math.round(r.x * f), n - w), y: Math.min(Math.round(r.y * f), n - h), w, h };
 }
+let lastDynSignature = "";
 function resetGridLayout(call) {
   const all = readGridStore();
-  delete all[gridScope(call)];
+  const scope = gridScope(call);
+  const hadCustom = !!(all[scope] && Object.keys(all[scope]).length);
+  delete all[scope];
   uiStore.set(GRID_KEY, JSON.stringify(all));
-  setActiveLayoutId(call, "");
+  // If a dynamic layout (e.g. Discord-style) is active and cards were manually dragged, snap back to it first.
+  if (!hadCustom) setActiveLayoutId(call, "");
   gridAuto.clear();
+  lastDynSignature = "";
 }
 const gridFree = (r, taken) => taken.every((t) => r.x >= t.x + t.w || t.x >= r.x + r.w || r.y >= t.y + t.h || t.y >= r.y + r.h);
 function gridSpot(sizes, taken, prefer) {
@@ -5272,7 +5279,6 @@ function gridSpot(sizes, taken, prefer) {
 }
 function layoutGrid(stage, call, cams, screens) {
   const board = stage.querySelector(".stage-people");
-  const custom = readGridStore()[gridScope(call)] || {};
   const items = [];
   const shown = new Set();
   const f = gridN() / 10; // default card sizes keep the same share of the stage at every grid size
@@ -5287,7 +5293,23 @@ function layoutGrid(stage, call, cams, screens) {
   const liveKeys = new Set(live.map((i) => i.key));
   for (const k of [...gridAuto.keys()]) if (!liveKeys.has(k)) gridAuto.delete(k);
   const active = getActiveLayout(call);
-  const dyn = active && Array.isArray(active.areas) && window.BeaconLayouts
+  const isDyn = !!(active && Array.isArray(active.areas) && window.BeaconLayouts);
+  const dynSig = isDyn ? `${gridScope(call)}|${getActiveLayoutId(call)}|${live.map((i) => i.key).sort().join(",")}` : "";
+  if (isDyn && dynSig !== lastDynSignature) {
+    // Someone joined/left or a stream changed while a dynamic layout is active: clear stale manual
+    // overrides so the dynamic layout cleanly re-centres everyone instead of falling back to top-left.
+    const all = readGridStore();
+    if (all[gridScope(call)]) {
+      delete all[gridScope(call)];
+      uiStore.set(GRID_KEY, JSON.stringify(all));
+    }
+    gridAuto.clear();
+    lastDynSignature = dynSig;
+  } else if (!isDyn) {
+    lastDynSignature = "";
+  }
+  const activeCustom = readGridStore()[gridScope(call)] || {};
+  const dyn = isDyn
     ? window.BeaconLayouts.resolveDynamicLayout(active, {
         people: live.filter((i) => i.key.startsWith("p:")).map((i) => i.key),
         streams: live.filter((i) => i.key.startsWith("s:")).map((i) => i.key),
@@ -5297,8 +5319,8 @@ function layoutGrid(stage, call, cams, screens) {
     : null;
   // Saved manual cards first, then active dynamic layout areas, then Beacon's previous auto placements.
   for (const i of live) {
-    if (!custom[i.key]) continue;
-    const r = scaledRect(custom[i.key]);
+    if (!activeCustom[i.key]) continue;
+    const r = scaledRect(activeCustom[i.key]);
     if (gridOk(r) && gridFree(r, [...rects.values()])) rects.set(i.key, r);
   }
   if (dyn) {
@@ -5924,12 +5946,19 @@ function renderStagePeople(stage, call, cams, screens, appActive, who) {
       t.className = "tile";
       t.dataset.tile = p.slot;
       t.innerHTML = SPEAK_RING + '<div class="tile-media"></div><div class="tile-foot"><b></b><span class="tile-state"></span></div><span class="gz-rz" title="Drag to resize"></span>';
-      t.dataset.gkey = "p:" + p.username;
-      if (!p.me) {
-        // Their volume, just for you: made once per tile so refreshes never fight your dragging.
+      people.appendChild(t);
+    }
+    t.dataset.gkey = "p:" + p.username;
+    const existingPvol = t.querySelector(".pvol");
+    if (p.me) {
+      if (existingPvol) existingPvol.remove();
+    } else {
+      const inp = existingPvol?.querySelector("[data-pvol]");
+      if (!existingPvol || inp?.dataset.pvol !== p.username) {
+        if (existingPvol) existingPvol.remove();
+        // Their volume, just for you: kept stable per participant so refreshes never fight your dragging.
         t.insertAdjacentHTML("beforeend", `<label class="pvol" title="${who(p)}'s volume, just for you"><span>${ic("volume")}</span><input type="range" min="0" max="200" step="5" value="${p.volume ?? 100}" data-pvol="${esc(p.username)}"><output>${Math.round(p.volume ?? 100)}%</output></label>`);
       }
-      people.appendChild(t);
     }
     const camOn = cams.includes(p.slot);
     t.classList.toggle("speaking", !!p.speaking);
@@ -6033,7 +6062,9 @@ function renderStage() {
   const call = voice.call;
   if (!call) {
     voice.lastSpeaker = "";
-    voice.layout = "grid"; gridAuto.clear();
+    voice.layout = "grid"; gridAuto.clear(); lastDynSignature = "";
+    const peopleBox = stage.querySelector(".stage-people");
+    if (peopleBox) peopleBox.innerHTML = "";
     gameSessions.clear(); sessionMembers.clear(); migratedHosts.clear();
     if (callApp.kind) resetCallApp();
   } else {
@@ -6176,14 +6207,42 @@ function renderStage() {
 
   const ch = communities().find((x) => x.server === call.server)?.channels.find((c) => c.id === call.channel);
   const person = (slot) => call.participants.find((x) => x.slot === slot);
-  const lat = call.rtt_ms >= 0 ? `<span class="lock" id="call-rtt" title="End-to-end encrypted round-trip latency / jitter">⚡ ${call.rtt_ms} ms${call.jitter_ms >= 0 ? ` (±${call.jitter_ms} ms)` : ""}</span>` : "";
-  setHTML(stage.querySelector(".stage-head"), `<b>${call.rehearsal ? ic("drum") : ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock" title="End-to-end encrypted">${ic("lock")} <span class="lock-txt">end-to-end encrypted</span></span>${call.rehearsal ? `<span class="lock" title="5 ms Opus frames, no voice gate/DSP, minimal jitter buffer">${ic("drum")} ultra-low-latency · audio priority</span>` : ""}${lat}<span class="grow"></span>
-    ${callApp.kind && callApp.joined && callApp.hidden ? '<button type="button" class="ghost" id="show-call-app">Show ' + esc(callAppTitle()) + '</button>' : ""}
-    <button type="button" class="ghost toggle${voice.hideNoVideo ? " on" : ""}" id="hide-novideo" role="switch" aria-checked="${voice.hideNoVideo}" title="Hide people whose camera is off">${voice.hideNoVideo ? "Showing video only" : "Hide people without video"}</button>
-    ${gridMode ? `<label class="hide-nv" title="How many cells the stage grid has across and down">Grid <select id="grid-size">${[10, 15, 20, 25, 30, 35, 40, 45, 50].map((n) => `<option value="${n}"${n === gridN() ? " selected" : ""}>${n}x${n}</option>`).join("")}</select></label><button type="button" class="ghost toggle${layoutPopOpen() ? " on" : ""}" id="grid-layout-btn" aria-haspopup="dialog" aria-expanded="${layoutPopOpen()}" title="Choose a layout or save this arrangement">Layouts <span class="caret" aria-hidden="true">▾</span></button><button type="button" class="ghost" id="grid-reset" title="Put every card back where Beacon placed it">Reset layout</button>` : ""}
-    <button type="button" class="ghost" data-stage="close" title="Back to the chat (you stay in the call)">Back to chat</button>`);
-  const showBtn = $("#show-call-app");
-  if (showBtn) showBtn.onclick = () => { callApp.hidden = false; renderStage(); };
+  const head = stage.querySelector(".stage-head");
+  if (head.dataset.init !== "1") {
+    head.dataset.init = "1";
+    head.innerHTML = `<span class="stage-head-info"></span><span class="lock hidden" id="call-rtt" title="End-to-end encrypted round-trip latency / jitter"></span><span class="grow"></span>
+      <button type="button" class="ghost hidden" id="show-call-app"></button>
+      <button type="button" class="ghost toggle" id="hide-novideo" role="switch" aria-checked="false" title="Hide people whose camera is off"></button>
+      <span class="stage-grid-ctrls" id="stage-grid-ctrls"><label class="hide-nv" title="How many cells the stage grid has across and down">Grid <select id="grid-size">${[10, 15, 20, 25, 30, 35, 40, 45, 50].map((n) => `<option value="${n}">${n}x${n}</option>`).join("")}</select></label><button type="button" class="ghost toggle" id="grid-layout-btn" aria-haspopup="dialog" aria-expanded="false" title="Choose a layout or save this arrangement">Layouts <span class="caret" aria-hidden="true">▾</span></button><button type="button" class="ghost" id="grid-reset" title="Put every card back where Beacon placed it">Reset layout</button></span>
+      <button type="button" class="ghost" data-stage="close" title="Back to the chat (you stay in the call)">Back to chat</button>`;
+    head.querySelector("#show-call-app").onclick = () => { callApp.hidden = false; renderStage(); };
+  }
+  setHTML(head.querySelector(".stage-head-info"), `<b>${call.rehearsal ? ic("drum") : ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock" title="End-to-end encrypted">${ic("lock")} <span class="lock-txt">end-to-end encrypted</span></span>${call.rehearsal ? `<span class="lock" title="5 ms Opus frames, no voice gate/DSP, minimal jitter buffer">${ic("drum")} ultra-low-latency · audio priority</span>` : ""}`);
+  const rttEl = head.querySelector("#call-rtt");
+  if (call.rtt_ms >= 0) {
+    rttEl.textContent = `⚡ ${call.rtt_ms} ms${call.jitter_ms >= 0 ? ` (±${call.jitter_ms} ms)` : ""}`;
+    rttEl.classList.remove("hidden");
+  } else {
+    rttEl.classList.add("hidden");
+  }
+  const showBtn = head.querySelector("#show-call-app");
+  const showAppBtn = !!(callApp.kind && callApp.joined && callApp.hidden);
+  showBtn.classList.toggle("hidden", !showAppBtn);
+  if (showAppBtn) showBtn.textContent = `Show ${callAppTitle()}`;
+  const hideBtn = head.querySelector("#hide-novideo");
+  hideBtn.classList.toggle("on", !!voice.hideNoVideo);
+  hideBtn.setAttribute("aria-checked", String(!!voice.hideNoVideo));
+  hideBtn.textContent = voice.hideNoVideo ? "Showing video only" : "Hide people without video";
+  const gridCtrls = head.querySelector("#stage-grid-ctrls");
+  gridCtrls.classList.toggle("hidden", !gridMode);
+  if (gridMode) {
+    const sel = head.querySelector("#grid-size");
+    const wantN = String(gridN());
+    if (sel && document.activeElement !== sel && sel.value !== wantN) sel.value = wantN;
+    const lpBtn = head.querySelector("#grid-layout-btn");
+    lpBtn.classList.toggle("on", layoutPopOpen());
+    lpBtn.setAttribute("aria-expanded", String(layoutPopOpen()));
+  }
 
   // Classic view shows only the stream you double-clicked (the others keep playing for when you go back).
   const shown = voice.layout === "classic" ? [voice.classicSlot] : screens;

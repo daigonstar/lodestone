@@ -42,6 +42,8 @@ pub enum Param {
     GateThreshold = 16,
     GateCloseCheck = 27,
     GateTilt = 28,
+    AutoLevelAdded = 30,
+    AutoLevelOn = 31,
     CompAdded = 35,
     CompOn = 36,
     CompThreshold = 37,
@@ -53,7 +55,7 @@ pub enum Param {
 }
 
 impl Param {
-    pub const ALL: [Param; 20] = [
+    pub const ALL: [Param; 22] = [
         Param::InputGain,
         Param::NoiseAdded,
         Param::NoiseOn,
@@ -66,6 +68,8 @@ impl Param {
         Param::GateThreshold,
         Param::GateCloseCheck,
         Param::GateTilt,
+        Param::AutoLevelAdded,
+        Param::AutoLevelOn,
         Param::CompAdded,
         Param::CompOn,
         Param::CompThreshold,
@@ -91,6 +95,8 @@ impl Param {
             Param::GateThreshold => "gateThreshold",
             Param::GateCloseCheck => "gateCloseCheck",
             Param::GateTilt => "gateTilt",
+            Param::AutoLevelAdded => "autoLevelAdded",
+            Param::AutoLevelOn => "autoLevelOn",
             Param::CompAdded => "compAdded",
             Param::CompOn => "compOn",
             Param::CompThreshold => "compThreshold",
