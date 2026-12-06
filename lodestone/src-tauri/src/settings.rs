@@ -63,6 +63,9 @@ pub struct Settings {
     /// Release channel for Lodestone, Beacon, and plug-ins: "stable", "prerelease", or "nightly".
     #[serde(default)]
     pub update_channel: String,
+    /// Hide Lodestone to the system tray instead of quitting when closing the main window.
+    #[serde(default)]
+    pub minimize_to_tray: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

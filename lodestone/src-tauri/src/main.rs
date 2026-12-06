@@ -1666,7 +1666,7 @@ fn get_settings() -> settings::Settings {
 }
 
 #[tauri::command]
-fn save_settings(curseforge_api_key: String, games_dir: Option<String>, steam_api_key: Option<String>, steamgriddb_key: Option<String>, ra_user: Option<String>, ra_key: Option<String>) -> Result<(), String> {
+fn save_settings(curseforge_api_key: String, games_dir: Option<String>, steam_api_key: Option<String>, steamgriddb_key: Option<String>, ra_user: Option<String>, ra_key: Option<String>, minimize_to_tray: Option<bool>) -> Result<(), String> {
     let mut s = settings::load();
     if let Some(u) = ra_user {
         s.ra_user = u.trim().to_string();
@@ -1684,7 +1684,15 @@ fn save_settings(curseforge_api_key: String, games_dir: Option<String>, steam_ap
     if let Some(d) = games_dir {
         s.games_dir = d.trim().to_string();
     }
+    if let Some(m) = minimize_to_tray {
+        s.minimize_to_tray = m;
+    }
     settings::save(&s)
+}
+
+#[tauri::command]
+fn hide_to_tray(window: tauri::Window) {
+    let _ = window.hide();
 }
 
 /// Background loop: watch launched games, record playtime when they exit.
@@ -1749,7 +1757,48 @@ fn main() {
             if steam_bg::enabled() {
                 std::thread::spawn(steam_bg::start_silent);
             }
+            use tauri::menu::{Menu, MenuItem};
+            use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+            let show = MenuItem::with_id(app, "show", "Show Lodestone", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show, &quit])?;
+            let mut tray = TrayIconBuilder::new()
+                .menu(&menu)
+                .tooltip("Lodestone")
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.unminimize();
+                            let _ = w.set_focus();
+                        }
+                    }
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                        if let Some(w) = tray.app_handle().get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.unminimize();
+                            let _ = w.set_focus();
+                        }
+                    }
+                });
+            if let Some(icon) = app.default_window_icon().cloned() {
+                tray = tray.icon(icon);
+            }
+            let _ = tray.build(app);
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" && settings::load().minimize_to_tray {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             list_games,
@@ -1804,6 +1853,7 @@ fn main() {
             beacon_approve,
             beacon_theme,
             beacon_summary,
+            hide_to_tray,
             plugins_list,
             plugin_stop,
             plugin_set_enabled,
