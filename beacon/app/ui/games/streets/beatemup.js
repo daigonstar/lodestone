@@ -1322,7 +1322,7 @@
     });
 
     // Top-right Score & Stage Progress, on the kit's header bar
-    if (kitReady("header")) ctx.drawImage(KIT.header, W - 236, 8, 224, 52);
+    if (kitReady("header")) ctx.drawImage(KIT.header, W - 244, 6, 234, 62);
     else {
       ctx.fillStyle = "rgba(8, 12, 24, 0.78)"; ctx.fillRect(W - 216, 12, 202, 50);
       ctx.strokeStyle = st.accent; ctx.lineWidth = 2; ctx.strokeRect(W - 216, 12, 202, 50);
@@ -1331,10 +1331,10 @@
     ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.lineWidth = 3;
     ctx.font = "bold 9px system-ui, sans-serif";
     const stl = `${st.icon} ${st.short.toUpperCase()} (${state.stageIdx + 1}/4)`;
-    ctx.fillStyle = st.accent; ctx.strokeText(stl, W - 28, 26); ctx.fillText(stl, W - 28, 26);
-    ctx.font = "900 14px system-ui, sans-serif";
+    ctx.fillStyle = st.accent; ctx.strokeText(stl, W - 26, 32); ctx.fillText(stl, W - 26, 32);
+    ctx.font = "900 13px system-ui, sans-serif";
     const scl = `SCORE ${String(state.score).padStart(6, "0")}`;
-    ctx.fillStyle = "#fff"; ctx.strokeText(scl, W - 28, 45); ctx.fillText(scl, W - 28, 45);
+    ctx.fillStyle = "#fff"; ctx.strokeText(scl, W - 26, 49); ctx.fillText(scl, W - 26, 49);
 
     // Classic flashing "GO ->" arrow (kit art, text if it has not loaded)
     if (state.goTimer > 0 && Math.floor(now / 220) % 2 === 0) {
