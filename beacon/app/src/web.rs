@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 const INDEX: &str = include_str!("../ui/chat/index.html");
 const SCRIPT: &str = include_str!("../ui/chat/app.js");
+const LAYOUTS: &str = include_str!("../ui/chat/layouts.js");
 const STYLE: &str = include_str!("../ui/chat/style.css");
 const EMOJI: &str = include_str!("../ui/chat/emoji.js");
 const SFX: &str = include_str!("../ui/games/sfx.js");
@@ -265,6 +266,7 @@ pub fn router(app: Shared) -> Router {
     Router::new()
         .route("/", get(|| async { page(INDEX, "text/html; charset=utf-8") }))
         .route("/app.js", get(|| async { page(SCRIPT, "text/javascript; charset=utf-8") }))
+        .route("/layouts.js", get(|| async { page(LAYOUTS, "text/javascript; charset=utf-8") }))
         .route("/style.css", get(|| async { page(STYLE, "text/css; charset=utf-8") }))
         .route("/emoji.js", get(|| async { page(EMOJI, "text/javascript; charset=utf-8") }))
         .route("/sfx.js", get(|| async { page(SFX, "text/javascript; charset=utf-8") }))
