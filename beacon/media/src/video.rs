@@ -2,8 +2,9 @@
 //!
 //! - Sharing on Linux: the desktop's screen-cast portal asks you which screen or window (Beacon never
 //!   sees anything you didn't pick) and PipeWire hands over the picture. On Windows, Beacon lists your
-//!   monitors and windows for you to pick, and Windows Graphics Capture provides the picture (Windows
-//!   shows its yellow border around what's captured). Then the picture is and it's scaled to fit 1920x1080 (or 1280x720), 30 frames a
+//!   monitors and windows for you to pick: DXGI Desktop Duplication captures monitors (falling back to
+//!   Windows Graphics Capture if unavailable) so fullscreen games keep their hardware mouse cursor, and
+//!   Windows Graphics Capture captures single windows. Then the picture is scaled to fit 1920x1080 (or 1280x720), 30 frames a
 //!   second, and encoded as VP8. Encoded frames go to the call engine, which encrypts them.
 //! - Watching: decrypted VP8 frames from a slot are decoded and turned into JPEG pictures for the Beacon
 //!   page to show. If the decoder loses track (a lost packet), it asks the sharer for a keyframe.
@@ -59,6 +60,21 @@ fn fit(size: Option<(i32, i32)>, q: Quality) -> (i32, i32) {
 /// Cameras: 1280x720 so they stay sharp in the call view's big tiles; about 1.5 Mbps.
 const CAMERA_SIZE: (i32, i32) = (1280, 720);
 const CAMERA_BITRATE: u32 = 1_500_000;
+
+/// Camera brightness, -100 to 100 (0 = as the camera sends it). Webcams send a fairly dark picture and
+/// leave brightening to the app, so this lifts the picture with a gamma curve (which doesn't wash out
+/// the highlights). It is read for every frame, so a change shows at once, on a running camera too.
+static CAMERA_BRIGHTNESS: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(DEFAULT_CAMERA_BRIGHTNESS);
+pub const DEFAULT_CAMERA_BRIGHTNESS: i32 = 25;
+
+pub fn set_camera_brightness(v: i32) {
+    CAMERA_BRIGHTNESS.store(v.clamp(-100, 100), Ordering::Relaxed);
+}
+
+/// The gamma for a brightness: 1.0 at 0, about 1.3 at 25, 2.8 at 100, 0.35 at -100.
+fn gamma_for(brightness: i32) -> f64 {
+    2f64.powf(brightness as f64 / 66.0)
+}
 
 fn pipeline(desc: &str) -> Result<gst::Pipeline, String> {
     gst::parse::launch(desc).map_err(|e| format!("video setup failed: {e}"))?.downcast::<gst::Pipeline>().map_err(|_| "video setup failed".to_string())
@@ -164,19 +180,34 @@ impl Capture {
         // Your own preview: a camera at 640x360 and 30 pictures a second (it's your own face: it should
         // look smooth); a screen share half size at 10 a second (just to check what you're sharing).
         let ((pw, ph), pfps) = if camera { ((640, 360), 30) } else { (((w / 4 * 2).max(2), (h / 4 * 2).max(2)), 10) };
+        // Brightening is optional: if this GStreamer has no gamma element, the camera still works, just unlifted.
+        let lift = if camera && gst::ElementFactory::find("gamma").is_some() { "gamma name=lift ! " } else { "" };
         let p = pipeline(&format!(
-            "{source} ! videoconvert n-threads=4 ! videoscale n-threads=4 add-borders=true ! \
+            "{source} ! videoconvert n-threads=4 ! {lift}videoscale n-threads=4 add-borders=true ! \
              video/x-raw,width={w},height={h},pixel-aspect-ratio=1/1 ! videorate drop-only=true ! video/x-raw,framerate={fps}/1 ! tee name=t \
              t. ! queue leaky=downstream max-size-buffers=1 ! videorate drop-only=true ! video/x-raw,framerate={pfps}/1 ! videoscale ! \
              video/x-raw,width={pw},height={ph} ! jpegenc quality=75 ! appsink name=preview sync=false max-buffers=1 drop=true \
              t. ! queue leaky=downstream max-size-buffers=2 ! \
              vp8enc name=enc deadline=1 cpu-used=8 threads=4 end-usage=cbr target-bitrate={bitrate} keyframe-max-dist=90 static-threshold=100 undershoot=95 overshoot=15 buffer-size=1000 buffer-initial-size=500 buffer-optimal-size=600 lag-in-frames=0 error-resilient=default ! \
-             appsink name=out sync=false max-buffers=2 drop=true"
+             appsink name=out sync=false max-buffers=30 drop=false"
         ))?;
         for (el, prop, value) in props {
             p.by_name(el).ok_or("video setup failed")?.set_property_from_str(prop, value);
         }
         let encoder = p.by_name("enc").ok_or("video setup failed")?;
+        if let Some(lift) = p.by_name("lift") {
+            let shown = std::sync::atomic::AtomicI32::new(i32::MIN);
+            if let Some(pad) = lift.static_pad("sink") {
+                let el = lift.clone();
+                pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+                    let b = CAMERA_BRIGHTNESS.load(Ordering::Relaxed);
+                    if shown.swap(b, Ordering::Relaxed) != b {
+                        el.set_property("gamma", gamma_for(b));
+                    }
+                    gst::PadProbeReturn::Ok
+                });
+            }
+        }
         let sink = p.by_name("out").and_then(|e| e.downcast::<AppSink>().ok()).ok_or("video setup failed")?;
         let preview = Arc::new(Picture::default());
         let (pv, pic) = (p.by_name("preview").and_then(|e| e.downcast::<AppSink>().ok()).ok_or("video setup failed")?, preview.clone());
@@ -457,11 +488,26 @@ mod win {
             }
             let (kind, handle) = source.split_once(':').ok_or("Pick a screen or window to share")?;
             let handle: u64 = handle.parse().map_err(|_| "Pick a screen or window to share")?;
-            let prop = if kind == "w" { "window-handle" } else { "monitor-handle" };
-            let props = [("cap", prop, handle.to_string()), ("cap", "capture-api", "wgc".to_string())];
             let (w, h) = fit(None, quality);
             let (_, _, bitrate, fps) = quality.bounds();
-            Self::encode("d3d11screencapturesrc name=cap show-cursor=true ! d3d11download", &props, (w, h), bitrate, fps, out, None, false)
+            let out = Arc::new(out);
+            if kind == "w" {
+                // Single-window capture requires Windows Graphics Capture (DXGI only captures monitors).
+                let props = [("cap", "window-handle", handle.to_string()), ("cap", "capture-api", "wgc".to_string())];
+                return Self::encode("d3d11screencapturesrc name=cap show-cursor=true ! d3d11download", &props, (w, h), bitrate, fps, move |f| out(f), None, false);
+            }
+            // Prefer DXGI Desktop Duplication for monitor capture: WGC forces Windows into software
+            // cursor mode, which makes the mouse cursor invisible in fullscreen games that bypass
+            // DWM composition. Fall back to WGC if DXGI isn't available (e.g. Remote Desktop).
+            let dxgi_props = [("cap", "monitor-handle", handle.to_string()), ("cap", "capture-api", "dxgi".to_string())];
+            let out_dxgi = out.clone();
+            match Self::encode("d3d11screencapturesrc name=cap show-cursor=true ! d3d11download", &dxgi_props, (w, h), bitrate, fps, move |f| out_dxgi(f), None, false) {
+                Ok(cap) => Ok(cap),
+                Err(_) => {
+                    let wgc_props = [("cap", "monitor-handle", handle.to_string()), ("cap", "capture-api", "wgc".to_string())];
+                    Self::encode("d3d11screencapturesrc name=cap show-cursor=true ! d3d11download", &wgc_props, (w, h), bitrate, fps, move |f| out(f), None, false)
+                }
+            }
         }
 
         /// Your camera, through Media Foundation: 1280x720, 30 frames a second, about 1.5 Mbps.

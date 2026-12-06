@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 daigonstar -->
+<component type="desktop-application">
+  <id>io.github.daigonstar.Lodestone</id>
+  <name>Lodestone</name>
+  <summary>One library for all your games on Linux</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="io.github.daigonstar">
+    <name>daigonstar</name>
+  </developer>
+  <launchable type="desktop-id">io.github.daigonstar.Lodestone.desktop</launchable>
+  <description>
+    <p>
+      Lodestone brings the games you own on every store into one library. Epic, GOG, Battle.net, EA and
+      Ubisoft games run through Proton without going through the Steam client; Steam games still use Steam.
+    </p>
+    <ul>
+      <li>Steam, Epic Games, GOG, Amazon, Battle.net, EA, Ubisoft, Lutris, Heroic and Minecraft in one place, installed or not</li>
+      <li>Install, update and uninstall Epic and GOG games directly, and Steam games in the background</li>
+      <li>Battle.net, EA app and Ubisoft Connect set up on Proton, or used from Lutris or Steam where you already have them</li>
+      <li>Downloads tab with speed, sizes, time left and history</li>
+      <li>Play time from Steam, Epic, Lutris and Heroic, plus everything you play through Lodestone</li>
+      <li>Game details, news, ProtonDB ratings and artwork, with an editor for titles, covers and install locations</li>
+      <li>MangoHud performance overlay, set up and configured from the app</li>
+      <li>Steam friends, and who among them owns a game</li>
+      <li>Mods through Kiln, a separate mod manager: Lodestone shows which games it can mod and plays them with their mods checked</li>
+      <li>Minecraft hub for mods, resource packs and shaders (in active development: works with ATLauncher today, Prism Launcher support is early)</li>
+    </ul>
+    <p>
+      Lodestone is not affiliated with Valve, Epic Games, GOG, Amazon, Blizzard, Electronic Arts, Ubisoft or Mojang.
+    </p>
+  </description>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Home: recent games, updates, news and play time</caption>
+      <image>https://raw.githubusercontent.com/daigonstar/lodestone/fda2bf18a4253fb890e92a4bfc37c7558f56dbf7/packaging/flatpak/screenshots/home.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Every store in one library, with play time and ProtonDB ratings</caption>
+      <image>https://raw.githubusercontent.com/daigonstar/lodestone/fda2bf18a4253fb890e92a4bfc37c7558f56dbf7/packaging/flatpak/screenshots/library.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Battle.net games on Proton</caption>
+      <image>https://raw.githubusercontent.com/daigonstar/lodestone/fda2bf18a4253fb890e92a4bfc37c7558f56dbf7/packaging/flatpak/screenshots/battlenet.png</image>
+    </screenshot>
+  </screenshots>
+  <url type="homepage">https://github.com/daigonstar/lodestone</url>
+  <url type="bugtracker">https://github.com/daigonstar/lodestone/issues</url>
+  <url type="vcs-browser">https://github.com/daigonstar/lodestone</url>
+  <categories>
+    <category>Game</category>
+  </categories>
+  <keywords>
+    <keyword>launcher</keyword>
+    <keyword>steam</keyword>
+    <keyword>epic</keyword>
+    <keyword>gog</keyword>
+    <keyword>battle.net</keyword>
+    <keyword>proton</keyword>
+  </keywords>
+  <branding>
+    <color type="primary" scheme_preference="light">#b9b2ff</color>
+    <color type="primary" scheme_preference="dark">#2a2357</color>
+  </branding>
+  <content_rating type="oars-1.1"/>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+  <releases>
+    <release version="0.3.2" date="2026-12-02">
+      <description>
+        <p>Update channels for Lodestone and its plug-ins.</p>
+        <ul>
+          <li>Choose the update channel in settings: Stable, Pre-release or Nightly</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.3.1" date="2026-11-30">
+      <description>
+        <p>Emulation fixes: Flatpak ROM/BIOS drive access, reliable emulator installs, and one-click Open Emulator.</p>
+        <ul>
+          <li>Pass Flatpak --filesystem access for Emulation folders and external drives so sandboxed emulators can open ROMs and BIOS files</li>
+          <li>Clear the installed Flatpak cache immediately after installing an emulator and use --or-update for cleaner installs</li>
+          <li>Add a direct Open Emulator button on each emulated system header to configure controls, BIOS, and settings</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.3.0" date="2026-11-29">
+      <description>
+        <p>Lodestone 0.3.0: Plug-in platform, Lodestone Beacon, Kiln, self-updater, and Windows support.</p>
+        <ul>
+          <li>Plug-in system with one-click install and updates for Lodestone Beacon and Kiln</li>
+          <li>Built-in Lodestone self-updater (AppImage, Flatpak, Windows installer)</li>
+          <li>Optional test builds (pre-releases) toggle for Lodestone and plug-ins</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.2.4-rc.1" date="2026-11-29" type="development">
+      <description>
+        <p>YouTube sign-in window for Beacon and pre-release self-update support.</p>
+        <ul>
+          <li>Added YouTube sign-in window bridge method for Lodestone Beacon</li>
+          <li>Lodestone self-updater now supports opt-in test builds (pre-releases)</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.2.3" date="2026-11-29" type="development">
+      <description>
+        <p>Lodestone self-updater and AUR GStreamer dependency updates.</p>
+        <ul>
+          <li>Built-in Lodestone self-updater (checks GitHub releases and updates AppImage / binary installs)</li>
+          <li>Updated AUR GStreamer dependencies for Beacon voice and screen sharing</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.2.2" date="2026-11-26" type="development">
+      <description>
+        <p>Hotfix: testers can now get test builds of plug-ins.</p>
+        <ul>
+          <li>Plug-ins page: a switch, off by default, to also offer test builds (pre-releases) of plug-ins, still checked against GitHub's checksum</li>
+          <li>Fixed: installing a Flatpak plug-in over one already installed failed</li>
+          <li>A finished version now counts as newer than its own test builds</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.2.1" date="2026-11-26" type="development">
+      <description>
+        <p>Test release from the comms branch: plug-ins and the Windows build.</p>
+        <ul>
+          <li>Plug-ins page: install and update the official plug-ins (Lodestone Beacon, Kiln) from their GitHub releases, checked against GitHub's checksum</li>
+          <li>Kiln is a plug-in with an on/off switch</li>
+          <li>The Windows build no longer contains Linux-only code</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.2.0" date="2026-11-25" type="development">
+      <description>
+        <p>The Emulation Update (beta): your ROMs as libraries in Lodestone, with achievements.</p>
+        <ul>
+          <li>ROMs in EmuDeck's folder layout show up as one library per system, with ES-DE's game names and covers</li>
+          <li>Choose the emulator for each system, and install missing emulators from Flathub (and RetroArch cores from libretro) in one click</li>
+          <li>Emulators installed by Lodestone stay out of your app menu unless you ask for them</li>
+          <li>RetroAchievements: ROMs are matched by fingerprint, with RetroAchievements names, box art and your achievement progress</li>
+          <li>Box art from libretro's thumbnail collection for ROMs that have none</li>
+          <li>Steam achievements in a game's details, with how rare each one is</li>
+          <li>Lodestone's version is shown in the sidebar and Settings</li>
+          <li>Steam updates requested from Lodestone start straight away instead of being scheduled for later</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.1.2" date="2026-11-22">
+      <description>
+        <p>Security and reliability release, following the first full security review (published in the repository).</p>
+        <ul>
+          <li>Updated the bundled SQLite (RUSTSEC-2026-0459) and url (RUSTSEC-2026-0592) libraries</li>
+          <li>Minecraft mod downloads can no longer be written outside the instance folder</li>
+          <li>The Steam Web API key no longer appears in connection error messages</li>
+          <li>A strict content security policy for the app window</li>
+          <li>Sign-in windows only accept the sign-in result from the store's own pages</li>
+          <li>Downloaded tools are checked against GitHub's published checksums</li>
+          <li>Steam download progress, speed and folder are shown for downloads Steam started on its own, and a paused Steam download is no longer reported as failed</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.1.1" date="2026-11-22">
+      <description>
+        <p>Privacy fix: the Epic and GOG sign-in files are now readable only by your own user account, like Lodestone's other stored sign-ins. Lodestone tightens them when it starts and whenever it loads your library.</p>
+      </description>
+    </release>
+    <release version="0.1.0" date="2026-11-22">
+      <description>
+        <p>First release.</p>
+      </description>
+    </release>
+  </releases>
+</component>

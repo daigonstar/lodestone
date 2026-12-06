@@ -1,5 +1,8 @@
-# Builds Lodestone Beacon for Linux (Flatpak bundle) and Windows (zip with GStreamer DLLs)
-# when a beacon-v<version> tag is pushed, and creates a draft pre-release for review.
+# Builds Lodestone Beacon for Linux (Flatpak bundle) and Windows (zip with GStreamer DLLs + NSIS installer):
+#   - Run manually (workflow_dispatch) on the `test` branch with no tag: builds a Nightly release (`beacon-v<next-patch>-nightly.YYYYMMDD.RUN`)
+#     as a non-draft pre-release and prunes old nightlies beyond the latest 5.
+#   - Tag `beacon-vX.Y.Z-rc.N`: builds and publishes a non-draft pre-release.
+#   - Tag `beacon-vX.Y.Z`: builds and creates a `--draft` release for final review.
 name: Beacon release
 
 on:
@@ -8,30 +11,104 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag to build (e.g. beacon-v0.2.3)
-        required: true
+        description: Tag to build. Leave empty to publish a Nightly from the `test` branch (run the workflow on `test`)
+        required: false
 
 permissions:
   contents: write
 
 jobs:
-  linux-flatpak:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      ref: ${{ steps.meta.outputs.ref }}
+      is_nightly: ${{ steps.meta.outputs.is_nightly }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      build: ${{ steps.changed.outputs.build }}
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ github.event.inputs.tag || github.sha }}
 
-      - name: Verify version matches tag
+      - name: Decide whether to build
+        id: changed
+        run: echo "build=true" >> "$GITHUB_OUTPUT"
+
+      - name: Compute release metadata
+        id: meta
         run: |
-          ver="${TAG#beacon-v}"
-          have=$(sed -n 's/^version = "\(.*\)"/\1/p' beacon/app/Cargo.toml | head -1)
-          if [ "$have" != "$ver" ]; then
-            echo "beacon/app/Cargo.toml says $have, expected $ver" >&2
-            exit 1
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -z "${{ github.event.inputs.tag }}" ] && [ "${{ github.ref }}" = "refs/heads/test" ]; then
+            next_patch=$(python3 -c '
+          import re
+          txt = open("beacon/app/Cargo.toml").read()
+          m = re.search(r"^version = \"([^\"]+)\"", txt, re.M)
+          v = m.group(1).split("-", 1)[0]
+          maj, min_, pat = (int(x) for x in v.split("."))
+          print(f"{maj}.{min_}.{pat + 1}")
+          ')
+            ver="${next_patch}-nightly.$(date -u +%Y%m%d).${GITHUB_RUN_NUMBER}"
+            tag="beacon-v${ver}"
+            ref="${{ github.sha }}"
+            is_nightly=true
+            is_prerelease=true
+          else
+            tag="${{ github.event.inputs.tag || github.ref_name }}"
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -z "${{ github.event.inputs.tag }}" ]; then echo "Run this workflow on the test branch to publish a Nightly, or give a tag." >&2; exit 1; fi
+            ver="${tag#beacon-v}"
+            ref="$tag"
+            if [[ "$tag" == *-nightly.* ]] || [[ "$tag" == *-nightly ]]; then
+              is_nightly=true
+              is_prerelease=true
+            elif [[ "$ver" == *-* ]]; then
+              is_nightly=false
+              is_prerelease=true
+            else
+              is_nightly=false
+              is_prerelease=false
+            fi
+          fi
+          {
+            echo "tag=$tag"
+            echo "version=$ver"
+            echo "ref=$ref"
+            echo "is_nightly=$is_nightly"
+            echo "is_prerelease=$is_prerelease"
+          } >> "$GITHUB_OUTPUT"
+
+  linux-flatpak:
+    needs: prepare
+    if: needs.prepare.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      REF: ${{ needs.prepare.outputs.ref }}
+      IS_NIGHTLY: ${{ needs.prepare.outputs.is_nightly }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.REF }}
+
+      - name: Patch or verify version
+        run: |
+          if [ "$IS_NIGHTLY" = "true" ]; then
+            python3 - "$VERSION" <<'EOF'
+          import pathlib, re, sys
+          ver = sys.argv[1]
+          p = pathlib.Path("beacon/app/Cargo.toml")
+          p.write_text(re.sub(r'^version = ".*"', f'version = "{ver}"', p.read_text(), count=1, flags=re.M))
+          p = pathlib.Path("beacon/Cargo.lock")
+          p.write_text(re.sub(r'(name = "lodestone-beacon"\r?\nversion = )"[^"]*"', rf'\g<1>"{ver}"', p.read_text(), count=1))
+          EOF
+          else
+            have=$(sed -n 's/^version = "\(.*\)"/\1/p' beacon/app/Cargo.toml | head -1)
+            if [ "$have" != "$VERSION" ]; then
+              echo "beacon/app/Cargo.toml says $have, expected $VERSION" >&2
+              exit 1
+            fi
           fi
 
       - name: Install Flatpak and Rust SDK
@@ -47,12 +124,11 @@ jobs:
       - name: Build Flatpak bundle
         working-directory: beacon/flatpak
         run: |
-          ver="${TAG#beacon-v}"
-          python3 -I ../../packaging/flatpak/cargo-sources.py ../Cargo.lock cargo-sources.json
+          python3 -I ../../lodestone/packaging/flatpak/cargo-sources.py ../Cargo.lock cargo-sources.json
           flatpak-builder --user --force-clean --repo=repo build-dir io.github.daigonstar.Lodestone.Beacon.yml
           mkdir -p ../../dist/beacon-artifacts
           flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-            repo "../../dist/beacon-artifacts/lodestone-beacon-${ver}-linux-x86_64.flatpak" \
+            repo "../../dist/beacon-artifacts/lodestone-beacon-${VERSION}-linux-x86_64.flatpak" \
             io.github.daigonstar.Lodestone.Beacon
 
       - uses: actions/upload-artifact@v4
@@ -61,15 +137,35 @@ jobs:
           path: dist/beacon-artifacts/*.flatpak
 
   windows-zip:
+    needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     runs-on: windows-latest
     timeout-minutes: 25
     env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      REF: ${{ needs.prepare.outputs.ref }}
+      IS_NIGHTLY: ${{ needs.prepare.outputs.is_nightly }}
       GST_VER: "1.26.10"
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ env.REF }}
+
+      - name: Patch nightly version
+        if: env.IS_NIGHTLY == 'true'
+        shell: pwsh
+        run: |
+          # The script goes in on stdin; with `python - ver -c ...` nothing was patched (the build kept
+          # the Cargo.toml version, so Beacon reported an old version against its nightly tag).
+          @'
+          import pathlib, re, sys
+          ver = sys.argv[1]
+          p = pathlib.Path("beacon/app/Cargo.toml")
+          p.write_text(re.sub(r'^version = ".*"', f'version = "{ver}"', p.read_text(), count=1, flags=re.M))
+          p = pathlib.Path("beacon/Cargo.lock")
+          p.write_text(re.sub(r'(name = "lodestone-beacon"\r?\nversion = )"[^"]*"', rf'\g<1>"{ver}"', p.read_text(), count=1))
+          '@ | python - "$env:VERSION"
 
       - name: Install GStreamer MSVC x86_64
         shell: pwsh
@@ -99,14 +195,14 @@ jobs:
       - name: Package Windows zip
         shell: pwsh
         run: |
-          $ver = $env:TAG -replace '^beacon-v', ''
+          $ver = $env:VERSION
           $gst = "C:\Program Files\gstreamer\1.0\msvc_x86_64"
           $out = "dist\package\Lodestone Beacon"
           $rel = "beacon\target\release"
           New-Item -ItemType Directory -Force "$out\bin", "$out\lib\gstreamer-1.0" | Out-Null
 
           $plugins = @("coreelements", "app", "audioconvert", "audioresample", "audiotestsrc", "audiomixer", "level",
-              "volume", "opus", "webrtcdsp", "wasapi2", "videoconvertscale", "videorate", "videotestsrc", "vpx", "jpeg",
+              "volume", "opus", "webrtcdsp", "wasapi2", "videoconvertscale", "videofilter", "videorate", "videotestsrc", "vpx", "jpeg",
               "d3d11", "mediafoundation", "autodetect")
           foreach ($p in $plugins) {
               $dll = "$gst\lib\gstreamer-1.0\gst$p.dll"
@@ -158,7 +254,7 @@ jobs:
           if (-not (Test-Path $makensis)) { Write-Error "makensis.exe not found"; exit 1 }
           $setup = (Resolve-Path "dist\beacon-artifacts").Path + "\lodestone-beacon-$ver-windows-x86_64-setup.exe"
           $srcAbs = (Resolve-Path $out).Path
-          $icoAbs = (Resolve-Path "src-tauri\icons\icon.ico").Path
+          $icoAbs = (Resolve-Path "lodestone\src-tauri\icons\icon.ico").Path
           & $makensis "/DVERSION=$ver" "/DSRC_DIR=$srcAbs" "/DOUT_FILE=$setup" "/DICON_FILE=$icoAbs" "beacon\packaging\windows\beacon.nsi"
           if ($LASTEXITCODE -ne 0) { Write-Error "makensis failed"; exit $LASTEXITCODE }
 
@@ -170,32 +266,61 @@ jobs:
             dist/beacon-artifacts/*-setup.exe
 
   publish:
-    needs: [linux-flatpak, windows-zip]
+    needs: [prepare, linux-flatpak, windows-zip]
     runs-on: ubuntu-latest
     env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      REF: ${{ needs.prepare.outputs.ref }}
+      IS_NIGHTLY: ${{ needs.prepare.outputs.is_nightly }}
+      IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ env.REF }}
 
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
 
-      - name: Checksums and draft pre-release
+      - name: Checksums and publish release
         run: |
-          ver="${TAG#beacon-v}"
           cd artifacts
           sha256sum lodestone-beacon-* > SHA256SUMS
           cat SHA256SUMS
           if ! gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release create "$TAG" --repo "${{ github.repository }}" --draft --prerelease --verify-tag \
-              --title "Lodestone Beacon $ver" \
-              --notes "Lodestone Beacon $ver (draft pre-release). Install it from Lodestone's Plug-ins page once published, which checks every file against GitHub's published SHA-256. Linux: the Flatpak bundle. Windows: the installer (setup.exe) or the zip (used by Lodestone)." \
+            flags=()
+            if [ "$IS_NIGHTLY" = "true" ]; then
+              flags+=(--prerelease --target "$REF")
+              notes="Lodestone Beacon $VERSION (nightly build)."
+              # beacon/NIGHTLY-NOTES.md is shown in Beacon's Updates section; edit it before publishing a Nightly.
+              if [ -s "$GITHUB_WORKSPACE/beacon/NIGHTLY-NOTES.md" ]; then
+                notes="$(cat "$GITHUB_WORKSPACE/beacon/NIGHTLY-NOTES.md")"$'\n\n'"Lodestone Beacon $VERSION (nightly build)."
+              fi
+            elif [ "$IS_PRERELEASE" = "true" ]; then
+              flags+=(--prerelease --verify-tag)
+              notes="Lodestone Beacon $VERSION (pre-release)."
+            else
+              flags+=(--draft --verify-tag)
+              notes="Lodestone Beacon $VERSION (draft stable release)."
+            fi
+            gh release create "$TAG" --repo "${{ github.repository }}" "${flags[@]}" \
+              --title "Lodestone Beacon $VERSION" \
+              --notes "$notes Install it from Lodestone's Plug-ins page, which checks every file against GitHub's published SHA-256. Linux: the Flatpak bundle. Windows: the installer (setup.exe) or the zip (used by Lodestone)." \
               lodestone-beacon-* SHA256SUMS
           else
             gh release upload "$TAG" --repo "${{ github.repository }}" lodestone-beacon-* SHA256SUMS --clobber
           fi
+
+      - name: Prune old Beacon nightly releases (keep latest 5)
+        if: env.IS_NIGHTLY == 'true'
+        run: |
+          gh release list --repo "${{ github.repository }}" --limit 100 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("beacon-v") and contains("-nightly."))] | sort_by(.createdAt) | reverse | .[5:] | .[].tagName' \
+          | while read -r tag; do
+            [ -n "$tag" ] || continue
+            echo "Deleting old Beacon nightly release $tag"
+            gh release delete "$tag" --repo "${{ github.repository }}" --yes --cleanup-tag
+          done

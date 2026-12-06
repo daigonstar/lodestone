@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 app=io.github.daigonstar.Lodestone.Beacon
-python3 -I ../../packaging/flatpak/cargo-sources.py ../Cargo.lock cargo-sources.json
+python3 -I ../../lodestone/packaging/flatpak/cargo-sources.py ../Cargo.lock cargo-sources.json
 builder=(flatpak run org.flatpak.Builder)
 command -v flatpak-builder >/dev/null && builder=(flatpak-builder)
 "${builder[@]}" --user --install --force-clean --repo=repo build-dir "$app.yml"

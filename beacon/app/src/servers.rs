@@ -99,9 +99,14 @@ pub fn start_sync(app: Shared) {
                     Ok(new) => {
                         // Mentions of you in new messages from others.
                         if let Some(me) = c.username() {
-                            for m in new.iter().filter(|m| m.sender != me && mentions(&m.body, &me)) {
-                                *app.mentions.lock().unwrap().entry(format!("{url}|{}", m.channel)).or_default() += 1;
-                                let _ = app.events.send(json!({ "type": "mention", "server": url, "channel": m.channel, "from": m.sender }).to_string());
+                            // A message in your two-person channel with the sender is a direct message: always counted.
+                            let chans = c.channels().unwrap_or_default();
+                            for m in new.iter().filter(|m| m.sender != me) {
+                                let dm = chans.iter().any(|(id, _, name, ..)| *id == m.channel && *name == dm_channel_name(&me, &m.sender));
+                                if dm || mentions(&m.body, &me) {
+                                    *app.mentions.lock().unwrap().entry(format!("{url}|{}", m.channel)).or_default() += 1;
+                                    let _ = app.events.send(json!({ "type": "mention", "server": url, "channel": m.channel, "from": m.sender, "dm": dm }).to_string());
+                                }
                             }
                         }
                         let mut touched = c.take_touched();
@@ -133,6 +138,13 @@ pub fn start_sync(app: Shared) {
     });
 }
 
+/// The name of the private channel two people use for direct messages (the same on both sides).
+pub fn dm_channel_name(a: &str, b: &str) -> String {
+    let mut v = [a, b];
+    v.sort();
+    format!("dm-{}-{}", v[0], v[1])
+}
+
 /// Does `body` mention `@username` (as a whole name, any case)?
 pub fn mentions(body: &str, username: &str) -> bool {
     let lower = body.to_lowercase();
@@ -153,6 +165,12 @@ pub fn mentions(body: &str, username: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn dm_channel_name_is_the_same_for_both_people() {
+        assert_eq!(super::dm_channel_name("robb", "ann"), "dm-ann-robb");
+        assert_eq!(super::dm_channel_name("ann", "robb"), "dm-ann-robb");
+    }
+
     #[test]
     fn finds_whole_mentions_only() {
         assert!(super::mentions("hey @Robb, look", "robb"));

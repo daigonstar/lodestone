@@ -34,6 +34,9 @@ pub struct Settings {
     /// Your camera's id (from the camera list); the first camera if empty.
     #[serde(default)]
     pub camera: String,
+    /// Camera brightness, -100 to 100 (applies at once, on a running camera too).
+    #[serde(default = "brightness")]
+    pub camera_brightness: i32,
     /// Speaker volume in percent (100 = as received; up to 200).
     #[serde(default = "hundred")]
     pub volume: f64,
@@ -52,6 +55,9 @@ pub struct Settings {
     /// Screen share quality: "1080p" (the default) or "720p".
     #[serde(default = "full")]
     pub share_quality: String,
+    /// Volume of the screen shares you watch, in percent (up to 200).
+    #[serde(default = "hundred")]
+    pub stream_volume: f64,
     /// Call join/leave sound pack: "warm" (the default), "arcade", "bubble", "sonar", "scifi", "classic", "custom" or "off".
     #[serde(default = "default_chime")]
     pub chime_sound: String,
@@ -63,6 +69,10 @@ fn default_chime() -> String {
 
 fn hundred() -> f64 {
     100.0
+}
+
+fn brightness() -> i32 {
+    video::DEFAULT_CAMERA_BRIGHTNESS
 }
 
 fn ask() -> String {
@@ -86,7 +96,7 @@ fn threshold() -> f64 {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { mic: String::new(), speakers: String::new(), mode: voice(), threshold: threshold(), camera: String::new(), volume: hundred(), user_volumes: HashMap::new(), share_sound: default_sound(), game_share: ask(), share_quality: full(), chime_sound: default_chime() }
+        Self { mic: String::new(), speakers: String::new(), mode: voice(), threshold: threshold(), camera: String::new(), camera_brightness: brightness(), volume: hundred(), user_volumes: HashMap::new(), share_sound: default_sound(), game_share: ask(), share_quality: full(), stream_volume: hundred(), chime_sound: default_chime() }
     }
 }
 
@@ -196,10 +206,12 @@ impl Voice {
         self.settings.lock().unwrap().clone()
     }
 
-    /// Save new settings. Mode and threshold apply at once; devices from the next call (or mic test).
+    /// Save new settings. Mode, threshold and devices apply at once, in a call or mic test too.
     pub fn set_settings(&self, mut s: Settings) -> Result<(), String> {
         s.volume = if s.volume.is_finite() { s.volume.clamp(0.0, 200.0) } else { 100.0 };
+        s.stream_volume = if s.stream_volume.is_finite() { s.stream_volume.clamp(0.0, 200.0) } else { 100.0 };
         s.threshold = if s.threshold.is_finite() { s.threshold.clamp(-80.0, 0.0) } else { -45.0 };
+        s.camera_brightness = s.camera_brightness.clamp(-100, 100);
         s.user_volumes.retain(|k, v| k.len() <= 300 && v.is_finite());
         for v in s.user_volumes.values_mut() {
             *v = v.clamp(0.0, 200.0);
@@ -232,6 +244,13 @@ impl Voice {
             }
         }
         apply(&self.levels, &s);
+        let changed = {
+            let old = self.settings.lock().unwrap();
+            old.mic != s.mic || old.speakers != s.speakers
+        };
+        if changed {
+            self.levels.set_devices(Some(s.mic.clone()), Some(s.speakers.clone()));
+        }
         std::fs::write(&self.file, serde_json::to_string(&s).unwrap_or_default()).map_err(|e| e.to_string())?;
         *self.settings.lock().unwrap() = s;
         Ok(())
@@ -243,6 +262,8 @@ fn apply(levels: &Levels, s: &Settings) {
     levels.set_threshold(s.threshold);
     levels.set_volume(s.volume);
     levels.set_sound_pack(SoundPack::parse(&s.chime_sound).unwrap_or_default());
+    levels.set_stream_volume(s.stream_volume);
+    video::set_camera_brightness(s.camera_brightness);
 }
 
 /// Sound devices, from a list kept up to date in the background: opening the settings never waits on
@@ -740,9 +761,11 @@ pub async fn start_share(app: &Shared, source: Option<String>) -> Result<(), Str
     let ctl = controls.clone();
     let share = Capture::start(quality, source.as_deref(), move |frame| {
         let mut q = ctl.video_out.lock().unwrap();
-        // If sending falls behind, drop the oldest rather than build up delay.
+        // If sending falls behind, drop the oldest rather than build up delay. A dropped frame breaks the
+        // picture for everyone watching (blocky patches) until the next keyframe, so ask for one now.
         while q.len() >= 4 {
             q.pop_front();
+            ctl.keyframe_wanted.store(true, Ordering::Relaxed);
         }
         q.push_back(frame);
     })
@@ -884,8 +907,10 @@ pub async fn set_camera(app: &Shared, on: bool) -> Result<(), String> {
     let ctl = controls.clone();
     let cam = Capture::camera(which.as_deref(), move |frame| {
         let mut q = ctl.cam_out.lock().unwrap();
+        // A dropped frame leaves blocky patches for viewers until the next keyframe: ask for one now.
         while q.len() >= 4 {
             q.pop_front();
+            ctl.cam_keyframe_wanted.store(true, Ordering::Relaxed);
         }
         q.push_back(frame);
     })

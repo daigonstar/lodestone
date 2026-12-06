@@ -16,14 +16,14 @@ turns this into one). The formal draft of the bridge is `beacon/PLUGIN.md`.
 
 ## Where it lives in the code
 
-- `src-tauri/src/plugins.rs`: the registry. `list()` returns one `PluginInfo` per plug-in (id, name,
+- `lodestone/src-tauri/src/plugins.rs`: the registry. `list()` returns one `PluginInfo` per plug-in (id, name,
   description, `kind`, `installed`, `enabled`, `uses`, `note`, `permissions`, `install_hint`).
   `enabled(id)` / `set_enabled(id, on)` for companions. `describe()` holds the plain-words text for each
   bridge permission.
-- `src-tauri/src/kiln.rs`: the companion. `command()` is the single gate: it returns `None` when the
+- `lodestone/src-tauri/src/kiln.rs`: the companion. `command()` is the single gate: it returns `None` when the
   plug-in is off or Kiln isn't found, so every feature (tags, Modded view, Play modded, Set up mods)
   disappears together. `installed()` ignores the switch.
-- `src-tauri/src/comms_install.rs`: installing an embedded plug-in from official releases
+- `lodestone/src-tauri/src/comms_install.rs`: installing an embedded plug-in from official releases
   (tag `beacon-v<version>`, checksum required).
 - `ui/app.js` `renderPluginsPage()`: draws a card per plug-in from `PluginInfo`; sidebar entries only for
   plug-ins that have a page (`PLUGIN_VIEW`).

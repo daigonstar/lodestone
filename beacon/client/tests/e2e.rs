@@ -45,9 +45,12 @@ async fn encrypted_chat_end_to_end() {
     let got = bob.sync().await.unwrap();
     assert_eq!(got.len(), 1);
     assert_eq!((got[0].sender.as_str(), got[0].body.as_str()), ("alice", "hello bob"));
-    bob.send_text(&general, "hi alice").await.unwrap();
+    let sent = bob.send_text_reply(&general, got[0].seq, "hi alice").await.unwrap();
+    assert_eq!(sent.reply_to, Some(got[0].seq));
     alice.sync().await.unwrap();
     assert_eq!(bodies(&alice, &general), vec!["alice: hello bob", "bob: hi alice"]);
+    // The reply reference arrives inside the encrypted message and is kept.
+    assert_eq!(alice.messages(&general, 10).unwrap()[1].reply_to, Some(got[0].seq));
 
     // Reactions travel encrypted too, and only you can take back your own.
     let hello_seq = bob.messages(&general, 10).unwrap()[0].seq;
@@ -474,4 +477,87 @@ async fn deleting_messages_and_forum_posts_end_to_end() {
     assert!(alice.messages(&forum, 50).unwrap().is_empty());
     assert!(bob.messages(&forum, 50).unwrap().is_empty());
     assert!(bob.reactions(&forum).unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn new_members_join_chat_and_voice_with_nobody_online() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (url, setup) = start_server(tmp.path()).await;
+    let alice = Client::open(&tmp.path().join("alice"), &url).unwrap();
+    alice.register("alice", &setup, None).await.unwrap();
+    let community = alice.create_community("Squad").await.unwrap();
+    alice.create_channel(&community, "clips").await.unwrap();
+    let voice = alice.create_voice_channel(&community, "Lounge").await.unwrap();
+    let code = alice.create_invite(&community, 5, 3600).await.unwrap()["code"].as_str().unwrap().to_string();
+    // Alice's Beacon syncs once (publishing each channel's group info), then she goes offline.
+    alice.sync().await.unwrap();
+
+    // Bob joins while nobody else is online: his own Beacon lets him into every channel, text and voice.
+    let bob = Client::open(&tmp.path().join("bob"), &url).unwrap();
+    bob.register("bob", &code, None).await.unwrap();
+    bob.sync().await.unwrap();
+    assert_eq!(bob.channels().unwrap().len(), 3, "Bob joined every channel by himself");
+    assert!(bob.voice_secret(&voice).is_ok());
+
+    // Carol right after him, still with nobody else online (Bob's join moved the epochs on; he published new info).
+    let carol = Client::open(&tmp.path().join("carol"), &url).unwrap();
+    carol.register("carol", &code, None).await.unwrap();
+    carol.sync().await.unwrap();
+    assert_eq!(carol.channels().unwrap().len(), 3, "Carol joined every channel by herself");
+
+    // Everyone talks in every channel, and all can read it; voice keys agree.
+    for (id, ..) in alice.channels().unwrap() {
+        bob.send_text(&id, "hi from bob").await.unwrap();
+        carol.sync().await.unwrap();
+        carol.send_text(&id, "hi from carol").await.unwrap();
+    }
+    alice.sync().await.unwrap();
+    bob.sync().await.unwrap();
+    for (id, ..) in alice.channels().unwrap() {
+        assert_eq!(bodies(&alice, &id), vec!["bob: hi from bob", "carol: hi from carol"]);
+        assert_eq!(bodies(&bob, &id), vec!["bob: hi from bob", "carol: hi from carol"]);
+    }
+    let (a, b, c) = (alice.voice_secret(&voice).unwrap(), bob.voice_secret(&voice).unwrap(), carol.voice_secret(&voice).unwrap());
+    assert_eq!((a.0, a.2), (b.0, b.2));
+    assert_eq!((a.0, a.2), (c.0, c.2));
+
+    // Alice coming back online doesn't take anyone out or add them twice.
+    alice.sync().await.unwrap();
+    bob.send_text(&voice, "still here").await.unwrap();
+    carol.sync().await.unwrap();
+    assert!(bodies(&carol, &voice).contains(&"bob: still here".to_string()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_member_gets_every_channels_keys_in_one_pass() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (url, setup) = start_server(tmp.path()).await;
+    let alice = Client::open(&tmp.path().join("alice"), &url).unwrap();
+    alice.register("alice", &setup, None).await.unwrap();
+    let community = alice.create_community("Squad").await.unwrap();
+    alice.create_channel(&community, "clips").await.unwrap();
+    alice.create_channel(&community, "builds").await.unwrap();
+    let voice = alice.create_voice_channel(&community, "Lounge").await.unwrap();
+    let code = alice.create_invite(&community, 5, 3600).await.unwrap()["code"].as_str().unwrap().to_string();
+
+    // A new member on another PC: no keys until a member who's online lets them in.
+    let bob = Client::open(&tmp.path().join("bob"), &url).unwrap();
+    bob.register("bob", &code, None).await.unwrap();
+    bob.sync().await.unwrap();
+    assert!(bob.channels().unwrap().is_empty());
+    assert!(bob.voice_secret(&voice).unwrap_err().to_string().contains("Beacon open"));
+
+    // Alice's Beacon comes online once: Bob gets every channel, text and voice, and can talk in all of them.
+    alice.sync().await.unwrap();
+    bob.sync().await.unwrap();
+    let chans = bob.channels().unwrap();
+    assert_eq!(chans.len(), 4, "Bob is in every channel's group: {chans:?}");
+    assert!(bob.voice_secret(&voice).is_ok());
+    for (id, ..) in alice.channels().unwrap() {
+        bob.send_text(&id, "hi").await.unwrap();
+    }
+    alice.sync().await.unwrap();
+    for (id, ..) in alice.channels().unwrap() {
+        assert_eq!(bodies(&alice, &id), vec!["bob: hi"]);
+    }
 }
