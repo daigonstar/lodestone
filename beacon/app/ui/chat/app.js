@@ -5158,7 +5158,7 @@ function renderStage() {
   stage.classList.toggle("app-active", appActive);
   // Voice channels lay people and streams out on an invisible 10x10 grid. Apps keep their own layout, and
   // "classic" (double-click a stream) is the old stream-over-strip view; with no stream open it is always the grid.
-  if (!screens.length) voice.layout = "grid";
+  if (voice.layout === "classic" && !screens.includes(voice.classicSlot)) voice.layout = "grid"; // that stream ended
   const gridMode = !appActive && voice.layout !== "classic";
   stage.classList.toggle("grid-mode", gridMode);
   const hideCtrls = !!(appActive && callApp.hideControls && callApp.kind !== "jellyfin");
@@ -5176,7 +5176,9 @@ function renderStage() {
   const showBtn = $("#show-call-app");
   if (showBtn) showBtn.onclick = () => { callApp.hidden = false; renderStage(); };
 
-  const screensKey = (gridMode ? "g" : "c") + screens.join();
+  // Classic view shows only the stream you double-clicked (the others keep playing for when you go back).
+  const shown = voice.layout === "classic" ? [voice.classicSlot] : screens;
+  const screensKey = (gridMode ? "g" : "c") + shown.join();
   if (stage.dataset.screens !== screensKey) {
     stage.dataset.screens = screensKey;
     const gridWrap = stage.querySelector(".stage-grid-wrap");
@@ -5197,10 +5199,10 @@ function renderStage() {
     if (gridMode) {
       gridWrap.classList.add("hidden");
       gridWrap.innerHTML = "";
-      board.insertAdjacentHTML("beforeend", screens.map(figure).join(""));
+      board.insertAdjacentHTML("beforeend", shown.map(figure).join(""));
     } else {
-      gridWrap.classList.toggle("hidden", !screens.length);
-      gridWrap.innerHTML = screens.length ? `<div class="stage-grid n${Math.min(screens.length, 4)}">${screens.map(figure).join("")}</div>` : "";
+      gridWrap.classList.toggle("hidden", !shown.length);
+      gridWrap.innerHTML = shown.length ? `<div class="stage-grid n${Math.min(shown.length, 4)}">${shown.map(figure).join("")}</div>` : "";
     }
   }
   renderStagePeople(stage, call, cams, screens, appActive, who);
@@ -5248,7 +5250,7 @@ document.addEventListener("dblclick", (e) => {
   if (stage.classList.contains("pip")) return;
   const onStream = !!img.closest("figure");
   // Voice grid: double-click a stream for the classic stream view, and again to go back to the grid.
-  if (onStream && stage.classList.contains("grid-mode")) { voice.layout = "classic"; renderStage(); return; }
+  if (onStream && stage.classList.contains("grid-mode")) { voice.layout = "classic"; voice.classicSlot = Number(img.closest("figure").dataset.slot); renderStage(); return; }
   if (onStream && voice.layout === "classic") { voice.layout = "grid"; renderStage(); return; }
   if (stage.classList.contains("grid-mode")) return; // a camera picture on the grid: nothing to do
   minimizeStage(); // an app is open: the old behaviour
