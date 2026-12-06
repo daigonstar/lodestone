@@ -8,6 +8,61 @@ const TOKEN = _hashToken || sessionStorage.getItem("beacon_token") || "";
 history.replaceState(null, "", location.pathname); // don't leave the secret in the address bar
 
 const $ = (s) => document.querySelector(s);
+// Persistent UI storage backed by Beacon's prefs.json on disk (localStorage is lost whenever
+// Beacon's local HTTP port changes across restarts or updates).
+const uiStore = (() => {
+  const data = Object.create(null);
+  let pending = null, timer = null;
+  const flush = () => {
+    timer = null;
+    if (!pending) return;
+    const patch = pending;
+    pending = null;
+    api("/api/prefs/ui", patch).catch(() => {});
+  };
+  const queue = (k, v) => {
+    (pending ||= {})[k] = v;
+    if (!timer) timer = setTimeout(flush, 150);
+  };
+  return {
+    get(k) {
+      if (Object.prototype.hasOwnProperty.call(data, k)) return data[k];
+      try { return localStorage.getItem(k); } catch { return null; }
+    },
+    set(k, v) {
+      const s = String(v);
+      data[k] = s;
+      try { localStorage.setItem(k, s); } catch {}
+      queue(k, s);
+    },
+    del(k) {
+      delete data[k];
+      try { localStorage.removeItem(k); } catch {}
+      queue(k, null);
+    },
+    hydrate(obj, migrateKeys = []) {
+      const toMigrate = {};
+      let hasMigrate = false;
+      if (obj && typeof obj === "object") {
+        for (const [k, v] of Object.entries(obj)) {
+          if (typeof v === "string") {
+            data[k] = v;
+            try { localStorage.setItem(k, v); } catch {}
+          }
+        }
+      }
+      for (const k of migrateKeys) {
+        if (!Object.prototype.hasOwnProperty.call(data, k)) {
+          try {
+            const v = localStorage.getItem(k);
+            if (v !== null) { data[k] = v; toMigrate[k] = v; hasMigrate = true; }
+          } catch {}
+        }
+      }
+      if (hasMigrate) api("/api/prefs/ui", toMigrate).catch(() => {});
+    },
+  };
+})();
 // An icon from the sprite in index.html (angular line icons; the cyan spark comes from --spark in the CSS).
 const ic = (name) => `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -1433,8 +1488,8 @@ function giphyPickerDialog(ch) {
 // when you return. A status you pick yourself (Away, Busy, Invisible) is never changed. Only a status the app
 // set itself is undone, and that is remembered on this PC so it also works after Beacon is restarted.
 const AUTO_AWAY_KEY = "beacon.autoAway";
-let lastActive = Date.now(), autoAway = localStorage.getItem(AUTO_AWAY_KEY) === "1";
-function setAutoAway(on) { autoAway = on; if (on) localStorage.setItem(AUTO_AWAY_KEY, "1"); else localStorage.removeItem(AUTO_AWAY_KEY); }
+let lastActive = Date.now(), autoAway = uiStore.get(AUTO_AWAY_KEY) === "1";
+function setAutoAway(on) { autoAway = on; if (on) uiStore.set(AUTO_AWAY_KEY, "1"); else uiStore.del(AUTO_AWAY_KEY); }
 function markActive() {
   lastActive = Date.now();
   if (!autoAway) return;
@@ -1688,7 +1743,11 @@ function applyPrefs() {
 }
 async function loadPrefs() {
   try { state.prefs = await api("/api/prefs"); state.nightly = !!state.prefs.nightly; } catch {}
+  uiStore.hydrate(state.prefs.ui, [AUTO_AWAY_KEY, HIDE_NOVIDEO_KEY, GRID_SIZE_KEY, GRID_KEY, LAYOUTS_KEY, ACTIVE_LAYOUT_KEY]);
+  autoAway = uiStore.get(AUTO_AWAY_KEY) === "1";
+  voice.hideNoVideo = uiStore.get(HIDE_NOVIDEO_KEY) === "1";
   applyPrefs();
+  if (voice.call) renderStage();
 }
 function notificationsDialog() {
   const mode = state.prefs.notify_desktop || "all";
@@ -2674,7 +2733,7 @@ async function listen() {
 // One call at a time. The call's sound runs in the Beacon program, not in this page; the page shows who's
 // there and who's speaking, and holds push-to-talk while it has focus.
 const HIDE_NOVIDEO_KEY = "beacon.stage.hideNoVideo";
-const voice = { layout: "grid", hideNoVideo: localStorage.getItem(HIDE_NOVIDEO_KEY) === "1", call: null, audio: null, timer: null, busy: false, ptt: false, view: false, pipStream: false, camsOn: false, lastSpeaker: "", askedSync: "" };
+const voice = { layout: "grid", hideNoVideo: uiStore.get(HIDE_NOVIDEO_KEY) === "1", call: null, audio: null, timer: null, busy: false, ptt: false, view: false, pipStream: false, camsOn: false, lastSpeaker: "", askedSync: "" };
 async function pollVoice() {
   try {
     const v = await api("/api/voice");
@@ -5051,7 +5110,7 @@ window.addEventListener("resize", () => {
 // sees them). Cards you have not moved are placed automatically, and a stream opens under the person who started it.
 const GRID_SIZE_KEY = "beacon.stage.gridSize";
 const gridN = () => {
-  const n = parseInt(localStorage.getItem(GRID_SIZE_KEY) || "10", 10);
+  const n = parseInt(uiStore.get(GRID_SIZE_KEY) || "10", 10);
   return Number.isInteger(n) && n >= 10 && n <= 50 ? n : 10;
 };
 const GRID_KEY = "beacon.stage.grid.v1";
@@ -5059,7 +5118,7 @@ const gridAuto = new Map(); // auto-placed cards of the current call
 let gridZ = 10;
 const gridScope = (call) => `${call.server}/${call.channel}`;
 function readGridStore() {
-  try { const o = JSON.parse(localStorage.getItem(GRID_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch { return {}; }
+  try { const o = JSON.parse(uiStore.get(GRID_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch { return {}; }
 }
 function gridOk(r) {
   return !!r && [r.x, r.y, r.w, r.h].every(Number.isInteger) && r.w >= 1 && r.h >= 1 && r.x >= 0 && r.y >= 0 && r.x + r.w <= gridN() && r.y + r.h <= gridN();
@@ -5067,7 +5126,7 @@ function gridOk(r) {
 function saveGridRect(call, key, r) {
   const all = readGridStore();
   (all[gridScope(call)] ||= {})[key] = { ...r, n: gridN() };
-  try { localStorage.setItem(GRID_KEY, JSON.stringify(all)); } catch {}
+  uiStore.set(GRID_KEY, JSON.stringify(all));
 }
 // A saved card is scaled to the grid size you use now (cards made on a 10x10 grid keep their place on a 30x30 one).
 function scaledRect(r) {
@@ -5082,7 +5141,7 @@ function scaledRect(r) {
 function resetGridLayout(call) {
   const all = readGridStore();
   delete all[gridScope(call)];
-  try { localStorage.setItem(GRID_KEY, JSON.stringify(all)); } catch {}
+  uiStore.set(GRID_KEY, JSON.stringify(all));
   setActiveLayoutId(call, "");
   gridAuto.clear();
 }
@@ -5219,12 +5278,12 @@ document.addEventListener("pointerdown", (e) => {
 document.addEventListener("click", (e) => {
   if (!e.target.closest("#hide-novideo")) return;
   voice.hideNoVideo = !voice.hideNoVideo;
-  try { if (voice.hideNoVideo) localStorage.setItem(HIDE_NOVIDEO_KEY, "1"); else localStorage.removeItem(HIDE_NOVIDEO_KEY); } catch {}
+  if (voice.hideNoVideo) uiStore.set(HIDE_NOVIDEO_KEY, "1"); else uiStore.del(HIDE_NOVIDEO_KEY);
   renderStage();
 });
 document.addEventListener("change", (e) => {
   if (e.target.id !== "grid-size") return;
-  try { localStorage.setItem(GRID_SIZE_KEY, e.target.value); } catch {}
+  uiStore.set(GRID_SIZE_KEY, e.target.value);
   gridAuto.clear();
   renderStage();
 });
@@ -5233,21 +5292,21 @@ document.addEventListener("click", (e) => {
 });
 
 // ---- Saved & dynamic layouts: area-based layouts adapt automatically as people/streams join or leave,
-// and legacy snapshot layouts still work alongside them. Kept in this app's own local storage.
+// and legacy snapshot layouts still work alongside them. Persisted in Beacon's prefs.json on disk.
 const LAYOUTS_KEY = "beacon.stage.layouts.v1";
 const ACTIVE_LAYOUT_KEY = "beacon.stage.activeLayout.v1";
 const LAYOUT_EXAMPLES = window.BeaconLayouts ? window.BeaconLayouts.EXAMPLES : [];
 function readLayouts() {
   try {
-    const l = JSON.parse(localStorage.getItem(LAYOUTS_KEY) || "[]");
+    const l = JSON.parse(uiStore.get(LAYOUTS_KEY) || "[]");
     if (!Array.isArray(l)) return [];
     const norm = window.BeaconLayouts?.normalizeLayout;
     return l.map((x) => (norm ? norm(x) : x)).filter(Boolean);
   } catch { return []; }
 }
-function writeLayouts(list) { try { localStorage.setItem(LAYOUTS_KEY, JSON.stringify(list.slice(0, 50))); } catch {} }
+function writeLayouts(list) { uiStore.set(LAYOUTS_KEY, JSON.stringify(list.slice(0, 50))); }
 function readActiveLayouts() {
-  try { const o = JSON.parse(localStorage.getItem(ACTIVE_LAYOUT_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch { return {}; }
+  try { const o = JSON.parse(uiStore.get(ACTIVE_LAYOUT_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch { return {}; }
 }
 function getActiveLayoutId(call) {
   return call ? readActiveLayouts()[gridScope(call)] || "" : "";
@@ -5257,7 +5316,7 @@ function setActiveLayoutId(call, id) {
   const all = readActiveLayouts();
   if (id) all[gridScope(call)] = id;
   else delete all[gridScope(call)];
-  try { localStorage.setItem(ACTIVE_LAYOUT_KEY, JSON.stringify(all)); } catch {}
+  uiStore.set(ACTIVE_LAYOUT_KEY, JSON.stringify(all));
 }
 function getActiveLayout(call) {
   const id = getActiveLayoutId(call);
@@ -5390,7 +5449,7 @@ function applyLayout(layout, id) {
   const store = readGridStore();
   if (Array.isArray(layout.areas)) {
     delete store[gridScope(call)];
-    try { localStorage.setItem(GRID_KEY, JSON.stringify(store)); } catch {}
+    uiStore.set(GRID_KEY, JSON.stringify(store));
     setActiveLayoutId(call, id || "");
     gridAuto.clear();
     renderStage();
@@ -5405,7 +5464,7 @@ function applyLayout(layout, id) {
   });
   give(people, layout.people);
   give(streams, layout.streams);
-  try { localStorage.setItem(GRID_KEY, JSON.stringify(store)); } catch {}
+  uiStore.set(GRID_KEY, JSON.stringify(store));
   gridAuto.clear();
   renderStage();
 }
