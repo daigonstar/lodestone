@@ -1714,7 +1714,11 @@ function notificationsDialog() {
     render();
   });
   const testBtn = $("#notify-test-btn");
-  if (testBtn) testBtn.onclick = () => {
+  if (testBtn) testBtn.onclick = async () => {
+    try {
+      const res = await api("/api/prefs/notifications/test", {});
+      if (res && res.via === "bridge") return toast("Test desktop notification sent");
+    } catch {}
     try {
       if (!("Notification" in window)) return toast("Desktop notifications aren't available in this browser", true);
       const fire = () => new Notification("Lodestone Beacon", { body: "Notifications are working!", silent: false });
