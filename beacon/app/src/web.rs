@@ -207,7 +207,9 @@ pub fn router(app: Shared) -> Router {
         .route("/api/profile", post(set_profile).layer(axum::extract::DefaultBodyLimit::max(1024 * 1024)))
         .route("/api/avatar", get(avatar))
         .route("/api/prefs", get(get_prefs).post(set_prefs))
+        .route("/api/prefs/ui", post(set_ui_prefs))
         .route("/api/prefs/notifications", post(set_notify_prefs))
+        .route("/api/prefs/notifications/test", post(test_notify))
         .route("/api/news", get(news))
         .route("/api/news/channel", post(set_news_channel))
         .route("/api/upload", post(upload).layer(axum::extract::DefaultBodyLimit::max(16 * 1024 * 1024)))
@@ -941,6 +943,7 @@ async fn get_prefs(State(app): State<Shared>) -> R {
         _ => "all",
     };
     let notify_activity = p["notify_activity"].as_bool().unwrap_or(true);
+    let ui = p.get("ui").and_then(|v| v.as_object()).cloned().unwrap_or_default();
     Ok(Json(json!({
         "theme": p["theme"].as_str().filter(|t| THEMES.contains(t)).unwrap_or("lodestone"),
         "accent": p["accent"].as_str().unwrap_or(""),
@@ -948,7 +951,33 @@ async fn get_prefs(State(app): State<Shared>) -> R {
         "nightly": is_nightly(),
         "notify_desktop": notify_desktop,
         "notify_activity": notify_activity,
+        "ui": ui,
     })))
+}
+
+async fn set_ui_prefs(State(app): State<Shared>, Json(patch): Json<serde_json::Map<String, Value>>) -> R {
+    let mut p: Value = std::fs::read_to_string(app.servers.prefs_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
+    if !p.is_object() {
+        p = json!({});
+    }
+    let ui = p.as_object_mut().unwrap().entry("ui").or_insert_with(|| json!({}));
+    if !ui.is_object() {
+        *ui = json!({});
+    }
+    let map = ui.as_object_mut().unwrap();
+    for (k, v) in patch {
+        if v.is_null() {
+            map.remove(&k);
+        } else if let Some(s) = v.as_str() {
+            map.insert(k, Value::String(s.to_string()));
+        }
+    }
+    let serialized = p.to_string();
+    if serialized.len() > 512 * 1024 {
+        return Err(Fail("UI preferences exceed maximum size".into()));
+    }
+    std::fs::write(app.servers.prefs_file(), serialized).map_err(|e| Fail(e.to_string()))?;
+    Ok(Json(json!({ "ok": true })))
 }
 
 #[derive(Deserialize)]
@@ -966,6 +995,14 @@ async fn set_notify_prefs(State(app): State<Shared>, Json(r): Json<NotifyPrefs>)
     p["notify_activity"] = json!(r.notify_activity);
     std::fs::write(app.servers.prefs_file(), p.to_string()).map_err(|e| Fail(e.to_string()))?;
     Ok(Json(json!({ "ok": true })))
+}
+
+async fn test_notify(State(app): State<Shared>) -> R {
+    if app.bridge.connected() {
+        app.bridge.send_event("notify", json!({ "test": true, "from": "Lodestone Beacon" }));
+        return Ok(Json(json!({ "ok": true, "via": "bridge" })));
+    }
+    Ok(Json(json!({ "ok": true, "via": "browser" })))
 }
 
 #[derive(Deserialize)]
