@@ -1758,6 +1758,14 @@ if (T) {
     renderNav();
     renderHomeBeacon();
   });
+  T.event.listen("focus-view", (e) => {
+    const v = typeof e.payload === "string" ? e.payload : "";
+    if (v && state.view !== v) {
+      state.view = v;
+      ls.set("view", v);
+      render();
+    }
+  });
   T.event.listen("beacon-notify", (e) => {
     const d = e.payload || {};
     if (state.view === "beacon" && document.visibilityState === "visible" && document.hasFocus()) return;
