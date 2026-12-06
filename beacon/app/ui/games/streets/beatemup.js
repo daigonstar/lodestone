@@ -1329,12 +1329,12 @@
     }
     ctx.textAlign = "right";
     ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.lineWidth = 3;
-    ctx.font = "bold 10px system-ui, sans-serif";
-    const stl = `${st.icon} ${st.short.toUpperCase()}  (${state.stageIdx + 1}/4)`;
-    ctx.fillStyle = st.accent; ctx.strokeText(stl, W - 40, 29); ctx.fillText(stl, W - 40, 29);
-    ctx.font = "900 15px system-ui, sans-serif";
+    ctx.font = "bold 9px system-ui, sans-serif";
+    const stl = `${st.icon} ${st.short.toUpperCase()} (${state.stageIdx + 1}/4)`;
+    ctx.fillStyle = st.accent; ctx.strokeText(stl, W - 28, 26); ctx.fillText(stl, W - 28, 26);
+    ctx.font = "900 14px system-ui, sans-serif";
     const scl = `SCORE ${String(state.score).padStart(6, "0")}`;
-    ctx.fillStyle = "#fff"; ctx.strokeText(scl, W - 40, 47); ctx.fillText(scl, W - 40, 47);
+    ctx.fillStyle = "#fff"; ctx.strokeText(scl, W - 28, 45); ctx.fillText(scl, W - 28, 45);
 
     // Classic flashing "GO ->" arrow (kit art, text if it has not loaded)
     if (state.goTimer > 0 && Math.floor(now / 220) % 2 === 0) {
@@ -1716,7 +1716,7 @@
     box.innerHTML = `
       <div class="app-bar">
         <b>🥊 Beacon Streets</b> <small class="muted">hosted by ${ctx.esc(ctx.profileOf?.(ctx.host)?.name || ctx.host)}</small>
-        <span id="streets-spec-badge" class="pill hidden" style="margin-left:8px">👁 Spectating</span>
+        <span id="streets-spec-badge" class="pill app-spec-badge hidden">👁 Spectating</span>
         <span class="grow"></span>
         <button type="button" class="ghost" id="streets-controls" title="Controls &amp; Controller"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
         <button type="button" class="ghost" id="streets-mute" title="Toggle game sound">${window.BeaconSfx?.label?.() || "🔊"}</button>

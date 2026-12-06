@@ -1856,8 +1856,9 @@
 
     if (state.phase === "playing") {
       c.save();
-      c.fillStyle = "rgba(10,12,20,0.8)";
+      c.fillStyle = "rgba(8,10,18,0.92)";
       drawRoundRect(c, 10, 8, W - 20, 30, 8); c.fill();
+      c.strokeStyle = "rgba(255,255,255,0.14)"; c.lineWidth = 1; c.stroke();
       c.font = "bold 13px sans-serif"; c.textAlign = "left"; c.textBaseline = "middle";
       const secs = Math.ceil(state.roundTime);
       c.fillStyle = secs <= 35 ? "#ff4f6d" : "#5fd4ff";
@@ -1947,12 +1948,13 @@
     const list = [];
     const seen = new Set();
     const add = (username, cosmetics, isBot = false) => {
-      if (seen.has(username)) return;
+      if (!username || seen.has(username)) return;
       if (!isBot && state.spectators.has(username)) return;
       seen.add(username);
       const prof = isBot ? null : ctx.profileOf?.(username);
       list.push({ username, name: isBot ? username : (prof?.name || username), isBot, cosmetics });
     };
+    if (ctx.host && ctx.host !== ctx.me) add(ctx.host, state.joinedUsers.get(ctx.host) || { charId: "renji", skin: "default", hat: "none", bomb: "beacon" }, false);
     add(ctx.me, equippedCosmetics(state.save), false);
     for (const [u, cos] of state.joinedUsers.entries()) add(u, cos, false);
     for (let i = 1; i <= state.bots && list.length < SPAWNS.length; i++) {
@@ -1963,11 +1965,12 @@
 
   function broadcastLobby() {
     if (!state.ctx?.isHost) return;
+    const joined = [...new Set([state.ctx.host, ...state.joinedUsers.keys()].filter(Boolean))];
     state.ctx.sendApp({
       app: "bomber",
       action: "lobby-sync",
       host: state.ctx.host,
-      joined: [...state.joinedUsers.keys()],
+      joined,
       ready: [...state.readyUsers],
       spectators: [...state.spectators],
     });
@@ -2376,7 +2379,7 @@
     box.innerHTML = `
       <div class="app-bar">
         <b>💣 Beacon Bombers</b> <small class="muted">hosted by ${ctx.esc(ctx.profileOf?.(ctx.host)?.name || ctx.host)}</small>
-        <span id="bomber-spec-badge" class="pill hidden" style="margin-left:8px">👁 Spectating</span>
+        <span id="bomber-spec-badge" class="pill app-spec-badge hidden">👁 Spectating</span>
         <span class="grow"></span>
         <button type="button" class="ghost" id="bomber-controls" title="Controls &amp; Controller">🎮 Controls</button>
         <button type="button" class="ghost" id="bomber-mute" title="Toggle game sound">${window.BeaconSfx?.label?.() || "🔊"}</button>

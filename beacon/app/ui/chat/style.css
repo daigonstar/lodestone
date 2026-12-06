@@ -52,7 +52,7 @@ label { display: block; margin: 10px 0 4px; color: var(--muted); font-size: 13px
 .msg .who.warn { color: var(--danger); }
 .msg time { font-size: 11px; color: var(--muted); margin-right: 6px; }
 .composer { padding: 12px 16px; border-top: 1px solid var(--line); }
-.composer textarea { resize: none; height: 44px; }
+.composer textarea { resize: none; height: 44px; line-height: 22px; overflow-y: hidden; }
 .empty { margin: auto; max-width: 440px; text-align: center; padding: 24px; }
 .empty h2 { margin-top: 0; }
 .empty .row { justify-content: center; margin-top: 16px; }
@@ -236,8 +236,8 @@ button.live.on { background: var(--accent); }
 .tile .av-wrap { margin: 0; }
 .tile .av { width: 44px; height: 44px; font-size: 18px; }
 .stage-people.strip .tile .av { width: 30px; height: 30px; font-size: 13px; }
-.tile b { font-size: 13px; max-width: 90%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tile-state { display: flex; gap: 6px; align-items: center; min-height: 16px; }
+.tile b { font-size: 13px; flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile-state { display: flex; gap: 6px; align-items: center; min-height: 16px; flex-shrink: 0; }
 .stage figcaption small { margin-left: 4px; }
 
 /* camera tiles */
@@ -245,7 +245,7 @@ button.live.on { background: var(--accent); }
 .tile-media { flex: 1; display: grid; place-items: center; width: 100%; min-height: 0; }
 .tile.has-cam .tile-media { position: absolute; inset: 0; }
 .tile.has-cam .tile-media img { width: 100%; height: 100%; object-fit: cover; background: #000; }
-.tile-foot { display: flex; align-items: center; gap: 6px; padding: 0 8px 8px; max-width: 100%; z-index: 1; }
+.tile-foot { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px 8px; width: 100%; max-width: 100%; z-index: 1; }
 .tile.has-cam .tile-foot { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 8px; background: linear-gradient(transparent, rgba(0,0,0,.65)); color: #fff; }
 .stage-people .tile { width: 240px; height: 135px; }
 .stage-people.strip .tile { width: 160px; height: 90px; }
@@ -913,19 +913,21 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .streets-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .streets-keys { font-size: 12px; }
 .brawl-roster { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; width: 100%; margin: 8px 0; }
-.brawl-char { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px; border-radius: 8px; border: 1px solid var(--border, #2a3145); background: var(--bg-2, #1b2131); color: var(--text, #eef2ff); cursor: pointer; text-align: center; }
+.brawl-char { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 6px; border-radius: 8px; border: 1px solid var(--border, #2a3145); background: var(--bg-2, #1b2131); color: var(--text, #eef2ff); cursor: pointer; text-align: center; min-width: 0; }
 .brawl-char img { width: 52px; height: 52px; object-fit: cover; border-radius: 6px; display: block; }
 .brawl-char b { font-size: 11px; line-height: 1.1; }
-.brawl-char small { font-size: 10px; opacity: 0.75; line-height: 1.1; }
+.brawl-char small { font-size: 9.5px; opacity: 0.78; line-height: 1.15; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .brawl-char.sel { border-color: var(--accent, #38bdf8); background: rgba(56, 189, 248, 0.16); box-shadow: 0 0 0 1px var(--accent, #38bdf8); }
 .brawl-char.locked { opacity: 0.65; }
+.app-spec-badge { margin-left: 8px; }
 
 
 /* BeaconCosmetics — 32-Bit Arcade Showcase Shop */
-.bc-showcase { width: min(880px, 96vw); max-height: 92vh; gap: 12px; background: linear-gradient(180deg, #151a2b 0%, #0d111d 100%); border: 1px solid #2e3854; }
-.bc-title-wrap { display: flex; align-items: center; gap: 10px; }
-.bc-wallet { font-size: 13px; font-weight: 800; padding: 4px 11px; border-radius: 99px; background: rgba(250, 204, 21, 0.14); border: 1px solid rgba(250, 204, 21, 0.45); color: #fde047; }
-.bc-tabs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.bc-showcase { width: min(920px, 96vw); max-height: 92vh; gap: 12px; background: linear-gradient(180deg, #151a2b 0%, #0d111d 100%); border: 1px solid #2e3854; }
+.bc-title-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; flex-shrink: 0; }
+.bc-wallet { font-size: 13px; font-weight: 800; padding: 4px 11px; border-radius: 99px; background: rgba(250, 204, 21, 0.14); border: 1px solid rgba(250, 204, 21, 0.45); color: #fde047; white-space: nowrap; flex-shrink: 0; }
+.bc-tabs { display: flex; gap: 6px; flex-wrap: nowrap; align-items: center; flex-shrink: 0; }
+.bc-tabs button { white-space: nowrap; }
 .bc-body { display: grid; grid-template-columns: 270px 1fr; gap: 14px; align-items: start; }
 @media (max-width: 720px) { .bc-body { grid-template-columns: 1fr; } }
 .bc-stage-col { display: flex; flex-direction: column; gap: 10px; }

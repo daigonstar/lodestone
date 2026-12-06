@@ -48,6 +48,19 @@
     if (btn) btn.textContent = `✦ ${getBeacons()}`;
   }
 
+  function updateSpecBadge() {
+    const el = state.box?.querySelector("#cards-spec-badge");
+    if (!el) return;
+    const show = state.screen !== "lobby" && !!state.net?.watchingTable && !state.net?.wantSeat;
+    el.classList.toggle("hidden", !show);
+  }
+
+  function cardShown(key) {
+    const a = state.anims.get(key);
+    if (!a || !a.face) return false;
+    return clamp((now() - a.flipAt) / 200, 0, 1) >= 0.5;
+  }
+
   function setBeacons(amount) {
     const cos = window.BeaconCosmetics;
     if (!cos) return;
@@ -387,9 +400,14 @@
       state.g.save();
       if (off) state.g.globalAlpha = 0.45;
       panel(x, y, 246, 166);
+      state.g.save();
+      state.g.beginPath();
+      state.g.rect(x + 8, y + 6, 230, 122);
+      state.g.clip();
       portrait(f.id, x + 66, y + 10, 114);
-      if (state.picking === "me" ? mine : opposite) aura(x + 66, y + 10, 114, 114);
-      text(f.name.toUpperCase(), x + 123, y + 141, 16, mine || opposite ? "#ffe27a" : "#fff", "center", 220);
+      if (state.picking === "me" ? mine : opposite) aura(x + 70, y + 14, 106, 106);
+      state.g.restore();
+      text(f.name.toUpperCase(), x + 123, y + 143, 16, mine || opposite ? "#ffe27a" : "#fff", "center", 220);
       state.g.restore();
       if (mine || opposite) {
         pill(x + 10, y + 10, 60, 24);
@@ -406,16 +424,16 @@
     const lobbyPlayers = lobby ? lobby.players().map(fmtLobby) : [];
     const lobbySpecs = lobby ? lobby.spectators().map(fmtLobby) : [];
     const seatedNames = table ? table.seats.filter((x) => x.user && !x.gone).map((x) => (x.user === state.ctx?.me ? "You" : x.name)) : [];
-    text(mode ? `${fighter(rival).name} · ${beacons ? "✦ Beacons Stakes" : "Play Chips"}` : `${host}'s table`, 228, 574, 19, beacons ? "#7dd3fc" : "#ffe27a", "left", 360);
+    text(mode ? `${fighter(rival).name} · ${beacons ? "✦ Beacons Stakes" : "Play Chips"}` : `${host}'s table`, 228, 568, 19, beacons ? "#7dd3fc" : "#ffe27a", "left", 360);
     const whoLine = table
       ? `At table: ${seatedNames.join(", ") || "fighters"}${lobbySpecs.length ? ` · 👁 ${lobbySpecs.join(", ")}` : ""}`
       : `Lobby: ${lobbyPlayers.join(", ") || "—"}${lobbySpecs.length ? ` · 👁 ${lobbySpecs.join(", ")}` : ""}`;
-    text(whoLine, 228, 604, 14, "#fff", "left", 370);
-    text(`${state.look.table.name} · ${state.look.back.name} backs`, 228, 632, 13, "#bfeaff", "left", 370);
+    text(whoLine, 228, 596, 14, "#fff", "left", 370);
+    text(`${state.look.table.name} · ${state.look.back.name} backs`, 228, 622, 13, "#bfeaff", "left", 370);
     const rulesLine = mode === "poker"
       ? (beacons ? `Blinds 1/2 ✦ · max buy-in ${BEACONS_MAX_BUY_IN} ✦ Beacons` : `Blinds 5/10 · buy-in up to ${BUY_IN}`)
       : (beacons ? `6 decks · max bet ${BEACONS_MAX_BUY_IN} ✦ · 3:2 (whole ✦)` : "6 decks · dealer stands on 17 · blackjack pays 3:2");
-    text(rulesLine, 228, 658, 12, "#9fb4d8", "left", 370);
+    text(rulesLine, 228, 648, 12, "#9fb4d8", "left", 370);
 
     button("store", "blue", 610, 580, 122, 74, "STORE", openStore, { size: 17 });
     if (table) {
@@ -448,6 +466,7 @@
     state.net.spectateTable();
     state.screen = view().mode;
     resetTable();
+    updateSpecBadge();
     sfx("click");
   }
 
@@ -507,6 +526,7 @@
       state.net.stopWatching();
       state.screen = "lobby";
       resetTable();
+      updateSpecBadge();
       sfx("click");
       return;
     }
@@ -543,6 +563,7 @@
     followPoker(table?.mode === "poker" ? table : null);
     followBlackjack(table?.mode === "blackjack" ? table : null);
     refreshBeaconsBadge();
+    updateSpecBadge();
   }
 
   // ---------------------------------------------------------------- Blackjack
@@ -689,8 +710,9 @@
     const dealerW = dealerCW + Math.max(0, dealerCards.length - 1) * 60;
     dealerCards.forEach((c, i) => card("d" + c.id, c, 640 - dealerW / 2 + i * 60, dealerY, dealerCW, dealerCH, c.r !== undefined, SHOE));
     if (dealerCards.length) {
+      const visibleDealer = dealerCards.filter((c) => c.r !== undefined && cardShown("d" + c.id));
       pill(595, dealerY + dealerCH + 7, 90, 28);
-      text(String(R.handValue(dealerCards.filter((c) => c.r !== undefined)).total), 640, dealerY + dealerCH + 22, 16, "#fff");
+      text(visibleDealer.length ? String(R.handValue(visibleDealer).total) : "…", 640, dealerY + dealerCH + 22, 16, "#fff");
     } else {
       fit(art.props.slot, 590, 100, 100, 157);
       text("Dealer hits to 16 and stands on all 17s", 640, 285, 14, "#d7f5df");
@@ -1184,13 +1206,15 @@
     if (c) {
       const age = t - c.t0;
       const pop = age < 220 ? 0.4 + (age / 220) * 0.7 : age < 320 ? 1.1 - ((age - 220) / 100) * 0.1 : 1;
+      const cy = state.screen === "poker" ? 178 : 330;
+      const scale = state.screen === "poker" ? 0.72 : 1;
       g.save();
       g.globalAlpha = clamp((c.until - t) / 250, 0, 1);
-      if (c.flash) fit(art.vfx.flash, 640 - 190, 330 - 190, 380, 380);
-      else if (c.burst) fit(art.vfx.burst[Math.floor(age / 90) % 4], 640 - 230, 330 - 230, 460, 460);
+      if (c.flash) fit(art.vfx.flash, 640 - 190 * scale, cy - 190 * scale, 380 * scale, 380 * scale);
+      else if (c.burst) fit(art.vfx.burst[Math.floor(age / 90) % 4], 640 - 230 * scale, cy - 230 * scale, 460 * scale, 460 * scale);
       const image = art.callouts[c.key];
-      const w = 470 * pop, h = (w * image.height) / image.width;
-      img(image, 640 - w / 2, 330 - h / 2, w, h);
+      const w = 470 * scale * pop, h = (w * image.height) / image.width;
+      img(image, 640 - w / 2, cy - h / 2, w, h);
       g.restore();
     }
     state.coins = state.coins.filter((p) => t - p.t0 < 1500);
@@ -1206,8 +1230,8 @@
       g.restore();
     }
     if (state.notice && t < state.notice.until) {
-      pill(290, 560, 700, 30);
-      text(state.notice.text, 640, 576, 14, "#fff", "center", 660);
+      pill(290, 62, 700, 30);
+      text(state.notice.text, 640, 78, 14, "#fff", "center", 660);
     }
   }
 
@@ -1396,6 +1420,7 @@
     box.innerHTML = `
       <div class="app-bar">
         <b>🃏 Beacon Cards</b> <small class="muted">hosted by ${ctx.esc(ctx.profileOf?.(ctx.host)?.name || ctx.host)}</small>
+        <span id="cards-spec-badge" class="pill app-spec-badge hidden">👁 Spectating</span>
         <span class="grow"></span>
         <button type="button" class="ghost" id="cards-beacons" title="Characters &amp; Cosmetics">✦ ${getBeacons()}</button>
         <button type="button" class="ghost" id="app-hide-ctrls">Hide controls</button>
