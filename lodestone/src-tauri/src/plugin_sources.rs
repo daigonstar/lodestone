@@ -158,7 +158,7 @@ pub fn pick(list: &Value, tag_prefix: &str, suffix: &str, channel: crate::settin
 }
 
 pub async fn latest(src: &Source) -> Result<Release, String> {
-    let list = net::get_json(&release_url(&src.repo), &[("accept", "application/vnd.github+json")]).await?;
+    let list = net::get_releases(&release_url(&src.repo)).await?;
     let (version, asset, assets) = pick(&list, src.tag_prefix, src.suffix, crate::settings::load().channel()).ok_or_else(|| format!("{} has no release for this system yet", src.repo))?;
     // The optional description of the plug-in (small, and only read as text).
     let mut manifest = None;
@@ -264,6 +264,20 @@ pub async fn check(src: &Source) -> Result<Value, String> {
 #[cfg(test)]
 pub async fn install_for_test(src: &Source, version: &str, bytes: &[u8]) -> Result<(), String> {
     install_file(src, version, bytes).await
+}
+
+/// Remove a plug-in other than Beacon that Lodestone unpacked (a zip). Its own settings and data are kept.
+/// A Flatpak plug-in is removed with Flatpak itself.
+pub fn uninstall(src: &Source) -> Result<(), String> {
+    if !src.suffix.ends_with(".zip") {
+        return Err("This plug-in is a Flatpak: remove it with `flatpak uninstall`, or from your software centre".into());
+    }
+    let dir = unpacked_dir(&src.id);
+    if dir.exists() {
+        fs::remove_dir_all(&dir).map_err(|e| format!("Couldn't remove {}: {e}", dir.display()))?;
+    }
+    let _ = fs::remove_file(marker(&src.id));
+    Ok(())
 }
 
 /// Install (or update) a plug-in other than Beacon, which has its own folder layout (beacon_install).

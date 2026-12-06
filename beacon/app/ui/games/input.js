@@ -108,12 +108,115 @@
     return getBinds(gameId).some((b) => b.keys.includes(code));
   }
 
+  // Several devices can show up as "gamepads" (virtual pads, Steam Input, mice or keyboards that
+  // expose buttons). Take the first real controller, but follow whichever one is actually being used.
+  let stickyPad = -1;
+  function padHasInput(g) {
+    const dp = dpadOf(g);
+    return dp.up || dp.down || dp.left || dp.right || g.buttons.some((b) => b && b.pressed) || Math.abs(g.axes[0] || 0) > 0.5 || Math.abs(g.axes[1] || 0) > 0.5;
+  }
+  // Some web views (Lodestone's own on Linux) show the page no controllers at all. Beacon then reads them
+  // itself and the page asks /api/pad, so everything below still sees a normal Gamepad-shaped object.
+  let nativePad = null;
+  // Saves (coins, unlocks, binds) live on disk through /api/store: the page's own storage is lost whenever Beacon
+  // restarts on a new port.
+  const origSet = Storage.prototype.setItem;
+  let storeReady = false;
+  const storeToken = () => (typeof TOKEN !== "undefined" ? TOKEN : "");
+  function pushKey(k, v) {
+    const t = storeToken();
+    if (!t) return;
+    fetch("/api/store", { method: "POST", headers: { "x-beacon-token": t, "content-type": "application/json" }, body: JSON.stringify({ key: k, value: v }) }).catch(() => {});
+  }
+  Storage.prototype.setItem = function (k, v) {
+    origSet.call(this, k, v);
+    if (this === window.localStorage && storeReady && String(k).startsWith("beacon_")) pushKey(k, String(v));
+  };
+  async function syncStore() {
+    const t = storeToken();
+    if (!t) { setTimeout(syncStore, 500); return; }
+    try {
+      const r = await fetch("/api/store", { headers: { "x-beacon-token": t } });
+      const body = r.ok ? await r.json() : null;
+      const data = body ? (body.data || {}) : null;
+      if (body && body.nightly) window.BeaconNightly = true;
+      if (data) {
+        for (const [k, v] of Object.entries(data)) origSet.call(localStorage, k, v);
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k.startsWith("beacon_") && !(k in data)) pushKey(k, localStorage.getItem(k));
+        }
+        storeReady = true;
+        window.dispatchEvent(new Event("beacon-store-ready"));
+      } else setTimeout(syncStore, 2000);
+    } catch { setTimeout(syncStore, 2000); }
+  }
+  syncStore();
+
+  let nativeEmpty = 0;
+  function nativeAsGamepad(p) {
+    const btn = (v) => ({ pressed: v > 0.5, touched: v > 0.05, value: v });
+    return { id: p.id, index: 1000, connected: true, mapping: "standard", buttons: p.buttons.map(btn), axes: p.axes, native: true };
+  }
+  async function pollNative() {
+    let wait = 500;
+    try {
+      const browserSees = navigator.getGamepads && [...navigator.getGamepads()].some((g) => g && g.connected);
+      const token = typeof TOKEN !== "undefined" ? TOKEN : "";
+      if (!browserSees && token) {
+        const r = await fetch("/api/pad", { headers: { "x-beacon-token": token } });
+        const j = r.ok ? await r.json() : { pads: [] };
+        const list = (j.pads || []).filter((p) => p.buttons && p.buttons.length >= 4);
+        // The pad being pressed wins, like the browser ones; otherwise the first.
+        const used = list.find((p) => p.buttons.some((v) => v > 0.5) || Math.abs(p.axes[0]) > 0.5 || Math.abs(p.axes[1]) > 0.5) || list[0];
+        nativePad = used ? nativeAsGamepad(used) : null;
+        nativeEmpty = used ? 0 : nativeEmpty + 1;
+        wait = used ? 16 : (nativeEmpty > 10 ? 1000 : 250);
+      } else {
+        nativePad = null;
+      }
+    } catch { nativePad = null; wait = 1000; }
+    setTimeout(pollNative, wait);
+  }
+
   function activeGamepad() {
     const list = navigator.getGamepads ? navigator.getGamepads() : [];
+    const pads = [];
     for (let i = 0; i < list.length; i++) {
-      if (list[i] && list[i].connected) return list[i];
+      if (list[i] && list[i].connected && list[i].buttons.length >= 4) pads.push(list[i]);
     }
-    return null;
+    if (!pads.length) { stickyPad = -1; return nativePad; }
+    const used = pads.find((g) => g.index === stickyPad && padHasInput(g)) || pads.find(padHasInput);
+    if (used) stickyPad = used.index;
+    return pads.find((g) => g.index === stickyPad) || pads.find((g) => g.mapping === "standard") || pads[0];
+  }
+
+  // The D-pad. Standard pads give it as buttons 12-15 (Beacon's own reader folds hats into those too). Xbox
+  // pads in other modes give it as a HAT, which a browser shows as axes: either two axes (6 and 7: -1/1) or
+  // one axis (9) that steps through eight directions with ~1.29 meaning "centred".
+  function dpadOf(gp) {
+    const out = { up: false, down: false, left: false, right: false };
+    if (!gp) return out;
+    const bt = (i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5));
+    out.up = bt(12); out.down = bt(13); out.left = bt(14); out.right = bt(15);
+    if (gp.mapping !== "standard" && gp.axes) {
+      const a = gp.axes;
+      if (a.length > 9 && typeof a[9] === "number" && a[9] > -1.05 && a[9] < 1.05) {
+        const i = Math.round((a[9] + 1) / (2 / 7)); // 0 up, then clockwise in 45 degree steps
+        if (i >= 0 && i <= 7) {
+          if ([7, 0, 1].includes(i)) out.up = true;
+          if ([1, 2, 3].includes(i)) out.right = true;
+          if ([3, 4, 5].includes(i)) out.down = true;
+          if ([5, 6, 7].includes(i)) out.left = true;
+        }
+      } else if (a.length >= 8 && !gp.buttons[12]?.pressed) {
+        if (a[6] < -0.5) out.left = true;
+        if (a[6] > 0.5) out.right = true;
+        if (a[7] < -0.5) out.up = true;
+        if (a[7] > 0.5) out.down = true;
+      }
+    }
+    return out;
   }
 
   // Per-game previous button state for clean edge-triggered presses
@@ -131,6 +234,7 @@
 
     const ax = gp && gp.axes ? (gp.axes[0] || 0) : 0;
     const ay = gp && gp.axes ? (gp.axes[1] || 0) : 0;
+    const dp = dpadOf(gp);
     if (Math.abs(ax) > STICK_DEADZONE || Math.abs(ay) > STICK_DEADZONE) padActive = true;
 
     for (const b of binds) {
@@ -143,6 +247,8 @@
       if (b.stick === "x+" && ax > STICK_DEADZONE) pDown = true;
       if (b.stick === "y-" && ay < -STICK_DEADZONE) pDown = true;
       if (b.stick === "y+" && ay > STICK_DEADZONE) pDown = true;
+      // The D-pad always moves, whatever the movement binds are set to.
+      if ((b.id === "up" && dp.up) || (b.id === "down" && dp.down) || (b.id === "left" && dp.left) || (b.id === "right" && dp.right)) pDown = true;
       if (pDown) padActive = true;
 
       const kEdge = kDown && !prev.key[b.id];
@@ -167,7 +273,7 @@
     const binds = getBinds(gameId);
     const parts = binds
       .filter((b) => !["up", "down", "left", "right"].includes(b.id))
-      .map((b) => `<b>${b.label}:</b> ${b.keys.map(keyLabel).join("/")}`);
+      .map((b) => `<b>${b.label}:</b> ${[...new Set(b.keys.map(keyLabel))].join("/")}`);
     const gp = activeGamepad();
     const gpTag = gp ? ` · <span class="bi-pad-on">🎮 Controller Ready</span>` : ` · 🎮 Controller Supported`;
     return `<b>Move:</b> WASD / Arrows · ${parts.join(" · ")}${gpTag}`;
@@ -203,7 +309,11 @@
     const gp = activeGamepad();
     const status = modalEl.querySelector("#bi-pad-status");
     if (status) {
-      status.textContent = gp ? `🎮 Connected: ${gp.id.slice(0, 42)}` : "🎮 No controller detected (press any button on your gamepad)";
+      const raw = navigator.getGamepads ? [...navigator.getGamepads()].filter((g) => g && g.connected) : [];
+      const down = gp ? gp.buttons.map((b, i) => (b && b.pressed ? i : -1)).filter((i) => i >= 0).join(",") : "";
+      status.textContent = gp
+        ? `🎮 Connected${gp.native ? " (read by Beacon)" : ""}: ${gp.id.slice(0, 42)} · mapping: ${gp.mapping || "none (non-standard)"} · pressed: ${down || "-"}`
+        : `🎮 No controller detected (press any button on your gamepad). This window sees ${raw.length} device(s)${typeof navigator.getGamepads !== "function" ? ", and its web engine has no gamepad support" : ""}.`;
       status.className = gp ? "bi-status bi-pad-on" : "bi-status muted";
     }
     if (listenState && listenState.mode === "pad" && gp) {
@@ -331,7 +441,8 @@
     if (!gp || !root || listenState) { if (nav.cur && (!root || !gp)) { nav.cur.classList.remove("pad-focus"); nav.cur = null; } nav.prev = {}; return; }
     const b = (i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5));
     const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
-    const dirs = { left: b(14) || ax < -0.55, right: b(15) || ax > 0.55, up: b(12) || ay < -0.55, down: b(13) || ay > 0.55 };
+    const dpn = dpadOf(gp);
+    const dirs = { left: dpn.left || ax < -0.55, right: dpn.right || ax > 0.55, up: dpn.up || ay < -0.55, down: dpn.down || ay > 0.55 };
     for (const k of Object.keys(dirs)) {
       const down = dirs[k], was = nav.prev[k];
       // fire on press, then repeat while held
@@ -368,7 +479,8 @@
 
   window.BeaconInput = {
     getBinds, isBoundKey, poll, clear, summaryHtml, openModal, closeModal, resetBinds,
-    isOpen: () => !!modalEl, padStart,
+    isOpen: () => !!modalEl, padStart, activeGamepad,
   };
   startNav();
+  pollNative();
 })();

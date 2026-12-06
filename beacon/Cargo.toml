@@ -1,3 +1,3 @@
 [workspace]
-members = ["server", "client", "app", "media"]
+members = ["server", "client", "app", "media", "voicefx"]
 resolver = "2"

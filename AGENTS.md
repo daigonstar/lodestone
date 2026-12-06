@@ -46,6 +46,9 @@ with their store sign-ins and let it start programs on their PC. Every change ha
     pull request from a dev branch into `test` (waiting for maintainer approval, which then builds a new
     Nightly test version). Only `test` (or `hotfix/*` branches from `main` for urgent fixes, synced back
     to `test` afterward) may be merged into `main` via pull request.
+11. **Build and test locally before publishing to Nightly.** Whenever publishing is requested, always build
+    locally (including the Flatpak when relevant) and verify the app launches and nothing breaks first.
+    Only publish to Nightly (`test`) after local launch and functionality are confirmed.
 
 ## Changes that need extra care
 

@@ -18,11 +18,13 @@ use std::sync::Arc;
 
 const INDEX: &str = include_str!("../ui/chat/index.html");
 const SCRIPT: &str = include_str!("../ui/chat/app.js");
+const LAYOUTS: &str = include_str!("../ui/chat/layouts.js");
 const STYLE: &str = include_str!("../ui/chat/style.css");
 const EMOJI: &str = include_str!("../ui/chat/emoji.js");
 const SFX: &str = include_str!("../ui/games/sfx.js");
 const INPUT: &str = include_str!("../ui/games/input.js");
 const COSMETICS: &str = include_str!("../ui/games/cosmetics.js");
+const GAME_LOBBY: &str = include_str!("../ui/games/lobby.js");
 const MN_MENU_BOMBER_BG: &[u8] = include_bytes!("../ui/games/menu/menu_bomber_bg.jpg");
 const MN_MENU_BRAWL_BG: &[u8] = include_bytes!("../ui/games/menu/menu_brawl_bg.jpg");
 const MN_MENU_STREETS_BG: &[u8] = include_bytes!("../ui/games/menu/menu_streets_bg.jpg");
@@ -48,6 +50,20 @@ const KIT_ICON_PAUSE: &[u8] = include_bytes!("../ui/games/menu/kit/icon_pause.pn
 const KIT_ICON_SOUND: &[u8] = include_bytes!("../ui/games/menu/kit/icon_sound.png");
 const KIT_ICON_TROPHY: &[u8] = include_bytes!("../ui/games/menu/kit/icon_trophy.png");
 const KIT_SEL_CYAN: &[u8] = include_bytes!("../ui/games/menu/kit/sel_cyan.png");
+const BOMB_BEACON: &[u8] = include_bytes!("../ui/games/bomber/bombs/beacon.png");
+const BOMB_CYBER: &[u8] = include_bytes!("../ui/games/bomber/bombs/cyber.png");
+const BOMB_SAKURA: &[u8] = include_bytes!("../ui/games/bomber/bombs/sakura.png");
+const BOMB_MAGMA: &[u8] = include_bytes!("../ui/games/bomber/bombs/magma.png");
+const BOMB_VOID: &[u8] = include_bytes!("../ui/games/bomber/bombs/void.png");
+const BOMB_KUNAI: &[u8] = include_bytes!("../ui/games/bomber/bombs/kunai.png");
+const KIT_PU_BOMB: &[u8] = include_bytes!("../ui/games/menu/kit/pu_bomb.png");
+const KIT_PU_FIRE: &[u8] = include_bytes!("../ui/games/menu/kit/pu_fire.png");
+const KIT_PU_BOOTS: &[u8] = include_bytes!("../ui/games/menu/kit/pu_boots.png");
+const KIT_PU_GLOVE: &[u8] = include_bytes!("../ui/games/menu/kit/pu_glove.png");
+const KIT_PU_REMOTE: &[u8] = include_bytes!("../ui/games/menu/kit/pu_remote.png");
+const KIT_PU_SHIELD: &[u8] = include_bytes!("../ui/games/menu/kit/pu_shield.png");
+const KIT_PU_CHAIN: &[u8] = include_bytes!("../ui/games/menu/kit/pu_chain.png");
+const KIT_PU_SKULL: &[u8] = include_bytes!("../ui/games/menu/kit/pu_skull.png");
 const KIT_STAR: &[u8] = include_bytes!("../ui/games/menu/kit/star.png");
 const KIT_WARN: &[u8] = include_bytes!("../ui/games/menu/kit/warn.png");
 const CS_ASTRELLA_ARMOR: &[u8] = include_bytes!("../ui/games/sprites/astrella_armor.png");
@@ -114,6 +130,26 @@ const ST_AIRSHIP: &[u8] = include_bytes!("../ui/games/brawl/stages/airship.jpg")
 const ST_VOLCANO: &[u8] = include_bytes!("../ui/games/brawl/stages/volcano.jpg");
 const ST_LAB: &[u8] = include_bytes!("../ui/games/brawl/stages/lab.jpg");
 const ST_MILITARY: &[u8] = include_bytes!("../ui/games/brawl/stages/military.jpg");
+const CARDS_RULES: &str = include_str!("../ui/games/cards/rules.js");
+const CARDS_SPRITES: &str = include_str!("../ui/games/cards/sprites.js");
+const CARDS_TABLE: &str = include_str!("../ui/games/cards/table.js");
+const CARDS_NET: &str = include_str!("../ui/games/cards/net.js");
+const CARDS: &str = include_str!("../ui/games/cards/cards.js");
+const CD_CARDS: &[u8] = include_bytes!("../ui/games/cards/cards.jpg");
+const CD_CARD_BACK: &[u8] = include_bytes!("../ui/games/cards/card_back.jpg");
+const CD_CHIPS: &[u8] = include_bytes!("../ui/games/cards/chips.jpg");
+const CD_CORE_UI: &[u8] = include_bytes!("../ui/games/cards/core_ui.jpg");
+const CD_PROPS: &[u8] = include_bytes!("../ui/games/cards/props.jpg");
+const CD_CALLOUT: &[u8] = include_bytes!("../ui/games/cards/callout.jpg");
+const CD_PORTRAITS: &[u8] = include_bytes!("../ui/games/cards/portraits.jpg");
+const CD_TABLE_BASE: &[u8] = include_bytes!("../ui/games/cards/table_base.jpg");
+const CD_TABLE_ASTRELLA: &[u8] = include_bytes!("../ui/games/cards/table_astrella.jpg");
+const CD_TABLE_RENJI: &[u8] = include_bytes!("../ui/games/cards/table_renji.jpg");
+const CD_TABLE_KURO: &[u8] = include_bytes!("../ui/games/cards/table_kuro.jpg");
+const CD_IGNIS: &[u8] = include_bytes!("../ui/games/cards/ignis.jpg");
+const CD_TABLE_SAKURA: &[u8] = include_bytes!("../ui/games/cards/table_sakura.jpg");
+const CD_TABLE_VOLT: &[u8] = include_bytes!("../ui/games/cards/table_volt.jpg");
+const CD_TABLE_CHRONO: &[u8] = include_bytes!("../ui/games/cards/table_chrono.jpg");
 const BEATEMUP: &str = include_str!("../ui/games/streets/beatemup.js");
 const BU_BG_1: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/stage1_rooftop_bg.jpg");
 const BU_FL_1: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/stage1_rooftop_floor.jpg");
@@ -158,6 +194,8 @@ pub fn router(app: Shared) -> Router {
         .route("/api/delete", post(delete_msg))
         .route("/api/react", post(react))
         .route("/api/status", post(set_status))
+        .route("/api/pad", get(pads))
+        .route("/api/store", get(store_get).post(store_set))
         .route("/api/devices", get(devices))
         .route("/api/devices/remove", post(remove_device))
         .route("/api/pair/start", post(pair_start))
@@ -170,6 +208,9 @@ pub fn router(app: Shared) -> Router {
         .route("/api/profile", post(set_profile).layer(axum::extract::DefaultBodyLimit::max(1024 * 1024)))
         .route("/api/avatar", get(avatar))
         .route("/api/prefs", get(get_prefs).post(set_prefs))
+        .route("/api/prefs/ui", post(set_ui_prefs))
+        .route("/api/prefs/notifications", post(set_notify_prefs))
+        .route("/api/prefs/notifications/test", post(test_notify))
         .route("/api/news", get(news))
         .route("/api/news/channel", post(set_news_channel))
         .route("/api/upload", post(upload).layer(axum::extract::DefaultBodyLimit::max(16 * 1024 * 1024)))
@@ -180,6 +221,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/open-spotify", post(open_spotify))
         .route("/api/mentions", get(get_mentions))
         .route("/api/mentions/clear", post(clear_mentions))
+        .route("/api/typing", post(typing))
         .route("/api/events", get(events))
         .route("/api/manage", post(manage))
         .route("/api/icon", get(icon).post(set_icon))
@@ -198,6 +240,13 @@ pub fn router(app: Shared) -> Router {
         .route("/api/voice/state", post(voice_state))
         .route("/api/voice/devices", get(voice_devices))
         .route("/api/voice/settings", post(voice_settings))
+        .route("/api/voice/chime", get(voice_chime_preview))
+        .route(
+            "/api/voice/chime/custom",
+            post(voice_chime_upload)
+                .delete(voice_chime_delete)
+                .layer(axum::extract::DefaultBodyLimit::max(lodestone_beacon_media::chimes::MAX_WAV_BYTES)),
+        )
         .route("/api/voice/test", post(voice_test))
         .route("/api/voice/ptt", post(voice_ptt))
         .route("/api/voice/share", post(voice_share))
@@ -229,11 +278,13 @@ pub fn router(app: Shared) -> Router {
     Router::new()
         .route("/", get(|| async { page(INDEX, "text/html; charset=utf-8") }))
         .route("/app.js", get(|| async { page(SCRIPT, "text/javascript; charset=utf-8") }))
+        .route("/layouts.js", get(|| async { page(LAYOUTS, "text/javascript; charset=utf-8") }))
         .route("/style.css", get(|| async { page(STYLE, "text/css; charset=utf-8") }))
         .route("/emoji.js", get(|| async { page(EMOJI, "text/javascript; charset=utf-8") }))
         .route("/sfx.js", get(|| async { page(SFX, "text/javascript; charset=utf-8") }))
         .route("/input.js", get(|| async { page(INPUT, "text/javascript; charset=utf-8") }))
         .route("/cosmetics.js", get(|| async { page(COSMETICS, "text/javascript; charset=utf-8") }))
+        .route("/lobby.js", get(|| async { page(GAME_LOBBY, "text/javascript; charset=utf-8") }))
         .route("/menu/menu_bomber_bg.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], MN_MENU_BOMBER_BG) }))
         .route("/menu/menu_brawl_bg.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], MN_MENU_BRAWL_BG) }))
         .route("/menu/menu_streets_bg.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], MN_MENU_STREETS_BG) }))
@@ -259,6 +310,20 @@ pub fn router(app: Shared) -> Router {
         .route("/menu/kit/icon_sound.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_ICON_SOUND) }))
         .route("/menu/kit/icon_trophy.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_ICON_TROPHY) }))
         .route("/menu/kit/sel_cyan.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_SEL_CYAN) }))
+        .route("/bombs/beacon.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_BEACON) }))
+        .route("/bombs/cyber.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_CYBER) }))
+        .route("/bombs/sakura.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_SAKURA) }))
+        .route("/bombs/magma.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_MAGMA) }))
+        .route("/bombs/void.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_VOID) }))
+        .route("/bombs/kunai.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_KUNAI) }))
+        .route("/menu/kit/pu_bomb.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_BOMB) }))
+        .route("/menu/kit/pu_fire.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_FIRE) }))
+        .route("/menu/kit/pu_boots.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_BOOTS) }))
+        .route("/menu/kit/pu_glove.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_GLOVE) }))
+        .route("/menu/kit/pu_remote.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_REMOTE) }))
+        .route("/menu/kit/pu_shield.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_SHIELD) }))
+        .route("/menu/kit/pu_chain.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_CHAIN) }))
+        .route("/menu/kit/pu_skull.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_SKULL) }))
         .route("/menu/kit/star.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_STAR) }))
         .route("/menu/kit/warn.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_WARN) }))
         .route("/sprites/astrella_armor.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_ASTRELLA_ARMOR) }))
@@ -326,6 +391,26 @@ pub fn router(app: Shared) -> Router {
         .route("/stages/lab.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], ST_LAB) }))
         .route("/stages/military.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], ST_MILITARY) }))
         .route("/beatemup.js", get(|| async { page(BEATEMUP, "text/javascript; charset=utf-8") }))
+        .route("/cards/rules.js", get(|| async { page(CARDS_RULES, "text/javascript; charset=utf-8") }))
+        .route("/cards/sprites.js", get(|| async { page(CARDS_SPRITES, "text/javascript; charset=utf-8") }))
+        .route("/cards/table.js", get(|| async { page(CARDS_TABLE, "text/javascript; charset=utf-8") }))
+        .route("/cards/net.js", get(|| async { page(CARDS_NET, "text/javascript; charset=utf-8") }))
+        .route("/cards/cards.js", get(|| async { page(CARDS, "text/javascript; charset=utf-8") }))
+        .route("/cards/cards.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_CARDS) }))
+        .route("/cards/card_back.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_CARD_BACK) }))
+        .route("/cards/chips.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_CHIPS) }))
+        .route("/cards/core_ui.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_CORE_UI) }))
+        .route("/cards/props.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_PROPS) }))
+        .route("/cards/callout.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_CALLOUT) }))
+        .route("/cards/portraits.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_PORTRAITS) }))
+        .route("/cards/table_base.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_TABLE_BASE) }))
+        .route("/cards/table_astrella.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_TABLE_ASTRELLA) }))
+        .route("/cards/table_renji.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_TABLE_RENJI) }))
+        .route("/cards/table_kuro.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_TABLE_KURO) }))
+        .route("/cards/ignis.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_IGNIS) }))
+        .route("/cards/table_sakura.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_TABLE_SAKURA) }))
+        .route("/cards/table_volt.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_TABLE_VOLT) }))
+        .route("/cards/table_chrono.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_TABLE_CHRONO) }))
         .route("/beatemup/backgrounds/stage1_rooftop_bg.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_1) }))
         .route("/beatemup/backgrounds/stage1_rooftop_floor.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_FL_1) }))
         .route("/beatemup/backgrounds/stage2_volcano_bg.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_2) }))
@@ -597,6 +682,9 @@ struct SendReq {
     /// A new forum post's title.
     #[serde(default)]
     title: Option<String>,
+    /// A reply to a message in a normal channel: that message's sequence number.
+    #[serde(default)]
+    reply_to: Option<i64>,
 }
 
 async fn send(State(app): State<Shared>, Json(r): Json<SendReq>) -> R {
@@ -609,7 +697,10 @@ async fn send(State(app): State<Shared>, Json(r): Json<SendReq>) -> R {
     let m = match (&r.title, r.thread) {
         (Some(title), None) => c.send_post(&r.channel, title, text).await?,
         (None, Some(thread)) => c.send_reply(&r.channel, thread, text).await?,
-        (None, None) => c.send_text(&r.channel, text).await?,
+        (None, None) => match r.reply_to {
+            Some(rt) => c.send_text_reply(&r.channel, rt, text).await?,
+            None => c.send_text(&r.channel, text).await?,
+        },
         _ => return Err(Fail("A message is a post (with a title) or a reply, not both".into())),
     };
     let _ = app.events.send(json!({ "type": "messages", "server": r.server, "channels": [r.channel] }).to_string());
@@ -848,7 +939,72 @@ const THEMES: &[&str] = &["lodestone", "midnight", "light", "contrast"];
 async fn get_prefs(State(app): State<Shared>) -> R {
     let p: Value = std::fs::read_to_string(app.servers.prefs_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
     let channel = if p["update_channel"].as_str() == Some("test") { "test" } else { "stable" };
-    Ok(Json(json!({ "theme": p["theme"].as_str().filter(|t| THEMES.contains(t)).unwrap_or("lodestone"), "accent": p["accent"].as_str().unwrap_or(""), "update_channel": channel })))
+    let notify_desktop = match p["notify_desktop"].as_str() {
+        Some("mentions") => "mentions",
+        Some("off") => "off",
+        _ => "all",
+    };
+    let notify_activity = p["notify_activity"].as_bool().unwrap_or(true);
+    let ui = p.get("ui").and_then(|v| v.as_object()).cloned().unwrap_or_default();
+    Ok(Json(json!({
+        "theme": p["theme"].as_str().filter(|t| THEMES.contains(t)).unwrap_or("lodestone"),
+        "accent": p["accent"].as_str().unwrap_or(""),
+        "update_channel": channel,
+        "nightly": is_nightly(),
+        "notify_desktop": notify_desktop,
+        "notify_activity": notify_activity,
+        "ui": ui,
+    })))
+}
+
+async fn set_ui_prefs(State(app): State<Shared>, Json(patch): Json<serde_json::Map<String, Value>>) -> R {
+    let mut p: Value = std::fs::read_to_string(app.servers.prefs_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
+    if !p.is_object() {
+        p = json!({});
+    }
+    let ui = p.as_object_mut().unwrap().entry("ui").or_insert_with(|| json!({}));
+    if !ui.is_object() {
+        *ui = json!({});
+    }
+    let map = ui.as_object_mut().unwrap();
+    for (k, v) in patch {
+        if v.is_null() {
+            map.remove(&k);
+        } else if let Some(s) = v.as_str() {
+            map.insert(k, Value::String(s.to_string()));
+        }
+    }
+    let serialized = p.to_string();
+    if serialized.len() > 512 * 1024 {
+        return Err(Fail("UI preferences exceed maximum size".into()));
+    }
+    std::fs::write(app.servers.prefs_file(), serialized).map_err(|e| Fail(e.to_string()))?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct NotifyPrefs {
+    notify_desktop: String,
+    notify_activity: bool,
+}
+
+async fn set_notify_prefs(State(app): State<Shared>, Json(r): Json<NotifyPrefs>) -> R {
+    if !matches!(r.notify_desktop.as_str(), "all" | "mentions" | "off") {
+        return Err(Fail("Unknown notification setting".into()));
+    }
+    let mut p: Value = std::fs::read_to_string(app.servers.prefs_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
+    p["notify_desktop"] = json!(r.notify_desktop);
+    p["notify_activity"] = json!(r.notify_activity);
+    std::fs::write(app.servers.prefs_file(), p.to_string()).map_err(|e| Fail(e.to_string()))?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn test_notify(State(app): State<Shared>) -> R {
+    if app.bridge.connected() {
+        app.bridge.send_event("notify", json!({ "test": true, "from": "Lodestone Beacon" }));
+        return Ok(Json(json!({ "ok": true, "via": "bridge" })));
+    }
+    Ok(Json(json!({ "ok": true, "via": "browser" })))
 }
 
 #[derive(Deserialize)]
@@ -977,6 +1133,51 @@ async fn news(State(app): State<Shared>, Query(q): Query<NewsQuery>) -> R {
         "current_version": env!("CARGO_PKG_VERSION"),
         "releases": releases,
     })))
+}
+
+/// Game saves (Beacon coins, unlocks, key binds) kept on disk. The page lives on a random port each launch, so the
+/// browser storage alone is empty every time Beacon starts. Only keys starting with "beacon_" are kept.
+static STORE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Nightly builds are for testing: they keep their own saves (with everything unlocked) apart from a normal install's.
+fn is_nightly() -> bool { env!("CARGO_PKG_VERSION").contains("-nightly") }
+
+fn store_path() -> std::path::PathBuf {
+    crate::data_dir().join(if is_nightly() { "game-store-nightly.json" } else { "game-store.json" })
+}
+
+fn store_read() -> serde_json::Map<String, Value> {
+    std::fs::read_to_string(store_path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+async fn store_get() -> R {
+    let _g = STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    Ok(Json(json!({ "data": store_read(), "nightly": is_nightly() })))
+}
+
+#[derive(Deserialize)]
+struct StoreSet { key: String, value: String }
+
+async fn store_set(Json(r): Json<StoreSet>) -> R {
+    if !r.key.starts_with("beacon_") || r.key.len() > 80 || r.value.len() > 512 * 1024 {
+        return Err(Fail("That key can't be stored.".into()));
+    }
+    let _g = STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut m = store_read();
+    m.insert(r.key, Value::String(r.value));
+    let path = store_path();
+    if let Some(dir) = path.parent() { let _ = std::fs::create_dir_all(dir); }
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, serde_json::to_string(&m).unwrap_or_default()).map_err(|e| Fail(format!("Can't save: {e}")))?;
+    #[cfg(unix)]
+    { use std::os::unix::fs::PermissionsExt; let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600)); }
+    std::fs::rename(&tmp, &path).map_err(|e| Fail(format!("Can't save: {e}")))?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// Controllers Beacon reads itself (the page uses them when its web view shows none).
+async fn pads(State(app): State<Shared>) -> R {
+    Ok(Json(json!({ "pads": app.pads.snapshot() })))
 }
 
 /// Your devices on a server, this device's fingerprint, and devices waiting for your approval.
@@ -1475,6 +1676,50 @@ async fn voice_settings(State(app): State<Shared>, Json(r): Json<crate::voice::S
         crate::voice::share_sound_changed(&app).await;
     }
     Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct ChimeQuery {
+    #[serde(default)]
+    pack: Option<String>,
+    #[serde(default)]
+    kind: Option<String>,
+}
+
+async fn voice_chime_preview(State(app): State<Shared>, Query(q): Query<ChimeQuery>) -> Result<Response, Fail> {
+    let pack = q.pack.unwrap_or_else(|| app.voice.settings().chime_sound);
+    let joined = q.kind.as_deref() != Some("leave");
+    let wav = app.voice.preview_chime_wav(&pack, joined).map_err(Fail)?;
+    let mut r = Response::new(Body::from(wav));
+    r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("audio/wav"));
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(r)
+}
+
+async fn voice_chime_upload(State(app): State<Shared>, Query(q): Query<ChimeQuery>, bytes: axum::body::Bytes) -> R {
+    let joined = match q.kind.as_deref() {
+        Some("join") => true,
+        Some("leave") => false,
+        _ => return Err(Fail("Choose join or leave".into())),
+    };
+    app.voice.set_custom_chime(joined, &bytes).map_err(Fail)?;
+    Ok(Json(json!({
+        "ok": true,
+        "custom_chimes": { "join": app.voice.has_custom_chime(true), "leave": app.voice.has_custom_chime(false) }
+    })))
+}
+
+async fn voice_chime_delete(State(app): State<Shared>, Query(q): Query<ChimeQuery>) -> R {
+    let joined = match q.kind.as_deref() {
+        Some("join") => true,
+        Some("leave") => false,
+        _ => return Err(Fail("Choose join or leave".into())),
+    };
+    app.voice.clear_custom_chime(joined).map_err(Fail)?;
+    Ok(Json(json!({
+        "ok": true,
+        "custom_chimes": { "join": app.voice.has_custom_chime(true), "leave": app.voice.has_custom_chime(false) }
+    })))
 }
 
 #[derive(Deserialize)]
@@ -2476,5 +2721,11 @@ struct ChannelRef {
 
 async fn clear_mentions(State(app): State<Shared>, Json(r): Json<ChannelRef>) -> R {
     app.mentions.lock().unwrap().remove(&format!("{}|{}", r.server.trim_end_matches('/'), r.channel));
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn typing(State(app): State<Shared>, Json(r): Json<ChannelRef>) -> R {
+    let c = app.servers.get(&r.server).ok_or_else(|| Fail("Unknown server".into()))?;
+    let _ = c.typing(&r.channel).await;
     Ok(Json(json!({ "ok": true })))
 }

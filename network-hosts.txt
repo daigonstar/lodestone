@@ -65,11 +65,14 @@ www.wikidata.org                              # developer, publisher and release
 query.wikidata.org                            # game series names
 www.steamgriddb.com                           # artwork search, with your key
 
-# --- Minecraft hub ---
+# --- Minecraft hub & World of Warcraft Addons ---
 api.modrinth.com                              # mod search and updates
 modrinth.com                                  # links to mod pages
-api.curseforge.com                            # mod search, with your key
+api.curseforge.com                            # Minecraft mod & WoW addon search/updates, with your key
 console.curseforge.com                        # link to get a CurseForge key (opened in your browser)
+api.mmoui.com                                 # WoWInterface addon catalog, details and update checks
+www.wowinterface.com                          # links to WoWInterface addon pages
+addons.wago.io                                # Wago Addons search and downloads for WoW, with your key
 
 # --- Tools Lodestone sets up (official GitHub releases) ---
 api.github.com                                # newest release of umu-launcher, legendary, gogdl, MangoHud and Lodestone Beacon and Kiln (when you open Plug-ins), and GitHub repositories you add yourself for third-party plug-ins (also only then); libretro box art lists

@@ -21,15 +21,25 @@
     PORTRAITS[id] = img;
   }
 
+  // Pickup art from the provided Bomber HUD kit (kinds without art keep their emoji).
+  const PU_ART = { bomb: "bomb", fire: "fire", maxfire: "fire", speed: "boots", kick: "boots", glove: "glove", remote: "remote", shield: "shield", line: "chain", skull: "skull" };
+  const PU_IMG = {};
+  for (const n of new Set(Object.values(PU_ART))) { const im = new Image(); im.src = `/menu/kit/pu_${n}.png`; PU_IMG[n] = im; }
+  const BOMB_FRAMES = { beacon: [4, 4], cyber: [4, 4], sakura: [5, 4], magma: [5, 4], void: [5, 3], kunai: [5, 3] };
+  const BOMB_IMG = {};
+  for (const id of Object.keys(BOMB_FRAMES)) { const im = new Image(); im.src = `/bombs/${id}.png`; BOMB_IMG[id] = im; }
+  function bombImg(id) { const im = BOMB_IMG[id]; return im && im.complete && im.naturalWidth > 0 ? im : null; }
+  function puImg(kind) { const im = PU_IMG[PU_ART[kind]]; return im && im.complete && im.naturalWidth > 0 ? im : null; }
+
   const POWERUPS = {
     fire:    { name: "Fire Up",    icon: "🔥", color: "#ff7a3d", desc: "+1 blast range" },
     bomb:    { name: "Bomb Up",    icon: "💣", color: "#5fd4ff", desc: "+1 max bomb" },
     speed:   { name: "Speed Up",   icon: "⚡", color: "#ffd24c", desc: "+move speed" },
     kick:    { name: "Bomb Kick",  icon: "🥾", color: "#52e5a8", desc: "Kick bombs across arena" },
-    glove:   { name: "Power Glove",icon: "🥊", color: "#ff9de2", desc: "E/Shift: throw bomb" },
-    remote:  { name: "Remote",     icon: "🔴", color: "#ff4f6d", desc: "Q/R: detonate bombs" },
+    glove:   { name: "Power Glove",icon: "🥊", color: "#ff9de2", desc: "E/Shift: throw bomb", key: "E" },
+    remote:  { name: "Remote",     icon: "🔴", color: "#ff4f6d", desc: "Q/R: detonate bombs", key: "Q" },
     pierce:  { name: "Pierce",     icon: "💠", color: "#7c5cff", desc: "Flames pierce blocks" },
-    line:    { name: "Line Bomb",  icon: "🌀", color: "#38bdf8", desc: "F: drop bomb line" },
+    line:    { name: "Line Bomb",  icon: "🌀", color: "#38bdf8", desc: "F: drop bomb line", key: "F" },
     shield:  { name: "Shield",     icon: "🛡️", color: "#60a5fa", desc: "Blocks 1 hit" },
     maxfire: { name: "Full Fire",  icon: "🌟", color: "#fde047", desc: "Max blast range!" },
     skull:   { name: "Skull",      icon: "💀", color: "#c084fc", desc: "Curse! Touch to pass" },
@@ -82,11 +92,6 @@
     { id: "magma",   name: "Volcanic Caldera",icon: "🌋", tileSet: "volcano",    hazard: "Lava Geysers",      desc: "Brawl-themed volcano with erupting magma vents!",      f1: "#261419", f2: "#201014", wall: "#431c24", wallTop: "#5e2530", crate: "#9a3412", crateTop: "#ea580c" },
     { id: "factory", name: "Military Base",   icon: "🪖", tileSet: "military",   hazard: "Bomb Droppers",     desc: "Brawl-themed fortified hangar with live bomb chutes.", f1: "#1f2229", f2: "#191c22", wall: "#374151", wallTop: "#4b5563", crate: "#b91c1c", crateTop: "#ef4444" },
     { id: "void",    name: "Secret Bio-Lab",  icon: "🧪", tileSet: "lab",        hazard: "Warp Portals",      desc: "Brawl-themed bio-lab with corner warp portals.",       f1: "#0f0d1f", f2: "#0b0918", wall: "#241b4b", wallTop: "#3b2d7a", crate: "#4338ca", crateTop: "#818cf8" },
-    { id: "dojo",    name: "Spark Dojo",      icon: "🥋", hazard: "Classic Arena",     desc: "Balanced training grounds with dense crates.",        f1: "#1b2138", f2: "#181d32", wall: "#2b3354", wallTop: "#3a4570", crate: "#c27838", crateTop: "#e89b4f" },
-    { id: "frost",   name: "Frost Citadel",   icon: "❄️", hazard: "Slippery Ice",      desc: "Players and bombs glide with icy momentum.",          f1: "#16263a", f2: "#132032", wall: "#274363", wallTop: "#3b6591", crate: "#0284c7", crateTop: "#38bdf8" },
-    { id: "shrine",  name: "Sakura Shrine",   icon: "🌸", hazard: "Spirit Gusts",      desc: "Wind gusts periodically shove active bombs.",         f1: "#241926", f2: "#1f1521", wall: "#4c263d", wallTop: "#703457", crate: "#9d4edd", crateTop: "#ff7eb6" },
-    { id: "thunder", name: "Thunder Spire",   icon: "🌩️", hazard: "Lightning Strikes", desc: "Charged rings strike random tiles from above.",       f1: "#1a1f2e", f2: "#151a27", wall: "#2e364f", wallTop: "#475569", crate: "#a16207", crateTop: "#eab308" },
-    { id: "ruins",   name: "Shadow Ruins",    icon: "🏚️", hazard: "Cursed Totems",     desc: "Extra power-ups & skulls spawn mid-match.",           f1: "#181d1b", f2: "#131816", wall: "#28362e", wallTop: "#3f5749", crate: "#581c87", crateTop: "#9333ea" },
   ];
 
   const STAGE_TILES = {};
@@ -196,7 +201,7 @@
     bots: 2,
     botDiff: "normal",
     selectedMap: "random",
-    mapId: "dojo",
+    mapId: "cyber",
     hazards: [],
     hazardTimer: 0,
     phase: "lobby", // "lobby" | "playing" | "round_end"
@@ -222,6 +227,7 @@
     lastFrame: 0,
     nextId: 1,
     joinedUsers: new Map(),
+    spectators: new Set(),
     readyUsers: new Set(),
   };
 
@@ -413,13 +419,14 @@
     state.bombs.splice(idx, 1);
     window.BeaconSfx?.play("explode");
     const bx = Math.floor(b.x), by = Math.floor(b.y);
+    const flameStyle = b.style;
     const flameColor = b.overcharged ? "#fde047" : b.style === "void" ? "#c084fc" : b.style === "slime" ? "#38bdf8" : "#ff6b3d";
     addBurst(b.x * TILE, b.y * TILE, flameColor, 16);
 
     const addFlame = (fx, fy) => {
       const existing = state.flames.find((f) => f.x === fx && f.y === fy);
       if (existing) { existing.life = Math.max(existing.life, 0.48); existing.owner = b.owner; }
-      else state.flames.push({ x: fx, y: fy, life: 0.48, max: 0.48, owner: b.owner, color: flameColor });
+      else state.flames.push({ x: fx, y: fy, life: 0.48, max: 0.48, owner: b.owner, color: flameColor, style: flameStyle });
     };
     addFlame(bx, by);
 
@@ -472,6 +479,8 @@
     }
     if (info) {
       addCallout(p.x * TILE, (p.y - 0.6) * TILE, `${info.icon} ${info.name}!`, info.color);
+      // Tell the local player what the pickup does, and which key it uses
+      if (p.id === state.ctx?.me) addCallout(p.x * TILE, (p.y - 1.1) * TILE, info.desc, "#ffffff");
       addBurst(p.x * TILE, p.y * TILE, info.color, 10);
     }
   }
@@ -591,63 +600,61 @@
     let dx = inp.dx || 0;
     let dy = inp.dy || 0;
     if (p.skull === "reverse") { dx = -dx; dy = -dy; }
-
-    if (dx !== 0 || dy !== 0) {
-      if (Math.abs(dx) >= Math.abs(dy)) {
-        dy = 0;
-        p.dir = dx > 0 ? 1 : 3;
-      } else {
-        dx = 0;
-        p.dir = dy > 0 ? 2 : 0;
-      }
-      p.moving = true;
-      p.anim += dt * 10;
-    } else {
-      p.moving = false;
+    if (dx !== 0 && dy !== 0) {
+      // One direction at a time; keep going the way already moving if it is still held.
+      if (p.tgt && p.tgt[0] !== Math.floor(p.from?.[0] ?? p.tgt[0])) dy = 0; else if (p.tgt) dx = 0;
+      else if (Math.abs(dx) >= Math.abs(dy)) dy = 0; else dx = 0;
     }
+    if (dx !== 0 || dy !== 0) p.dir = dx > 0 ? 1 : dx < 0 ? 3 : dy > 0 ? 2 : 0;
 
     let baseSpeed = p.skull === "slow" ? 2.4 : 3.8 + (p.speed - 1) * 0.65;
     if (p.cloakTimer > 0) baseSpeed *= 1.4;
     if (p.magmaTimer > 0) baseSpeed *= 1.25;
     if (p.chillTimer > 0) baseSpeed *= 0.55;
-    const step = baseSpeed * dt;
-    const tx = Math.floor(p.x), ty = Math.floor(p.y);
+    let budget = baseSpeed * dt;
+    p.moving = false;
 
-    if (dx !== 0) {
-      const nx = p.x + dx * step;
-      const edgeX = Math.floor(nx + Math.sign(dx) * 0.36);
-      if (!tileBlockedForPlayer(edgeX, ty, p)) {
-        p.x = nx;
-        p.y += (ty + 0.5 - p.y) * Math.min(1, dt * 14);
+    // Tile-based walking: a player always travels from one tile centre to the next.
+    for (let guard = 0; guard < 4 && budget > 0; guard++) {
+      if (p.tgt) {
+        const [gx, gy] = p.tgt;
+        const cx = gx + 0.5, cy = gy + 0.5;
+        // Reversing mid-step just walks back to the tile that was left.
+        if (p.from && ((dx && p.from[0] === gx + dx && p.from[1] === gy) || (dy && p.from[1] === gy + dy && p.from[0] === gx))) {
+          p.tgt = p.from; p.from = [gx, gy]; continue;
+        }
+        if (tileBlockedForPlayer(gx, gy, p) && !(p.from && p.from[0] === gx && p.from[1] === gy)) {
+          const f = p.from || [Math.floor(p.x), Math.floor(p.y)];
+          p.tgt = f; p.from = [gx, gy]; continue;
+        }
+        const rx = cx - p.x, ry = cy - p.y, dist = Math.hypot(rx, ry);
+        p.moving = true;
+        if (dist <= budget) {
+          p.x = cx; p.y = cy; budget -= dist; p.tgt = null; p.from = null;
+        } else {
+          p.x += (rx / dist) * budget; p.y += (ry / dist) * budget; budget = 0;
+        }
       } else {
-        if (p.kick) {
-          const kb = bombAt(edgeX, ty);
-          if (kb && kb.vx === 0 && kb.vy === 0) { kb.vx = Math.sign(dx) * 7.5; kb.vy = 0; }
+        const tx0 = Math.floor(p.x), ty0 = Math.floor(p.y);
+        const ox = tx0 + 0.5 - p.x, oy = ty0 + 0.5 - p.y;
+        if (Math.abs(ox) > 0.001 || Math.abs(oy) > 0.001) {
+          // Knocked off a tile centre (a gust, a throw): settle onto the nearest centre first.
+          p.tgt = [tx0, ty0]; p.from = [tx0, ty0]; continue;
         }
-        const off = p.y - (ty + 0.5);
-        if (Math.abs(off) < 0.42 && Math.abs(off) > 0.04) {
-          const altY = ty + (off > 0 ? 1 : -1);
-          if (!tileBlockedForPlayer(edgeX, altY, p)) p.y += Math.sign(off) * step * 0.85;
-        }
-      }
-    } else if (dy !== 0) {
-      const ny = p.y + dy * step;
-      const edgeY = Math.floor(ny + Math.sign(dy) * 0.36);
-      if (!tileBlockedForPlayer(tx, edgeY, p)) {
-        p.y = ny;
-        p.x += (tx + 0.5 - p.x) * Math.min(1, dt * 14);
-      } else {
-        if (p.kick) {
-          const kb = bombAt(tx, edgeY);
-          if (kb && kb.vx === 0 && kb.vy === 0) { kb.vx = 0; kb.vy = Math.sign(dy) * 7.5; }
-        }
-        const off = p.x - (tx + 0.5);
-        if (Math.abs(off) < 0.42 && Math.abs(off) > 0.04) {
-          const altX = tx + (off > 0 ? 1 : -1);
-          if (!tileBlockedForPlayer(altX, edgeY, p)) p.x += Math.sign(off) * step * 0.85;
+        if (dx === 0 && dy === 0) break;
+        const ntx = tx0 + dx, nty = ty0 + dy;
+        if (!tileBlockedForPlayer(ntx, nty, p)) {
+          p.from = [tx0, ty0]; p.tgt = [ntx, nty];
+        } else {
+          if (p.kick) {
+            const kb = bombAt(ntx, nty);
+            if (kb && kb.vx === 0 && kb.vy === 0) { kb.vx = dx * 7.5; kb.vy = dy * 7.5; }
+          }
+          break;
         }
       }
     }
+    if (p.moving) p.anim += dt * 6;
 
     p.passBombs = p.passBombs.filter((bid) => {
       const bm = state.bombs.find((b) => b.id === bid);
@@ -937,7 +944,7 @@
     }
 
     const me = state.ctx?.me;
-    const localInp = readLocalInput();
+    const localInp = takeSimInput();
 
     for (const p of state.players) {
       if (!p.alive) continue;
@@ -1041,7 +1048,7 @@
     if (!myP) return;
     const won = state.winner && state.winner.id === me;
     const diffMult = state.botDiff === "insane" ? 1.5 : state.botDiff === "hard" ? 1.25 : 1.0;
-    const earned = Math.round(((won ? 10 : 2) + (myP.kos || 0) * 3) * (won ? diffMult : 1));
+    const earned = Math.round(((won ? 40 : 8) + (myP.kos || 0) * 8) * (won ? diffMult : 1));
     state.save.beacons += earned;
     if (won) state.save.wins += 1;
     state.save.kos += (myP.kos || 0);
@@ -1119,8 +1126,31 @@
     };
   }
 
-  function drawBombSprite(c, style, now, overcharged) {
+  // White ring under the local player plus a bright name tag, so you can always find yourself
+  function drawMeMarker(c, p, yTag) {
+    if (p.id !== state.ctx?.me) return;
+    c.save();
+    c.strokeStyle = "#ffffff"; c.lineWidth = 2.5; c.globalAlpha = 0.9;
+    c.beginPath(); c.ellipse(0, 14, 19, 7, 0, 0, Math.PI * 2); c.stroke();
+    c.fillStyle = "#ffffff"; c.font = "bold 10px sans-serif"; c.textAlign = "center";
+    c.fillText("▼ YOU", 0, yTag - 4);
+    c.restore();
+  }
+
+  function drawBombSprite(c, style, now, overcharged, fuse) {
     const st = BOMBS.find((s) => s.id === style) || BOMBS[0];
+    const img = bombImg(style);
+    if (img) {
+      const n = BOMB_FRAMES[style][0];
+      let fr = Math.floor(now / (fuse !== undefined && fuse < 0.8 ? 90 : 220)) % (n - 1);
+      if (fuse !== undefined && fuse < 0.35) fr = n - 1;
+      c.save();
+      c.imageSmoothingEnabled = false;
+      if (overcharged) { c.shadowColor = "#fde047"; c.shadowBlur = 12; }
+      c.drawImage(img, fr * 80, 0, 80, 80, -22, -26, 46, 46);
+      c.restore();
+      return;
+    }
     const px = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x * 2, y * 2, w * 2, h * 2); };
     const out = overcharged ? "#fde047" : "#120f1a";
     c.save();
@@ -1297,6 +1327,7 @@
         c.fill();
         c.fillStyle = p.skull ? "#d8b4fe" : "#fff";
         c.fillText(p.name, 0, -31);
+        drawMeMarker(c, p, -43);
       }
       c.restore();
       return;
@@ -1539,6 +1570,7 @@
       c.fill();
       c.fillStyle = p.skull ? "#d8b4fe" : "#fff";
       c.fillText(p.name, 0, -31);
+      drawMeMarker(c, p, -43);
     }
     c.restore();
   }
@@ -1732,6 +1764,13 @@
       const cx = (it.x + 0.5) * TILE;
       const cy = (it.y + 0.5) * TILE + Math.sin(now / 220 + (it.bob || 0)) * 3;
       c.save();
+      const art = puImg(it.kind);
+      if (art) {
+        const sc = Math.min(34 / art.naturalWidth, 32 / art.naturalHeight);
+        c.drawImage(art, cx - art.naturalWidth * sc / 2, cy - art.naturalHeight * sc / 2, art.naturalWidth * sc, art.naturalHeight * sc);
+        c.restore();
+        continue;
+      }
       c.fillStyle = info.color; c.strokeStyle = "#0f1220"; c.lineWidth = 2.5;
       drawRoundRect(c, cx - 16, cy - 16, 32, 32, 9); c.fill(); c.stroke();
       c.fillStyle = "rgba(255,255,255,0.35)";
@@ -1746,6 +1785,17 @@
       const cx = px + TILE / 2, cy = py + TILE / 2;
       const t = Math.max(0, f.life / (f.max || 0.48));
       const pad = 4 + (1 - Math.sin(t * Math.PI)) * 6;
+      const fimg = f.style ? bombImg(f.style) : null;
+      if (fimg) {
+        const n = BOMB_FRAMES[f.style][1];
+        const fr = Math.min(n - 1, Math.floor((1 - t) * n));
+        c.save();
+        c.imageSmoothingEnabled = false;
+        c.globalAlpha = Math.min(1, t * 2.5);
+        c.drawImage(fimg, fr * 80, 80, 80, 80, cx - 30, cy - 30, 60, 60);
+        c.restore();
+        continue;
+      }
       c.save();
       c.globalAlpha = Math.min(1, t * 1.5);
       c.fillStyle = f.color || "#ff6b3d";
@@ -1767,7 +1817,7 @@
       c.scale(pulse, pulse);
       c.fillStyle = "rgba(0,0,0,0.4)";
       c.beginPath(); c.ellipse(0, 15 + arc * 0.4, 15, 6, 0, 0, Math.PI * 2); c.fill();
-      drawBombSprite(c, b.style, now, b.overcharged);
+      drawBombSprite(c, b.style, now, b.overcharged, b.fuse);
       c.restore();
     }
 
@@ -1806,8 +1856,9 @@
 
     if (state.phase === "playing") {
       c.save();
-      c.fillStyle = "rgba(10,12,20,0.8)";
+      c.fillStyle = "rgba(8,10,18,0.92)";
       drawRoundRect(c, 10, 8, W - 20, 30, 8); c.fill();
+      c.strokeStyle = "rgba(255,255,255,0.14)"; c.lineWidth = 1; c.stroke();
       c.font = "bold 13px sans-serif"; c.textAlign = "left"; c.textBaseline = "middle";
       const secs = Math.ceil(state.roundTime);
       c.fillStyle = secs <= 35 ? "#ff4f6d" : "#5fd4ff";
@@ -1816,10 +1867,22 @@
       if (meP) {
         const ch = CHARACTERS.find((x) => x.id === (meP.cosmetics?.charId || "renji")) || CHARACTERS[0];
         const cdTxt = meP.abilityCd > 0 ? `${Math.ceil(meP.abilityCd)}s` : "READY";
-        const stats = `🔥${meP.flame}  💣${meP.maxBombs}  ⚡${meP.speed}${meP.kick ? " 🥾" : ""}${meP.glove ? " 🥊" : ""}${meP.remote ? " 🔴" : ""}${meP.pierce ? " 💠" : ""}${meP.line ? " 🌀" : ""}${meP.shield ? " 🛡️" : ""}${meP.skull ? " 💀" : ""}  |  [C] ${ch.ability}: ${cdTxt}`;
         c.fillStyle = meP.abilityCd > 0 ? "#cbd5e1" : ch.color;
         c.textAlign = "center";
-        c.fillText(stats, W / 2, 23);
+        const parts = [["fire", meP.flame], ["bomb", meP.maxBombs], ["speed", meP.speed]];
+        for (const [k2, on] of [["kick", meP.kick], ["glove", meP.glove], ["remote", meP.remote], ["line", meP.line], ["pierce", meP.pierce], ["shield", meP.shield], ["skull", meP.skull]]) if (on) parts.push([k2, POWERUPS[k2]?.key ? `[${POWERUPS[k2].key}]` : ""]);
+        let hx = W / 2 - parts.length * 21;
+        c.font = "bold 13px sans-serif"; c.textAlign = "left";
+        for (const [k2, v] of parts) {
+          const art = puImg(k2);
+          if (!art) { c.fillStyle = "#fff"; c.fillText(POWERUPS[k2]?.icon || "?", hx, 23); hx += 18; }
+          if (art) c.drawImage(art, hx, 11, 22 * art.naturalWidth / art.naturalHeight > 36 ? 36 : 22 * art.naturalWidth / art.naturalHeight, 22);
+          if (art) hx += 26;
+          if (v !== "") { c.fillStyle = "#e2e8f0"; c.fillText(String(v), hx, 23); hx += 18; } else hx += 6;
+        }
+        c.fillStyle = meP.abilityCd > 0 ? "#cbd5e1" : ch.color;
+        c.fillText(`|  [C] ${ch.ability}: ${cdTxt}`, hx + 4, 23);
+        c.textAlign = "center";
       }
       c.textAlign = "right"; c.fillStyle = "#ffd24c";
       c.fillText(`Alive: ${state.players.filter((p) => p.alive).length}/${state.players.length}`, W - 22, 23);
@@ -1867,16 +1930,31 @@
     }
   }
 
+  function isSpectating(u = state.ctx?.me) {
+    if (!u) return false;
+    if (state.spectators.has(u)) return true;
+    return state.phase === "playing" && state.players.length > 0 && !state.players.some((p) => p.id === u);
+  }
+
+  function updateSpecBadge() {
+    const el = state.box?.querySelector("#bomber-spec-badge");
+    if (!el) return;
+    const show = state.phase === "playing" && isSpectating();
+    el.classList.toggle("hidden", !show);
+  }
+
   function buildRoster() {
     const ctx = state.ctx;
     const list = [];
     const seen = new Set();
     const add = (username, cosmetics, isBot = false) => {
-      if (seen.has(username)) return;
+      if (!username || seen.has(username)) return;
+      if (!isBot && state.spectators.has(username)) return;
       seen.add(username);
       const prof = isBot ? null : ctx.profileOf?.(username);
       list.push({ username, name: isBot ? username : (prof?.name || username), isBot, cosmetics });
     };
+    if (ctx.host && ctx.host !== ctx.me) add(ctx.host, state.joinedUsers.get(ctx.host) || { charId: "renji", skin: "default", hat: "none", bomb: "beacon" }, false);
     add(ctx.me, equippedCosmetics(state.save), false);
     for (const [u, cos] of state.joinedUsers.entries()) add(u, cos, false);
     for (let i = 1; i <= state.bots && list.length < SPAWNS.length; i++) {
@@ -1887,12 +1965,14 @@
 
   function broadcastLobby() {
     if (!state.ctx?.isHost) return;
+    const joined = [...new Set([state.ctx.host, ...state.joinedUsers.keys()].filter(Boolean))];
     state.ctx.sendApp({
       app: "bomber",
       action: "lobby-sync",
       host: state.ctx.host,
-      joined: [...state.joinedUsers.keys()],
+      joined,
       ready: [...state.readyUsers],
+      spectators: [...state.spectators],
     });
   }
 
@@ -1984,7 +2064,20 @@
     }
   }
 
+  // One shared shop (cosmetics.js) for every game; the old per-game shop is only a fallback.
+  function openSharedShop() {
+    if (window.BeaconCosmetics?.openShop) {
+      window.BeaconCosmetics.openShop({ hero: state.save.charId }, () => {
+        state.save = loadSave();
+        const btn = state.box?.querySelector("#bomber-beacons");
+        if (btn) btn.textContent = `✦ ${state.save.beacons}`;
+        renderOverlay();
+      });
+    } else { state.shopOpen = true; renderOverlay(); }
+  }
+
   function renderOverlay() {
+    updateSpecBadge();
     const ov = state.box?.querySelector("#bomber-overlay");
     if (!ov) return;
     ov.classList.toggle("menu-bg-bomber", state.phase === "lobby" && !state.shopOpen && !state.lbOpen);
@@ -2140,50 +2233,75 @@
         if (ctx.isHost) ctx.sendApp({ app: "bomber", action: "lobby", host: ctx.host });
         renderOverlay();
       };
-      ov.querySelector("#bomber-open-shop").onclick = () => { state.shopOpen = true; renderOverlay(); };
+      ov.querySelector("#bomber-open-shop").onclick = openSharedShop;
       ov.querySelector("#bomber-open-lb").onclick = () => { state.lbOpen = true; renderOverlay(); };
       return;
     }
     const roster = buildRoster();
     const myChar = CHARACTERS.find((c) => c.id === state.save.charId) || CHARACTERS[0];
     const selMap = MAPS.find((m) => m.id === state.selectedMap);
-    const remoteHumans = [...state.joinedUsers.keys()].filter((u) => u !== ctx.host);
-    const readyCount = 1 + remoteHumans.filter((u) => state.readyUsers.has(u)).length;
-    const totalHumans = 1 + remoteHumans.length;
-    const allReady = remoteHumans.every((u) => state.readyUsers.has(u));
+    const iAmSpec = state.spectators.has(ctx.me);
+    const hostPlaying = !state.spectators.has(ctx.host);
+    const remoteHumans = [...state.joinedUsers.keys()].filter((u) => u !== ctx.host && !state.spectators.has(u));
+    const readyCount = (hostPlaying ? 1 : 0) + remoteHumans.filter((u) => state.readyUsers.has(u)).length;
+    const totalHumans = (hostPlaying ? 1 : 0) + remoteHumans.length;
+    const allReady = remoteHumans.every((u) => state.readyUsers.has(u)) && roster.length > 0;
     const iAmReady = state.readyUsers.has(ctx.me);
     const fmtPlayer = (p) => {
       if (p.isBot) return ctx.esc(p.name);
       const ok = p.username === ctx.host || state.readyUsers.has(p.username);
       return `${ctx.esc(p.name)} ${ok ? "✓" : "⏳"}`;
     };
-    ov.innerHTML = `<div class="bomber-card">
-      <h3>💣 Beacon Bombers — Deathmatch</h3>
-      <p class="muted">Fighter: <b>${ctx.esc(myChar.name)}</b> (${ctx.esc(myChar.ability)}) · Players (${roster.length}/8): ${roster.map(fmtPlayer).join(", ")}</p>
-      ${ctx.isHost ? `<div class="row">
-        <label class="bomber-map-pick"><span>Map</span><select id="bomber-map">
-          <option value="random" ${state.selectedMap === "random" ? "selected" : ""}>🎲 Random Map (10 Arenas)</option>
-          ${MAPS.map((m) => `<option value="${m.id}" ${state.selectedMap === m.id ? "selected" : ""}>${m.icon} ${ctx.esc(m.name)} — ${ctx.esc(m.hazard)}</option>`).join("")}
-        </select></label>
-        <label class="bomber-map-pick"><span>AI</span><select id="bomber-diff">
-          ${Object.entries(BOT_DIFFS).map(([k, d]) => `<option value="${k}" ${state.botDiff === k ? "selected" : ""}>${d.label}</option>`).join("")}
-        </select></label>
-      </div>` : ""}
-      <p class="bomber-keys">${selMap ? `<b>${selMap.icon} ${ctx.esc(selMap.name)} (${ctx.esc(selMap.hazard)}):</b> ${ctx.esc(selMap.desc)}<br>` : ""}${window.BeaconInput ? window.BeaconInput.summaryHtml("bomber") : "<b>Move:</b> WASD / Arrows · <b>Bomb:</b> Space · <b>Ability:</b> C / X · <b>Throw:</b> E / Shift · <b>Detonate:</b> Q / R · <b>Line:</b> F"}</p>
-      <div class="row">
-        ${ctx.isHost ? `<button type="button" class="primary" id="bomber-start" ${allReady ? "" : "disabled"}>${remoteHumans.length ? (allReady ? `Start Match (${readyCount}/${totalHumans} Ready)` : `Waiting (${readyCount}/${totalHumans} Ready)`) : "Start Match"}</button>
+    const specNames = [...state.spectators].map((u) => ctx.esc(ctx.profileOf?.(u)?.name || u));
+    const ownedBm = (id) => state.save.unlockedChars.includes(id);
+    ov.innerHTML = `
+      <div class="arcade-menu-card">
+        <h2 class="arcade-title">💣 BEACON BOMBERS</h2>
+        <p class="arcade-sub">DEATHMATCH · PLAYERS ${roster.length}/8${specNames.length ? ` · 👁 ${specNames.length} SPECTATING` : ""}</p>
+        <div class="brawl-roster">
+          ${CHARACTERS.map((c) => `<button type="button" class="brawl-char ${state.save.charId === c.id ? "sel" : ""} ${ownedBm(c.id) ? "" : "locked"}" data-char="${c.id}">
+            <img src="/portraits/${c.id}.png" alt="${c.name}">
+            <b>${c.name}</b>
+            <small>${ownedBm(c.id) ? c.title : `🔒 ✦${c.cost}`}</small>
+          </button>`).join("")}
+        </div>
+        <div class="arcade-costume-bar"><span><b>${ctx.esc(myChar.name)}</b> · ⚡ <b>${ctx.esc(myChar.ability)}</b></span></div>
+        <p class="muted m-0">Players: ${roster.length ? roster.map(fmtPlayer).join(", ") : "None"}${specNames.length ? ` · 👁 Spectators: ${specNames.join(", ")}` : ""}</p>
+        ${ctx.isHost ? `<div class="streets-row">
+          <button type="button" class="${state.selectedMap === "random" ? "primary" : "ghost"}" data-map="random">🎲 Random</button>
+          ${MAPS.map((m) => `<button type="button" class="${state.selectedMap === m.id ? "primary" : "ghost"}" data-map="${m.id}">${m.icon} ${ctx.esc(m.name)}</button>`).join("")}
+        </div>
+        <div class="streets-row">
+          ${Object.entries(BOT_DIFFS).map(([k, d]) => `<button type="button" class="${state.botDiff === k ? "primary" : "ghost"}" data-diff="${k}">AI: ${d.label}</button>`).join("")}
+        </div>` : ""}
+        <p class="muted m-0 streets-keys">${selMap ? `<b>${selMap.icon} ${ctx.esc(selMap.name)} (${ctx.esc(selMap.hazard)}):</b> ${ctx.esc(selMap.desc)}<br>` : ""}${window.BeaconInput ? window.BeaconInput.summaryHtml("bomber") : ""}</p>
+        <div class="streets-row">
+          ${ctx.isHost ? `<button type="button" class="primary" id="bomber-start" ${allReady ? "" : "disabled"}>${remoteHumans.length ? (allReady ? `Start Match (${readyCount}/${totalHumans} Ready)` : `Waiting (${readyCount}/${totalHumans} Ready)`) : "Start Match"}</button>
           <button type="button" class="ghost" id="bomber-bot-add">+ Bot (${state.bots})</button>
-          <button type="button" class="ghost" id="bomber-bot-clr">0 Bots</button>` : `<button type="button" class="${iAmReady ? "ghost" : "primary"}" id="bomber-ready">${iAmReady ? "✓ Ready (Click to unready)" : "Ready to Play"}</button>`}
-        <button type="button" class="ghost" id="bomber-open-shop">✦ Characters (${state.save.beacons})</button>
-        <button type="button" class="ghost" id="bomber-open-lb">🏆 Leaderboard</button>
-      </div>
-    </div>`;
-    const mapSel = ov.querySelector("#bomber-map");
-    if (mapSel) mapSel.onchange = (e) => { state.selectedMap = e.target.value; renderOverlay(); };
-    const diffSel = ov.querySelector("#bomber-diff");
-    if (diffSel) diffSel.onchange = (e) => { state.botDiff = e.target.value; };
+          <button type="button" class="ghost" id="bomber-bot-clr">0 Bots</button>` : (iAmSpec ? `<span class="muted">👁 Spectating — waiting for host…</span>` : `<button type="button" class="${iAmReady ? "ghost" : "primary"}" id="bomber-ready">${iAmReady ? "✓ Ready (Click to unready)" : "Ready to Play"}</button>`)}
+          <button type="button" class="${iAmSpec ? "primary" : "ghost"}" id="bomber-role" title="Switch between Player and Spectator">${iAmSpec ? "👁 Role: Spectator" : "🎮 Role: Player"}</button>
+          <button type="button" class="ghost" id="bomber-open-shop">✦ Armory</button>
+          <button type="button" class="ghost" id="bomber-open-lb">🏆 Leaderboard</button>
+          <button type="button" class="ghost" id="bomber-open-controls"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
+          <button type="button" class="ghost" id="bomber-open-audio"><img class="kit-ic" src="/menu/kit/icon_sound.png" alt="">Audio</button>
+        </div>
+      </div>`;
+    ov.querySelectorAll("[data-char]").forEach((b) => {
+      b.onclick = () => {
+        const cid = b.dataset.char;
+        if (!ownedBm(cid)) return openSharedShop();
+        state.save.charId = cid;
+        writeSave(state.save);
+        if (!ctx.isHost) ctx.sendApp({ app: "bomber", action: "join", user: ctx.me, cosmetics: equippedCosmetics(state.save) });
+        renderOverlay();
+      };
+    });
+    ov.querySelectorAll("[data-map]").forEach((b) => { b.onclick = () => { state.selectedMap = b.dataset.map; renderOverlay(); }; });
+    ov.querySelectorAll("[data-diff]").forEach((b) => { b.onclick = () => { state.botDiff = b.dataset.diff; renderOverlay(); }; });
     const startBtn = ov.querySelector("#bomber-start");
     if (startBtn) startBtn.onclick = startMatch;
+    ov.querySelector("#bomber-open-controls").onclick = () => window.BeaconInput?.openModal("bomber", () => renderOverlay());
+    ov.querySelector("#bomber-open-audio").onclick = () => window.BeaconSfx?.openMixer?.();
     const readyBtn = ov.querySelector("#bomber-ready");
     if (readyBtn) readyBtn.onclick = () => {
       const next = !state.readyUsers.has(ctx.me);
@@ -2192,18 +2310,45 @@
       window.BeaconSfx?.play("click");
       renderOverlay();
     };
+    const roleBtn = ov.querySelector("#bomber-role");
+    if (roleBtn) roleBtn.onclick = () => {
+      const nextSpec = !state.spectators.has(ctx.me);
+      if (nextSpec) { state.spectators.add(ctx.me); state.readyUsers.delete(ctx.me); }
+      else state.spectators.delete(ctx.me);
+      if (ctx.isHost) broadcastLobby();
+      else ctx.sendApp({ app: "bomber", action: "role", user: ctx.me, role: nextSpec ? "spectator" : "player", cosmetics: equippedCosmetics(state.save) });
+      window.BeaconSfx?.play("click");
+      renderOverlay();
+    };
     const addBot = ov.querySelector("#bomber-bot-add");
     if (addBot) addBot.onclick = () => { state.bots = Math.min(7, state.bots + 1); renderOverlay(); };
     const clrBot = ov.querySelector("#bomber-bot-clr");
     if (clrBot) clrBot.onclick = () => { state.bots = 0; renderOverlay(); };
-    ov.querySelector("#bomber-open-shop").onclick = () => { state.shopOpen = true; renderOverlay(); };
+    ov.querySelector("#bomber-open-shop").onclick = openSharedShop;
     ov.querySelector("#bomber-open-lb").onclick = () => { state.lbOpen = true; renderOverlay(); };
   }
 
+  // A button press is an edge that the input poll hands out once. It used to be taken by the local
+  // simulation before the network send looked, so on a client the host often never heard about it (the
+  // bomb button then "worked" only sometimes). Every poll now goes into two latches, one for the local
+  // simulation and one for the network, and each takes its press exactly once.
+  const PRESSES = ["bomb", "throw", "detonate", "line", "ability"];
+  const latch = { sim: {}, net: {} };
+  function samplePresses() {
+    const i = readLocalInput(true);
+    for (const k of PRESSES) { if (i[k]) { latch.sim[k] = true; latch.net[k] = true; } }
+    return i;
+  }
+  function takeFrom(which, base) {
+    const out = { ...base };
+    for (const k of PRESSES) { out[k] = !!latch[which][k]; latch[which][k] = false; }
+    return out;
+  }
+  function takeSimInput() { return takeFrom("sim", samplePresses()); }
   function sendLocalInputNow() {
-    if (!state.mounted || state.phase !== "playing" || !state.ctx) return;
+    if (!state.mounted || state.phase !== "playing" || !state.ctx || isSpectating()) return;
     state.lastInputSent = Date.now();
-    state.ctx.sendApp({ app: "bomber", action: "input", user: state.ctx.me, inp: readLocalInput(false) });
+    state.ctx.sendApp({ app: "bomber", action: "input", user: state.ctx.me, inp: takeFrom("net", samplePresses()) });
   }
 
   function onKeyDown(e) {
@@ -2226,6 +2371,7 @@
     state.mounted = true;
     state.box = box;
     state.ctx = ctx;
+    state.save = loadSave(); // other games may have added or spent Beacons since this one last looked
     state.shopOpen = false;
     state.lbOpen = false;
     if (!state.grid.length) resetArena(buildRoster());
@@ -2233,6 +2379,7 @@
     box.innerHTML = `
       <div class="app-bar">
         <b>💣 Beacon Bombers</b> <small class="muted">hosted by ${ctx.esc(ctx.profileOf?.(ctx.host)?.name || ctx.host)}</small>
+        <span id="bomber-spec-badge" class="pill app-spec-badge hidden">👁 Spectating</span>
         <span class="grow"></span>
         <button type="button" class="ghost" id="bomber-controls" title="Controls &amp; Controller">🎮 Controls</button>
         <button type="button" class="ghost" id="bomber-mute" title="Toggle game sound">${window.BeaconSfx?.label?.() || "🔊"}</button>
@@ -2284,9 +2431,13 @@
       if (state.phase === "playing") {
         stepSim(1 / 60);
         const now = Date.now();
-        if ((state.keys.size > 0 || window.BeaconInput?.poll?.("bomber", state.keys, false)?.padActive) && now - state.lastInputSent >= 15) {
+        const pressWaiting = PRESSES.some((k) => latch.net[k]);
+        const active = state.keys.size > 0 || !!window.BeaconInput?.poll?.("bomber", state.keys, false)?.padActive;
+        // Also send once when the stick or keys are let go, or the host keeps walking the old way.
+        if (pressWaiting || (active && now - state.lastInputSent >= 15) || (!active && state.wasActive)) {
           sendLocalInputNow();
         }
+        state.wasActive = active;
         if (ctx.isHost && now - state.lastStateSent >= 15) {
           state.lastStateSent = now;
           ctx.sendApp({ app: "bomber", action: "state", host: ctx.host, snapshot: packSnapshot(true) });
@@ -2327,8 +2478,31 @@
     state.flames = [];
     state.items = [];
     state.joinedUsers.clear();
+    state.spectators.clear();
     state.readyUsers.clear();
     state.remoteInputs.clear();
+  }
+
+  // A player left (or dropped out of the call): take them out for everyone, no ghost left behind.
+  function removeUser(u) {
+    if (!u) return;
+    state.joinedUsers.delete(u);
+    state.spectators.delete(u);
+    state.readyUsers?.delete?.(u);
+    state.remoteInputs.delete(u);
+    state.players = state.players.filter((p) => p.id !== u);
+  }
+
+  // Host-side sweep: anyone who is no longer in the call (closed Beacon, lost connection) is removed.
+  function pruneAbsent(present) {
+    let changed = false;
+    for (const u of [...state.joinedUsers.keys()]) {
+      if (!present.has(u) && u !== state.ctx?.host) { removeUser(u); changed = true; }
+    }
+    if (changed && state.ctx?.isHost) {
+      if (typeof broadcastLobby === "function") broadcastLobby();
+      if (state.phase === "lobby") renderOverlay();
+    }
   }
 
   function handleMessage(d, ctx) {
@@ -2340,13 +2514,31 @@
     }
     if (d.action === "join" && d.user) {
       state.joinedUsers.set(d.user, d.cosmetics || { charId: "renji", skin: "default", hat: "none", bomb: "beacon" });
+      if (d.role === "spectator") { state.spectators.add(d.user); state.readyUsers.delete(d.user); }
+      else if (d.role === "player") state.spectators.delete(d.user);
+      if (ctx.isHost) broadcastLobby();
+      if (state.phase === "lobby") renderOverlay();
+      return;
+    }
+    if (d.action === "role" && d.user) {
+      if (d.cosmetics) state.joinedUsers.set(d.user, d.cosmetics);
+      if (d.role === "spectator") { state.spectators.add(d.user); state.readyUsers.delete(d.user); }
+      else state.spectators.delete(d.user);
+      if (ctx.isHost) broadcastLobby();
+      if (state.phase === "lobby") renderOverlay();
+      return;
+    }
+    if (d.action === "leave" && d.user) {
+      removeUser(d.user);
       if (ctx.isHost) broadcastLobby();
       if (state.phase === "lobby") renderOverlay();
       return;
     }
     if (d.action === "ready" && d.user) {
       if (d.cosmetics) state.joinedUsers.set(d.user, d.cosmetics);
-      if (d.ready) state.readyUsers.add(d.user); else state.readyUsers.delete(d.user);
+      if (!state.spectators.has(d.user)) {
+        if (d.ready) state.readyUsers.add(d.user); else state.readyUsers.delete(d.user);
+      }
       if (ctx.isHost) broadcastLobby();
       if (state.phase === "lobby") renderOverlay();
       return;
@@ -2354,8 +2546,10 @@
     if (d.action === "lobby-sync") {
       if (Array.isArray(d.joined)) {
         for (const u of d.joined) if (!state.joinedUsers.has(u)) state.joinedUsers.set(u, { charId: "renji", skin: "default", hat: "none", bomb: "beacon" });
+        for (const u of [...state.joinedUsers.keys()]) if (u !== ctx.me && u !== ctx.host && !d.joined.includes(u)) state.joinedUsers.delete(u);
       }
       if (Array.isArray(d.ready)) state.readyUsers = new Set(d.ready);
+      if (Array.isArray(d.spectators)) state.spectators = new Set(d.spectators);
       if (state.phase === "lobby") renderOverlay();
       return;
     }
@@ -2392,7 +2586,10 @@
       renderOverlay();
     } else if (d.action === "state" && d.snapshot) {
       if (state.phase === "round_end" && d.snapshot.phase === "playing") return;
+      const wasLobby = state.phase === "lobby";
       applySnapshot(d.snapshot);
+      if (wasLobby && state.phase === "playing") renderOverlay();
+      updateSpecBadge();
     } else if (d.action === "round-end") {
       state.phase = "round_end";
       state.winner = d.winner || null;
@@ -2410,5 +2607,5 @@
     }
   }
 
-  window.BeaconBomber = { mount, unmount, reset, handleMessage };
+  window.BeaconBomber = { mount, unmount, reset, handleMessage, removeUser, pruneAbsent };
 })();

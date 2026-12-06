@@ -39,6 +39,7 @@ mod stores;
 mod vdf;
 mod winget;
 mod workshop;
+mod wow;
 
 use launcher::{Running, Session, Sessions, Tick};
 use model::{Game, LaunchSpec};
@@ -1206,6 +1207,71 @@ fn mc_open_folder(instance: String, kind: String) -> Result<(), String> {
     launcher::spawn(&crate::os::open_spec(&dir.to_string_lossy()), launcher::log_path("xdg-open")).map(|_| ()).map_err(|e| e.to_string())
 }
 
+// ---------------- World of Warcraft addon manager ----------------
+
+fn find_wow_flavor(state: &Shared, flavor_id: &str) -> Result<wow::install::WowFlavor, String> {
+    let games: Vec<Game> = state.games.lock().unwrap().values().cloned().collect();
+    wow::install::discover_flavors(&games)
+        .into_iter()
+        .find(|f| f.id == flavor_id)
+        .ok_or_else(|| format!("World of Warcraft flavor '{flavor_id}' not found"))
+}
+
+#[tauri::command]
+fn wow_flavors(state: State<'_, Shared>) -> Vec<wow::install::WowFlavor> {
+    let games: Vec<Game> = state.games.lock().unwrap().values().cloned().collect();
+    wow::install::discover_flavors(&games)
+}
+
+#[tauri::command]
+async fn wow_installed(state: State<'_, Shared>, flavor: String, updates: bool) -> Result<Vec<wow::install::InstalledAddon>, String> {
+    let fl = find_wow_flavor(&state, &flavor)?;
+    let list = wow::install::list_installed(&fl);
+    if updates {
+        Ok(wow::providers::check_updates(&fl, list).await)
+    } else {
+        Ok(list)
+    }
+}
+
+#[tauri::command]
+async fn wow_search(state: State<'_, Shared>, flavor: String, source: String, query: String, offset: u32) -> Result<Vec<wow::providers::SearchHit>, String> {
+    let fl = find_wow_flavor(&state, &flavor)?;
+    wow::providers::search(&source, &fl, &query, offset).await
+}
+
+#[tauri::command]
+async fn wow_install(state: State<'_, Shared>, flavor: String, source: String, project_id: String) -> Result<wow::install::ManagedAddon, String> {
+    let fl = find_wow_flavor(&state, &flavor)?;
+    wow::providers::install_addon(&source, &fl, &project_id).await
+}
+
+#[tauri::command]
+fn wow_toggle(state: State<'_, Shared>, flavor: String, addon_id: String, enable: bool) -> Result<(), String> {
+    let fl = find_wow_flavor(&state, &flavor)?;
+    wow::install::toggle_addon(&fl, &addon_id, enable)
+}
+
+#[tauri::command]
+fn wow_remove(state: State<'_, Shared>, flavor: String, addon_id: String) -> Result<(), String> {
+    let fl = find_wow_flavor(&state, &flavor)?;
+    wow::install::remove_addon(&fl, &addon_id)
+}
+
+#[tauri::command]
+fn wow_open_folder(state: State<'_, Shared>, flavor: String) -> Result<(), String> {
+    let fl = find_wow_flavor(&state, &flavor)?;
+    let _ = std::fs::create_dir_all(&fl.addons_dir);
+    launcher::spawn(&crate::os::open_spec(&fl.addons_dir.to_string_lossy()), launcher::log_path("xdg-open")).map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_wow_auto_update(enabled: bool) -> Result<(), String> {
+    let mut s = settings::load();
+    s.wow_auto_update = enabled;
+    settings::save(&s)
+}
+
 // ---------------- Proton + Windows launchers ----------------
 
 #[tauri::command]
@@ -1536,6 +1602,18 @@ async fn plugin_install(id: String) -> Result<String, String> {
     Ok(v)
 }
 
+/// Remove a plug-in's program (its own data is kept; Lodestone only removes what it or its installer put there).
+#[tauri::command]
+async fn plugin_uninstall(id: String) -> Result<(), String> {
+    if id == plugins::BEACON {
+        return beacon_install::uninstall().await;
+    }
+    let src = plugin_sources::find(&id).ok_or("Unknown plug-in")?;
+    plugin_sources::uninstall(&src)?;
+    kiln::forget();
+    Ok(())
+}
+
 /// The GitHub repositories you added for third-party plug-ins.
 #[tauri::command]
 fn plugin_repos() -> Vec<String> {
@@ -1578,6 +1656,12 @@ fn plugin_set_enabled(id: String, enabled: bool) -> Result<(), String> {
 #[tauri::command]
 fn beacon_theme(vars: serde_json::Value) {
     plugins::send_theme(vars)
+}
+
+/// Latest live Beacon server summary pushed over the plug-in bridge.
+#[tauri::command]
+fn beacon_summary() -> Option<serde_json::Value> {
+    plugins::beacon_summary()
 }
 
 /// Open the folder a ROM is in, in the file manager.
@@ -1648,7 +1732,7 @@ fn get_settings() -> settings::Settings {
 }
 
 #[tauri::command]
-fn save_settings(curseforge_api_key: String, games_dir: Option<String>, steam_api_key: Option<String>, steamgriddb_key: Option<String>, ra_user: Option<String>, ra_key: Option<String>) -> Result<(), String> {
+fn save_settings(curseforge_api_key: String, wago_api_key: Option<String>, wow_dir: Option<String>, games_dir: Option<String>, steam_api_key: Option<String>, steamgriddb_key: Option<String>, ra_user: Option<String>, ra_key: Option<String>, minimize_to_tray: Option<bool>) -> Result<(), String> {
     let mut s = settings::load();
     if let Some(u) = ra_user {
         s.ra_user = u.trim().to_string();
@@ -1663,10 +1747,24 @@ fn save_settings(curseforge_api_key: String, games_dir: Option<String>, steam_ap
         s.steam_api_key = k.trim().to_string();
     }
     s.curseforge_api_key = curseforge_api_key.trim().to_string();
+    if let Some(k) = wago_api_key {
+        s.wago_api_key = k.trim().to_string();
+    }
+    if let Some(d) = wow_dir {
+        s.wow_dir = d.trim().to_string();
+    }
     if let Some(d) = games_dir {
         s.games_dir = d.trim().to_string();
     }
+    if let Some(m) = minimize_to_tray {
+        s.minimize_to_tray = m;
+    }
     settings::save(&s)
+}
+
+#[tauri::command]
+fn hide_to_tray(window: tauri::Window) {
+    let _ = window.hide();
 }
 
 /// Background loop: watch launched games, record playtime when they exit.
@@ -1708,6 +1806,77 @@ fn tracker(app: AppHandle, inner: Shared) {
     });
 }
 
+/// Show, unminimize, and focus the main Lodestone window, optionally switching to a view (e.g. "beacon").
+pub fn focus_main_window(app: &AppHandle, view: Option<&str>) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+    if let Some(v) = view {
+        if !v.is_empty() {
+            let _ = app.emit("focus-view", v);
+        }
+    }
+}
+
+#[cfg(unix)]
+fn single_instance_socket() -> std::path::PathBuf {
+    if let Ok(dir) = std::env::var("XDG_RUNTIME_DIR") {
+        let p = std::path::PathBuf::from(dir);
+        if p.is_dir() {
+            return p.join("lodestone.sock");
+        }
+    }
+    dirs::config_dir()
+        .unwrap_or_else(|| model::home().join(".config"))
+        .join("lodestone/lodestone.sock")
+}
+
+/// If another Lodestone instance is already running, ask it to focus its window and return `true`.
+#[cfg(unix)]
+fn try_focus_existing_instance() -> bool {
+    use std::io::Write;
+    use std::os::unix::net::UnixStream;
+    let sock = single_instance_socket();
+    let Ok(mut stream) = UnixStream::connect(&sock) else { return false };
+    let msg = match startup_view() {
+        Some(v) => format!("show:{v}\n"),
+        None => "show\n".to_string(),
+    };
+    let _ = stream.write_all(msg.as_bytes());
+    let _ = stream.flush();
+    true
+}
+
+/// Bind the single-instance Unix socket and listen for focus requests from subsequent launches.
+#[cfg(unix)]
+fn start_single_instance_listener(app: AppHandle) {
+    use std::io::Read;
+    use std::os::unix::net::UnixListener;
+    let sock = single_instance_socket();
+    if let Some(parent) = sock.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::remove_file(&sock);
+    let Ok(listener) = UnixListener::bind(&sock) else { return };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&sock, std::fs::Permissions::from_mode(0o600));
+    }
+    std::thread::spawn(move || {
+        for conn in listener.incoming().flatten() {
+            let mut buf = String::new();
+            let mut r = conn.take(256);
+            let _ = r.read_to_string(&mut buf);
+            let line = buf.trim();
+            let view = line.strip_prefix("show:").filter(|v| !v.is_empty());
+            focus_main_window(&app, view);
+        }
+    });
+}
+
 fn main() {
     #[cfg(not(windows))]
     host::use_host_dirs();
@@ -1716,6 +1885,10 @@ fn main() {
     gog_setup::main_hook();
     #[cfg(not(windows))]
     stores::bnet_agent::play_hook();
+    #[cfg(unix)]
+    if try_focus_existing_instance() {
+        return;
+    }
     launcher::ORIGINAL_ENV.get_or_init(|| std::env::vars().collect());
     // WebKitGTK's DMA-BUF renderer shows a blank window with NVIDIA's proprietary driver. Everywhere else
     // it's the fast GPU path, so only turn it off there.
@@ -1723,15 +1896,82 @@ fn main() {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     }
     let inner: Shared = Arc::new(Inner { store: Mutex::new(state::Store::load()), ..Default::default() });
+    let tray_ready = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let tray_ready_setup = tray_ready.clone();
+    let tray_ready_close = tray_ready.clone();
     tauri::Builder::default()
         .manage(inner.clone())
         .setup(move |app| {
+            #[cfg(unix)]
+            start_single_instance_listener(app.handle().clone());
             tracker(app.handle().clone(), inner.clone());
             // Steam in the tray from the start, so playing or installing never pops its window up.
             if steam_bg::enabled() {
                 std::thread::spawn(steam_bg::start_silent);
             }
+            use tauri::menu::{Menu, MenuItem};
+            use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+            let show = MenuItem::with_id(app, "show", "Show Lodestone", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show, &quit])?;
+            let mut tray = TrayIconBuilder::new()
+                .menu(&menu)
+                .tooltip("Lodestone")
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.unminimize();
+                            let _ = w.set_focus();
+                        }
+                    }
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                        if let Some(w) = tray.app_handle().get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.unminimize();
+                            let _ = w.set_focus();
+                        }
+                    }
+                });
+            if let Some(icon) = app.default_window_icon().cloned() {
+                tray = tray.icon(icon);
+            }
+            // In Flatpak, /tmp is private to the sandbox so the host system tray (Waybar/KDE/GNOME)
+            // cannot read icons written there by libayatana-appindicator. Point temp_dir_path at a
+            // host-visible cache folder so the app icon loads cleanly.
+            #[cfg(target_os = "linux")]
+            {
+                let tray_dir = dirs::cache_dir()
+                    .unwrap_or_else(|| model::home().join(".cache"))
+                    .join("lodestone/tray");
+                if std::fs::create_dir_all(&tray_dir).is_ok() {
+                    tray = tray.temp_dir_path(tray_dir);
+                }
+            }
+            // libappindicator-sys panics via dlopen if neither libayatana-appindicator3 nor
+            // libappindicator3 is present on Linux; catch that so Lodestone still starts cleanly.
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tray.build(app))) {
+                Ok(Ok(_)) => tray_ready_setup.store(true, std::sync::atomic::Ordering::Relaxed),
+                Ok(Err(e)) => eprintln!("lodestone: system tray unavailable: {e}"),
+                Err(_) => eprintln!("lodestone: system tray unavailable (missing libayatana-appindicator3 / libappindicator3)"),
+            }
             Ok(())
+        })
+        .on_window_event(move |window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main"
+                    && tray_ready_close.load(std::sync::atomic::Ordering::Relaxed)
+                    && settings::load().minimize_to_tray
+                {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             list_games,
@@ -1758,6 +1998,14 @@ fn main() {
             mc_toggle,
             mc_remove,
             mc_open_folder,
+            wow_flavors,
+            wow_installed,
+            wow_search,
+            wow_install,
+            wow_toggle,
+            wow_remove,
+            wow_open_folder,
+            set_wow_auto_update,
             get_settings,
             startup_view,
             refresh_series,
@@ -1785,11 +2033,14 @@ fn main() {
             beacon_start,
             beacon_approve,
             beacon_theme,
+            beacon_summary,
+            hide_to_tray,
             plugins_list,
             plugin_stop,
             plugin_set_enabled,
             plugin_release_check,
             plugin_install,
+            plugin_uninstall,
             plugin_repos,
             plugin_repo_add,
             update_channel,
@@ -1865,6 +2116,8 @@ fn main() {
         .run(|_, event| {
             if let tauri::RunEvent::Exit = event {
                 plugins::stop();
+                #[cfg(unix)]
+                let _ = std::fs::remove_file(single_instance_socket());
             }
         });
 }

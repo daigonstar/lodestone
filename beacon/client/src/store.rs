@@ -59,6 +59,10 @@ fn migrate(c: &Connection) -> rusqlite::Result<()> {
     if !has {
         c.execute_batch("ALTER TABLE messages ADD COLUMN edited_at INTEGER")?;
     }
+    let has: bool = c.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'reply_to'")?.exists([])?;
+    if !has {
+        c.execute_batch("ALTER TABLE messages ADD COLUMN reply_to INTEGER")?;
+    }
     Ok(())
 }
 
@@ -83,6 +87,9 @@ pub struct Message {
     /// Unix timestamp if this message was edited.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub edited_at: Option<i64>,
+    /// In a normal channel: the sequence number of the message this one replies to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply_to: Option<i64>,
 }
 
 impl Store {
@@ -167,8 +174,8 @@ impl Store {
     pub fn add_message(&self, m: &Message) -> rusqlite::Result<()> {
         self.with(|c| {
             c.execute(
-                "INSERT OR IGNORE INTO messages (channel, seq, sender, sender_device, body, sent_at, attachment, thread, title) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-                params![m.channel, m.seq, m.sender, m.sender_device, m.body, m.sent_at, m.attachment.as_ref().map(|a| a.to_string()), m.thread, m.title],
+                "INSERT OR IGNORE INTO messages (channel, seq, sender, sender_device, body, sent_at, attachment, thread, title, reply_to) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                params![m.channel, m.seq, m.sender, m.sender_device, m.body, m.sent_at, m.attachment.as_ref().map(|a| a.to_string()), m.thread, m.title, m.reply_to],
             )
             .map(|_| ())
         })
@@ -244,17 +251,17 @@ impl Store {
         self.with(|c| {
             let channels: Vec<String> = c.prepare("SELECT id FROM channels ORDER BY id")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
             for ch in channels {
-                let rows: Vec<(i64, String, String, String, i64, Option<String>, Option<i64>, Option<String>)> = c
-                    .prepare("SELECT seq, sender, sender_device, body, sent_at, attachment, thread, title FROM messages WHERE channel = ?1 ORDER BY seq DESC LIMIT ?2")?
-                    .query_map(params![ch, per_channel], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)))?
+                let rows: Vec<(i64, String, String, String, i64, Option<String>, Option<i64>, Option<String>, Option<i64>)> = c
+                    .prepare("SELECT seq, sender, sender_device, body, sent_at, attachment, thread, title, reply_to FROM messages WHERE channel = ?1 ORDER BY seq DESC LIMIT ?2")?
+                    .query_map(params![ch, per_channel], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?)))?
                     .collect::<Result<_, _>>()?;
                 let Some(oldest) = rows.last().map(|r| r.0) else { continue };
-                for (seq, sender, device, body, sent_at, att, thread, title) in rows {
+                for (seq, sender, device, body, sent_at, att, thread, title, reply_to) in rows {
                     size += body.len() + att.as_ref().map_or(0, |a| a.len()) + 160;
                     if size > max_bytes {
                         break;
                     }
-                    messages.push(serde_json::json!({ "c": ch, "s": seq, "u": sender, "d": device, "b": body, "t": sent_at, "a": att.and_then(|a| serde_json::from_str::<serde_json::Value>(&a).ok()), "th": thread, "ti": title }));
+                    messages.push(serde_json::json!({ "c": ch, "s": seq, "u": sender, "d": device, "b": body, "t": sent_at, "a": att.and_then(|a| serde_json::from_str::<serde_json::Value>(&a).ok()), "th": thread, "ti": title, "rt": reply_to }));
                 }
                 let rs: Vec<(i64, String, String)> = c
                     .prepare("SELECT target, emoji, user FROM reactions WHERE channel = ?1 AND target >= ?2")?
@@ -279,18 +286,18 @@ impl Store {
         let mut reactions = Vec::new();
         let mut size = 0usize;
         self.with(|c| {
-            let rows: Vec<(i64, String, String, String, i64, Option<String>, Option<i64>, Option<String>)> = c
-                .prepare("SELECT seq, sender, sender_device, body, sent_at, attachment, thread, title FROM messages WHERE channel = ?1 ORDER BY seq DESC LIMIT 200")?
-                .query_map([channel], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)))?
+            let rows: Vec<(i64, String, String, String, i64, Option<String>, Option<i64>, Option<String>, Option<i64>)> = c
+                .prepare("SELECT seq, sender, sender_device, body, sent_at, attachment, thread, title, reply_to FROM messages WHERE channel = ?1 ORDER BY seq DESC LIMIT 200")?
+                .query_map([channel], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?)))?
                 .collect::<Result<_, _>>()?;
             let mut oldest = i64::MAX;
-            for (seq, sender, device, body, sent_at, att, thread, title) in rows {
+            for (seq, sender, device, body, sent_at, att, thread, title, reply_to) in rows {
                 size += body.len() + att.as_ref().map_or(0, |a| a.len()) + 160;
                 if size > max_bytes {
                     break;
                 }
                 oldest = oldest.min(seq);
-                messages.push(serde_json::json!({ "s": seq, "u": sender, "d": device, "b": body, "t": sent_at, "a": att.and_then(|a| serde_json::from_str::<serde_json::Value>(&a).ok()), "th": thread, "ti": title }));
+                messages.push(serde_json::json!({ "s": seq, "u": sender, "d": device, "b": body, "t": sent_at, "a": att.and_then(|a| serde_json::from_str::<serde_json::Value>(&a).ok()), "th": thread, "ti": title, "rt": reply_to }));
             }
             if oldest < i64::MAX {
                 let rs: Vec<(i64, String, String)> = c
@@ -325,8 +332,8 @@ impl Store {
                 }
                 let att = if m["a"].is_null() { None } else { Some(m["a"].to_string()) };
                 added += tx.execute(
-                    "INSERT OR IGNORE INTO messages (channel, seq, sender, sender_device, body, sent_at, attachment, thread, title) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-                    params![channel, seq, u, d, b, t, att, m["th"].as_i64(), m["ti"].as_str()],
+                    "INSERT OR IGNORE INTO messages (channel, seq, sender, sender_device, body, sent_at, attachment, thread, title, reply_to) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                    params![channel, seq, u, d, b, t, att, m["th"].as_i64(), m["ti"].as_str(), m["rt"].as_i64()],
                 )?;
             }
             for r in h["reactions"].as_array().into_iter().flatten() {
@@ -350,8 +357,8 @@ impl Store {
                 let (Some(ch), Some(seq), Some(u), Some(d), Some(b), Some(t)) = (m["c"].as_str(), m["s"].as_i64(), m["u"].as_str(), m["d"].as_str(), m["b"].as_str(), m["t"].as_i64()) else { continue };
                 let att = if m["a"].is_null() { None } else { Some(m["a"].to_string()) };
                 added += tx.execute(
-                    "INSERT OR IGNORE INTO messages (channel, seq, sender, sender_device, body, sent_at, attachment, thread, title) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-                    params![ch, seq, u, d, b, t, att, m["th"].as_i64(), m["ti"].as_str()],
+                    "INSERT OR IGNORE INTO messages (channel, seq, sender, sender_device, body, sent_at, attachment, thread, title, reply_to) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                    params![ch, seq, u, d, b, t, att, m["th"].as_i64(), m["ti"].as_str(), m["rt"].as_i64()],
                 )?;
             }
             for r in h["reactions"].as_array().into_iter().flatten() {
@@ -375,6 +382,7 @@ impl Store {
             thread: r.get(7)?,
             title: r.get(8)?,
             edited_at: r.get(9)?,
+            reply_to: r.get(10)?,
             // Shown without its key.
             attachment: att.and_then(|a| serde_json::from_str::<serde_json::Value>(&a).ok()).map(|mut a| {
                 if let Some(o) = a.as_object_mut() {
@@ -389,7 +397,7 @@ impl Store {
     pub fn message(&self, channel: &str, seq: i64) -> rusqlite::Result<Option<Message>> {
         self.with(|c| {
             c.query_row(
-                "SELECT channel, seq, sender, sender_device, body, sent_at, attachment, thread, title, edited_at FROM messages WHERE channel = ?1 AND seq = ?2",
+                "SELECT channel, seq, sender, sender_device, body, sent_at, attachment, thread, title, edited_at, reply_to FROM messages WHERE channel = ?1 AND seq = ?2",
                 params![channel, seq],
                 Self::map_message_row,
             )
@@ -429,7 +437,7 @@ impl Store {
     pub fn messages(&self, channel: &str, limit: i64) -> rusqlite::Result<Vec<Message>> {
         self.with(|c| {
             let mut v: Vec<Message> = c
-                .prepare("SELECT channel, seq, sender, sender_device, body, sent_at, attachment, thread, title, edited_at FROM messages WHERE channel = ?1 ORDER BY seq DESC LIMIT ?2")?
+                .prepare("SELECT channel, seq, sender, sender_device, body, sent_at, attachment, thread, title, edited_at, reply_to FROM messages WHERE channel = ?1 ORDER BY seq DESC LIMIT ?2")?
                 .query_map(params![channel, limit], Self::map_message_row)?
                 .collect::<Result<_, _>>()?;
             v.reverse();

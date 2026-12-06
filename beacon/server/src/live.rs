@@ -31,6 +31,10 @@ pub struct Hub {
 }
 
 impl Hub {
+    pub fn connection_count(&self) -> usize {
+        self.by_account.lock().unwrap().values().map(Vec::len).sum()
+    }
+
     /// Add a connection; true if it's the account's first (they just came online).
     fn add(&self, account: i64, device: String, tx: mpsc::UnboundedSender<String>) -> (u64, bool) {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
@@ -78,8 +82,8 @@ impl Hub {
         }
     }
 
-    /// Send an event to every connected device of every current member of a community.
-    pub fn to_community(&self, app: &Shared, community: &str, event: Value) {
+    /// Send an event to every connected device of every current member of a community (local only).
+    pub fn to_community_local(&self, app: &Shared, community: &str, event: &Value) {
         let members: Vec<i64> = app
             .db
             .with(|c| c.prepare("SELECT account FROM members WHERE community = ?1")?.query_map([community], |r| r.get(0))?.collect())
@@ -93,8 +97,14 @@ impl Hub {
         }
     }
 
-    /// Send an event to the members who can read a channel (everyone in the community, unless it is private).
-    pub fn to_channel(&self, app: &Shared, community: &str, channel: &str, event: Value) {
+    /// Send an event to every connected device of every current member of a community (local + BRN peers).
+    pub fn to_community(&self, app: &Shared, community: &str, event: Value) {
+        self.to_community_local(app, community, &event);
+        app.brn.broadcast_event(app, crate::brn::BrnLiveEvent::Community { community: community.to_string(), event });
+    }
+
+    /// Send an event to the members who can read a channel (local only).
+    pub fn to_channel_local(&self, app: &Shared, community: &str, channel: &str, event: &Value) {
         let members: Vec<i64> = app
             .db
             .with(|c| {
@@ -119,12 +129,25 @@ impl Hub {
         }
     }
 
-    /// Send an event to one device, wherever it's connected.
-    pub fn to_device(&self, device: &str, event: Value) {
+    /// Send an event to the members who can read a channel (everyone in the community, unless it is private),
+    /// and fan out to BRN peer nodes so users connected to different nodes interact seamlessly.
+    pub fn to_channel(&self, app: &Shared, community: &str, channel: &str, event: Value) {
+        self.to_channel_local(app, community, channel, &event);
+        app.brn.broadcast_event(app, crate::brn::BrnLiveEvent::Channel { community: community.to_string(), channel: channel.to_string(), event });
+    }
+
+    /// Send an event to one device locally.
+    pub fn to_device_local(&self, device: &str, event: &Value) {
         let text = event.to_string();
         for c in self.by_account.lock().unwrap().values().flatten().filter(|c| c.device == device) {
             let _ = c.tx.send(text.clone());
         }
+    }
+
+    /// Send an event to one device, wherever it's connected (local + BRN peers).
+    pub fn to_device(&self, app: &Shared, device: &str, event: Value) {
+        self.to_device_local(device, &event);
+        app.brn.broadcast_event(app, crate::brn::BrnLiveEvent::Device { device: device.to_string(), event });
     }
 
     pub fn member_joined(&self, app: &Shared, community: &str, username: &str) {

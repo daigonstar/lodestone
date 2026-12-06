@@ -13,6 +13,16 @@ share come later.
 - The server never sees message text. It stores and forwards MLS ciphertext, usernames, device public keys,
   community and channel names, and who is in which community.
 
+## Voice processing (from MicForge)
+
+`voicefx/` builds [MicForge](https://github.com/StuartW-Source/micforge)'s voice processing into calls: noise
+removal (RNNoise 0.2, built in), a voice gate that can also keep quieter, further-away voices out, a
+compressor, low cut and a de-esser. It's **off by default**; switch it on under Sound & call settings → Voice
+processing. While it's on, Beacon's own noise suppression and automatic gain control are turned off so your
+voice isn't cleaned twice; echo cancellation stays on. It isn't used in rehearsal rooms. It runs on your PC
+only: nothing is recorded or sent anywhere. MicForge's code is copied unchanged (`voicefx/cpp/micforge`, see
+its `SOURCE.md`). Tested on Linux only; not yet built or tested on Windows.
+
 ## Run a server
 
 With Docker or Podman, and a domain pointing at the machine (ports 80 and 443 open):
@@ -64,6 +74,8 @@ Without containers (for development): `cargo run -p lodestone-beacon-server`, li
 |---|---|---|
 | `BEACON_PUBLIC_URL` | `http://localhost:8080` | the exact address clients use (`https://your.domain`); it's part of every signed sign-in and invite link, and clients check it when you type just the domain |
 | `BEACON_BIND` | `0.0.0.0:8080` | where the program listens (put HTTPS in front of it) |
+| `BEACON_ADMIN_BIND` | `127.0.0.1:8081` | separate port for the Server Settings, User Stats & BRN Admin UI (set empty to disable; closed automatically if claimed as a BRN HA Node) |
+| `BEACON_ADMIN_TOKEN` | (auto-generated) | optional one-time bootstrap token for the first Admin UI sign-in before creating your own password |
 | `BEACON_DATA` | `./data` | where the database lives |
 | `BEACON_ADMIN_ONLY_COMMUNITIES` | `false` | `true` lets only server admins create communities |
 | `BEACON_MAX_FILE_MB` | `10` | largest attachment (files are encrypted before they reach the server) |
@@ -71,8 +83,21 @@ Without containers (for development): `cargo run -p lodestone-beacon-server`, li
 | `BEACON_MEDIA_ADDR` | (off) | the voice relay's address as clients reach it, `server:port` (UDP); voice is off without it. Several can be given, comma-separated: put the public one first and the LAN one second, so people on the server's own network can call even if the router can't loop back to its public address |
 | `BEACON_MEDIA_BIND` | `0.0.0.0:7881` | where the voice relay listens (forward this UDP port on your router) |
 
+## Server Settings UI & Beacon Relay Network (BRN)
+
+- **Startup wait mode:** A fresh Beacon server starts in `wait` mode, printing both a setup code (to register the first admin account and become an **OG**) and a one-time **BRN Claim Code** (to join an existing OG as an **HA Node**).
+- **Separate-port Settings UI (`8081`):** Bound to `127.0.0.1:8081` by default. Sign in with the one-time bootstrap token printed on first start, then create your own admin password (the bootstrap token is immediately invalidated). Manages every server and community setting, full user statistics (encrypted posts, media-channel posts, encrypted attachment counts/bytes, and voice call time — E2EE is never weakened), and BRN orchestration.
+- **Beacon Relay Network (BRN):** From an OG server's Settings UI, claim unclaimed Beacon servers as HA Nodes (Cloudflare Tunnelled HTTPS domains strongly recommended; direct IPs also supported). Claimed nodes immediately close port `8081` and are managed solely by the OG. The OG automatically nominates a **Deputy** (configurable in settings) which assumes orchestration duties if the OG goes offline and hands back cleanly when the OG returns.
+
 ## Tests
 
 ```bash
 cargo test
 ```
+
+## Game controllers
+
+The page's web view shows no controllers in some setups (Lodestone's embedded view on Linux). So Beacon reads
+controllers itself (the `gilrs` library, `app/src/pad.rs`) and its page asks `/api/pad` for them; that call needs
+the same per-launch token as every other `/api` call, and nothing leaves the PC. The Flatpak therefore has
+`--device=all` (Flatpak's narrower `--device=input` needs a newer Flatpak than many distributions ship).

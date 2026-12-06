@@ -70,7 +70,7 @@ fn find_asset<'a>(rel: &'a Value, suffix: &str) -> Option<&'a Value> {
 
 pub async fn check() -> Result<Value, String> {
     let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=100");
-    let list = net::get_json(&url, &[("accept", "application/vnd.github+json")]).await?;
+    let list = net::get_releases(&url).await?;
     let channel = crate::settings::load().channel();
     let (latest, rel) = pick_app_release(&list, channel).ok_or("No Lodestone release found on GitHub")?;
     let current = current_version();
@@ -96,7 +96,7 @@ pub async fn install(app: tauri::AppHandle) -> Result<String, String> {
     })?;
 
     let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=100");
-    let list = net::get_json(&url, &[("accept", "application/vnd.github+json")]).await?;
+    let list = net::get_releases(&url).await?;
     let channel = crate::settings::load().channel();
     let (version, rel) = pick_app_release(&list, channel).ok_or("No Lodestone release found on GitHub")?;
     if !newer(&version, current_version()) {

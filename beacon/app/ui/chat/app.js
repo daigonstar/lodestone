@@ -8,6 +8,61 @@ const TOKEN = _hashToken || sessionStorage.getItem("beacon_token") || "";
 history.replaceState(null, "", location.pathname); // don't leave the secret in the address bar
 
 const $ = (s) => document.querySelector(s);
+// Persistent UI storage backed by Beacon's prefs.json on disk (localStorage is lost whenever
+// Beacon's local HTTP port changes across restarts or updates).
+const uiStore = (() => {
+  const data = Object.create(null);
+  let pending = null, timer = null;
+  const flush = () => {
+    timer = null;
+    if (!pending) return;
+    const patch = pending;
+    pending = null;
+    api("/api/prefs/ui", patch).catch(() => {});
+  };
+  const queue = (k, v) => {
+    (pending ||= {})[k] = v;
+    if (!timer) timer = setTimeout(flush, 150);
+  };
+  return {
+    get(k) {
+      if (Object.prototype.hasOwnProperty.call(data, k)) return data[k];
+      try { return localStorage.getItem(k); } catch { return null; }
+    },
+    set(k, v) {
+      const s = String(v);
+      data[k] = s;
+      try { localStorage.setItem(k, s); } catch {}
+      queue(k, s);
+    },
+    del(k) {
+      delete data[k];
+      try { localStorage.removeItem(k); } catch {}
+      queue(k, null);
+    },
+    hydrate(obj, migrateKeys = []) {
+      const toMigrate = {};
+      let hasMigrate = false;
+      if (obj && typeof obj === "object") {
+        for (const [k, v] of Object.entries(obj)) {
+          if (typeof v === "string") {
+            data[k] = v;
+            try { localStorage.setItem(k, v); } catch {}
+          }
+        }
+      }
+      for (const k of migrateKeys) {
+        if (!Object.prototype.hasOwnProperty.call(data, k)) {
+          try {
+            const v = localStorage.getItem(k);
+            if (v !== null) { data[k] = v; toMigrate[k] = v; hasMigrate = true; }
+          } catch {}
+        }
+      }
+      if (hasMigrate) api("/api/prefs/ui", toMigrate).catch(() => {});
+    },
+  };
+})();
 // An icon from the sprite in index.html (angular line icons; the cyan spark comes from --spark in the CSS).
 const ic = (name) => `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -110,8 +165,8 @@ async function loadState() {
 // ---------- channel list: categories, child channels, right-click menus ----------
 const collapsedCats = new Set();
 const KIND_NAMES = { text: "Text", voice: "Voice", rehearsal: "Rehearsal", forum: "Forum", announcement: "Announcement", media: "Media" };
-// Rehearsal rooms are still being tested: only shown and creatable on the "Test builds" update channel.
-const rehearsalEnabled = () => state.prefs.update_channel === "test";
+// Rehearsal rooms are still being tested: only shown and creatable on the "Test builds" update channel or when running a nightly build.
+const rehearsalEnabled = () => state.prefs.update_channel === "test" || state.nightly === true;
 const isCallKind = (k) => k === "voice" || k === "rehearsal";
 const kindMark = (c) => ({ forum: ic("forum"), announcement: ic("megaphone"), media: ic("image"), voice: ic("volume"), rehearsal: ic("drum") })[c.kind] || "#";
 function channelRowHTML(sp, c, child) {
@@ -128,7 +183,7 @@ function channelRowHTML(sp, c, child) {
 }
 function channelListHTML(sp) {
   const catIds = new Set((sp.categories || []).map((c) => c.id));
-  const top = sp.channels.filter((c) => !c.parent || !sp.channels.some((p) => p.id === c.parent));
+  const top = sp.channels.filter((c) => !dmPeer(sp, c) && (!c.parent || !sp.channels.some((p) => p.id === c.parent)));
   const loose = top.filter((c) => !c.category || !catIds.has(c.category));
   let html = `<div class="loose-drop" data-drop-loose>${loose.filter((c) => !isCallKind(c.kind)).map((c) => channelRowHTML(sp, c)).join("")}</div>`;
   if (loose.some((c) => isCallKind(c.kind))) html += '<h4 class="chhead">Voice</h4>' + loose.filter((c) => isCallKind(c.kind)).map((c) => channelRowHTML(sp, c)).join("");
@@ -136,6 +191,13 @@ function channelListHTML(sp) {
     const open = !collapsedCats.has(cat.id);
     html += `<button type="button" class="cat-head ${open ? "open" : ""}" data-cat="${esc(cat.id)}" data-ctx-cat="${esc(cat.id)}" data-drag-cat="${esc(cat.id)}"><span class="chev" aria-hidden="true"></span><span>${esc(cat.name)}</span></button>`;
     if (open) html += top.filter((c) => c.category === cat.id).map((c) => channelRowHTML(sp, c)).join("");
+  }
+  const dms = sp.channels.filter((c) => c.can_read !== false && dmPeer(sp, c));
+  if (dms.length) {
+    html += '<h4 class="chhead">Direct messages</h4>' + dms.map((c) => {
+      const u = dmPeer(sp, c);
+      return `<button class="ch ${c.id === state.sel.channel ? "on" : ""}" data-channel="${esc(c.id)}" data-dm-user="${esc(u)}" title="Double-click to open in a small window">${ic("lock")} ${esc(profileOf(u, sp.server).name || u)}${c.ready ? "" : ' <span class="wait">(waiting for keys)</span>'}${mentionBadge(sp.server, c.id)}</button>`;
+    }).join("");
   }
   return html;
 }
@@ -460,14 +522,16 @@ document.addEventListener("contextmenu", (e) => {
   const sender = target.dataset.sender || "";
   const canEdit = sender === sp.me || hasPerm(sp, "edit_any_message");
   const canDelete = sender === sp.me || hasPerm(sp, "delete_any_message");
-  if (!seq || (!canEdit && !canDelete)) return;
-  e.preventDefault();
   const isPost = !!(target.dataset.postCard || target.dataset.post);
+  const canReply = !!seq && ch.kind !== "forum" && ch.kind !== "media" && ch.ready && !(ch.post_rule === "admins" && !hasPerm(sp, "post_announcements")) && !target.dataset.reply && !isPost;
+  if (!seq || (!canEdit && !canDelete && !canReply)) return;
+  e.preventDefault();
   const delLabel = isPost ? "Delete post…" : target.dataset.reply ? "Delete comment…" : "Delete message…";
   const editLabel = isPost ? "Edit post…" : target.dataset.reply ? "Edit comment…" : "Edit message…";
-  const items = `${canEdit ? `<button type="button" data-msg-act="edit">${editLabel}</button>` : ""}${canDelete ? `<button type="button" class="danger-text" data-msg-act="delete">${delLabel}</button>` : ""}`;
+  const items = `${canReply ? '<button type="button" data-msg-act="reply">Reply</button>' : ""}${canEdit ? `<button type="button" data-msg-act="edit">${editLabel}</button>` : ""}${canDelete ? `<button type="button" class="danger-text" data-msg-act="delete">${delLabel}</button>` : ""}`;
   showCtxMenu(e, items, async (btn) => {
     const act = btn.dataset.msgAct;
+    if (act === "reply") { startReply(target); return; }
     if (act === "edit") {
       const cur = target.dataset.body ?? "";
       ask("Edit message", `<label>Message<textarea name="text" rows="5" maxlength="8000" required>${esc(cur)}</textarea></label>`, "Save", async (f) => {
@@ -491,6 +555,53 @@ document.addEventListener("contextmenu", (e) => {
     }
   });
 });
+
+document.addEventListener("click", (e) => {
+  const q = e.target.closest("[data-jump]");
+  if (!q) return;
+  const target = $(`#msgs .msg[data-seq="${CSS.escape(q.dataset.jump)}"]`);
+  if (!target) return toast("That message isn't loaded on this device", true);
+  target.scrollIntoView({ block: "center", behavior: "smooth" });
+  target.classList.remove("flash");
+  void target.offsetWidth;
+  target.classList.add("flash");
+});
+
+// ---------- replying to a message ----------
+// The reply reference (the original's sequence number) travels inside the encrypted message, so the server
+// never sees which message it answers. The quote is built here from the original, which this device has.
+function startReply(row) {
+  state.replyTo = { server: state.sel.server, channel: state.sel.channel, seq: Number(row.dataset.seq), sender: row.dataset.sender || "", body: row.dataset.body || "" };
+  showReplyBar();
+  $("#text")?.focus();
+}
+function showReplyBar() {
+  const old = $("#reply-bar");
+  const rt = state.replyTo;
+  if (!rt || rt.server !== state.sel.server || rt.channel !== state.sel.channel) { old?.remove(); return; }
+  const row = $(".compose-row");
+  if (!row) return;
+  const bar = old || document.createElement("div");
+  bar.id = "reply-bar";
+  bar.className = "reply-bar";
+  bar.innerHTML = "";
+  const txt = document.createElement("span");
+  const who = document.createElement("strong");
+  who.textContent = profileOf(rt.sender).name || rt.sender;
+  txt.append("Replying to ", who, ": ", quoteText(rt.body));
+  const x = document.createElement("button");
+  x.type = "button";
+  x.className = "reply-cancel";
+  x.title = "Cancel reply";
+  x.textContent = "×";
+  x.onclick = () => { state.replyTo = null; bar.remove(); };
+  bar.append(txt, x);
+  if (!old) row.before(bar);
+}
+function quoteText(body) {
+  const t = String(body || "").replace(/\s+/g, " ").trim();
+  return t.length > 100 ? t.slice(0, 100) + "…" : t || "(attachment)";
+}
 
 // ---------- identity: first run ----------
 // Before anything else the person makes (or brings back) their identity: a key that lives on this PC, the same
@@ -580,7 +691,7 @@ function renderGate(el) {
 function render() {
   if (syncGate()) return;
   const all = communities();
-  $("#communities").innerHTML = `<span class="logo">${ic("beacon")} Beacon</span><button class="srv home ${state.home || !all.length ? "on" : ""}" id="home-btn" title="Home: join or create communities">${ic("home")}</button><div class="srv-sep"></div>` + all.map((s) => `<button class="srv ${!state.home && s.server === state.sel.server && s.id === state.sel.community ? "on" : ""}" data-community="${esc(s.id)}" data-server="${esc(s.server)}" title="${esc(s.name)}"><span class="srv-ic">${iconHTML(s)}</span><span class="srv-name">${esc(s.name)}</span></button>`).join("")
+  $("#communities-list").innerHTML = `<span class="logo">${ic("beacon")} Beacon</span><button class="srv home ${state.home || !all.length ? "on" : ""}" id="home-btn" title="Home: join or create communities">${ic("home")}</button><div class="srv-sep"></div>` + all.map((s) => `<button class="srv ${!state.home && s.server === state.sel.server && s.id === state.sel.community ? "on" : ""}" data-community="${esc(s.id)}" data-server="${esc(s.server)}" title="${esc(s.name)}"><span class="srv-ic">${iconHTML(s)}</span><span class="srv-name">${esc(s.name)}</span></button>`).join("")
     + `<button class="srv add" id="add-community" title="Join or create a community">${ic("plus")}</button>`;
   const { sp, ch } = current();
   if (!sp || state.home) return renderHome();
@@ -589,7 +700,6 @@ function render() {
   $("#channels").innerHTML = `<h2><span>${esc(sp.name)}</span><button class="gear" data-act="settings" title="Community settings">${ic("settings")}</button></h2><div class="server" title="${esc(sp.server)}">${esc(sp.me)} · ${esc(sp.server.replace(/^https?:\/\//, ""))}</div>
     <div class="chlist" data-ctx-list>${channelListHTML(sp)}</div>
     <div class="side-actions"><button data-act="invite">Invite people</button>${admin ? '<button class="ghost" data-act="channel">New channel</button>' : ""}</div>
-    <div id="callbar"></div>
     ${meBar()}`;
   renderVoice();
   renderMembers(sp);
@@ -601,8 +711,9 @@ function render() {
   const chatKey = JSON.stringify([state.sel.server, ch.id, ch.name, ch.topic || "", !!ch.ready, ch.post_rule, canAnnounce, ch.kind, !!srv.giphy_enabled]);
   if ($("#chat").dataset.key === chatKey && $("#msgs")) return;
   $("#chat").dataset.key = chatKey;
-  $("#chat").innerHTML = `<header><h3>${kindMark(ch)} ${esc(ch.name)}${ch.topic ? `<span class="topic">${esc(ch.topic)}</span>` : ""}</h3><button class="gear" id="search-msgs" title="Search messages (Ctrl+K)">🔍</button><button class="gear" id="toggle-members" title="Show or hide members">${ic("users")}</button><span class="lock" title="Only members' devices can read this channel; the server stores ciphertext.">${ic("lock")} end-to-end encrypted</span></header>
+  $("#chat").innerHTML = `<header><h3>${kindMark(ch)} ${esc(dmPeer(sp, ch) ? "Direct message with " + (profileOf(dmPeer(sp, ch), sp.server).name || dmPeer(sp, ch)) : ch.name)}${ch.topic ? `<span class="topic">${esc(ch.topic)}</span>` : ""}</h3><button class="gear" id="search-msgs" title="Search messages (Ctrl+K)">🔍</button><button class="gear" id="toggle-members" title="Show or hide members">${ic("users")}</button><span class="lock" title="Only members' devices can read this channel; the server stores ciphertext.">${ic("lock")} end-to-end encrypted</span></header>
     <div class="msgs ${ch.kind === "media" ? "gallery" : ""}" id="msgs"></div><button type="button" class="new-msgs hidden" id="new-msgs">New messages ↓</button>
+    <div id="typing-bar" class="typing-bar hidden" aria-live="polite"></div>
     <div class="composer">${ch.ready && ch.post_rule === "admins" && !canAnnounce
       ? `<p class="muted read-only">${ic("lock")} Only admins can post in this channel.</p>`
       : ch.ready && ch.kind === "forum"
@@ -621,6 +732,7 @@ function render() {
   msgs.addEventListener("load", () => { if (msgs.dataset.stick) msgs.scrollTop = msgs.scrollHeight; }, true);
   $("#new-msgs").onclick = () => { msgs.scrollTop = msgs.scrollHeight; $("#new-msgs").classList.add("hidden"); };
   loadMessages();
+  renderTypingBar();
   $("#search-msgs").onclick = openSearchDialog;
   $("#toggle-members").onclick = () => { state.showMembers = !state.showMembers; renderMembers(current().sp); };
   const t = $("#text");
@@ -634,8 +746,10 @@ function render() {
       if (f) { e.preventDefault(); setPending(f); }
     });
     showPending();
+    showReplyBar();
     t.focus();
     mentionPicker(t);
+    t.addEventListener("input", () => sendTyping(state.sel.server, state.sel.channel));
     t.addEventListener("keydown", async (e) => {
       if (e.defaultPrevented) return;
       if (e.key !== "Enter" || e.shiftKey) return;
@@ -651,7 +765,10 @@ function render() {
           await api("/api/upload", { server: state.sel.server, channel: state.sel.channel, name: f.name || "pasted image", data, caption: text });
           setPending(null);
         } else {
-          await api("/api/send", { server: state.sel.server, channel: state.sel.channel, text });
+          const rt = state.replyTo && state.replyTo.server === state.sel.server && state.replyTo.channel === state.sel.channel ? state.replyTo.seq : undefined;
+          await api("/api/send", { server: state.sel.server, channel: state.sel.channel, text, reply_to: rt });
+          state.replyTo = null;
+          $("#reply-bar")?.remove();
         }
         t.value = "";
       } catch (err) { toast(err.message, true); }
@@ -671,7 +788,7 @@ function renderHome() {
   const idName = state.identity?.username || "";
   $("#channels").innerHTML = `<h2><span>Home</span></h2><div class="server">Lodestone Beacon</div>
     <div class="chlist">${all.length ? '<h4 class="chhead">Your communities</h4>' : ""}${all.map((s) => `<button class="ch" data-community="${esc(s.id)}" data-server="${esc(s.server)}">${esc(s.name)}</button>`).join("")}</div>
-    <div id="callbar"></div>${servers.length ? meBar() : ""}`;
+    ${servers.length ? meBar() : ""}`;
   renderVoice();
   $("#chat").dataset.key = "";
   if (state.wizard) return renderWizard();
@@ -737,11 +854,14 @@ function renderHome() {
     if (sub) sub.textContent = `Current: v${data.current_version} · Channel: ${data.channel === "test" ? "Test builds" : "Stable"}`;
     const rels = data.releases || [];
     if (!rels.length) { list.innerHTML = '<p class="muted">No releases found for this update channel.</p>'; return; }
+    const fmtNewsItem = (s) => esc(s)
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/`([^`]+)`/g, "<code>$1</code>");
     list.innerHTML = rels.map((rel) => {
       const date = rel.published_at ? new Date(rel.published_at).toLocaleDateString() : "";
-      const feat = rel.features?.length ? `<div class="news-sec"><b>✨ New Features</b><ul>${rel.features.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
-      const fix = rel.fixes?.length ? `<div class="news-sec"><b>🐛 Bug Fixes</b><ul>${rel.fixes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
-      const other = !feat && !fix && rel.other?.length ? `<div class="news-sec"><ul>${rel.other.slice(0, 6).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+      const feat = rel.features?.length ? `<div class="news-sec"><b>✨ New Features</b><ul>${rel.features.map((x) => `<li>${fmtNewsItem(x)}</li>`).join("")}</ul></div>` : "";
+      const fix = rel.fixes?.length ? `<div class="news-sec"><b>🐛 Bug Fixes</b><ul>${rel.fixes.map((x) => `<li>${fmtNewsItem(x)}</li>`).join("")}</ul></div>` : "";
+      const other = !feat && !fix && rel.other?.length ? `<div class="news-sec"><ul>${rel.other.slice(0, 6).map((x) => `<li>${fmtNewsItem(x)}</li>`).join("")}</ul></div>` : "";
       return `<article class="news-rel">
         <div class="row row-between"><b>${esc(rel.name || rel.tag)}</b><span class="muted small">${rel.prerelease ? '<span class="news-tag">Test build</span> ' : ""}${esc(date)}</span></div>
         ${feat}${fix}${other || (!feat && !fix ? '<p class="muted small">No changelog details in this release.</p>' : "")}
@@ -804,9 +924,10 @@ async function loadMessages() {
   try {
     const r = await api(`/api/messages?server=${encodeURIComponent(state.sel.server)}&channel=${encodeURIComponent(ch.id)}`);
     if (state.sel.channel !== ch.id || !box.isConnected) return;
-    if (state.mentions?.[`${state.sel.server}|${ch.id}`]) {
+    if (state.mentions?.[`${state.sel.server}|${ch.id}`] || state.unread?.[`${state.sel.server}|${ch.id}`]) {
       clearMentions(state.sel.server, ch.id);
       document.querySelector(`.ch[data-channel="${CSS.escape(ch.id)}"] .mention-badge`)?.remove();
+      document.querySelector(`.ch[data-channel="${CSS.escape(ch.id)}"] .unread-diamond`)?.remove();
     }
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
     const reacts = new Map();
@@ -846,7 +967,21 @@ async function loadMessages() {
       add.title = "Add a reaction";
       add.textContent = "+";
       add.dataset.reactAdd = m.seq;
-      row.append(time, who, body, add);
+      row.append(time, who);
+      if (m.reply_to) {
+        const orig = r.messages.find((x) => x.seq === m.reply_to);
+        const q = document.createElement("button");
+        q.type = "button";
+        q.className = "quote" + (orig ? "" : " gone");
+        q.dataset.jump = m.reply_to;
+        if (orig) {
+          const qs = document.createElement("strong");
+          qs.textContent = profileOf(orig.sender).name || orig.sender;
+          q.append("↩ ", qs, " ", quoteText(orig.body));
+        } else q.textContent = "↩ Original message not available";
+        row.append(q);
+      }
+      row.append(body, add);
       if (m.attachment) row.append(attachmentEl(m));
       const list = reacts.get(m.seq);
       if (list) {
@@ -878,7 +1013,7 @@ async function loadMessages() {
     const existing = new Map([...box.querySelectorAll(":scope > .msg")].map((x) => [x.dataset.seq, x]));
     let prev = null, added = 0;
     for (const m of shown) {
-      const key = JSON.stringify([m.body, m.edited_at || 0, reacts.get(m.seq) || []]);
+      const key = JSON.stringify([m.body, m.edited_at || 0, m.reply_to || 0, reacts.get(m.seq) || []]);
       let row = existing.get(String(m.seq));
       if (!row) added++;
       if (!row || row.dataset.key !== key) {
@@ -1033,7 +1168,7 @@ function renderMembers(sp) {
   const row = (m) => {
     const prof = profileOf(m.username);
     return `<div class="member ${m.presence}" data-member="${esc(m.username)}" title="Click or right-click for options · ${esc(STATUS_WORDS[m.presence] || m.presence)}${m.status_text ? " · " + esc(m.status_text) : ""}">
-      <span class="av-wrap" data-avatar-user="${esc(m.username)}">${avatarHTML(m.username)}<span class="dot ${esc(m.presence)}"></span></span><span class="grow"><span class="mline"><span class="mname" ${prof.color ? `data-color="${esc(prof.color)}"` : ""}>${esc(prof.name || m.username)}</span>${m.role === "owner" ? '<span class="badge" title="Owner">' + ic("crown") + '</span>' : m.role === "admin" ? '<span class="badge" title="Admin">' + ic("shield") + '</span>' : ""}</span>
+      <span class="av-wrap" data-avatar-user="${esc(m.username)}">${avatarHTML(m.username)}<span class="dot ${esc(m.presence)}"></span></span><span class="grow"><span class="mline"><span class="mname" ${prof.color ? `data-color="${esc(prof.color)}"` : ""}>${esc(prof.name || m.username)}</span>${dmBadge(sp, m.username)}${m.role === "owner" ? '<span class="badge" title="Owner">' + ic("crown") + '</span>' : m.role === "admin" ? '<span class="badge" title="Admin">' + ic("shield") + '</span>' : ""}</span>
       <small>${prof.name && prof.name !== m.username ? "@" + esc(m.username) + (m.status_text ? " · " : "") : ""}${esc(m.status_text || "")}</small>${prof.playing && m.presence !== "offline" ? `<small class="playing" title="Playing ${esc(prof.playing)}">${ic("gamepad")} ${esc(prof.playing)}</small>` : ""}${m.presence !== "offline" ? spotifyHTML(prof.spotify) : ""}</span></div>`;
   };
   el.innerHTML = `<div class="members-head"><span>Members (${sp.members.length})</span><button type="button" class="ghost" id="close-members" title="Close members list">×</button></div><h4>Online — ${on.length}</h4>${on.map(row).join("")}<h4>Offline — ${off.length}</h4>${off.map(row).join("")}`;
@@ -1060,25 +1195,125 @@ function viewMemberProfile(sp, m) {
   `, null);
 }
 
-async function openDmWith(sp, targetUser) {
-  const dmName = "dm-" + [sp.me, targetUser].sort().join("-");
-  const existing = (sp.channels || []).find((c) => c.private && c.kind === "text" && c.name === dmName);
-  if (existing) {
-    state.sel.channel = existing.id;
-    render();
-    return;
-  }
+const dmNameFor = (a, b) => "dm-" + [a, b].sort().join("-");
+const dmChannelFor = (sp, user) => (sp.channels || []).find((c) => c.private && c.kind === "text" && c.name === dmNameFor(sp.me, user));
+// A direct message is a private two-person channel named dm-<a>-<b>. Returns its id, creating it first if needed.
+async function ensureDm(sp, targetUser) {
+  const existing = dmChannelFor(sp, targetUser);
+  if (existing) return existing.id;
   const r = await api("/api/channels", {
     server: sp.server,
     community: sp.id,
-    name: dmName,
+    name: dmNameFor(sp.me, targetUser),
     kind: "text",
     private: true,
     access: [targetUser],
   });
-  state.sel.channel = r.channel;
   await loadState();
+  return r.channel;
 }
+async function openDmWith(sp, targetUser) {
+  state.sel.channel = await ensureDm(sp, targetUser);
+  voice.view = false;
+  clearMentions(sp.server, state.sel.channel);
+  render();
+}
+// Who a DM channel is with (null if it isn't a DM of yours).
+function dmPeer(sp, c) {
+  if (!c.private || c.kind !== "text" || !c.name.startsWith("dm-")) return null;
+  return (sp.members || []).map((m) => m.username).find((u) => u !== sp.me && c.name === dmNameFor(sp.me, u)) || null;
+}
+// Red unread count for a person, from the unread count of your DM channel with them.
+function dmBadge(sp, user) {
+  const c = dmChannelFor(sp, user);
+  const n = c ? (state.mentions || {})[`${sp.server}|${c.id}`] : 0;
+  return n ? `<span class="dm-badge" title="${n} unread direct message${n > 1 ? "s" : ""}">${n > 9 ? "9+" : n}</span>` : "";
+}
+
+// ---------- pop-out DM windows: double-click a person ----------
+const dmWins = new Map(); // "server|channel" -> { el, sp, user, channel }
+async function openDmPopout(sp, user) {
+  if (user === sp.me) return;
+  let id;
+  try { id = await ensureDm(sp, user); } catch (e) { return toast(e.message, true); }
+  const key = `${sp.server}|${id}`;
+  if (dmWins.has(key)) { const w = dmWins.get(key); w.el.classList.remove("min"); w.el.style.zIndex = ++dmWins.z; w.el.querySelector("textarea")?.focus(); return; }
+  dmWins.z = (dmWins.z || 50) + 1;
+  const el = document.createElement("div");
+  el.className = "dm-win";
+  el.style.zIndex = dmWins.z;
+  el.style.right = 20 + dmWins.size * 24 + "px";
+  el.style.bottom = 20 + dmWins.size * 24 + "px";
+  const prof = profileOf(user, sp.server);
+  el.innerHTML = `<div class="dm-head"><span class="av-wrap">${avatarHTML(user)}</span><b>${esc(prof.name || user)}</b><small>@${esc(user)}</small><span class="grow"></span><button type="button" data-dm="min" title="Minimise">–</button><button type="button" data-dm="close" title="Close">×</button></div>
+    <div class="dm-msgs"></div>
+    <form class="dm-form"><textarea rows="1" placeholder="Message ${esc(prof.name || user)}…"></textarea></form>`;
+  document.body.append(el);
+  const w = { el, server: sp.server, user, channel: id, key };
+  dmWins.set(key, w);
+  // Drag by the header.
+  const head = el.querySelector(".dm-head");
+  head.onpointerdown = (e) => {
+    if (e.target.closest("button")) return;
+    const r = el.getBoundingClientRect();
+    const dx = e.clientX - r.left, dy = e.clientY - r.top;
+    el.style.zIndex = ++dmWins.z;
+    head.setPointerCapture(e.pointerId);
+    head.onpointermove = (m) => {
+      el.style.left = Math.max(0, Math.min(window.innerWidth - 80, m.clientX - dx)) + "px";
+      el.style.top = Math.max(0, Math.min(window.innerHeight - 40, m.clientY - dy)) + "px";
+      el.style.right = el.style.bottom = "auto";
+    };
+    head.onpointerup = () => { head.onpointermove = head.onpointerup = null; };
+  };
+  el.onclick = (e) => {
+    const b = e.target.closest("[data-dm]");
+    if (b?.dataset.dm === "close") { el.remove(); dmWins.delete(key); }
+    else if (b?.dataset.dm === "min") el.classList.toggle("min");
+    else { el.style.zIndex = ++dmWins.z; if (!el.classList.contains("min")) clearMentions(sp.server, id); }
+  };
+  const ta = el.querySelector("textarea");
+  ta.onkeydown = async (e) => {
+    if (e.key !== "Enter" || e.shiftKey) return;
+    e.preventDefault();
+    const text = ta.value.trim();
+    if (!text) return;
+    try { await api("/api/send", { server: sp.server, channel: id, text }); ta.value = ""; refreshDmWin(w); }
+    catch (err) { toast(err.message, true); }
+  };
+  await refreshDmWin(w);
+  ta.focus();
+}
+async function refreshDmWin(w) {
+  const box = w.el.querySelector(".dm-msgs");
+  try {
+    const r = await api(`/api/messages?server=${encodeURIComponent(w.server)}&channel=${encodeURIComponent(w.channel)}`);
+    if (!w.el.isConnected) return;
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    box.replaceChildren();
+    if (!r.messages.length) {
+      const p = document.createElement("p");
+      p.className = "muted small";
+      p.textContent = "No messages yet. Say hello! Only the two of you can read this.";
+      box.append(p);
+    }
+    for (const m of r.messages) {
+      const row = document.createElement("div");
+      row.className = "dm-msg" + (m.sender === r.me ? " mine" : "");
+      const body = document.createElement("span");
+      body.className = "body";
+      body.append(renderMarkdown(m.body, r.me));
+      const t = document.createElement("time");
+      t.textContent = new Date(m.sent_at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      row.append(body, t);
+      box.append(row);
+    }
+    if (atBottom || !box.dataset.seen) box.scrollTop = box.scrollHeight;
+    box.dataset.seen = "1";
+    if (!w.el.classList.contains("min") && document.visibilityState === "visible") clearMentions(w.server, w.channel);
+  } catch (e) { box.textContent = e.message; }
+}
+function dmWinFor(server, channel) { return dmWins.get(`${server}|${channel}`); }
 
 function openMemberMenu(e, username) {
   const { sp } = current();
@@ -1098,7 +1333,7 @@ function openMemberMenu(e, username) {
   menu.innerHTML = `
     <div class="menu-title">${esc(prof.name || m.username)}<small>@${esc(m.username)} · ${esc(m.role)}</small></div>
     <button type="button" data-mm="profile">View profile</button>
-    ${!me ? `<button type="button" data-mm="dm">Direct message</button>` : ""}
+    ${!me ? `<button type="button" data-mm="dm">Direct message</button><button type="button" data-mm="dmwin">Open in a small window</button>` : ""}
     ${(canRoles || canKick || canBan) ? "<hr>" : ""}
     ${canRoles && m.role === "member" && roles.some((r) => r.name === "admin") ? `<button type="button" data-mm="promote">Promote to Admin</button>` : ""}
     ${canRoles ? `<button type="button" data-mm="role">Change role…</button>` : ""}
@@ -1120,6 +1355,7 @@ function openMemberMenu(e, username) {
     try {
       if (act === "profile") viewMemberProfile(sp, m);
       else if (act === "dm") await openDmWith(sp, u);
+      else if (act === "dmwin") await openDmPopout(sp, u);
       else if (act === "promote") {
         await api("/api/manage", { server: sp.server, method: "PUT", path: `/v1/communities/${sp.id}/members/${encodeURIComponent(u)}/role`, body: { role: "admin" } });
         toast(`Promoted ${u} to admin`);
@@ -1150,6 +1386,13 @@ $("#members").addEventListener("click", (e) => {
   if (e.target.closest("#close-members") || e.target.closest("[data-listen]")) return;
   const row = e.target.closest(".member[data-member]");
   if (row) { e.stopPropagation(); openMemberMenu(e, row.dataset.member); }
+});
+$("#members").addEventListener("dblclick", (e) => {
+  const row = e.target.closest(".member[data-member]");
+  if (!row) return;
+  $("#member-menu")?.classList.add("hidden");
+  const { sp } = current();
+  if (sp) openDmPopout(sp, row.dataset.member);
 });
 $("#members").addEventListener("contextmenu", (e) => {
   const row = e.target.closest(".member[data-member]");
@@ -1185,6 +1428,7 @@ $("#status-menu").onclick = (e) => {
   if (b.hasAttribute("data-appearance")) return appearanceDialog();
   if (b.hasAttribute("data-devices")) return devicesDialog();
   if (b.hasAttribute("data-sound")) return soundDialog();
+  if (b.hasAttribute("data-notifications")) return notificationsDialog();
   if (b.hasAttribute("data-giphy")) return serverGiphyDialog();
   ask("Status message", `<label>What are you up to? <span class="muted">(up to 80 characters; empty to clear)</span><input name="text" maxlength="80" value="${esc(h.status_text || "")}"></label>`, "Save", (f) => setStatus(h.status || "online", String(f.get("text") || "")));
 };
@@ -1242,14 +1486,30 @@ function giphyPickerDialog(ch) {
   $("#gif-q").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); run($("#gif-q").value); } };
   run("");
 }
-// Away by itself after 15 minutes without using Beacon, and back when you return (only from Online).
-let lastActive = Date.now(), autoAway = false;
-for (const ev of ["mousemove", "keydown", "mousedown", "wheel", "focus"]) addEventListener(ev, () => {
+// Automatic status: you show as Online whenever Beacon is open (the app checks in with each server), and go
+// Away by themselves after 15 minutes without using Beacon (not while you're in a call). You come back to Online
+// when you return. A status you pick yourself (Away, Busy, Invisible) is never changed. Only a status the app
+// set itself is undone, and that is remembered on this PC so it also works after Beacon is restarted.
+const AUTO_AWAY_KEY = "beacon.autoAway";
+let lastActive = Date.now(), autoAway = uiStore.get(AUTO_AWAY_KEY) === "1";
+function setAutoAway(on) { autoAway = on; if (on) uiStore.set(AUTO_AWAY_KEY, "1"); else uiStore.del(AUTO_AWAY_KEY); }
+function markActive() {
   lastActive = Date.now();
-  if (autoAway) { autoAway = false; setStatus("online", myServer().status_text || ""); }
-}, { passive: true });
+  if (!autoAway) return;
+  // Only undo our own Away; if you've since chosen something else, leave it.
+  setAutoAway(false);
+  if (myServer().status === "away") setStatus("online", myServer().status_text || "");
+}
+for (const ev of ["mousemove", "keydown", "mousedown", "wheel", "touchstart", "pointerdown", "focus"]) addEventListener(ev, markActive, { passive: true });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) markActive(); });
 setInterval(() => {
-  if (!autoAway && myServer().status === "online" && Date.now() - lastActive > 15 * 60 * 1000) { autoAway = true; setStatus("away", myServer().status_text || ""); }
+  const inCall = !!voice.call;
+  if (inCall) lastActive = Date.now();
+  if (!autoAway && myServer().status === "online" && Date.now() - lastActive > 15 * 60 * 1000) { setAutoAway(true); setStatus("away", myServer().status_text || ""); }
+  // Left Away by a previous run of Beacon (closed while auto-away) and you're back: return to Online.
+  else if (autoAway && myServer().status === "away" && Date.now() - lastActive < 60 * 1000) markActive();
+  // You picked a different status yourself since: forget that Away was ours.
+  else if (autoAway && myServer().status && myServer().status !== "away") setAutoAway(false);
 }, 30000);
 
 // ---------- profiles ----------
@@ -1485,9 +1745,54 @@ function applyPrefs() {
   if (state.prefs.accent) document.documentElement.style.setProperty("--accent", state.prefs.accent);
 }
 async function loadPrefs() {
-  try { state.prefs = await api("/api/prefs"); } catch {}
+  try { state.prefs = await api("/api/prefs"); state.nightly = !!state.prefs.nightly; } catch {}
+  uiStore.hydrate(state.prefs.ui, [AUTO_AWAY_KEY, HIDE_NOVIDEO_KEY, GRID_SIZE_KEY, GRID_KEY, LAYOUTS_KEY, ACTIVE_LAYOUT_KEY]);
+  autoAway = uiStore.get(AUTO_AWAY_KEY) === "1";
+  voice.hideNoVideo = uiStore.get(HIDE_NOVIDEO_KEY) === "1";
   applyPrefs();
+  if (voice.call) renderStage();
 }
+function notificationsDialog() {
+  const mode = state.prefs.notify_desktop || "all";
+  const activity = state.prefs.notify_activity !== false;
+  ask("Notifications", `
+    <label>Desktop &amp; Lodestone notifications
+      <select name="notify_desktop">
+        <option value="all" ${mode === "all" ? "selected" : ""}>All messages</option>
+        <option value="mentions" ${mode === "mentions" ? "selected" : ""}>Mentions &amp; DMs only</option>
+        <option value="off" ${mode === "off" ? "selected" : ""}>Off</option>
+      </select>
+    </label>
+    <label class="row m-0"><input type="checkbox" name="notify_activity" ${activity ? "checked" : ""} class="w-auto"> Show a grey diamond (◆) next to channels with new activity</label>
+    <div class="row"><button type="button" class="ghost" id="notify-test-btn">Test desktop notification</button></div>
+    <p class="muted small">Saved on this PC. End-to-end encrypted message text is never sent to desktop notifications.</p>
+  `, "Save", async (f) => {
+    const body = {
+      notify_desktop: String(f.get("notify_desktop") || "all"),
+      notify_activity: !!f.get("notify_activity"),
+    };
+    await api("/api/prefs/notifications", body);
+    state.prefs = { ...state.prefs, ...body };
+    render();
+  });
+  const testBtn = $("#notify-test-btn");
+  if (testBtn) testBtn.onclick = async () => {
+    try {
+      const res = await api("/api/prefs/notifications/test", {});
+      if (res && res.via === "bridge") return toast("Test desktop notification sent");
+    } catch {}
+    try {
+      if (!("Notification" in window)) return toast("Desktop notifications aren't available in this browser", true);
+      const fire = () => new Notification("Lodestone Beacon", { body: "Notifications are working!", silent: false });
+      if (Notification.permission === "granted") fire();
+      else Notification.requestPermission().then((p) => {
+        if (p === "granted") fire();
+        else toast("Notification permission was not granted", true);
+      });
+    } catch { toast("Couldn't trigger desktop notification", true); }
+  };
+}
+
 function appearanceDialog() {
   ask("Appearance", `<label>Theme<select name="theme">${THEMES.map(([k, l]) => `<option value="${k}" ${state.prefs.theme === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
     <label>Accent colour</label>
@@ -1495,7 +1800,7 @@ function appearanceDialog() {
     <p class="muted">Saved on this PC.</p>`, "Save", async (f) => {
       const prefs = { theme: String(f.get("theme")), accent: f.get("noaccent") ? "" : String(f.get("accent") || "") };
       await api("/api/prefs", prefs);
-      state.prefs = prefs;
+      state.prefs = { ...state.prefs, ...prefs };
       if (prefs.theme === "lodestone") for (const k of ["--bg", "--bg-2", "--bg-3", "--line", "--text", "--muted"]) document.documentElement.style.removeProperty(k);
       applyPrefs();
       if (prefs.theme === "lodestone") loadState();
@@ -2054,6 +2359,20 @@ function ask(title, body, okText, onOk) {
   if (first) first.focus();
 }
 $("#dlg-cancel").onclick = () => $("#dlg").close();
+function enableBackdropClose(dlg) {
+  let downOutside = false;
+  const isOutside = (e) => {
+    const r = dlg.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  dlg.addEventListener("pointerdown", (e) => { downOutside = e.target === dlg && isOutside(e); });
+  dlg.addEventListener("click", (e) => {
+    if (downOutside && e.target === dlg && isOutside(e)) dlg.close();
+    downOutside = false;
+  });
+}
+enableBackdropClose($("#dlg"));
+enableBackdropClose($("#settings"));
 
 function joinDialog() {
   ask("Join a community", `<label>Invite link<input name="link" placeholder="beacon.yourdomain.com/join/…" autocomplete="off" spellcheck="false" required></label>
@@ -2308,6 +2627,11 @@ document.addEventListener("click", (e) => {
   if (v) return joinVoice(v.dataset.voice);
   const w = e.target.closest("[data-watch]");
   if (w) return watchShare(Number(w.dataset.watch), !voice.call?.watching.includes(Number(w.dataset.watch)));
+  const js = e.target.closest("[data-join-session]");
+  if (js) {
+    const [k, ...h] = js.dataset.joinSession.split(":");
+    return switchGameSession(k, h.join(":"));
+  }
   if (e.target.closest("[data-join-app]")) {
     if (!callApp.kind) return;
     callApp.joined = true;
@@ -2318,6 +2642,11 @@ document.addEventListener("click", (e) => {
     return;
   }
   if (e.target.closest("[data-leave-app]")) {
+    if (callApp.kind in GAME_TITLES) {
+      const k = callApp.kind, h = callApp.host;
+      leaveGameSession().then(() => { resetCallApp(); noteGameSession(k, h); renderStage(); renderVoice(); });
+      return;
+    }
     callApp.joined = false;
     if (callApp.kind === "emu") stopEmuInput();
     renderStage();
@@ -2355,15 +2684,47 @@ async function listen() {
           if (ev.type === "state") { clearTimeout(listen.reload); listen.reload = setTimeout(loadState, 150); }
           else if (ev.type === "voice") setTimeout(pollVoice, 300);
           else if (ev.type === "game-started") gameStarted(ev.title, ev.emulated);
+          else if (ev.type === "new_message") {
+            const win = dmWinFor(ev.server, ev.channel);
+            const winOpen = win && !win.el.classList.contains("min") && document.visibilityState === "visible";
+            const inChan = winOpen || (ev.server === state.sel.server && ev.channel === state.sel.channel && !voice.view && !state.home && document.visibilityState === "visible");
+            const focused = inChan && document.hasFocus();
+            if (!inChan && state.prefs.notify_activity !== false) {
+              state.unread = state.unread || {};
+              state.unread[`${ev.server}|${ev.channel}`] = true;
+              render();
+            }
+            const mode = state.prefs.notify_desktop || "all";
+            if (!focused && mode === "all" && !ev.dm && !ev.mention) {
+              const who = profileOf(ev.from, ev.server).name || ev.from;
+              const ch = ev.channel_name ? `#${ev.channel_name}` : "Beacon";
+              notifyOS(`${who} in ${ch}`, "Sent a new message");
+            }
+          }
           else if (ev.type === "mention") {
-            const here = ev.server === state.sel.server && ev.channel === state.sel.channel && !voice.view && !state.home && document.visibilityState === "visible";
+            const win = dmWinFor(ev.server, ev.channel);
+            const winOpen = win && !win.el.classList.contains("min") && document.visibilityState === "visible";
+            const here = winOpen || (ev.server === state.sel.server && ev.channel === state.sel.channel && !voice.view && !state.home && document.visibilityState === "visible");
             if (here) clearMentions(ev.server, ev.channel);
-            else { state.mentions[`${ev.server}|${ev.channel}`] = (state.mentions[`${ev.server}|${ev.channel}`] || 0) + 1; render(); toast(`${profileOf(ev.from, ev.server).name || ev.from} mentioned you`); }
+            else {
+              state.mentions[`${ev.server}|${ev.channel}`] = (state.mentions[`${ev.server}|${ev.channel}`] || 0) + 1;
+              render();
+              const who = profileOf(ev.from, ev.server).name || ev.from;
+              toast(ev.dm ? `${who} sent you a direct message` : `${who} mentioned you`);
+              if ((state.prefs.notify_desktop || "all") !== "off") {
+                notifyOS(ev.dm ? who : `${who} mentioned you`, ev.dm ? "Sent you a direct message" : "");
+              }
+            }
+            if (ev.dm && win) refreshDmWin(win);
+            updateTitleCount();
           }
           else if (ev.type === "theme") applyTheme(ev.data);
           else if (ev.type === "call-app") handleCallApp(ev.data);
           else if (ev.type === "profiles") { forgetAvatars(ev.server); loadProfiles(ev.server).then(render); }
-          else if (ev.type === "messages" && ev.server === state.sel.server && ev.channels.includes(state.sel.channel)) loadMessages();
+          else if (ev.type === "typing") noteTyping(ev.server, ev.channel, ev.username);
+          else if (ev.type === "messages") {
+            if (ev.server === state.sel.server && ev.channels.includes(state.sel.channel)) loadMessages();
+          }
         }
       }
     } catch {}
@@ -2374,7 +2735,8 @@ async function listen() {
 // ---------- calls ----------
 // One call at a time. The call's sound runs in the Beacon program, not in this page; the page shows who's
 // there and who's speaking, and holds push-to-talk while it has focus.
-const voice = { call: null, audio: null, timer: null, busy: false, ptt: false, view: false, camsOn: false, lastSpeaker: "", askedSync: "" };
+const HIDE_NOVIDEO_KEY = "beacon.stage.hideNoVideo";
+const voice = { layout: "grid", hideNoVideo: uiStore.get(HIDE_NOVIDEO_KEY) === "1", call: null, audio: null, timer: null, busy: false, ptt: false, view: false, pipStream: false, camsOn: false, lastSpeaker: "", askedSync: "" };
 async function pollVoice() {
   try {
     const v = await api("/api/voice");
@@ -2427,8 +2789,8 @@ function renderVoice() {
     <div class="call-btns">
       <button type="button" data-call="mute" class="${call.muted ? "active" : ""}" title="${call.muted ? "Unmute" : "Mute"}">${ic(call.muted ? "mic-off" : "mic")}</button>
       <button type="button" data-call="deafen" class="${call.deafened ? "active" : ""}" title="${call.deafened ? "Undeafen" : "Deafen (hear no one, and mute)"}">${ic(call.deafened ? "headphones-off" : "headphones")}</button>
-      <button type="button" data-call="camera" class="${call.camera ? "active share-on" : ""}" title="${call.camera ? "Turn your camera off" : "Turn your camera on"}">${ic(call.camera ? "camera" : "camera-off")}</button>
-      ${call.rehearsal ? "" : `<button type="button" data-call="share" class="${call.sharing ? "active share-on" : ""}" title="${call.sharing ? "Stop sharing your screen" : "Share your screen"}">${ic("screen")}</button>
+      <button type="button" data-call="camera" title="Camera" class="${call.camera ? "active share-on" : ""}" title="${call.camera ? "Turn your camera off" : "Turn your camera on"}">${ic(call.camera ? "camera" : "camera-off")}</button>
+      ${call.rehearsal ? "" : `<button type="button" data-call="share" title="Share your screen" class="${call.sharing ? "active share-on" : ""}" title="${call.sharing ? "Stop sharing your screen" : "Share your screen"}">${ic("screen")}</button>
       <button type="button" data-call="apps" class="${callApp.kind ? "active share-on" : ""}" title="Call apps (YouTube, Jellyfin, Play Together)">${ic("tv")}</button>`}
       <button type="button" data-call="sound" title="Sound and sharing settings">${ic("settings")}</button>
       <button type="button" data-call="leave" class="leave" title="Leave the call">${ic("call-end")}</button>
@@ -2481,7 +2843,13 @@ async function callAction(act) {
       if (!c.camera) { voice.view = true; toast("Your camera is on. People see it with the call open."); }
     }
     if (act === "leave") {
-      // Gone from the screen at once; the call closes in the background.
+      // Gone from the screen at once; notify other participants of any hosted app before closing the call.
+      const me = myCallUsername();
+      if (callApp.kind && callApp.host === me && !(callApp.kind in GAME_TITLES)) {
+        if (callApp.kind === "emu") stopEmuInput();
+        try { await sendCallApp({ app: callApp.kind, action: "stop", host: me }); } catch {}
+      }
+      await leaveGameSession();
       voice.call = null; voice.view = false; voice.camsOn = false;
       resetCallApp();
       renderVoice(); renderStage();
@@ -2549,7 +2917,13 @@ function pickScreen(sources, prefer) {
       </div>
     `, "Go Live", async () => {
       if (!selectedSource) throw new Error("Pick a screen or application to share");
-      await api("/api/voice/settings", { share_sound: selectedSound, share_quality: selectedQuality });
+      // The settings call replaces everything it is sent, so send all of it: leaving out the mic and speakers put
+      // them back to the system defaults.
+      if (voice.audio?.settings) {
+        const body = { ...voice.audio.settings, share_sound: selectedSound, share_quality: selectedQuality };
+        await api("/api/voice/settings", body);
+        voice.audio.settings = body;
+      }
       result = { source: selectedSource, share_sound: selectedSound, share_quality: selectedQuality };
     });
 
@@ -2558,11 +2932,12 @@ function pickScreen(sources, prefer) {
       if (!grid) return;
       if (hasNativeSources) {
         const list = sources.filter((x) => x.kind === tab);
-        grid.innerHTML = list.length ? list.map((x) => `
+        const hint = tab === "window" ? '<p class="muted share-window-tip">Tip: If your mouse cursor disappears in a fullscreen game, share its Screen instead.</p>' : "";
+        grid.innerHTML = (list.length ? list.map((x) => `
           <button type="button" class="share-card ${selectedSource === x.id ? "on" : ""}" data-src="${esc(x.id)}">
             <span class="share-card-ic">${tab === "monitor" ? "🖥️" : "🪟"}</span>
             <span class="share-card-b"><b>${esc(x.label)}</b><small>${tab === "monitor" ? "Display" : "Application window"}</small></span>
-          </button>`).join("") : `<p class="muted">No ${tab === "monitor" ? "screens" : "windows"} found.</p>`;
+          </button>`).join("") : `<p class="muted">No ${tab === "monitor" ? "screens" : "windows"} found.</p>`) + hint;
       } else if (tab === "monitor") {
         grid.innerHTML = `
           <button type="button" class="share-card ${selectedSource === "portal:monitor" ? "on" : ""}" data-src="portal:monitor">
@@ -2664,53 +3039,369 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => { if (e.key === PTT_KEY) setPtt(false); });
 addEventListener("blur", () => setPtt(false));
 
-async function soundDialog() {
+const CHIME_PACKS = [
+  ["warm", "Warm chime (default)"],
+  ["arcade", "Retro arcade"],
+  ["bubble", "Pop & bubble"],
+  ["sonar", "Beacon sonar"],
+  ["scifi", "Starship comm"],
+  ["classic", "Classic"],
+  ["custom", "Custom sounds"],
+  ["off", "Off (silent)"],
+];
+
+let chimeAudioCtx = null;
+async function previewChime(pack, kind = "join") {
+  if (pack === "off") return;
+  try {
+    const r = await fetch(`/api/voice/chime?pack=${encodeURIComponent(pack)}&kind=${encodeURIComponent(kind)}`, {
+      headers: { "x-beacon-token": TOKEN },
+    });
+    if (!r.ok) return;
+    const buf = await r.arrayBuffer();
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!chimeAudioCtx) chimeAudioCtx = new Ctx();
+    if (chimeAudioCtx.state === "suspended") await chimeAudioCtx.resume();
+    const decoded = await chimeAudioCtx.decodeAudioData(buf);
+    const src = chimeAudioCtx.createBufferSource();
+    src.buffer = decoded;
+    src.connect(chimeAudioCtx.destination);
+    src.start();
+  } catch {}
+}
+
+function encodeWav48kMono(samples) {
+  const dataBytes = samples.length * 2;
+  const buf = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(buf);
+  const str = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+  str(0, "RIFF");
+  view.setUint32(4, 36 + dataBytes, true);
+  str(8, "WAVE");
+  str(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 48000, true);
+  view.setUint32(28, 48000 * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  str(36, "data");
+  view.setUint32(40, dataBytes, true);
+  let off = 44;
+  for (let i = 0; i < samples.length; i++) {
+    const v = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(off, Math.round(v * 32767), true);
+    off += 2;
+  }
+  return new Uint8Array(buf);
+}
+
+async function decodeFileToWav48k(file) {
+  const raw = await file.arrayBuffer();
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!chimeAudioCtx) chimeAudioCtx = new Ctx();
+  const decoded = await chimeAudioCtx.decodeAudioData(raw.slice(0));
+  const dur = Math.min(decoded.duration, 3.0);
+  const length = Math.max(1, Math.round(dur * 48000));
+  const off = new OfflineAudioContext(1, length, 48000);
+  const src = off.createBufferSource();
+  src.buffer = decoded;
+  src.connect(off.destination);
+  src.start(0, 0, dur);
+  const rendered = await off.startRendering();
+  return encodeWav48kMono(rendered.getChannelData(0));
+}
+
+// ---------- MicForge voice processing (Sound & call settings tab) ----------
+
+const FX_DEFAULTS = {
+  enabled: false, boost: 15,
+  noise: { on: true, amount: 100 },
+  gate: { on: true, threshold: -45, close_check: false, closeness: 6 },
+  comp: { on: true, threshold: -24, ratio: 3 },
+  low_cut: { on: true, freq: 80 },
+  deess: { on: false, threshold: -30, max: 8 },
+};
+
+// Saved settings over the defaults, so a missing part never shows as blank.
+function fxSettings(p) {
+  p = p || {};
+  const part = (k) => ({ ...FX_DEFAULTS[k], ...(p[k] || {}) });
+  return { enabled: !!p.enabled, boost: p.boost ?? FX_DEFAULTS.boost, noise: part("noise"), gate: part("gate"), comp: part("comp"), low_cut: part("low_cut"), deess: part("deess") };
+}
+
+function fxLabel(v, unit) {
+  const n = Number.isInteger(v) ? String(v) : v.toFixed(1);
+  return unit === ":1" ? `${n}:1` : unit === "%" ? `${n}%` : `${n} ${unit}`;
+}
+
+function fxSlider(name, label, value, min, max, step, unit) {
+  return `<label>${esc(label)}: <b data-fx-val="${name}" data-unit="${esc(unit)}">${esc(fxLabel(Number(value), unit))}</b><input type="range" name="${name}" min="${min}" max="${max}" step="${step}" value="${Number(value)}"></label>`;
+}
+
+function fxFromForm(f) {
+  const on = (n) => f.get(n) === "on";
+  const num = (n) => Number(f.get(n));
+  return {
+    enabled: on("fx_enabled"), boost: num("fx_boost"),
+    noise: { on: on("fx_noise_on"), amount: num("fx_noise_amount") },
+    gate: { on: on("fx_gate_on"), threshold: num("fx_gate_threshold"), close_check: on("fx_gate_close"), closeness: num("fx_gate_closeness") },
+    comp: { on: on("fx_comp_on"), threshold: num("fx_comp_threshold"), ratio: num("fx_comp_ratio") },
+    low_cut: { on: on("fx_lowcut_on"), freq: num("fx_lowcut_freq") },
+    deess: { on: on("fx_deess_on"), threshold: num("fx_deess_threshold"), max: num("fx_deess_max") },
+  };
+}
+
+async function soundDialog(initialCat = "voice") {
   try { voice.audio = (await api("/api/voice")).audio; } catch {}
-  const s = voice.audio?.settings || { mic: "", speakers: "", mode: "voice", threshold: -45, volume: 100 };
+  const s = voice.audio?.settings || { mic: "", speakers: "", mode: "voice", threshold: -45, volume: 100, chime_sound: "warm" };
+  let custom = voice.audio?.custom_chimes || { join: false, leave: false };
   // The dialog opens at once; the device lists fill in when they arrive (never wait on the sound system).
   const opts = (list, kind, cur) => `<option value="">System default</option>` + list.filter((d) => d.kind === kind).map((d) => `<option value="${esc(d.name)}" ${d.name === cur ? "selected" : ""}>${esc(d.label)}</option>`).join("")
     + (cur && !list.some((d) => d.name === cur) ? `<option value="${esc(cur)}" selected>${list.length ? "Chosen device (not connected?)" : "Chosen device"}</option>` : "");
-  ask("Sound, camera and sharing", `<div id="sound-dlg">
-    <label>Microphone<select name="mic">${opts([], "microphone", s.mic)}</select></label>
-    <label>Speakers<select name="speakers">${opts([], "speakers", s.speakers)}</select></label>
-    <label>Speaker volume: <b id="vol-val">${Math.round(s.volume ?? 100)}%</b><input type="range" name="volume" min="0" max="200" step="5" value="${s.volume ?? 100}"></label>
-    <label>Send my voice<select name="mode">
-      <option value="voice" ${s.mode === "voice" ? "selected" : ""}>When I talk (voice activity)</option>
-      <option value="ptt" ${s.mode === "ptt" ? "selected" : ""}>While I hold \` (push to talk, while Beacon has focus)</option>
-      <option value="open" ${s.mode === "open" ? "selected" : ""}>All the time</option></select></label>
-    <label>Camera<span class="row"><select name="camera" id="cam-select"><option value="${esc(s.camera || "")}">${s.camera ? "Chosen camera" : "First camera"}</option></select><button type="button" class="ghost" id="cam-find" title="Lists your cameras (your desktop may ask to allow camera access)">Find cameras</button></span></label>
-    <label>Sound with your screen share<select name="share_sound">${shareSoundOpts([], s.share_sound ?? "default")}</select></label>
-    <p class="muted small">Beacon's own sound (your friends' voices and chimes) isn't sent. On Linux you can also share just one app that's playing, such as a game or a DAW. A whole output is everything on it: on Linux the call is taken out by echo cancelling, which may not be perfect; on Windows the call is included.</p>
-    <label>When I start a game during a call<select name="game_share">
-      <option value="ask" ${(s.game_share || "ask") === "ask" ? "selected" : ""}>Offer to share it</option>
-      <option value="auto" ${s.game_share === "auto" ? "selected" : ""}>Share it right away</option>
-      <option value="off" ${s.game_share === "off" ? "selected" : ""}>Do nothing</option></select></label>
-    <label>Screen share quality<select name="share_quality">
-      <option value="1080p60" ${s.share_quality === "1080p60" ? "selected" : ""}>1080p, 60 frames a second (about 7.5 Mbps per viewer)</option>
-      <option value="1080p" ${!s.share_quality || s.share_quality === "1080p" ? "selected" : ""}>1080p, 30 frames a second (about 5 Mbps per viewer)</option>
-      <option value="720p" ${s.share_quality === "720p" ? "selected" : ""}>720p, 30 frames a second (about 2.5 Mbps per viewer)</option></select></label>
-    <label>Sensitivity: send when louder than <b id="thr-val">${Math.round(s.threshold)} dB</b><input type="range" name="threshold" min="-80" max="-10" step="1" value="${s.threshold}"></label>
-    <div class="meter" title="Your microphone's level after noise suppression"><div class="meter-fill" id="meter-fill"></div><div class="meter-mark" id="meter-mark"></div></div>
-    <div class="row"><button type="button" class="ghost" id="mic-test">Test microphone</button><small class="muted">Talk, and set the marker just below your voice.</small></div>
-    <p class="muted small">Device changes apply from your next call. Noise suppression and echo cancellation are always on. Nothing is recorded.</p>
+  const micChOpts = (channels, cur) => {
+    const val = cur || "mix";
+    const saved = /^\d+$/.test(val) ? Number(val) : 0;
+    const count = Math.max(2, channels || 0, saved);
+    let html = `<option value="mix" ${val === "mix" ? "selected" : ""}>All channels (mix)</option>`;
+    for (let i = 1; i <= count; i++) {
+      const label = i === 1 ? "Channel 1 (Left)" : i === 2 ? "Channel 2 (Right)" : `Channel ${i}`;
+      html += `<option value="${i}" ${val === String(i) ? "selected" : ""}>${label}</option>`;
+    }
+    return html;
+  };
+  let loadedDevices = [];
+  const fx = fxSettings(s.processing);
+  const chimeOpts = CHIME_PACKS.map(([k, l]) => `<option value="${k}" ${(s.chime_sound || "warm") === k ? "selected" : ""}>${esc(l)}</option>`).join("");
+  const dlg = $("#dlg");
+  dlg.classList.add("wide");
+  ask("Sound & call settings", `<div id="sound-dlg">
+    <nav class="tabs" id="sound-tabs" role="tablist">
+      <button type="button" role="tab" aria-selected="${initialCat === "voice" ? "true" : "false"}" data-cat="voice" class="${initialCat === "voice" ? "on" : ""}">Voice &amp; audio</button>
+      <button type="button" role="tab" aria-selected="${initialCat === "sounds" ? "true" : "false"}" data-cat="sounds" class="${initialCat === "sounds" ? "on" : ""}">Call sounds</button>
+      <button type="button" role="tab" aria-selected="${initialCat === "sharing" ? "true" : "false"}" data-cat="sharing" class="${initialCat === "sharing" ? "on" : ""}">Camera &amp; sharing</button>
+      <button type="button" role="tab" aria-selected="${initialCat === "processing" ? "true" : "false"}" data-cat="processing" class="${initialCat === "processing" ? "on" : ""}">Voice processing</button>
+    </nav>
+
+    <div class="sound-panel ${initialCat === "voice" ? "" : "hidden"}" data-cat="voice">
+      <label>Microphone<select name="mic">${opts([], "microphone", s.mic)}</select></label>
+      <label>Microphone channel<select name="mic_channel">${micChOpts(2, s.mic_channel)}</select></label>
+      <label>Speakers<select name="speakers">${opts([], "speakers", s.speakers)}</select></label>
+      <label>Speaker volume: <b id="vol-val">${Math.round(s.volume ?? 100)}%</b><input type="range" name="volume" min="0" max="200" step="5" value="${s.volume ?? 100}"></label>
+      <label>Send my voice<select name="mode">
+        <option value="voice" ${s.mode === "voice" ? "selected" : ""}>When I talk (voice activity)</option>
+        <option value="ptt" ${s.mode === "ptt" ? "selected" : ""}>While I hold \` (push to talk, while Beacon has focus)</option>
+        <option value="open" ${s.mode === "open" ? "selected" : ""}>All the time</option></select></label>
+      <label>Sensitivity: send when louder than <b id="thr-val">${Math.round(s.threshold)} dB</b><input type="range" name="threshold" min="-80" max="-10" step="1" value="${s.threshold}"></label>
+      <div class="meter" title="Your microphone's level after noise suppression"><div class="meter-fill" id="meter-fill"></div><div class="meter-mark" id="meter-mark"></div></div>
+      <div class="row"><button type="button" class="ghost" id="mic-test">Test microphone</button><small class="muted">Talk, and set the marker just below your voice.</small></div>
+      <p class="muted small">Device changes apply from your next call. Echo cancellation is always on; noise suppression too, unless you use MicForge voice processing (its own tab). Nothing is recorded.</p>
+    </div>
+
+    <div class="sound-panel ${initialCat === "sounds" ? "" : "hidden"}" data-cat="sounds">
+      <label>Join &amp; leave sound pack<select name="chime_sound" id="chime-select">${chimeOpts}</select></label>
+      <div class="chime-preview-row">
+        <button type="button" class="ghost" id="chime-prev-join">Preview join</button>
+        <button type="button" class="ghost" id="chime-prev-leave">Preview leave</button>
+      </div>
+      <div class="custom-chime-box">
+        <h4>Your own sounds</h4>
+        <p class="muted small">Pick any short audio file (WAV, MP3, OGG, FLAC — trimmed to 3 seconds and saved locally on this PC). Uploading a sound switches the pack to Custom sounds.</p>
+        <div class="custom-chime-row">
+          <div class="grow"><b>Join sound</b><br><small class="muted" id="custom-join-st"></small></div>
+          <button type="button" class="ghost" data-chime-pick="join">Choose file…</button>
+          <button type="button" class="ghost hidden" data-chime-clear="join">Remove</button>
+        </div>
+        <div class="custom-chime-row">
+          <div class="grow"><b>Leave sound</b><br><small class="muted" id="custom-leave-st"></small></div>
+          <button type="button" class="ghost" data-chime-pick="leave">Choose file…</button>
+          <button type="button" class="ghost hidden" data-chime-clear="leave">Remove</button>
+        </div>
+        <input type="file" id="chime-file" accept="audio/*" class="hidden">
+      </div>
+    </div>
+
+    <div class="sound-panel ${initialCat === "processing" ? "" : "hidden"}" data-cat="processing">
+      <label class="check"><input type="checkbox" name="fx_enabled" ${fx.enabled ? "checked" : ""}> <b>Use MicForge voice processing</b></label>
+      <p class="muted small">MicForge's noise removal, voice gate and compressor clean up your microphone before it's sent. This turns off Beacon's own noise cleaning (echo cancellation stays on). Switching it on or off applies from your next call or microphone test; the settings below change your sound straight away. Not used in rehearsal rooms. Nothing is recorded or sent anywhere else.</p>
+      ${fxSlider("fx_boost", "Mic boost", fx.boost, -12, 36, 0.5, "dB")}
+      <p class="muted small">Raises your microphone before everything else. If the voice gate keeps cutting you off, raise this; if you sound distorted, lower it.</p>
+      <div class="fx-group">
+        <label class="check"><input type="checkbox" name="fx_noise_on" ${fx.noise.on ? "checked" : ""}> <b>Noise removal</b></label>
+        ${fxSlider("fx_noise_amount", "Amount", fx.noise.amount, 0, 100, 1, "%")}
+        <p class="muted small">AI noise removal (RNNoise): fans, keyboards and hum are taken out of your voice.</p>
+      </div>
+      <div class="fx-group">
+        <label class="check"><input type="checkbox" name="fx_gate_on" ${fx.gate.on ? "checked" : ""}> <b>Voice gate</b></label>
+        ${fxSlider("fx_gate_threshold", "Opens above", fx.gate.threshold, -80, 0, 1, "dB")}
+        <label class="check"><input type="checkbox" name="fx_gate_close" ${fx.gate.close_check ? "checked" : ""}> Closeness check: only open for a voice close to the mic</label>
+        ${fxSlider("fx_gate_closeness", "Closeness", fx.gate.closeness, -30, 40, 0.5, "dB")}
+        <p class="muted small">Silences your mic between words, and keeps quieter sounds and other people in the room out. When it's on and you send your voice "when I talk", it decides when you're heard.</p>
+      </div>
+      <div class="fx-group">
+        <label class="check"><input type="checkbox" name="fx_comp_on" ${fx.comp.on ? "checked" : ""}> <b>Compressor</b></label>
+        ${fxSlider("fx_comp_threshold", "Starts at", fx.comp.threshold, -60, 0, 1, "dB")}
+        ${fxSlider("fx_comp_ratio", "Ratio", fx.comp.ratio, 1, 20, 0.1, ":1")}
+        <p class="muted small">Evens out your level, so shouting isn't too loud and quiet talk isn't lost.</p>
+      </div>
+      <div class="fx-group">
+        <label class="check"><input type="checkbox" name="fx_lowcut_on" ${fx.low_cut.on ? "checked" : ""}> <b>Low cut</b></label>
+        ${fxSlider("fx_lowcut_freq", "Below", fx.low_cut.freq, 20, 300, 1, "Hz")}
+        <p class="muted small">Removes rumble from desks, traffic and breath pops below this pitch.</p>
+      </div>
+      <div class="fx-group">
+        <label class="check"><input type="checkbox" name="fx_deess_on" ${fx.deess.on ? "checked" : ""}> <b>De-esser</b></label>
+        ${fxSlider("fx_deess_threshold", "Starts at", fx.deess.threshold, -60, 0, 1, "dB")}
+        ${fxSlider("fx_deess_max", "At most", fx.deess.max, 0, 24, 0.5, "dB")}
+        <p class="muted small">Softens sharp "s" and "t" sounds.</p>
+      </div>
+      <p class="muted small">To check your sound, use Test microphone on the Voice &amp; audio tab. Processing by MicForge.</p>
+    </div>
+
+    <div class="sound-panel ${initialCat === "sharing" ? "" : "hidden"}" data-cat="sharing">
+      <label>Camera<span class="row"><select name="camera" id="cam-select"><option value="${esc(s.camera || "")}">${s.camera ? "Chosen camera" : "First camera"}</option></select><button type="button" class="ghost" id="cam-find" title="Lists your cameras (your desktop may ask to allow camera access)">Find cameras</button></span></label>
+      <label>Camera brightness: <b id="bri-val">${s.camera_brightness ?? 25}</b><input type="range" name="camera_brightness" min="-100" max="100" step="5" value="${s.camera_brightness ?? 25}"></label>
+      <label>Sound with your screen share<select name="share_sound">${shareSoundOpts([], s.share_sound ?? "default")}</select></label>
+      <p class="muted small">Beacon's own sound (your friends' voices and chimes) isn't sent. On Linux you can also share just one app that's playing, such as a game or a DAW. A whole output is everything on it: on Linux the call is taken out by echo cancelling, which may not be perfect; on Windows the call is included.</p>
+      <label>When I start a game during a call<select name="game_share">
+        <option value="ask" ${(s.game_share || "ask") === "ask" ? "selected" : ""}>Offer to share it</option>
+        <option value="auto" ${s.game_share === "auto" ? "selected" : ""}>Share it right away</option>
+        <option value="off" ${s.game_share === "off" ? "selected" : ""}>Do nothing</option></select></label>
+      <label>Screen share quality<select name="share_quality">
+        <option value="1080p60" ${s.share_quality === "1080p60" ? "selected" : ""}>1080p, 60 frames a second (about 7.5 Mbps per viewer)</option>
+        <option value="1080p" ${!s.share_quality || s.share_quality === "1080p" ? "selected" : ""}>1080p, 30 frames a second (about 5 Mbps per viewer)</option>
+        <option value="720p" ${s.share_quality === "720p" ? "selected" : ""}>720p, 30 frames a second (about 2.5 Mbps per viewer)</option></select></label>
+    </div>
   </div>`, "Done", async () => true);
+
   const form = $("#dlg-form");
+  const updateCustomStatus = () => {
+    const jSt = $("#custom-join-st"), lSt = $("#custom-leave-st");
+    if (jSt) jSt.textContent = custom.join ? "Custom join sound saved" : "Not set (falls back to Warm chime)";
+    if (lSt) lSt.textContent = custom.leave ? "Custom leave sound saved" : "Not set (falls back to Warm chime)";
+    form.querySelector('[data-chime-clear="join"]')?.classList.toggle("hidden", !custom.join);
+    form.querySelector('[data-chime-clear="leave"]')?.classList.toggle("hidden", !custom.leave);
+  };
+  updateCustomStatus();
+
+  $("#sound-tabs").onclick = (e) => {
+    const b = e.target.closest("[data-cat]");
+    if (!b) return;
+    const cat = b.dataset.cat;
+    for (const tab of form.querySelectorAll("#sound-tabs [data-cat]")) {
+      const on = tab.dataset.cat === cat;
+      tab.classList.toggle("on", on);
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+    }
+    for (const panel of form.querySelectorAll(".sound-panel")) panel.classList.toggle("hidden", panel.dataset.cat !== cat);
+  };
+
   const save = async () => {
     const f = new FormData(form);
-    const body = { mic: f.get("mic"), speakers: f.get("speakers"), mode: f.get("mode"), threshold: Number(f.get("threshold")), share_quality: f.get("share_quality"), camera: f.get("camera") || "", volume: Number(f.get("volume")), share_sound: f.get("share_sound") || "default", game_share: f.get("game_share") || "ask", user_volumes: voice.audio?.settings?.user_volumes || {} };
+    const body = {
+      mic: f.get("mic"),
+      mic_channel: f.get("mic_channel") || "mix",
+      speakers: f.get("speakers"),
+      mode: f.get("mode"),
+      threshold: Number(f.get("threshold")),
+      share_quality: f.get("share_quality"),
+      camera: f.get("camera") || "",
+      camera_brightness: Number(f.get("camera_brightness")),
+      volume: Number(f.get("volume")),
+      stream_volume: voice.audio?.settings?.stream_volume ?? 100,
+      share_sound: f.get("share_sound") || "default",
+      game_share: f.get("game_share") || "ask",
+      chime_sound: f.get("chime_sound") || "warm",
+      user_volumes: voice.audio?.settings?.user_volumes || {},
+      processing: fxFromForm(f),
+    };
+    for (const el of form.querySelectorAll("[data-fx-val]")) el.textContent = fxLabel(Number(f.get(el.dataset.fxVal)), el.dataset.unit);
     $("#vol-val").textContent = `${body.volume}%`;
     $("#thr-val").textContent = `${body.threshold} dB`;
+    $("#bri-val").textContent = body.camera_brightness;
     try { await api("/api/voice/settings", body); if (voice.audio) voice.audio.settings = body; } catch (e) { toast(e.message, true); }
     soundMeter();
   };
-  form.querySelectorAll("#sound-dlg select").forEach((el) => (el.onchange = save));
+  const refreshMicChannels = () => {
+    const mic = form.querySelector("[name=mic]"), ch = form.querySelector("[name=mic_channel]");
+    if (!mic || !ch) return;
+    const dev = loadedDevices.find((d) => d.kind === "microphone" && d.name === mic.value);
+    ch.innerHTML = micChOpts(dev?.channels, ch.value);
+  };
+  form.querySelectorAll("#sound-dlg select").forEach((el) => {
+    el.onchange = async () => {
+      if (el.name === "mic") refreshMicChannels();
+      await save();
+      if (el.name === "chime_sound") previewChime(el.value, "join");
+    };
+  });
   form.querySelector("[name=threshold]").oninput = save;
   form.querySelector("[name=volume]").oninput = save;
+  form.querySelector("[name=camera_brightness]").oninput = save;
+  form.querySelectorAll("[data-cat=processing] input").forEach((el) => { el[el.type === "checkbox" ? "onchange" : "oninput"] = save; });
+
+  $("#chime-prev-join").onclick = () => previewChime($("#chime-select").value, "join");
+  $("#chime-prev-leave").onclick = () => previewChime($("#chime-select").value, "leave");
+
+  let pickingKind = "join";
+  const fileInput = $("#chime-file");
+  form.querySelectorAll("[data-chime-pick]").forEach((btn) => {
+    btn.onclick = () => {
+      pickingKind = btn.dataset.chimePick;
+      fileInput.value = "";
+      fileInput.click();
+    };
+  });
+  fileInput.onchange = async () => {
+    const file = fileInput.files?.[0];
+    if (!file) return;
+    try {
+      const wav = await decodeFileToWav48k(file);
+      const r = await fetch(`/api/voice/chime/custom?kind=${encodeURIComponent(pickingKind)}`, {
+        method: "POST",
+        headers: { "x-beacon-token": TOKEN, "content-type": "audio/wav" },
+        body: wav,
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || `Error ${r.status}`);
+      custom = j.custom_chimes || { ...custom, [pickingKind]: true };
+      if (voice.audio) voice.audio.custom_chimes = custom;
+      updateCustomStatus();
+      $("#chime-select").value = "custom";
+      await save();
+      previewChime("custom", pickingKind);
+      toast(`Saved custom ${pickingKind} sound.`);
+    } catch (e) {
+      toast(e.message || "Couldn't use that audio file.", true);
+    }
+  };
+  form.querySelectorAll("[data-chime-clear]").forEach((btn) => {
+    btn.onclick = async () => {
+      const kind = btn.dataset.chimeClear;
+      try {
+        const r = await fetch(`/api/voice/chime/custom?kind=${encodeURIComponent(kind)}`, {
+          method: "DELETE",
+          headers: { "x-beacon-token": TOKEN },
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || `Error ${r.status}`);
+        custom = j.custom_chimes || { ...custom, [kind]: false };
+        if (voice.audio) voice.audio.custom_chimes = custom;
+        updateCustomStatus();
+        toast(`Removed custom ${kind} sound.`);
+      } catch (e) {
+        toast(e.message, true);
+      }
+    };
+  });
   api("/api/voice/devices").then(({ devices, apps }) => {
     if (!$("#sound-dlg")) return;
+    loadedDevices = devices || [];
     const mic = form.querySelector("[name=mic]"), spk = form.querySelector("[name=speakers]");
     mic.innerHTML = opts(devices, "microphone", mic.value);
     spk.innerHTML = opts(devices, "speakers", spk.value);
+    refreshMicChannels();
     const ss = form.querySelector("[name=share_sound]");
     ss.innerHTML = shareSoundOpts(devices, ss.value, apps || []);
   }).catch((e) => toast(e.message, true));
@@ -2727,7 +3418,11 @@ async function soundDialog() {
     try { await api("/api/voice/test", { on: !voice.audio?.testing }); } catch (e) { toast(e.message, true); }
     pollVoice();
   };
-  $("#dlg").addEventListener("close", () => { if (voice.audio?.testing) api("/api/voice/test", { on: false }).catch(() => {}); setTimeout(pollVoice, 300); }, { once: true });
+  dlg.addEventListener("close", () => {
+    dlg.classList.remove("wide");
+    if (voice.audio?.testing) api("/api/voice/test", { on: false }).catch(() => {});
+    setTimeout(pollVoice, 300);
+  }, { once: true });
   pollVoice();
 }
 // Choices for a screen share's sound: off, every app but Beacon, one app (Linux), or one output
@@ -2848,6 +3543,10 @@ function updateShareBanner() {
     const hostName = esc(profileOf(callApp.host).name || callApp.host);
     items.push(`<span class="sb-item">${ic("tv")}<span><b>${hostName}</b> started ${esc(callAppTitle())}</span><button type="button" class="primary" data-join-app="1">Join</button></span>`);
   }
+  for (const g of call ? otherGameSessions() : []) {
+    const gHost = esc(profileOf(g.host).name || g.host);
+    items.push(`<span class="sb-item">${ic("tv")}<span><b>${gHost}</b> is playing ${esc(GAME_TITLES[g.kind])}</span><button type="button" class="primary" data-join-session="${esc(g.kind)}:${esc(g.host)}">Join</button></span>`);
+  }
   if (!items.length) { el.classList.add("hidden"); setHTML(el, ""); return; }
   el.classList.remove("hidden");
   setHTML(el, items.join(""));
@@ -2878,12 +3577,154 @@ const callApp = {
 let ytTimer = null;
 let pipPos = null;
 
+// Several Beacon Games can run in one call at the same time. Each one is a "session" owned by
+// its host (one per host). Every game message carries `session` (the host's username), and a
+// client only plays in one session at a time; the others are listed so anyone can switch.
+const GAME_TITLES = { bomber: "Beacon Bombers", brawl: "Beacon Brawl", streets: "Beacon Streets", cards: "Beacon Cards" };
+const gameSessions = new Map(); // "kind:host" -> { kind, host }
+const sessionMembers = new Map(); // "kind:host" -> Set of usernames seen in that session
+const migratedHosts = new Map(); // "kind:oldHost" -> new host (late messages from the old host are ignored)
+const GAME_MODS = () => ({ bomber: window.BeaconBomber, brawl: window.BeaconBrawl, streets: window.BeaconStreets, cards: window.BeaconCards });
+const GAME_CTX = { bomber: (h, m) => bomberCtx(h, m), brawl: (h, m) => brawlCtx(h, m), streets: (h, m) => streetsCtx(h, m), cards: (h, m) => cardsCtx(h, m) };
+
+function noteSessionMember(kind, host, user) {
+  if (!user || !host) return;
+  const key = `${kind}:${host}`;
+  if (!sessionMembers.has(key)) sessionMembers.set(key, new Set());
+  sessionMembers.get(key).add(user);
+}
+
+// The next host is the same on every client: the alphabetically first player still in the call.
+function successorFor(kind, host) {
+  const call = voice.call;
+  const here = new Set((call?.participants || []).map((p) => p.username));
+  // At a card table the heir is someone with a seat, which every client reads from the host's table.
+  const seated = kind === "cards" && host === myCallUsername() ? window.BeaconCards?.seated() : null;
+  const members = seated || [...(sessionMembers.get(`${kind}:${host}`) || [])];
+  return members.filter((u) => u !== host && here.has(u)).sort()[0] || "";
+}
+
+// The host left: the game carries on with a new host (every client does the same switch).
+function migrateHost(kind, oldHost, newHost) {
+  const me = myCallUsername();
+  const oldKey = `${kind}:${oldHost}`;
+  const newKey = `${kind}:${newHost}`;
+  migratedHosts.set(oldKey, newHost);
+  gameSessions.delete(oldKey);
+  gameSessions.set(newKey, { kind, host: newHost });
+  const mem = sessionMembers.get(oldKey) || new Set();
+  mem.delete(oldHost); mem.add(newHost);
+  sessionMembers.delete(oldKey);
+  sessionMembers.set(newKey, mem);
+  if (callApp.kind !== kind || callApp.host !== oldHost) { updateShareBanner(); return; }
+  const mod = GAME_MODS()[kind];
+  mod?.removeUser?.(oldHost);
+  callApp.host = newHost;
+  if (callApp.joined) {
+    mod?.unmount?.();
+    const box = $("#call-app-stage");
+    if (box && mod) mod.mount(box, GAME_CTX[kind](newHost === me, me));
+  }
+  toast(newHost === me ? "You are now the host of " + GAME_TITLES[kind] : `${profileOf(newHost).name || newHost} is now the host of ${GAME_TITLES[kind]}`, false);
+  renderVoice();
+}
+
+function gameSend(payload) {
+  return sendCallApp({ session: callApp.host, ...payload });
+}
+
+function noteGameSession(kind, host) {
+  if (!host) return;
+  gameSessions.set(`${kind}:${host}`, { kind, host });
+}
+
+function pruneGameSessions(call) {
+  if (!call) { gameSessions.clear(); sessionMembers.clear(); migratedHosts.clear(); return; }
+  if (!call.connected || !call.participants.length) return;
+  for (const [key, g] of [...gameSessions]) {
+    if (call.participants.some((p) => p.username === g.host)) continue;
+    const next = successorFor(g.kind, g.host);
+    if (next) migrateHost(g.kind, g.host, next);
+    else { gameSessions.delete(key); sessionMembers.delete(key); }
+  }
+}
+
+function otherGameSessions() {
+  return [...gameSessions.values()].filter((g) => !(callApp.kind === g.kind && callApp.host === g.host));
+}
+
+// Leaving a game for any reason (Leave, switching game, leaving the call): a player is removed
+// for everyone else; the host's game is stopped for all (no host migration).
+async function leaveGameSession() {
+  const me = myCallUsername();
+  const kind = callApp.kind;
+  if (!(kind in GAME_TITLES) || !callApp.host || !callApp.joined) return;
+  // Walking away from a card table mid-hand gives up the chips already bet.
+  if (kind === "cards") window.BeaconCards?.forfeit();
+  if (callApp.host === me) {
+    const next = successorFor(kind, me);
+    if (next) {
+      if (kind === "cards") callApp.joined = false; // we're on the way out: don't come back as a player
+      await sendCallApp({ app: kind, action: "host-leave", host: me, session: me, next });
+      migrateHost(kind, me, next);
+    } else {
+      gameSessions.delete(`${kind}:${me}`);
+      await sendCallApp({ app: kind, action: "stop", host: me, session: me });
+    }
+  } else {
+    await sendCallApp({ app: kind, action: "leave", user: me, session: callApp.host });
+  }
+}
+
+async function switchGameSession(kind, host) {
+  if (!GAME_TITLES[kind] || !host) return;
+  await leaveGameSession();
+  resetCallApp();
+  Object.assign(callApp, { kind, host, id: kind, title: GAME_TITLES[kind], joined: true, hidden: false });
+  voice.view = true;
+  renderStage();
+  renderVoice();
+}
+
+// Shared handler for the three built-in games.
+function handleGameApp(kind, mod, ctxFn, d, me) {
+  const sessionHost = d.session || d.host;
+  if (migratedHosts.has(`${kind}:${sessionHost}`)) return; // late message from a host who already left
+  if (d.action === "host-leave" && d.next) {
+    if (d.next !== sessionHost) migrateHost(kind, sessionHost, d.next);
+    return;
+  }
+  if (d.action === "stop") {
+    gameSessions.delete(`${kind}:${sessionHost}`);
+    if (callApp.kind === kind && callApp.host === sessionHost) { resetCallApp(); renderStage(); renderVoice(); }
+    else { updateShareBanner(); renderVoice(); }
+    return;
+  }
+  if (kind === "cards" && d.action === "state") {
+    const table = [...(d.view?.seats || []), ...(d.view?.waiting || [])];
+    const lobbyUsers = (d.lobby?.members || []).map((m) => m.user);
+    sessionMembers.set(`cards:${sessionHost}`, new Set([...table.filter((s) => s.user && !s.gone).map((s) => s.user), ...lobbyUsers]));
+  }
+  if (sessionHost && sessionHost !== me) noteGameSession(kind, sessionHost);
+  noteSessionMember(kind, sessionHost, sessionHost);
+  noteSessionMember(kind, sessionHost, d.user);
+  if (!callApp.kind && d.host && d.host !== me) {
+    Object.assign(callApp, { kind, host: d.host, id: kind, title: GAME_TITLES[kind] });
+  }
+  // Not our session (another game running in the same call): never feed it to our game.
+  if (d.action === "leave" && d.user) sessionMembers.get(`${kind}:${sessionHost}`)?.delete(d.user);
+  if (callApp.kind !== kind || (sessionHost && sessionHost !== callApp.host)) { updateShareBanner(); return; }
+  if (!callApp.joined) { updateShareBanner(); renderVoice(); return; }
+  mod?.handleMessage(d, ctxFn(callApp.host === me, me));
+}
+
 function resetCallApp() {
   clearInterval(ytTimer);
   ytTimer = null;
   window.BeaconBomber?.reset();
   window.BeaconBrawl?.reset();
   window.BeaconStreets?.reset();
+  window.BeaconCards?.reset();
   Object.assign(callApp, { kind: "", host: "", id: "", title: "", playing: false, time: 0, updatedAt: 0, joined: false, hidden: false, hideControls: false, ytQueue: [], jfItem: null, jfSubIndex: -1, jfStreamOffset: 0, emuPlayers: {}, emuMySlot: 0, emuCaptureKeys: false });
 }
 
@@ -2894,6 +3735,7 @@ function callAppTitle() {
   if (callApp.kind === "bomber") return "Beacon Bombers";
   if (callApp.kind === "brawl") return "Beacon Brawl";
   if (callApp.kind === "streets") return "Beacon Streets";
+  if (callApp.kind === "cards") return "Beacon Cards";
   return "App";
 }
 
@@ -2930,7 +3772,7 @@ function callAppsDialog() {
       <button type="button" class="app-card" id="app-yt"><span class="app-card-ic">📺</span><span class="app-card-body"><b>YouTube Watch Together</b><small>Browse &amp; search YouTube ad-free; anyone in the call can queue videos</small></span></button>
       <button type="button" class="app-card" id="app-jf"><span class="app-card-ic">🎬</span><span class="app-card-body"><b>Jellyfin Watch Together</b><small>Stream from your Jellyfin server with per-user volume and subtitles</small></span></button>
       <button type="button" class="app-card" id="app-emu"><span class="app-card-ic">🎮</span><span class="app-card-body"><b>Play Together (Emulator)</b><small>Pick an emulator system &amp; game from Lodestone and play with friends (P2–P4)</small></span></button>
-      <button type="button" class="app-card" id="app-beacon-games"><span class="app-card-ic">🕹️</span><span class="app-card-body"><b>Beacon Games</b><small>Built-in multiplayer &amp; co-op arcade games: Bombers, Brawl, and Streets</small></span></button>
+      <button type="button" class="app-card" id="app-beacon-games"><span class="app-card-ic">🕹️</span><span class="app-card-body"><b>Beacon Games</b><small>Built-in arcade games: Bombers, Brawl, Streets, and Cards</small></span></button>
     </div>
   `, null);
   $("#app-yt").onclick = () => { $("#dlg").close(); youtubePickerDialog(false); };
@@ -2942,12 +3784,13 @@ function callAppsDialog() {
 function beaconGamesDialog() {
   if (!voice.call) return toast("Join a voice channel first", true);
   ask("Beacon Games", `
-    <p class="muted">Built-in arcade games sharing your Beacon heroes, controller support &amp; Beacons currency.</p>
+    <p class="muted">Built-in arcade games with controller support &amp; Beacons currency.</p>
     <div class="app-cards">
       <button type="button" class="app-card" id="app-bomber"><span class="app-card-ic">💣</span><span class="app-card-body"><b>Beacon Bombers (Deathmatch)</b><small>2D anime-stylized Bomberman arena for everyone in the call; earn Beacons by winning</small></span></button>
       <button type="button" class="app-card" id="app-brawl"><span class="app-card-ic">⚔️</span><span class="app-card-body"><b>Beacon Brawl (Platform Fighter)</b><small>32-bit Smash-style fighter across 5 gimmick stages; knock rivals out of the arena</small></span></button>
       <button type="button" class="app-card" id="app-streets"><span class="app-card-ic">🥊</span><span class="app-card-body"><b>Beacon Streets (Beat 'Em Up)</b><small>32-bit 4-stage scrolling co-op brawler: Rooftop, Volcano, Military Base &amp; Lab</small></span></button>
-      <button type="button" class="app-card" id="app-beacon-shop"><span class="app-card-ic">✦</span><span class="app-card-body"><b>Beacon Shop &amp; Costumes</b><small>Unlock &amp; equip heroes, full costumes (with ability variants) &amp; bomb skins across all 3 games</small></span></button>
+      <button type="button" class="app-card" id="app-cards"><span class="app-card-ic">🃏</span><span class="app-card-body"><b>Beacon Cards (Poker &amp; Blackjack)</b><small>Texas Hold'em or Blackjack at one table with the call; Beacon fighters take the empty seats</small></span></button>
+      <button type="button" class="app-card" id="app-beacon-shop"><span class="app-card-ic">✦</span><span class="app-card-body"><b>Beacon Shop &amp; Costumes</b><small>Unlock &amp; equip heroes, bomb skins, card tables &amp; backs across all 4 Beacon games</small></span></button>
     </div>
     <div class="row mt-sm">
       <button type="button" class="ghost" id="app-games-back">← Back to Call Apps</button>
@@ -2958,15 +3801,20 @@ function beaconGamesDialog() {
   const launchGame = async (kind, title) => {
     $("#dlg").close();
     const me = myCallUsername();
+    // Starting a game never ends someone else's: we just leave whatever we were in.
+    // (Our own running game is stopped first: one game per host.)
+    await leaveGameSession();
+    if (callApp.kind) resetCallApp();
     Object.assign(callApp, { kind, host: me, id: kind, title, joined: true, hidden: false });
     voice.view = true;
-    await sendCallApp({ app: kind, action: "lobby", host: me });
+    await sendCallApp({ app: kind, action: "lobby", host: me, session: me });
     renderStage();
     renderVoice();
   };
   $("#app-bomber").onclick = () => launchGame("bomber", "Beacon Bombers");
   $("#app-brawl").onclick = () => launchGame("brawl", "Beacon Brawl");
   $("#app-streets").onclick = () => launchGame("streets", "Beacon Streets");
+  $("#app-cards").onclick = () => launchGame("cards", "Beacon Cards");
 }
 
 function youtubeSignInDialog(cfg, returnToPicker) {
@@ -3402,7 +4250,36 @@ function mountCallAppStage() {
     window.BeaconBrawl?.mount(box, brawlCtx(isHost, me));
   } else if (callApp.kind === "streets") {
     window.BeaconStreets?.mount(box, streetsCtx(isHost, me));
+  } else if (callApp.kind === "cards") {
+    window.BeaconCards?.mount(box, cardsCtx(isHost, me));
   }
+}
+
+function cardsCtx(isHost, me) {
+  return {
+    me,
+    isHost,
+    host: callApp.host,
+    sendApp: gameSend,
+    profileOf,
+    esc,
+    toast,
+    onHide: () => { callApp.hidden = true; renderStage(); },
+    onHideControls: () => { callApp.hideControls = true; renderStage(); },
+    onLeave: async () => {
+      await leaveGameSession();
+      resetCallApp();
+      renderStage();
+      renderVoice();
+    },
+    onStop: async () => {
+      await sendCallApp({ app: "cards", action: "stop", host: me, session: me });
+      gameSessions.delete("cards:" + me);
+      resetCallApp();
+      renderStage();
+      renderVoice();
+    },
+  };
 }
 
 function streetsCtx(isHost, me) {
@@ -3410,14 +4287,15 @@ function streetsCtx(isHost, me) {
     me,
     isHost,
     host: callApp.host,
-    sendApp: sendCallApp,
+    sendApp: gameSend,
     profileOf,
     esc,
     toast,
     onHide: () => { callApp.hidden = true; renderStage(); },
     onHideControls: () => { callApp.hideControls = true; renderStage(); },
     onStop: async () => {
-      await sendCallApp({ app: "streets", action: "stop", host: me });
+      await sendCallApp({ app: "streets", action: "stop", host: me, session: me });
+      gameSessions.delete("streets:" + me);
       resetCallApp();
       renderStage();
       renderVoice();
@@ -3430,14 +4308,15 @@ function brawlCtx(isHost, me) {
     me,
     isHost,
     host: callApp.host,
-    sendApp: sendCallApp,
+    sendApp: gameSend,
     profileOf,
     esc,
     toast,
     onHide: () => { callApp.hidden = true; renderStage(); },
     onHideControls: () => { callApp.hideControls = true; renderStage(); },
     onStop: async () => {
-      await sendCallApp({ app: "brawl", action: "stop", host: me });
+      await sendCallApp({ app: "brawl", action: "stop", host: me, session: me });
+      gameSessions.delete("brawl:" + me);
       resetCallApp();
       renderStage();
       renderVoice();
@@ -3451,7 +4330,7 @@ function bomberCtx(isHost, me) {
     isHost,
     host: callApp.host,
     server: voice.call?.server || state.sel.server || "local",
-    sendApp: sendCallApp,
+    sendApp: gameSend,
     profileOf,
     ic,
     esc,
@@ -3459,7 +4338,8 @@ function bomberCtx(isHost, me) {
     onHide: () => { callApp.hidden = true; renderStage(); },
     onHideControls: () => { callApp.hideControls = true; renderStage(); },
     onStop: async () => {
-      await sendCallApp({ app: "bomber", action: "stop", host: me });
+      await sendCallApp({ app: "bomber", action: "stop", host: me, session: me });
+      gameSessions.delete("bomber:" + me);
       resetCallApp();
       renderStage();
       renderVoice();
@@ -3539,44 +4419,15 @@ function handleCallApp(d) {
     handleBrawlApp(d, me);
   } else if (d.app === "streets") {
     handleStreetsApp(d, me);
+  } else if (d.app === "cards") {
+    handleCardsApp(d, me);
   }
 }
 
-function handleStreetsApp(d, me) {
-  if (d.action === "stop") {
-    if (callApp.kind === "streets") { resetCallApp(); renderStage(); renderVoice(); }
-    return;
-  }
-  if (d.host && d.host !== me && callApp.kind !== "streets") {
-    Object.assign(callApp, { kind: "streets", host: d.host, id: "streets", title: "Beacon Streets" });
-  }
-  if (!callApp.joined) { updateShareBanner(); renderVoice(); return; }
-  window.BeaconStreets?.handleMessage(d, streetsCtx(callApp.host === me, me));
-}
-
-function handleBrawlApp(d, me) {
-  if (d.action === "stop") {
-    if (callApp.kind === "brawl") { resetCallApp(); renderStage(); renderVoice(); }
-    return;
-  }
-  if (d.host && d.host !== me && callApp.kind !== "brawl") {
-    Object.assign(callApp, { kind: "brawl", host: d.host, id: "brawl", title: "Beacon Brawl" });
-  }
-  if (!callApp.joined) { updateShareBanner(); renderVoice(); return; }
-  window.BeaconBrawl?.handleMessage(d, brawlCtx(callApp.host === me, me));
-}
-
-function handleBomberApp(d, me) {
-  if (d.action === "stop") {
-    if (callApp.kind === "bomber") { resetCallApp(); renderStage(); renderVoice(); }
-    return;
-  }
-  if (d.host && d.host !== me && callApp.kind !== "bomber") {
-    Object.assign(callApp, { kind: "bomber", host: d.host, id: "bomber", title: "Beacon Bombers" });
-  }
-  if (!callApp.joined) { updateShareBanner(); renderVoice(); return; }
-  window.BeaconBomber?.handleMessage(d, bomberCtx(callApp.host === me, me));
-}
+function handleStreetsApp(d, me) { handleGameApp("streets", window.BeaconStreets, streetsCtx, d, me); }
+function handleBrawlApp(d, me) { handleGameApp("brawl", window.BeaconBrawl, brawlCtx, d, me); }
+function handleCardsApp(d, me) { handleGameApp("cards", window.BeaconCards, cardsCtx, d, me); }
+function handleBomberApp(d, me) { handleGameApp("bomber", window.BeaconBomber, bomberCtx, d, me); }
 
 function fmtSec(s) {
   s = Math.max(0, Math.floor(s || 0));
@@ -4147,7 +4998,7 @@ function startEmuInputLoop() {
   let lastSent = 0;
   emuTimer = setInterval(() => {
     if (callApp.kind !== "emu" || !callApp.emuMySlot || !voice.call) return stopEmuInput();
-    const gp = navigator.getGamepads?.().find((g) => g && g.connected);
+    const gp = window.BeaconInput?.activeGamepad?.() || navigator.getGamepads?.().find((g) => g && g.connected);
     const buttons = Array(17).fill(false);
     const axes = [0, 0, 0, 0];
     let lt = 0, rt = 0;
@@ -4311,29 +5162,11 @@ function initStageControls(stage) {
   const restoreBtn = stage.querySelector("#stage-restore-ctrls");
   if (restoreBtn) restoreBtn.onclick = () => { callApp.hideControls = false; renderStage(); };
 
-  let ctrlIdleTimer = null;
-  const wakeControls = () => {
-    if (!stage.classList.contains("app-active") || stage.classList.contains("pip")) return;
-    stage.classList.add("controls-awake");
-    clearTimeout(ctrlIdleTimer);
-    ctrlIdleTimer = setTimeout(() => {
-      const ctrls = stage.querySelector(".stage-controls");
-      if (ctrls && ctrls.matches(":hover")) return;
-      stage.classList.remove("controls-awake");
-    }, 2600);
-  };
-  stage.addEventListener("pointermove", wakeControls);
-  stage.addEventListener("pointerdown", wakeControls);
-  stage.addEventListener("focusin", wakeControls);
-  stage.addEventListener("pointerleave", () => {
-    clearTimeout(ctrlIdleTimer);
-    stage.classList.remove("controls-awake");
-  });
-
   const expandBtn = stage.querySelector("#pip-expand");
   if (expandBtn) expandBtn.onclick = (e) => {
     e.stopPropagation();
     voice.view = true;
+    voice.pipStream = false;
     callApp.hidden = false;
     stage.classList.remove("pip-active");
     renderStage();
@@ -4381,19 +5214,717 @@ window.addEventListener("resize", () => {
   if (stage && stage.classList.contains("pip") && pipPos) applyPipPos(stage);
 });
 
+// ---- Voice grid: an invisible 10x10 grid over the stage. Person cards and stream cards snap to it; drag a card to
+// move it, drag its corner to resize. Layouts are per person and only kept in this app's own storage (the server never
+// sees them). Cards you have not moved are placed automatically, and a stream opens under the person who started it.
+const GRID_SIZE_KEY = "beacon.stage.gridSize";
+const gridN = () => {
+  const n = parseInt(uiStore.get(GRID_SIZE_KEY) || "10", 10);
+  return Number.isInteger(n) && n >= 10 && n <= 50 ? n : 10;
+};
+const GRID_KEY = "beacon.stage.grid.v1";
+const gridAuto = new Map(); // auto-placed cards of the current call
+let gridZ = 10;
+const gridScope = (call) => `${call.server}/${call.channel}`;
+function readGridStore() {
+  try { const o = JSON.parse(uiStore.get(GRID_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch { return {}; }
+}
+function gridOk(r) {
+  return !!r && [r.x, r.y, r.w, r.h].every(Number.isInteger) && r.w >= 1 && r.h >= 1 && r.x >= 0 && r.y >= 0 && r.x + r.w <= gridN() && r.y + r.h <= gridN();
+}
+function saveGridRect(call, key, r) {
+  const all = readGridStore();
+  (all[gridScope(call)] ||= {})[key] = { ...r, n: gridN() };
+  uiStore.set(GRID_KEY, JSON.stringify(all));
+}
+// A saved card is scaled to the grid size you use now (cards made on a 10x10 grid keep their place on a 30x30 one).
+function scaledRect(r) {
+  if (!r || !Number.isInteger(r.n) || r.n < 10 || r.n > 50) r = r && { ...r, n: 10 };
+  if (!r) return r;
+  const n = gridN();
+  if (r.n === n) return { x: r.x, y: r.y, w: r.w, h: r.h };
+  const f = n / r.n;
+  const w = Math.max(1, Math.round(r.w * f)), h = Math.max(1, Math.round(r.h * f));
+  return { x: Math.min(Math.round(r.x * f), n - w), y: Math.min(Math.round(r.y * f), n - h), w, h };
+}
+function resetGridLayout(call) {
+  const all = readGridStore();
+  delete all[gridScope(call)];
+  uiStore.set(GRID_KEY, JSON.stringify(all));
+  setActiveLayoutId(call, "");
+  gridAuto.clear();
+}
+const gridFree = (r, taken) => taken.every((t) => r.x >= t.x + t.w || t.x >= r.x + r.w || r.y >= t.y + t.h || t.y >= r.y + r.h);
+function gridSpot(sizes, taken, prefer) {
+  for (const [w, h] of sizes) {
+    for (const [x, y] of prefer) {
+      const r = { x, y, w, h };
+      if (gridOk(r) && gridFree(r, taken)) return r;
+    }
+    for (let y = 0; y + h <= gridN(); y++) for (let x = 0; x + w <= gridN(); x++) {
+      const r = { x, y, w, h };
+      if (gridFree(r, taken)) return r;
+    }
+  }
+  const [w, h] = sizes[sizes.length - 1]; // no room: stack it over the corner, you can move it
+  const n = taken.length % 4;
+  return { x: n, y: n, w, h };
+}
+function layoutGrid(stage, call, cams, screens) {
+  const board = stage.querySelector(".stage-people");
+  const custom = readGridStore()[gridScope(call)] || {};
+  const items = [];
+  const shown = new Set();
+  const f = gridN() / 10; // default card sizes keep the same share of the stage at every grid size
+  const sz = (list) => list.map(([w, h]) => [Math.max(1, Math.round(w * f)), Math.max(1, Math.round(h * f))]);
+  for (const p of call.participants) {
+    items.push({ key: "p:" + p.username, el: board.querySelector(`:scope > .tile[data-tile="${p.slot}"]`), sizes: sz([[3, 3], [2, 2]]), hidden: voice.hideNoVideo && !cams.includes(p.slot) });
+    for (const slot of screens) if (slot === p.slot) { items.push({ key: "s:" + p.username, owner: "p:" + p.username, el: board.querySelector(`:scope > figure[data-slot="${slot}"]`), sizes: sz([[6, 6], [5, 5], [4, 4], [3, 3], [2, 2]]) }); shown.add(slot); }
+  }
+  for (const slot of screens) if (!shown.has(slot)) items.push({ key: "s:slot" + slot, el: board.querySelector(`:scope > figure[data-slot="${slot}"]`), sizes: sz([[6, 6], [4, 4], [2, 2]]) });
+  const rects = new Map();
+  const live = items.filter((i) => i.el && !i.hidden);
+  const liveKeys = new Set(live.map((i) => i.key));
+  for (const k of [...gridAuto.keys()]) if (!liveKeys.has(k)) gridAuto.delete(k);
+  const active = getActiveLayout(call);
+  const dyn = active && Array.isArray(active.areas) && window.BeaconLayouts
+    ? window.BeaconLayouts.resolveDynamicLayout(active, {
+        people: live.filter((i) => i.key.startsWith("p:")).map((i) => i.key),
+        streams: live.filter((i) => i.key.startsWith("s:")).map((i) => i.key),
+        speakerKey: voice.lastSpeaker ? "p:" + voice.lastSpeaker : "",
+        gridN: gridN(),
+      })
+    : null;
+  // Saved manual cards first, then active dynamic layout areas, then Beacon's previous auto placements.
+  for (const i of live) {
+    if (!custom[i.key]) continue;
+    const r = scaledRect(custom[i.key]);
+    if (gridOk(r) && gridFree(r, [...rects.values()])) rects.set(i.key, r);
+  }
+  if (dyn) {
+    for (const i of live) {
+      if (rects.has(i.key) || !dyn[i.key]) continue;
+      const r = dyn[i.key];
+      if (gridOk(r) && gridFree(r, [...rects.values()])) rects.set(i.key, r);
+    }
+  }
+  for (const i of live) {
+    if (rects.has(i.key)) continue;
+    const r = gridAuto.get(i.key);
+    if (gridOk(r) && gridFree(r, [...rects.values()])) rects.set(i.key, r);
+  }
+  for (const i of live) {
+    if (rects.has(i.key)) continue;
+    const taken = [...rects.values()];
+    const o = i.owner && rects.get(i.owner);
+    const prefer = o ? [[o.x, o.y + o.h], [o.x + o.w, o.y], [o.x, o.y - i.sizes[0][1]]] : [];
+    const r = gridSpot(i.sizes, taken, prefer);
+    gridAuto.set(i.key, r);
+    rects.set(i.key, r);
+  }
+  for (const i of live) {
+    const r = rects.get(i.key);
+    if (i.el._dragging) continue;
+    applyGridRect(i.el, r);
+  }
+}
+function applyGridRect(el, r) {
+  // Every refresh calls this; touching a card's style when nothing changed can disturb the speaking light's animation.
+  const g = el._grid;
+  const n = String(gridN());
+  if (el.parentElement && el.parentElement.style.getPropertyValue("--gn") !== n) el.parentElement.style.setProperty("--gn", n);
+  if (g && g.x === r.x && g.y === r.y && g.w === r.w && g.h === r.h) return;
+  el._grid = r;
+  el.style.setProperty("--gx", r.x);
+  el.style.setProperty("--gy", r.y);
+  el.style.setProperty("--gw", r.w);
+  el.style.setProperty("--gh", r.h);
+}
+document.addEventListener("pointerdown", (e) => {
+  const stage = $("#stage");
+  if (e.button !== 0 || !stage || !stage.classList.contains("grid-mode") || !voice.call) return;
+  const card = e.target.closest(".stage-people > .tile, .stage-people > figure");
+  if (!card || !card._grid || e.target.closest("button, input, label, a, select")) return;
+  e.preventDefault();
+  const board = card.parentElement;
+  const box = board.getBoundingClientRect();
+  const cw = box.width / gridN(), ch = box.height / gridN();
+  const resize = !!e.target.closest(".gz-rz");
+  const r0 = { ...card._grid };
+  const sx = e.clientX, sy = e.clientY;
+  let cur = r0, moved = false;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  // Cards can't overlap: the other cards on the board are in the way.
+  const others = [...board.querySelectorAll(":scope > .tile, :scope > figure")].filter((o) => o !== card && o._grid && o.offsetParent !== null).map((o) => o._grid);
+  const blocked = (r) => !gridFree(r, others);
+  const onMove = (ev) => {
+    const dx = Math.round((ev.clientX - sx) / cw), dy = Math.round((ev.clientY - sy) / ch);
+    if (!moved && (Math.abs(ev.clientX - sx) > 4 || Math.abs(ev.clientY - sy) > 4)) {
+      moved = true; card._dragging = true; card.classList.add("gdrag"); card.style.zIndex = ++gridZ; stage.classList.add("gdragging");
+    }
+    if (!moved) return;
+    const want = resize
+      ? { x: r0.x, y: r0.y, w: clamp(r0.w + dx, 2, gridN() - r0.x), h: clamp(r0.h + dy, 2, gridN() - r0.y) }
+      : { x: clamp(r0.x + dx, 0, gridN() - r0.w), y: clamp(r0.y + dy, 0, gridN() - r0.h), w: r0.w, h: r0.h };
+    // If the card would land on another one, slide along one direction only, or stay where it was.
+    const tries = [want, { ...cur, x: want.x, w: want.w }, { ...cur, y: want.y, h: want.h }];
+    const ok = tries.find((r) => !blocked(r));
+    if (ok) { cur = ok; applyGridRect(card, cur); }
+  };
+  const onUp = () => {
+    document.removeEventListener("pointermove", onMove);
+    document.removeEventListener("pointerup", onUp);
+    document.removeEventListener("pointercancel", onUp);
+    stage.classList.remove("gdragging");
+    card.classList.remove("gdrag");
+    card._dragging = false;
+    if (moved && voice.call && card.dataset.gkey) saveGridRect(voice.call, card.dataset.gkey, cur);
+  };
+  document.addEventListener("pointermove", onMove);
+  document.addEventListener("pointerup", onUp);
+  document.addEventListener("pointercancel", onUp);
+});
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#hide-novideo")) return;
+  voice.hideNoVideo = !voice.hideNoVideo;
+  if (voice.hideNoVideo) uiStore.set(HIDE_NOVIDEO_KEY, "1"); else uiStore.del(HIDE_NOVIDEO_KEY);
+  renderStage();
+});
+document.addEventListener("change", (e) => {
+  if (e.target.id !== "grid-size") return;
+  uiStore.set(GRID_SIZE_KEY, e.target.value);
+  gridAuto.clear();
+  renderStage();
+});
+document.addEventListener("click", (e) => {
+  if (e.target.closest("#grid-reset") && voice.call) { resetGridLayout(voice.call); renderStage(); }
+});
+
+// ---- Saved & dynamic layouts: area-based layouts adapt automatically as people/streams join or leave,
+// and legacy snapshot layouts still work alongside them. Persisted in Beacon's prefs.json on disk.
+const LAYOUTS_KEY = "beacon.stage.layouts.v1";
+const ACTIVE_LAYOUT_KEY = "beacon.stage.activeLayout.v1";
+const LAYOUT_EXAMPLES = window.BeaconLayouts ? window.BeaconLayouts.EXAMPLES : [];
+function readLayouts() {
+  try {
+    const l = JSON.parse(uiStore.get(LAYOUTS_KEY) || "[]");
+    if (!Array.isArray(l)) return [];
+    const norm = window.BeaconLayouts?.normalizeLayout;
+    return l.map((x) => (norm ? norm(x) : x)).filter(Boolean);
+  } catch { return []; }
+}
+function writeLayouts(list) { uiStore.set(LAYOUTS_KEY, JSON.stringify(list.slice(0, 50))); }
+function readActiveLayouts() {
+  try { const o = JSON.parse(uiStore.get(ACTIVE_LAYOUT_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch { return {}; }
+}
+function getActiveLayoutId(call) {
+  return call ? readActiveLayouts()[gridScope(call)] || "" : "";
+}
+function setActiveLayoutId(call, id) {
+  if (!call) return;
+  const all = readActiveLayouts();
+  if (id) all[gridScope(call)] = id;
+  else delete all[gridScope(call)];
+  uiStore.set(ACTIVE_LAYOUT_KEY, JSON.stringify(all));
+}
+function getActiveLayout(call) {
+  const id = getActiveLayoutId(call);
+  if (!id) return null;
+  if (id.startsWith("ex:")) return LAYOUT_EXAMPLES.find((l) => l.id === id) || null;
+  if (id.startsWith("my:")) {
+    const name = id.slice(3);
+    return readLayouts().find((l) => l.name === name) || null;
+  }
+  return null;
+}
+
+let layoutPopEl = null;
+const layoutPopOpen = () => !!(layoutPopEl && !layoutPopEl.classList.contains("hidden"));
+function closeLayoutPop() {
+  if (!layoutPopEl) return;
+  layoutPopEl.classList.add("hidden");
+  const btn = $("#grid-layout-btn");
+  if (btn) { btn.classList.remove("on"); btn.setAttribute("aria-expanded", "false"); }
+}
+function layoutPreviewHTML(layout) {
+  const n = Math.max(1, Number(layout?.n) || 30);
+  const pct = (v) => Math.max(0, Math.min(100, (Number(v) || 0) * 100 / n)).toFixed(2);
+  const box = (r, cls, inner = "") => `<span class="lp-r ${cls}" data-lx="${pct(r.x)}%" data-ly="${pct(r.y)}%" data-lw="${pct(r.w)}%" data-lh="${pct(r.h)}%">${inner}</span>`;
+  if (Array.isArray(layout?.areas)) {
+    const clsFor = (k) => k === "streams" ? "lp-s" : k === "speaker" ? "lp-k" : k === "any" ? "lp-a" : "lp-p";
+    const flowHint = (a) => {
+      if (a.flow === "single") return "";
+      if (a.flow === "row") return '<span class="lp-lines lp-row"><i></i><i></i><i></i></span>';
+      if (a.flow === "col") return '<span class="lp-lines lp-col"><i></i><i></i><i></i></span>';
+      return '<span class="lp-lines lp-mat"><i></i><i></i><i></i><i></i></span>';
+    };
+    return `<div class="lp-prev" aria-hidden="true">${layout.areas.map((a) => box(a, clsFor(a.kind), flowHint(a))).join("")}</div>`;
+  }
+  const streams = (layout.streams || []).map((r) => box(r, "lp-s")).join("");
+  const people = (layout.people || []).map((r) => box(r, "lp-p")).join("");
+  return `<div class="lp-prev" aria-hidden="true">${streams}${people}</div>`;
+}
+function renderLayoutPop() {
+  if (!layoutPopEl) return;
+  const saved = readLayouts();
+  const activeId = getActiveLayoutId(voice.call);
+  const card = (l, id, savedIdx) => `<div class="lp-item">
+    <button type="button" class="lp-card${activeId === id ? " active" : ""}" data-lp-pick="${esc(id)}" title="Apply ${esc(l.name)}">
+      ${layoutPreviewHTML(l)}
+      <span class="lp-name">${esc(l.name)}</span>
+    </button>${savedIdx !== undefined ? `<div class="lp-acts">${Array.isArray(l.areas) ? `<button type="button" class="lp-act" data-lp-edit="${savedIdx}" title="Edit ${esc(l.name)}" aria-label="Edit ${esc(l.name)}">✎</button>` : ""}<button type="button" class="lp-act lp-del" data-lp-del="${savedIdx}" title="Delete ${esc(l.name)}" aria-label="Delete ${esc(l.name)}">&times;</button></div>` : ""}
+  </div>`;
+  layoutPopEl.innerHTML = `<div class="lp-head">
+      <b>Layouts</b>
+      <span class="lp-legend"><span><i class="lp-dot lp-s"></i>Stream</span><span><i class="lp-dot lp-p"></i>Person</span><span><i class="lp-dot lp-k"></i>Speaker</span><span><i class="lp-dot lp-a"></i>Any</span></span>
+    </div>
+    <div class="lp-body">
+      <div class="lp-sec">Ready-made (dynamic)</div>
+      <div class="lp-grid">${LAYOUT_EXAMPLES.map((l) => card(l, l.id)).join("")}</div>
+      ${saved.length ? `<div class="lp-sec">Yours</div><div class="lp-grid">${saved.map((l, i) => card(l, `my:${l.name}`, i)).join("")}</div>` : ""}
+    </div>
+    <div class="lp-foot">
+      <button type="button" class="primary" data-lp-new>Layout editor…</button>
+      <button type="button" class="ghost" data-lp-save title="Save where cards are placed right now">Save snapshot…</button>
+    </div>`;
+  for (const el of layoutPopEl.querySelectorAll(".lp-r")) {
+    el.style.setProperty("--lx", el.dataset.lx);
+    el.style.setProperty("--ly", el.dataset.ly);
+    el.style.setProperty("--lw", el.dataset.lw);
+    el.style.setProperty("--lh", el.dataset.lh);
+  }
+}
+function positionLayoutPop() {
+  const btn = $("#grid-layout-btn");
+  if (!layoutPopEl || !btn) return;
+  const r = btn.getBoundingClientRect();
+  const w = layoutPopEl.offsetWidth || 420;
+  const h = layoutPopEl.offsetHeight || 400;
+  const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w));
+  const top = Math.max(8, Math.min(window.innerHeight - h - 8, r.bottom + 6));
+  layoutPopEl.style.left = `${left}px`;
+  layoutPopEl.style.top = `${top}px`;
+}
+function toggleLayoutPop() {
+  if (layoutPopOpen()) { closeLayoutPop(); return; }
+  if (!layoutPopEl) {
+    layoutPopEl = document.createElement("div");
+    layoutPopEl.className = "layout-pop hidden";
+    layoutPopEl.setAttribute("role", "dialog");
+    layoutPopEl.setAttribute("aria-label", "Stage layouts");
+    document.body.appendChild(layoutPopEl);
+  }
+  renderLayoutPop();
+  layoutPopEl.classList.remove("hidden");
+  positionLayoutPop();
+  const btn = $("#grid-layout-btn");
+  if (btn) { btn.classList.add("on"); btn.setAttribute("aria-expanded", "true"); }
+}
+function scaleLayoutRect(r, from) {
+  if (window.BeaconLayouts) return window.BeaconLayouts.scaleRect(r, from, gridN());
+  const n = gridN(), f = n / from;
+  const w = Math.max(1, Math.round(r.w * f)), h = Math.max(1, Math.round(r.h * f));
+  return { x: Math.min(Math.round(r.x * f), n - w), y: Math.min(Math.round(r.y * f), n - h), w, h };
+}
+// The cards on the board now, people in call order and streams in their order.
+function boardCards() {
+  const board = $("#stage .stage-people");
+  const call = voice.call;
+  if (!board || !call) return { people: [], streams: [] };
+  const order = call.participants.map((p) => String(p.slot));
+  const live = (el) => el._grid && el.offsetParent !== null;
+  const people = [...board.querySelectorAll(":scope > .tile")].filter(live).sort((a, b) => order.indexOf(a.dataset.tile) - order.indexOf(b.dataset.tile));
+  const streams = [...board.querySelectorAll(":scope > figure")].filter(live);
+  return { people, streams };
+}
+function saveCurrentLayout() {
+  const { people, streams } = boardCards();
+  if (!people.length && !streams.length) return toast("There is nothing on the grid to save yet", true);
+  ask("Save this layout snapshot", `<label>Name<input name="name" maxlength="40" required placeholder="Movie night"></label>
+    <p class="muted">Saves where the ${people.length} ${people.length === 1 ? "person" : "people"} and ${streams.length} ${streams.length === 1 ? "stream" : "streams"} are now, at grid size ${gridN()}x${gridN()}. It's only kept on this PC, and works with any calls and other grid sizes.</p>`, "Save", async (f) => {
+    const name = String(f.get("name") || "").trim().slice(0, 40);
+    if (!name) throw new Error("Give the layout a name");
+    const rect = (el) => ({ ...el._grid });
+    const list = readLayouts().filter((l) => l.name !== name);
+    list.push({ name, n: gridN(), people: people.map(rect), streams: streams.map(rect) });
+    writeLayouts(list);
+    renderStage();
+    toast(`Saved layout "${name}"`);
+  });
+}
+function applyLayout(layout, id) {
+  const call = voice.call;
+  if (!call || !layout) return;
+  const store = readGridStore();
+  if (Array.isArray(layout.areas)) {
+    delete store[gridScope(call)];
+    uiStore.set(GRID_KEY, JSON.stringify(store));
+    setActiveLayoutId(call, id || "");
+    gridAuto.clear();
+    renderStage();
+    return;
+  }
+  setActiveLayoutId(call, "");
+  const { people, streams } = boardCards();
+  const mine = (store[gridScope(call)] = {});
+  const give = (cards, rects) => cards.forEach((el, i) => {
+    const r = rects[i] && scaleLayoutRect(rects[i], layout.n || 10);
+    if (r && gridOk(r) && el.dataset.gkey) mine[el.dataset.gkey] = { ...r, n: gridN() };
+  });
+  give(people, layout.people);
+  give(streams, layout.streams);
+  uiStore.set(GRID_KEY, JSON.stringify(store));
+  gridAuto.clear();
+  renderStage();
+}
+
+// ---- 30x30 visual Layout Editor: draw, move, resize and configure dynamic areas ----
+function openLayoutEditor(initial, editIndex = -1) {
+  const BL = window.BeaconLayouts;
+  if (!BL) return;
+  const N = BL.EDITOR_N; // 30x30 snapping grid
+  const existing = document.getElementById("layout-editor-dlg");
+  if (existing) existing.remove();
+
+  let areas = initial && Array.isArray(initial.areas)
+    ? initial.areas.map((a) => ({ ...BL.scaleRect(a, initial.n || N, N), kind: a.kind, flow: a.flow }))
+    : [
+        { x: 0, y: 0, w: 21, h: 30, kind: "streams", flow: "grid" },
+        { x: 21, y: 0, w: 9, h: 30, kind: "people", flow: "col" },
+      ];
+  let sel = areas.length ? 0 : -1;
+  let drawKind = "streams";
+
+  const dlg = document.createElement("dialog");
+  dlg.id = "layout-editor-dlg";
+  dlg.className = "le-dlg";
+  dlg.innerHTML = `<form method="dialog" class="le-form">
+    <div class="le-top">
+      <h3>${editIndex >= 0 ? "Edit layout" : "Layout editor"}</h3>
+      <span class="le-badge" title="Areas snap to a 30×30 grid">30×30 grid</span>
+      <span class="grow"></span>
+      <select class="le-tpl" id="le-tpl" title="Load a ready-made layout as a starting point">
+        <option value="">Start from preset…</option>
+        ${LAYOUT_EXAMPLES.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join("")}
+      </select>
+    </div>
+    <div class="le-name-row">
+      <label class="le-inline">Name <input id="le-name" maxlength="40" required placeholder="e.g. Co-op night" value="${esc(initial?.name || "")}"></label>
+      <div class="le-add-bar" role="group" aria-label="Add area">
+        <span class="muted">Add area:</span>
+        <button type="button" class="ghost le-add le-k-streams" data-le-add="streams">+ Streams</button>
+        <button type="button" class="ghost le-add le-k-people" data-le-add="people">+ People</button>
+        <button type="button" class="ghost le-add le-k-speaker" data-le-add="speaker">+ Speaker</button>
+        <button type="button" class="ghost le-add le-k-any" data-le-add="any">+ Anything</button>
+      </div>
+    </div>
+    <p class="le-hint muted">Drag on empty cells to draw an area, drag an area to move it, or drag its bottom-right corner to resize.</p>
+    <div class="le-board" id="le-board"></div>
+    <div class="le-insp" id="le-insp"></div>
+    <p class="err" id="le-err"></p>
+    <div class="row end">
+      <button type="button" class="ghost" id="le-clear">Clear all</button>
+      <span class="grow"></span>
+      <button type="button" class="ghost" id="le-cancel">Cancel</button>
+      <button type="submit" class="primary">Save &amp; apply</button>
+    </div>
+  </form>`;
+  document.body.appendChild(dlg);
+
+  const board = dlg.querySelector("#le-board");
+  board.style.setProperty("--en", String(N));
+  const insp = dlg.querySelector("#le-insp");
+  const errEl = dlg.querySelector("#le-err");
+  const nameInput = dlg.querySelector("#le-name");
+
+  const kindClass = (k) => k === "streams" ? "le-k-streams" : k === "speaker" ? "le-k-speaker" : k === "any" ? "le-k-any" : "le-k-people";
+  const defaultFlow = (k) => k === "speaker" ? "single" : "grid";
+
+  function findFreeSpot(w, h) {
+    for (const [tw, th] of [[w, h], [10, 10], [6, 6], [4, 4], [2, 2], [1, 1]]) {
+      for (let y = 0; y + th <= N; y++) {
+        for (let x = 0; x + tw <= N; x++) {
+          const r = { x, y, w: tw, h: th };
+          if (BL.areaFree(r, areas)) return r;
+        }
+      }
+    }
+    return null;
+  }
+
+  function renderBoard() {
+    board.innerHTML = areas.map((a, i) => `
+      <div class="le-area ${kindClass(a.kind)}${i === sel ? " sel" : ""}" data-le-i="${i}">
+        <span class="le-lbl"><b>${esc(BL.KIND_LABELS[a.kind] || a.kind)}</b><small>${esc(BL.FLOW_LABELS[a.flow] || a.flow)}</small></span>
+        <span class="le-dim">${a.w}×${a.h}</span>
+        <span class="le-rz" title="Drag to resize"></span>
+      </div>`).join("");
+    for (const el of board.querySelectorAll(".le-area")) {
+      const a = areas[Number(el.dataset.leI)];
+      if (!a) continue;
+      el.style.setProperty("--ex", String(a.x));
+      el.style.setProperty("--ey", String(a.y));
+      el.style.setProperty("--ew", String(a.w));
+      el.style.setProperty("--eh", String(a.h));
+    }
+    renderInsp();
+  }
+
+  function renderInsp() {
+    const a = areas[sel];
+    if (!a) {
+      insp.innerHTML = `<span class="muted">Click an area to edit its card type and arrangement, or drag on the grid to draw a new one.</span>`;
+      return;
+    }
+    insp.innerHTML = `
+      <label class="le-inline">Card type
+        <select id="le-kind">${BL.AREA_KINDS.map((k) => `<option value="${k}"${a.kind === k ? " selected" : ""}>${esc(BL.KIND_LABELS[k])}</option>`).join("")}</select>
+      </label>
+      <label class="le-inline">Arrangement
+        <select id="le-flow">${BL.AREA_FLOWS.map((f) => `<option value="${f}"${a.flow === f ? " selected" : ""}>${esc(BL.FLOW_LABELS[f])}</option>`).join("")}</select>
+      </label>
+      <span class="muted le-coords">Pos (${a.x}, ${a.y}) · Size ${a.w}×${a.h}</span>
+      <span class="grow"></span>
+      <button type="button" class="ghost danger-text" id="le-remove">Remove area</button>`;
+    insp.querySelector("#le-kind").onchange = (e) => {
+      a.kind = e.target.value;
+      drawKind = a.kind;
+      if (a.kind === "speaker") a.flow = "single";
+      renderBoard();
+    };
+    insp.querySelector("#le-flow").onchange = (e) => { a.flow = e.target.value; renderBoard(); };
+    insp.querySelector("#le-remove").onclick = () => {
+      areas.splice(sel, 1);
+      sel = Math.min(sel, areas.length - 1);
+      renderBoard();
+    };
+  }
+
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const cellAt = (ev) => {
+    const box = board.getBoundingClientRect();
+    return {
+      x: clamp(Math.floor((ev.clientX - box.left) * N / box.width), 0, N - 1),
+      y: clamp(Math.floor((ev.clientY - box.top) * N / box.height), 0, N - 1),
+      cw: box.width / N,
+      ch: box.height / N,
+    };
+  };
+
+  board.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    const areaEl = e.target.closest(".le-area");
+    if (areaEl) {
+      e.preventDefault();
+      const idx = Number(areaEl.dataset.leI);
+      sel = idx;
+      const a = areas[idx];
+      const others = areas.filter((_, j) => j !== idx);
+      const resize = !!e.target.closest(".le-rz");
+      const r0 = { x: a.x, y: a.y, w: a.w, h: a.h };
+      const sx = e.clientX, sy = e.clientY;
+      const box = board.getBoundingClientRect();
+      const cw = box.width / N, ch = box.height / N;
+      renderBoard();
+      const liveEl = () => board.querySelector(`.le-area[data-le-i="${idx}"]`);
+      const onMove = (ev) => {
+        const dx = Math.round((ev.clientX - sx) / cw);
+        const dy = Math.round((ev.clientY - sy) / ch);
+        const want = resize
+          ? { x: r0.x, y: r0.y, w: clamp(r0.w + dx, 1, N - r0.x), h: clamp(r0.h + dy, 1, N - r0.y) }
+          : { x: clamp(r0.x + dx, 0, N - r0.w), y: clamp(r0.y + dy, 0, N - r0.h), w: r0.w, h: r0.h };
+        const tries = [want, { ...a, x: want.x, w: want.w }, { ...a, y: want.y, h: want.h }];
+        const ok = tries.find((r) => BL.areaFree(r, others));
+        if (ok) {
+          a.x = ok.x; a.y = ok.y; a.w = ok.w; a.h = ok.h;
+          const el = liveEl();
+          if (el) {
+            el.style.setProperty("--ex", a.x); el.style.setProperty("--ey", a.y);
+            el.style.setProperty("--ew", a.w); el.style.setProperty("--eh", a.h);
+            const dim = el.querySelector(".le-dim");
+            if (dim) dim.textContent = `${a.w}×${a.h}`;
+          }
+          const coords = insp.querySelector(".le-coords");
+          if (coords) coords.textContent = `Pos (${a.x}, ${a.y}) · Size ${a.w}×${a.h}`;
+        }
+      };
+      const onUp = () => {
+        document.removeEventListener("pointermove", onMove);
+        document.removeEventListener("pointerup", onUp);
+        document.removeEventListener("pointercancel", onUp);
+      };
+      document.addEventListener("pointermove", onMove);
+      document.addEventListener("pointerup", onUp);
+      document.addEventListener("pointercancel", onUp);
+      return;
+    }
+
+    // Drag on empty grid cells to draw a new area.
+    e.preventDefault();
+    const start = cellAt(e);
+    if (!BL.areaFree({ x: start.x, y: start.y, w: 1, h: 1 }, areas)) return;
+    let draft = { x: start.x, y: start.y, w: 1, h: 1 };
+    const ghost = document.createElement("div");
+    ghost.className = `le-area le-ghost ${kindClass(drawKind)}`;
+    board.appendChild(ghost);
+    const paintGhost = (r) => {
+      ghost.style.setProperty("--ex", r.x); ghost.style.setProperty("--ey", r.y);
+      ghost.style.setProperty("--ew", r.w); ghost.style.setProperty("--eh", r.h);
+      ghost.textContent = `${r.w}×${r.h}`;
+    };
+    paintGhost(draft);
+    const onMove = (ev) => {
+      const cur = cellAt(ev);
+      const x0 = Math.min(start.x, cur.x), x1 = Math.max(start.x, cur.x);
+      const y0 = Math.min(start.y, cur.y), y1 = Math.max(start.y, cur.y);
+      const want = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+      const tries = [want, { ...draft, x: want.x, w: want.w }, { ...draft, y: want.y, h: want.h }];
+      const ok = tries.find((r) => BL.areaFree(r, areas));
+      if (ok) { draft = ok; paintGhost(draft); }
+    };
+    const onUp = () => {
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerup", onUp);
+      document.removeEventListener("pointercancel", onUp);
+      ghost.remove();
+      if (BL.areaFree(draft, areas)) {
+        areas.push({ ...draft, kind: drawKind, flow: defaultFlow(drawKind) });
+        sel = areas.length - 1;
+        renderBoard();
+      }
+    };
+    document.addEventListener("pointermove", onMove);
+    document.addEventListener("pointerup", onUp);
+    document.addEventListener("pointercancel", onUp);
+  });
+
+  dlg.addEventListener("click", (e) => {
+    const addBtn = e.target.closest("[data-le-add]");
+    if (!addBtn) return;
+    const kind = addBtn.dataset.leAdd;
+    drawKind = kind;
+    const spot = findFreeSpot(10, 10);
+    if (!spot) { errEl.textContent = "No empty space left on the 30×30 grid — resize or remove an area first."; return; }
+    errEl.textContent = "";
+    areas.push({ ...spot, kind, flow: defaultFlow(kind) });
+    sel = areas.length - 1;
+    renderBoard();
+  });
+
+  dlg.querySelector("#le-tpl").onchange = (e) => {
+    const ex = LAYOUT_EXAMPLES.find((l) => l.id === e.target.value);
+    e.target.value = "";
+    if (!ex) return;
+    areas = ex.areas.map((a) => ({ ...BL.scaleRect(a, ex.n || N, N), kind: a.kind, flow: a.flow }));
+    sel = areas.length ? 0 : -1;
+    errEl.textContent = "";
+    renderBoard();
+  };
+
+  dlg.querySelector("#le-clear").onclick = () => { areas = []; sel = -1; renderBoard(); };
+  dlg.querySelector("#le-cancel").onclick = () => dlg.close();
+  dlg.addEventListener("keydown", (e) => {
+    if ((e.key === "Delete" || e.key === "Backspace") && sel >= 0 && !e.target.closest("input, textarea, select")) {
+      e.preventDefault();
+      areas.splice(sel, 1);
+      sel = Math.min(sel, areas.length - 1);
+      renderBoard();
+    }
+  });
+  dlg.querySelector("form").onsubmit = (e) => {
+    e.preventDefault();
+    const name = String(nameInput.value || "").trim().slice(0, 40);
+    if (!name) { errEl.textContent = "Give the layout a name."; nameInput.focus(); return; }
+    if (!areas.length) { errEl.textContent = "Add at least one area on the grid."; return; }
+    const layout = { name, n: N, areas: areas.map((a) => ({ x: a.x, y: a.y, w: a.w, h: a.h, kind: a.kind, flow: a.flow })) };
+    const list = readLayouts();
+    if (editIndex >= 0 && editIndex < list.length) {
+      const oldName = list[editIndex].name;
+      const filtered = list.filter((l, j) => j !== editIndex && l.name !== name);
+      filtered.splice(Math.min(editIndex, filtered.length), 0, layout);
+      writeLayouts(filtered);
+      if (voice.call && getActiveLayoutId(voice.call) === `my:${oldName}`) setActiveLayoutId(voice.call, `my:${name}`);
+    } else {
+      const filtered = list.filter((l) => l.name !== name);
+      filtered.push(layout);
+      writeLayouts(filtered);
+    }
+    dlg.close();
+    applyLayout(layout, `my:${name}`);
+    toast(`Saved dynamic layout "${name}"`);
+  };
+  dlg.addEventListener("close", () => dlg.remove());
+  renderBoard();
+  dlg.showModal();
+  if (!nameInput.value) nameInput.focus();
+}
+
+document.addEventListener("click", (e) => {
+  if (e.target.closest("#grid-layout-btn")) { toggleLayoutPop(); return; }
+  if (!layoutPopOpen()) return;
+  const edit = e.target.closest("[data-lp-edit]");
+  if (edit && layoutPopEl.contains(edit)) {
+    const i = Number(edit.dataset.lpEdit);
+    const saved = readLayouts();
+    closeLayoutPop();
+    if (saved[i]) openLayoutEditor(saved[i], i);
+    return;
+  }
+  const del = e.target.closest("[data-lp-del]");
+  if (del && layoutPopEl.contains(del)) {
+    const i = Number(del.dataset.lpDel);
+    const saved = readLayouts();
+    const removed = saved[i];
+    writeLayouts(saved.filter((_, j) => j !== i));
+    if (removed && voice.call && getActiveLayoutId(voice.call) === `my:${removed.name}`) setActiveLayoutId(voice.call, "");
+    renderLayoutPop();
+    positionLayoutPop();
+    if (removed) toast(`Deleted layout "${removed.name}"`);
+    return;
+  }
+  const pick = e.target.closest("[data-lp-pick]");
+  if (pick && layoutPopEl.contains(pick)) {
+    const v = pick.dataset.lpPick;
+    closeLayoutPop();
+    if (v.startsWith("ex:")) applyLayout(LAYOUT_EXAMPLES.find((l) => l.id === v), v);
+    else if (v.startsWith("my:")) applyLayout(readLayouts().find((l) => l.name === v.slice(3)), v);
+    return;
+  }
+  const newBtn = e.target.closest("[data-lp-new]");
+  if (newBtn && layoutPopEl.contains(newBtn)) {
+    closeLayoutPop();
+    openLayoutEditor();
+    return;
+  }
+  const save = e.target.closest("[data-lp-save]");
+  if (save && layoutPopEl.contains(save)) {
+    closeLayoutPop();
+    saveCurrentLayout();
+    return;
+  }
+  if (!layoutPopEl.contains(e.target)) closeLayoutPop();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && layoutPopOpen()) closeLayoutPop();
+});
+window.addEventListener("resize", () => { if (layoutPopOpen()) positionLayoutPop(); });
+
 function renderStagePeople(stage, call, cams, screens, appActive, who) {
   const people = stage.querySelector(".stage-people");
   if (!people) return;
-  people.classList.toggle("strip", screens.length > 0 || appActive);
+  const gridMode = stage.classList.contains("grid-mode");
+  people.classList.toggle("strip", !gridMode && (screens.length > 0 || appActive));
+  const hideNoVideo = voice.hideNoVideo && !stage.classList.contains("pip");
   const want = call.participants.map((p) => String(p.slot));
-  for (const t of [...people.children]) if (!want.includes(t.dataset.tile)) t.remove();
+  for (const t of people.querySelectorAll(":scope > .tile")) if (!want.includes(t.dataset.tile)) t.remove();
   for (const p of call.participants) {
     let t = people.querySelector(`[data-tile="${p.slot}"]`);
     if (!t) {
       t = document.createElement("div");
       t.className = "tile";
       t.dataset.tile = p.slot;
-      t.innerHTML = SPEAK_RING + '<div class="tile-media"></div><div class="tile-foot"><b></b><span class="tile-state"></span></div>';
+      t.innerHTML = SPEAK_RING + '<div class="tile-media"></div><div class="tile-foot"><b></b><span class="tile-state"></span></div><span class="gz-rz" title="Drag to resize"></span>';
+      t.dataset.gkey = "p:" + p.username;
       if (!p.me) {
         // Their volume, just for you: made once per tile so refreshes never fight your dragging.
         t.insertAdjacentHTML("beforeend", `<label class="pvol" title="${who(p)}'s volume, just for you"><span>${ic("volume")}</span><input type="range" min="0" max="200" step="5" value="${p.volume ?? 100}" data-pvol="${esc(p.username)}"><output>${Math.round(p.volume ?? 100)}%</output></label>`);
@@ -4403,6 +5934,7 @@ function renderStagePeople(stage, call, cams, screens, appActive, who) {
     const camOn = cams.includes(p.slot);
     t.classList.toggle("speaking", !!p.speaking);
     t.classList.toggle("has-cam", camOn);
+    t.classList.toggle("nv-hidden", hideNoVideo && !camOn);
     t.classList.toggle("pip-speaker", p.username === voice.lastSpeaker);
     setHTML(t.querySelector(".tile-media"), camOn ? `<img data-stream="c${p.slot}" alt="${who(p)}'s camera">` : avatarHTML(p.username));
     setHTML(t.querySelector("b"), `${who(p)}${p.me ? " (you)" : ""}${profileOf(p.username).playing ? `<small class="playing">${ic("gamepad")} ${esc(profileOf(p.username).playing)}</small>` : ""}${spotifyHTML(profileOf(p.username).spotify)}`);
@@ -4501,8 +6033,15 @@ function renderStage() {
   const call = voice.call;
   if (!call) {
     voice.lastSpeaker = "";
+    voice.layout = "grid"; gridAuto.clear();
+    gameSessions.clear(); sessionMembers.clear(); migratedHosts.clear();
     if (callApp.kind) resetCallApp();
   } else {
+    pruneGameSessions(call);
+    if (call.connected && call.participants.length > 0 && callApp.joined && callApp.kind in GAME_TITLES && callApp.host === myCallUsername()) {
+      const mod = GAME_MODS()[callApp.kind];
+      mod?.pruneAbsent?.(new Set(call.participants.map((p) => p.username)));
+    }
     if (call.connected && callApp.kind && callApp.host && callApp.host !== myCallUsername()
       && call.participants.length > 0 && !call.participants.some((p) => p.username === callApp.host)) {
       const hostName = profileOf(callApp.host).name || callApp.host;
@@ -4517,25 +6056,32 @@ function renderStage() {
       voice.lastSpeaker = fallback ? fallback.username : "";
     }
   }
-  if (call && call.watching.length) voice.view = true;
+  if (!call || !call.watching.length) voice.pipStream = false;
+  if (call && call.watching.length && !voice.pipStream) voice.view = true;
   const show = !!(call && voice.view);
   const appActive = !!(call && callApp.kind && callApp.joined && !callApp.hidden);
   const isPip = !show && !!call;
   if (call) seeCameras(show); else voice.camsOn = false;
   // Screens: shares you watch, and the preview of your own. Cameras: everyone's that is on.
-  const screens = show ? [...(call.sharing ? [call.slot] : []), ...call.watching] : [];
+  // Minimized with a stream open: the stream keeps playing in the small floating card.
+  const activeSharers = new Set(call ? call.participants.filter((p) => !p.me && p.sharing).map((p) => p.slot) : []);
+  const watching = call ? call.watching.filter((slot) => activeSharers.has(slot)) : [];
+  const pipShare = isPip && voice.pipStream && !appActive ? watching[0] : undefined;
+  const screens = show ? [...(call.sharing ? [call.slot] : []), ...watching] : pipShare !== undefined ? [pipShare] : [];
   const cams = show ? call.participants.filter((p) => p.me ? call.camera : p.camera && call.cameras.includes(p.slot)).map((p) => p.slot) : [];
   const keys = [...screens.map((x) => `s${x}`), ...cams.map((x) => `c${x}`)];
   for (const key of [...streams.keys()]) if (!keys.includes(key)) stopStream(key);
+  if (!show) closeLayoutPop();
   if (!show && !isPip) {
     stage.classList.add("hidden");
-    stage.classList.remove("focus", "pip", "pip-active", "pip-users", "hide-controls");
+    stage.classList.remove("focus", "pip", "pip-active", "pip-users", "hide-controls", "grid-mode");
     clearPipStyle(stage);
     const appBox = stage.querySelector("#call-app-stage");
     if (appBox) { appBox.className = "hidden"; appBox.innerHTML = ""; }
     window.BeaconBomber?.unmount();
     window.BeaconBrawl?.unmount();
     window.BeaconStreets?.unmount();
+    window.BeaconCards?.unmount();
     stage.dataset.appKey = "";
     stage.dataset.screens = "";
     clearInterval(ytTimer);
@@ -4551,7 +6097,6 @@ function renderStage() {
       <div class="stage-grid-wrap hidden"></div>
       <div class="stage-people"></div>
       <div class="rehearsal-stats hidden" id="rehearsal-stats"></div>
-      <div class="stage-controls"></div>
       <button type="button" class="stage-restore-ctrls hidden" id="stage-restore-ctrls" title="Show controls">Show controls</button>
       <div class="pip-overlay" id="pip-overlay">
         <button type="button" class="pip-expand" id="pip-expand" title="Back to call">${ic("expand")}</button>
@@ -4576,6 +6121,7 @@ function renderStage() {
     window.BeaconBomber?.unmount();
     window.BeaconBrawl?.unmount();
     window.BeaconStreets?.unmount();
+    window.BeaconCards?.unmount();
     stage.dataset.appKey = "";
     clearInterval(ytTimer);
     ytTimer = null;
@@ -4584,18 +6130,46 @@ function renderStage() {
   const who = (p) => esc(profileOf(p.username).name || p.username);
 
   if (isPip) {
-    stage.classList.remove("focus", "hide-controls", "app-active", "controls-awake");
+    stage.classList.remove("focus", "hide-controls", "app-active", "grid-mode");
     stage.classList.add("pip");
-    stage.classList.toggle("pip-users", !appActive);
-    if (!appActive) renderStagePeople(stage, call, cams, screens, appActive, who);
+    stage.classList.toggle("pip-users", !appActive && pipShare === undefined);
+    stage.classList.toggle("pip-stream", pipShare !== undefined);
+    const gridWrap = stage.querySelector(".stage-grid-wrap");
+    if (pipShare !== undefined) {
+      if (stage.dataset.screens !== screens.join()) {
+        stage.dataset.screens = screens.join();
+        gridWrap.classList.remove("hidden");
+        gridWrap.innerHTML = `<img data-stream="s${pipShare}" alt="Screen share">`;
+      }
+      for (const k of keys) {
+        if (!streams.has(k)) readStream(k);
+        else { const u = streams.get(k).url; if (u) for (const img of document.querySelectorAll(`img[data-stream="${k}"]`)) if (!img.src) img.src = u; }
+      }
+      // The share ended: stop watching it and drop the card.
+      if (!call.participants.some((q) => q.slot === pipShare && q.sharing) && !ending.has(pipShare)) {
+        ending.add(pipShare);
+        watchShare(pipShare, false).finally(() => ending.delete(pipShare));
+      }
+    } else if (stage.dataset.screens) {
+      stage.dataset.screens = "";
+      gridWrap.innerHTML = "";
+      gridWrap.classList.add("hidden");
+    }
+    if (!appActive && pipShare === undefined) renderStagePeople(stage, call, cams, screens, appActive, who);
     applyPipPos(stage);
     return;
   }
 
-  stage.classList.remove("pip", "pip-active", "pip-users");
+  if (stage.classList.contains("pip-stream")) stage.dataset.screens = ""; // rebuild the full-size view
+  stage.classList.remove("pip", "pip-active", "pip-users", "pip-stream");
   clearPipStyle(stage);
   stage.classList.toggle("app-active", appActive);
-  if (!appActive) stage.classList.remove("controls-awake");
+  // Voice channels lay people and streams out on an invisible 10x10 grid. Apps keep their own layout, and
+  // "classic" (double-click a stream) is the old stream-over-strip view; with no stream open it is always the grid.
+  if (voice.layout === "classic" && !screens.includes(voice.classicSlot)) voice.layout = "grid"; // that stream ended
+  const gridMode = !appActive && voice.layout !== "classic";
+  stage.classList.toggle("grid-mode", gridMode);
+  if (!gridMode && layoutPopOpen()) closeLayoutPop();
   const hideCtrls = !!(appActive && callApp.hideControls && callApp.kind !== "jellyfin");
   stage.classList.toggle("hide-controls", hideCtrls);
   stage.querySelector("#stage-restore-ctrls")?.classList.toggle("hidden", !hideCtrls);
@@ -4603,39 +6177,50 @@ function renderStage() {
   const ch = communities().find((x) => x.server === call.server)?.channels.find((c) => c.id === call.channel);
   const person = (slot) => call.participants.find((x) => x.slot === slot);
   const lat = call.rtt_ms >= 0 ? `<span class="lock" id="call-rtt" title="End-to-end encrypted round-trip latency / jitter">⚡ ${call.rtt_ms} ms${call.jitter_ms >= 0 ? ` (±${call.jitter_ms} ms)` : ""}</span>` : "";
-  setHTML(stage.querySelector(".stage-head"), `<b>${call.rehearsal ? ic("drum") : ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock">${ic("lock")} end-to-end encrypted</span>${call.rehearsal ? `<span class="lock" title="5 ms Opus frames, no voice gate/DSP, minimal jitter buffer">${ic("drum")} ultra-low-latency · audio priority</span>` : ""}${lat}<span class="grow"></span>
+  setHTML(stage.querySelector(".stage-head"), `<b>${call.rehearsal ? ic("drum") : ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock" title="End-to-end encrypted">${ic("lock")} <span class="lock-txt">end-to-end encrypted</span></span>${call.rehearsal ? `<span class="lock" title="5 ms Opus frames, no voice gate/DSP, minimal jitter buffer">${ic("drum")} ultra-low-latency · audio priority</span>` : ""}${lat}<span class="grow"></span>
     ${callApp.kind && callApp.joined && callApp.hidden ? '<button type="button" class="ghost" id="show-call-app">Show ' + esc(callAppTitle()) + '</button>' : ""}
+    <button type="button" class="ghost toggle${voice.hideNoVideo ? " on" : ""}" id="hide-novideo" role="switch" aria-checked="${voice.hideNoVideo}" title="Hide people whose camera is off">${voice.hideNoVideo ? "Showing video only" : "Hide people without video"}</button>
+    ${gridMode ? `<label class="hide-nv" title="How many cells the stage grid has across and down">Grid <select id="grid-size">${[10, 15, 20, 25, 30, 35, 40, 45, 50].map((n) => `<option value="${n}"${n === gridN() ? " selected" : ""}>${n}x${n}</option>`).join("")}</select></label><button type="button" class="ghost toggle${layoutPopOpen() ? " on" : ""}" id="grid-layout-btn" aria-haspopup="dialog" aria-expanded="${layoutPopOpen()}" title="Choose a layout or save this arrangement">Layouts <span class="caret" aria-hidden="true">▾</span></button><button type="button" class="ghost" id="grid-reset" title="Put every card back where Beacon placed it">Reset layout</button>` : ""}
     <button type="button" class="ghost" data-stage="close" title="Back to the chat (you stay in the call)">Back to chat</button>`);
   const showBtn = $("#show-call-app");
   if (showBtn) showBtn.onclick = () => { callApp.hidden = false; renderStage(); };
 
-  const screensKey = screens.join();
+  // Classic view shows only the stream you double-clicked (the others keep playing for when you go back).
+  const shown = voice.layout === "classic" ? [voice.classicSlot] : screens;
+  const screensKey = (gridMode ? "g" : "c") + shown.join();
   if (stage.dataset.screens !== screensKey) {
     stage.dataset.screens = screensKey;
     const gridWrap = stage.querySelector(".stage-grid-wrap");
-    gridWrap.classList.toggle("hidden", !screens.length);
-    gridWrap.innerHTML = screens.length ? `<div class="stage-grid n${Math.min(screens.length, 4)}">${screens.map((slot) => {
+    const board = stage.querySelector(".stage-people");
+    for (const f of board.querySelectorAll(":scope > figure")) f.remove();
+    const figure = (slot) => {
       const mine = slot === call.slot;
       const p = person(slot);
-      return `<figure data-slot="${slot}">
+      const focusTitle = gridMode ? "Fill the Beacon window (double-click the picture for the classic stream view)" : "Fill the Beacon window (double-click the picture to go back to the grid)";
+      return `<figure data-slot="${slot}"${gridMode ? ` data-gkey="s:${esc(p ? p.username : "slot" + slot)}"` : ""}>
       <img data-stream="s${slot}" alt="${mine ? "Preview of your screen share" : "Screen share"}">
+      <div class="stream-ctl">
+        <button type="button" data-fullscreen title="Full screen (Esc to leave)">${ic("expand")}</button>
+        <button type="button" data-stage="focus" title="${focusTitle}">${ic("screen")}</button>
+        ${mine ? `<button type="button" class="stream-x" data-call="share" title="Stop sharing">${ic("close")}</button>` : `<button type="button" class="stream-x" data-watch="${slot}" title="Stop watching this stream">${ic("close")}</button>`}
+      </div>
       <figcaption><span class="live">LIVE</span> <b>${mine ? "Your screen" : p ? who(p) : "Someone"}</b>${mine ? '<small class="muted">preview: what others see, smaller</small>' : ""}<span class="grow"></span>
-        <button type="button" class="ghost" data-stage="focus" title="Fill the Beacon window (double-click the picture for full screen)">${ic("expand")}</button>
-        ${mine ? '<button type="button" class="ghost" data-call="share" title="Stop sharing">Stop sharing</button>' : `<button type="button" class="ghost" data-watch="${slot}" title="Stop watching">${ic("close")}</button>`}</figcaption></figure>`;
-    }).join("")}</div>` : "";
+        ${mine ? "" : `<label class="svol" title="Stream volume"><span>${ic("volume")}</span><input type="range" min="0" max="200" step="5" value="${voice.audio?.settings?.stream_volume ?? 100}" data-svol><span>${voice.audio?.settings?.stream_volume ?? 100}%</span></label>`}
+      </figcaption>${gridMode ? '<span class="gz-rz" title="Drag to resize"></span>' : ""}</figure>`;
+    };
+    if (gridMode) {
+      gridWrap.classList.add("hidden");
+      gridWrap.innerHTML = "";
+      board.insertAdjacentHTML("beforeend", shown.map(figure).join(""));
+    } else {
+      gridWrap.classList.toggle("hidden", !shown.length);
+      gridWrap.innerHTML = shown.length ? `<div class="stage-grid n${Math.min(shown.length, 4)}">${shown.map(figure).join("")}</div>` : "";
+    }
   }
   renderStagePeople(stage, call, cams, screens, appActive, who);
+  if (gridMode) layoutGrid(stage, call, cams, screens);
   updateRehearsalStats(stage, call);
   updateShareBanner();
-  // The call's controls, under the tiles (same buttons as the sidebar's call bar).
-  setHTML(stage.querySelector(".stage-controls"), `
-    <button type="button" data-call="mute" class="${call.muted ? "active" : ""}" title="${call.muted ? "Unmute" : "Mute"}">${ic(call.muted ? "mic-off" : "mic")}<small>${call.muted ? "Unmute" : "Mute"}</small></button>
-    <button type="button" data-call="deafen" class="${call.deafened ? "active" : ""}" title="${call.deafened ? "Undeafen" : "Deafen"}">${ic(call.deafened ? "headphones-off" : "headphones")}<small>${call.deafened ? "Undeafen" : "Deafen"}</small></button>
-    <button type="button" data-call="camera" class="${call.camera ? "active share-on" : ""}">${ic(call.camera ? "camera" : "camera-off")}<small>${call.camera ? "Camera off" : "Camera"}</small></button>
-    ${call.rehearsal ? "" : `<button type="button" data-call="share" class="${call.sharing ? "active share-on" : ""}">${ic("screen")}<small>${call.sharing ? "Stop sharing" : "Share"}</small></button>
-    <button type="button" data-call="apps" class="${callApp.kind ? "active share-on" : ""}">${ic("tv")}<small>Apps</small></button>`}
-    <button type="button" data-call="sound">${ic("settings")}<small>Settings</small></button>
-    <button type="button" data-call="leave" class="leave">${ic("call-end")}<small>Leave</small></button>`);
   for (const k of keys) {
     if (!streams.has(k)) readStream(k);
     else { const u = streams.get(k).url; if (u) for (const img of document.querySelectorAll(`img[data-stream="${k}"]`)) if (!img.src) img.src = u; }
@@ -4647,21 +6232,40 @@ function renderStage() {
     watchShare(slot, false).finally(() => ending.delete(slot));
   }
 }
-document.addEventListener("click", (e) => {
-  if (!e.target.closest('[data-stage="close"]')) return;
+// Back to the chat: a stream you're watching keeps playing in the small card (expand brings it back).
+function minimizeStage() {
   voice.view = false;
-  for (const slot of voice.call?.watching || []) watchShare(slot, false);
-  if (voice.call) voice.call.watching = [];
+  voice.pipStream = !!voice.call?.watching?.length;
   renderStage();
+}
+document.addEventListener("click", (e) => {
+  if (e.target.closest('[data-stage="close"]')) minimizeStage();
 });
 document.addEventListener("click", (e) => {
+  const full = e.target.closest("[data-fullscreen]");
+  if (full) {
+    const img = full.closest("figure")?.querySelector("img");
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else img?.requestFullscreen?.().catch(() => $("#stage").classList.add("focus"));
+    return;
+  }
   if (e.target.closest('[data-stage="focus"]')) $("#stage").classList.toggle("focus");
 });
 document.addEventListener("dblclick", (e) => {
+  const dmRow = e.target.closest("[data-dm-user]");
+  if (dmRow) { const { sp } = current(); if (sp) openDmPopout(sp, dmRow.dataset.dmUser); return; }
   const img = e.target.closest("#stage img");
   if (!img) return;
-  if (document.fullscreenElement) document.exitFullscreen?.();
-  else img.requestFullscreen?.().catch(() => $("#stage").classList.add("focus"));
+  // Full screen has its own button; a double-click leaves full screen, or minimizes the stream to the call card.
+  const stage = $("#stage");
+  if (document.fullscreenElement) { document.exitFullscreen?.(); return; }
+  if (stage.classList.contains("pip")) return;
+  const onStream = !!img.closest("figure");
+  // Voice grid: double-click a stream for the classic stream view, and again to go back to the grid.
+  if (onStream && stage.classList.contains("grid-mode")) { voice.layout = "classic"; voice.classicSlot = Number(img.closest("figure").dataset.slot); renderStage(); return; }
+  if (onStream && voice.layout === "classic") { voice.layout = "grid"; renderStage(); return; }
+  if (stage.classList.contains("grid-mode")) return; // a camera picture on the grid: nothing to do
+  minimizeStage(); // an app is open: the old behaviour
 });
 
 loadPrefs().then(loadState);
@@ -4697,6 +6301,93 @@ document.addEventListener("input", (e) => {
   pvolTimer = setTimeout(() => api("/api/voice/user-volume", { server: voice.call?.server, username: r.dataset.pvol, volume: Number(r.value) }).catch((err) => toast(err.message, true)), 150);
 });
 
+// ---------- unread alerts ----------
+// A desktop notification when Beacon isn't in front (only if the system allows it), and the unread total in
+// the window title. Message text is never put in a notification.
+function notifyOS(title, body) {
+  if (document.visibilityState === "visible" && document.hasFocus()) return;
+  try {
+    if (!("Notification" in window)) return;
+    const send = () => new Notification(title, { body, silent: false });
+    if (Notification.permission === "granted") send();
+    else if (Notification.permission !== "denied") Notification.requestPermission().then((p) => p === "granted" && send());
+  } catch {}
+}
+
+const typingByChan = new Map(); // "server|channel" -> Map<username, expiresAt>
+let lastTypingSent = { key: "", at: 0 };
+let typingPruneTimer = null;
+
+function sendTyping(server, channel) {
+  if (!server || !channel) return;
+  const key = `${server}|${channel}`;
+  const now = Date.now();
+  if (lastTypingSent.key === key && now - lastTypingSent.at < 3000) return;
+  lastTypingSent = { key, at: now };
+  api("/api/typing", { server, channel }).catch(() => {});
+}
+
+function noteTyping(server, channel, username) {
+  if (!server || !channel || !username) return;
+  const me = state.servers.find((s) => s.url === server)?.username || state.identity?.username || "";
+  if (username === me) return;
+  const key = `${server}|${channel}`;
+  let map = typingByChan.get(key);
+  if (!map) { map = new Map(); typingByChan.set(key, map); }
+  map.set(username, Date.now() + 5000);
+  if (server === state.sel.server && channel === state.sel.channel) renderTypingBar();
+  if (!typingPruneTimer) typingPruneTimer = setInterval(pruneTyping, 1000);
+}
+
+function pruneTyping() {
+  const now = Date.now();
+  let any = false;
+  for (const [key, map] of typingByChan) {
+    for (const [u, exp] of map) if (exp <= now) map.delete(u);
+    if (!map.size) typingByChan.delete(key);
+    else any = true;
+  }
+  if (!any && typingPruneTimer) { clearInterval(typingPruneTimer); typingPruneTimer = null; }
+  renderTypingBar();
+}
+
+function renderTypingBar() {
+  const el = $("#typing-bar");
+  if (!el) return;
+  const key = `${state.sel.server}|${state.sel.channel}`;
+  const map = typingByChan.get(key);
+  const now = Date.now();
+  const who = map ? [...map.entries()].filter(([, exp]) => exp > now).map(([u]) => profileOf(u, state.sel.server).name || u) : [];
+  if (!who.length) { el.classList.add("hidden"); el.textContent = ""; return; }
+  el.classList.remove("hidden");
+  const txt = who.length === 1 ? `${who[0]} is typing…`
+    : who.length === 2 ? `${who[0]} and ${who[1]} are typing…`
+    : `${who.length} people are typing…`;
+  setHTML(el, `<span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>${esc(txt)}</span>`);
+}
+function updateTitleCount() {
+  const n = Object.values(state.mentions || {}).reduce((a, b) => a + b, 0);
+  document.title = (n ? `(${n}) ` : "") + document.title.replace(/^\(\d+\) /, "");
+}
+
+// The stream volume slider (on a screen share you watch): applied at once, saved with the sound settings.
+let svolTimer = null;
+document.addEventListener("input", (e) => {
+  const r = e.target.closest?.("[data-svol]");
+  if (!r) return;
+  const volume = Number(r.value);
+  for (const o of document.querySelectorAll("[data-svol]")) { o.value = r.value; o.nextElementSibling.textContent = `${volume}%`; }
+  clearTimeout(svolTimer);
+  svolTimer = setTimeout(async () => {
+    try {
+      if (!voice.audio?.settings) return;
+      const body = { ...voice.audio.settings, stream_volume: volume };
+      await api("/api/voice/settings", body);
+      if (voice.audio) voice.audio.settings = body;
+    } catch (err) { toast(err.message, true); }
+  }, 150);
+});
+
 // ---------- mentions ----------
 // @name in messages: highlighted, and a mention of you marks the message and the channel (worked out on
 // this PC: the server never learns who was mentioned).
@@ -4725,11 +6416,17 @@ function withMentions(text, me) {
   return frag;
 }
 function mentionBadge(server, channel) {
-  const n = (state.mentions || {})[`${server}|${channel}`];
-  return n ? `<span class="mention-badge" title="${n} mention${n > 1 ? "s" : ""} of you">@${n > 1 ? n : ""}</span>` : "";
+  const k = `${server}|${channel}`;
+  const n = (state.mentions || {})[k];
+  if (n) return `<span class="mention-badge" title="${n} mention${n > 1 ? "s" : ""} of you">@${n > 1 ? n : ""}</span>`;
+  if (state.prefs.notify_activity !== false && state.unread?.[k]) {
+    return `<span class="unread-diamond" title="New activity" aria-label="New activity">◆</span>`;
+  }
+  return "";
 }
 function clearMentions(server, channel) {
   const k = `${server}|${channel}`;
+  if (state.unread?.[k]) delete state.unread[k];
   if (!state.mentions?.[k]) return;
   delete state.mentions[k];
   api("/api/mentions/clear", { server, channel }).catch(() => {});

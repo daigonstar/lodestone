@@ -48,7 +48,10 @@
 </svg>
 
   <div id="app" class="layout">
-    <nav class="communities" id="communities" aria-label="Communities"></nav>
+    <nav class="communities" id="communities" aria-label="Communities">
+      <div class="communities-list" id="communities-list"></div>
+      <div id="callbar"></div>
+    </nav>
     <aside class="channels" id="channels" aria-label="Channels"></aside>
     <main class="chat" id="chat"></main>
     <aside class="members" id="members" aria-label="Members"></aside>
@@ -81,6 +84,7 @@
     <button type="button" data-appearance>Appearance…</button>
     <button type="button" data-devices>Devices…</button>
     <button type="button" data-sound>Sound…</button>
+    <button type="button" data-notifications>Notifications…</button>
     <button type="button" data-giphy id="menu-giphy" class="hidden">Server GIPHY key…</button>
   </div>
   <div id="srv-menu" class="menu hidden" role="menu"></div>
@@ -100,9 +104,16 @@
   <script src="sfx.js"></script>
   <script src="input.js"></script>
   <script src="cosmetics.js"></script>
+  <script src="lobby.js"></script>
   <script src="bomber.js"></script>
   <script src="brawl.js"></script>
   <script src="beatemup.js"></script>
+  <script src="cards/rules.js"></script>
+  <script src="cards/sprites.js"></script>
+  <script src="cards/table.js"></script>
+  <script src="cards/net.js"></script>
+  <script src="cards/cards.js"></script>
+  <script src="layouts.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

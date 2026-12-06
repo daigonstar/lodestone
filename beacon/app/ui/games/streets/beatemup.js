@@ -270,6 +270,8 @@
     keys: new Set(),
     justPressed: new Set(),
     joinedUsers: new Map(),
+    spectators: new Set(),
+    readyUsers: new Set(),
     remoteInputs: new Map(),
     lastStateSent: 0,
     lastInputSent: 0,
@@ -296,13 +298,13 @@
 
   function makeEnemy(typeKey, x, z, scaleBoost) {
     const def = ENEMY_TYPES[typeKey];
-    const hp = Math.round(def.hp * scaleBoost);
+    const hp = Math.round(def.hp * scaleBoost * (def.boss ? 1.7 : 1));   // bosses are tougher than their listed hp
     return {
       eid: state.nextId++,
       type: typeKey, name: def.name, boss: !!def.boss, ranged: !!def.ranged,
       x, z: clamp(z, Z_MIN + 8, Z_MAX - 8), y: 0,
       vx: 0, vz: 0, vy: 0, face: -1,
-      hp, maxHp: hp, atk: def.atk, spd: def.spd, range: def.range, scale: def.scale,
+      hp, maxHp: hp, atk: Math.round(def.atk * (def.boss ? 1.3 : 1)), poise: 0, enraged: false, spd: def.spd, range: def.range, scale: def.scale,
       score: def.score, color: def.color || "#ef4444", projColor: def.projColor || "#facc15",
       atkKind: 0, atkTimer: 0, atkDur: 0, atkDidHit: false,
       aiCd: 0.4 + Math.random() * 0.6,
@@ -339,6 +341,31 @@
     });
   }
 
+  function isSpectating(u = state.ctx?.me) {
+    if (!u) return false;
+    if (state.spectators.has(u)) return true;
+    return state.phase === "playing" && state.players.length > 0 && !state.players.some((p) => p.id === u);
+  }
+
+  function updateSpecBadge() {
+    const el = state.box?.querySelector("#streets-spec-badge");
+    if (!el) return;
+    const show = state.phase === "playing" && isSpectating();
+    el.classList.toggle("hidden", !show);
+  }
+
+  function broadcastLobby() {
+    if (!state.ctx?.isHost) return;
+    state.ctx.sendApp({
+      app: "streets",
+      action: "lobby-sync",
+      host: state.ctx.host,
+      joined: [...state.joinedUsers.keys()],
+      ready: [...state.readyUsers],
+      spectators: [...state.spectators],
+    });
+  }
+
   function loadStage(idx, keepPlayers) {
     state.stageIdx = idx;
     const st = STAGES[idx];
@@ -361,9 +388,11 @@
       const users = [];
       const me = state.ctx?.me || "Player";
       const myCostume = window.BeaconCosmetics?.getEquippedCostume?.(state.save.streetsChar) || "default";
-      users.push({ id: me, name: state.ctx?.profileOf?.(me)?.name || me, charId: state.save.streetsChar, costumeId: myCostume });
+      if (!state.spectators.has(me)) {
+        users.push({ id: me, name: state.ctx?.profileOf?.(me)?.name || me, charId: state.save.streetsChar, costumeId: myCostume });
+      }
       for (const [uid, info] of state.joinedUsers.entries()) {
-        if (uid !== me) {
+        if (uid !== me && !state.spectators.has(uid)) {
           const cid = typeof info === "string" ? info : info.charId;
           const costId = typeof info === "string" ? "default" : (info.costumeId || "default");
           users.push({ id: uid, name: state.ctx?.profileOf?.(uid)?.name || uid, charId: cid, costumeId: costId });
@@ -396,6 +425,7 @@
     state.beaconsEarned = 0;
     state.awarded = false;
     state.shopOpen = false;
+    state.readyUsers.clear();
     loadStage(stageStart || 0, false);
     if (state.ctx?.isHost) {
       state.ctx.sendApp({ app: "streets", action: "start", host: state.ctx.host, snapshot: packSnapshot() });
@@ -488,8 +518,17 @@
     if (e.dead) return;
     e.hp = Math.max(0, e.hp - dmg);
     e.flash = 0.14;
-    e.hurtTimer = e.boss ? (isHeavy ? 0.24 : 0.1) : (isHeavy ? 0.38 : 0.22);
-    e.vx = kbX * (e.boss ? 0.38 : 1);
+    if (e.boss) {
+      // Bosses shrug off most hits: they only stagger once enough damage builds up, and never mid-attack
+      e.poise += dmg * (isHeavy ? 1.5 : 1);
+      const staggered = e.poise >= 70 && e.atkTimer <= 0;
+      if (staggered) { e.poise = 0; e.hurtTimer = isHeavy ? 0.3 : 0.18; }
+      e.vx = kbX * (staggered ? 0.3 : 0.08);
+      if (!e.enraged && e.hp < e.maxHp * 0.5) { e.enraged = true; e.spd *= 1.25; addPopup(e.x, e.z, 150, "ENRAGED!", "#ef4444", true); }
+    } else {
+      e.hurtTimer = isHeavy ? 0.38 : 0.22;
+      e.vx = kbX;
+    }
     if (isHeavy && !e.boss) e.vy = 210;
     addParticles(e.x, e.z, 55, attacker?.color || "#fbbf24", isHeavy ? 14 : 8, isHeavy ? 230 : 150);
     addPopup(e.x + (Math.random() * 18 - 9), e.z, 92, `-${dmg}`, isHeavy ? "#fde047" : "#ffffff", isHeavy);
@@ -598,7 +637,7 @@
           if (inp.mx !== 0) p.face = inp.mx > 0 ? 1 : -1;
           if (inp.mx !== 0 || inp.mz !== 0) {
             const prevStep = Math.floor(p.walkAnim * 1.15);
-            p.walkAnim += dt * 9.5;
+            p.walkAnim += dt * 7.5;
             if (p.y <= 0 && Math.floor(p.walkAnim * 1.15) !== prevStep) {
               addParticles(p.x - p.face * 10, p.z + 2, 4, "rgba(226,232,240,0.45)", 2, 45);
             }
@@ -610,7 +649,7 @@
           }
           if (inp.special && p.sp >= 35) {
             p.sp -= 35;
-            p.atkKind = 3; p.atkDur = 0.42; p.atkTimer = 0.42; p.atkHitSet.clear();
+            p.atkKind = 3; p.atkDur = 0.60; p.atkTimer = 0.60; p.atkHitSet.clear();
             p.invuln = Math.max(p.invuln, 0.38);
             window.BeaconSfx?.play("special");
             addPopup(p.x, p.z, 130, p.specialName || cd.special, p.color, false);
@@ -628,14 +667,14 @@
             }
             addParticles(p.x + p.face * 24, p.z, 48, p.color, 16, 210);
           } else if (inp.heavy) {
-            p.atkKind = 2; p.atkDur = 0.36; p.atkTimer = 0.36; p.atkHitSet.clear();
+            p.atkKind = 2; p.atkDur = 0.52; p.atkTimer = 0.52; p.atkHitSet.clear();
             p.vx = p.face * 130;
             window.BeaconSfx?.play("heavy");
           } else if (inp.light) {
             p.comboStep = (p.comboStep % 3) + 1;
             p.comboReset = 0.7;
             p.atkKind = p.comboStep === 3 ? 2 : 1;
-            p.atkDur = p.comboStep === 3 ? 0.30 : 0.22;
+            p.atkDur = p.comboStep === 3 ? 0.42 : 0.32;
             p.atkTimer = p.atkDur;
             p.atkHitSet.clear();
             p.vx = p.face * 75;
@@ -662,7 +701,8 @@
           for (const e of state.enemies) {
             if (e.dead || p.atkHitSet.has(e.eid)) continue;
             const dx = (e.x - p.x) * p.face;
-            if (dx >= -20 && dx <= reach && Math.abs(e.z - p.z) <= zBand) {
+            const bodyW = 16 * (e.scale || 1);   // bigger enemies (bosses) are easier to reach
+            if (dx >= -20 - bodyW && dx <= reach + bodyW && Math.abs(e.z - p.z) <= zBand + 6 * (e.scale || 1)) {
               p.atkHitSet.add(e.eid);
               hurtEnemy(e, dmg, p.face * (isHeavy ? 240 : 120), p, isHeavy);
             }
@@ -774,12 +814,12 @@
         const mz = dz;
         const dist = Math.hypot(mx, mz);
 
-        if (Math.abs(dx) <= e.range && Math.abs(dz) <= 28 && e.aiCd <= 0) {
+        if (Math.abs(dx) <= e.range + (e.boss ? 24 : 0) && Math.abs(dz) <= (e.boss ? 34 : 28) && e.aiCd <= 0) {
           e.atkKind = (e.boss && Math.random() < 0.45) || e.ranged ? 2 : 1;
-          e.atkDur = e.boss ? 0.62 : 0.48;
+          e.atkDur = e.boss ? (e.enraged ? 0.6 : 0.74) : 0.62;
           e.atkTimer = e.atkDur;
           e.atkDidHit = false;
-          e.aiCd = e.boss ? 0.85 : 1.05 + Math.random() * 0.6;
+          e.aiCd = e.boss ? (e.enraged ? 0.3 : 0.5) : 1.05 + Math.random() * 0.6;
           e.vx = 0; e.vz = 0;
         } else if (dist > 10) {
           e.vx = (mx / dist) * e.spd;
@@ -894,7 +934,7 @@
       state.waveIdx++;
       if (state.waveIdx >= st.waves.length) {
         // Stage Cleared!
-        const bonus = (state.stageIdx + 1) * 35;
+        const bonus = (state.stageIdx + 1) * 10;
         state.beaconsEarned += bonus;
         if (state.stageIdx + 1 < STAGES.length) {
           state.phase = "stage_clear";
@@ -923,7 +963,7 @@
   function awardBeacons(won) {
     if (state.awarded) return;
     state.awarded = true;
-    const total = state.beaconsEarned + Math.floor(state.score / 250) + (won ? 120 : 15);
+    const total = state.beaconsEarned + Math.floor(state.score / 1500) + (won ? 40 : 5);
     state.beaconsEarned = total;
     state.save.beacons += total;
     if (state.score > state.save.bestScore) state.save.bestScore = state.score;
@@ -988,13 +1028,13 @@
       const r0 = rows[0];
       const idleN = cos?.idleN || 1;
       if (cos?.hover) {
-        { const hv = Array.isArray(cos.hover) ? cos.hover : null, t = Math.floor(now / (Math.abs(p.vx) > 12 || Math.abs(p.vz) > 12 ? 200 : 320)); frame = hv ? r0[hv[t % hv.length]] : r0[t % idleN]; }   // floaters glide on their idle poses
+        { const hv = Array.isArray(cos.hover) ? cos.hover : null, t = Math.floor(now / (Math.abs(p.vx) > 12 || Math.abs(p.vz) > 12 ? 260 : 420)); frame = hv ? r0[hv[t % hv.length]] : r0[t % idleN]; }   // floaters glide on their idle poses
       } else if (Math.abs(p.vx) > 12 || Math.abs(p.vz) > 12) {
         const wFrames = r0.slice(idleN);
         const seq = wFrames.length === 3 ? [0, 1, 2, 1] : wFrames.map((_, i) => i);
         frame = wFrames[seq[Math.floor(p.walkAnim * 1.15) % seq.length]] || r0[0];
       } else {
-        frame = r0[Math.floor(now / 320) % idleN];   // idle loop
+        frame = r0[Math.floor(now / 450) % idleN];   // idle loop
       }
     }
     return { img, frame, baseH, hover: !!cos?.hover, scale: cos?.scale || (p.charId === "kuro" ? 0.78 : 1) };
@@ -1188,6 +1228,14 @@
         ctx.fillText(p.name, sx + 1, p.z - 130 - p.y + 1);
         ctx.fillStyle = p.color;
         ctx.fillText(p.name, sx, p.z - 130 - p.y);
+        if (p.id === state.ctx?.me) {
+          // White ring under your hero and a YOU marker over the name
+          ctx.save();
+          ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.5; ctx.globalAlpha = 0.9;
+          ctx.beginPath(); ctx.ellipse(sx, p.z + 2, 34, 10, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = "#ffffff"; ctx.fillText("▼ YOU", sx, p.z - 146 - p.y);
+          ctx.restore();
+        }
       }});
     }
 
@@ -1274,19 +1322,19 @@
     });
 
     // Top-right Score & Stage Progress, on the kit's header bar
-    if (kitReady("header")) ctx.drawImage(KIT.header, W - 236, 8, 224, 52);
+    if (kitReady("header")) ctx.drawImage(KIT.header, W - 244, 6, 234, 62);
     else {
       ctx.fillStyle = "rgba(8, 12, 24, 0.78)"; ctx.fillRect(W - 216, 12, 202, 50);
       ctx.strokeStyle = st.accent; ctx.lineWidth = 2; ctx.strokeRect(W - 216, 12, 202, 50);
     }
     ctx.textAlign = "right";
     ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.lineWidth = 3;
-    ctx.font = "bold 10px system-ui, sans-serif";
-    const stl = `${st.icon} ${st.short.toUpperCase()}  (${state.stageIdx + 1}/4)`;
-    ctx.fillStyle = st.accent; ctx.strokeText(stl, W - 40, 29); ctx.fillText(stl, W - 40, 29);
-    ctx.font = "900 15px system-ui, sans-serif";
+    ctx.font = "bold 9px system-ui, sans-serif";
+    const stl = `${st.icon} ${st.short.toUpperCase()} (${state.stageIdx + 1}/4)`;
+    ctx.fillStyle = st.accent; ctx.strokeText(stl, W - 26, 32); ctx.fillText(stl, W - 26, 32);
+    ctx.font = "900 13px system-ui, sans-serif";
     const scl = `SCORE ${String(state.score).padStart(6, "0")}`;
-    ctx.fillStyle = "#fff"; ctx.strokeText(scl, W - 40, 47); ctx.fillText(scl, W - 40, 47);
+    ctx.fillStyle = "#fff"; ctx.strokeText(scl, W - 26, 49); ctx.fillText(scl, W - 26, 49);
 
     // Classic flashing "GO ->" arrow (kit art, text if it has not loaded)
     if (state.goTimer > 0 && Math.floor(now / 220) % 2 === 0) {
@@ -1418,16 +1466,32 @@
     }
 
     if (state.phase === "lobby") {
+      updateSpecBadge();
+      const ctx = state.ctx || {};
       const cd = charDef(state.save.streetsChar);
       const eqCostume = window.BeaconCosmetics?.getEquippedCostume?.(cd.id) || "default";
       const spInfo = window.BeaconCosmetics?.getSprite?.(cd.id, eqCostume);
       const ownedTiers = (window.BeaconCosmetics?.COSTUME_TIERS || [{ id: "default" }]).filter(
         (t) => t.id === "default" || (window.BeaconCosmetics?.loadSave?.().ownedCostumes || []).includes(`${cd.id}_${t.id}`)
       );
+      const iAmSpec = state.spectators.has(ctx.me);
+      const hostPlaying = !state.spectators.has(ctx.host);
+      const remoteHumans = [...state.joinedUsers.keys()].filter((u) => u !== ctx.host && !state.spectators.has(u));
+      const allHumans = [...(hostPlaying && ctx.host ? [ctx.host] : []), ...remoteHumans];
+      const readyCount = (hostPlaying ? 1 : 0) + remoteHumans.filter((u) => state.readyUsers.has(u)).length;
+      const totalHumans = allHumans.length;
+      const allReady = totalHumans > 0 && remoteHumans.every((u) => state.readyUsers.has(u));
+      const iAmReady = state.readyUsers.has(ctx.me);
+      const fmtName = (u) => {
+        const n = ctx.esc ? ctx.esc(ctx.profileOf?.(u)?.name || u) : (ctx.profileOf?.(u)?.name || u);
+        const ok = u === ctx.host || state.readyUsers.has(u);
+        return `${n} ${ok ? "✓" : "⏳"}`;
+      };
+      const specNames = [...state.spectators].map((u) => (ctx.esc ? ctx.esc(ctx.profileOf?.(u)?.name || u) : (ctx.profileOf?.(u)?.name || u)));
       ov.innerHTML = `
         <div class="arcade-menu-card">
           <h2 class="arcade-title">🥊 BEACON STREETS</h2>
-          <p class="arcade-sub">32-BIT CO-OP BEAT 'EM UP · ROOFTOP ➔ VOLCANO ➔ MILITARY BASE ➔ SECRET LAB</p>
+          <p class="arcade-sub">32-BIT CO-OP BEAT 'EM UP · PLAYERS ${totalHumans}/4${specNames.length ? ` · 👁 ${specNames.length} SPECTATING` : ""}</p>
           <div class="brawl-roster">
             ${CHARACTERS.map((c) => {
               const owned = state.save.unlocked.includes(c.id);
@@ -1444,12 +1508,14 @@
             <span><b>${cd.name}</b> · ${spInfo?.label || "Signature"} · ⚡ <b>${spInfo?.specialName || cd.special}</b></span>
             ${window.BeaconCosmetics?.COSTUMES_ENABLED ? `<button type="button" class="ghost" id="streets-cos-next" title="Next owned costume">▶</button>` : ""}
           </div>
+          <p class="muted m-0">Players: ${allHumans.length ? allHumans.map(fmtName).join(", ") : "None"}${specNames.length ? ` · 👁 Spectators: ${specNames.join(", ")}` : ""}</p>
           <div class="streets-row">
             ${STAGES.map((s) => `<button type="button" class="${state.startStage === s.id ? "primary" : "ghost"}" data-stage="${s.id}">${s.icon} ${s.short}</button>`).join("")}
           </div>
           <p class="muted m-0 streets-keys">${window.BeaconInput ? window.BeaconInput.summaryHtml("streets") : "Move: WASD / Arrows · Light: J/Z · Heavy: K/X · Special: L/C · Jump: Space · Dash: Shift"}</p>
           <div class="streets-row">
-            ${state.ctx?.isHost !== false ? `<button type="button" class="primary arcade-btn-start" id="streets-start">▶ START RUN</button>` : `<span class="muted">Waiting for host to start...</span>`}
+            ${ctx.isHost !== false ? `<button type="button" class="primary arcade-btn-start" id="streets-start" ${allReady ? "" : "disabled"}>${remoteHumans.length ? (allReady ? `▶ START RUN (${readyCount}/${totalHumans} Ready)` : `Waiting (${readyCount}/${totalHumans} Ready)`) : "▶ START RUN"}</button>` : (iAmSpec ? `<span class="muted">👁 Spectating — waiting for host…</span>` : `<button type="button" class="${iAmReady ? "ghost" : "primary"}" id="streets-ready">${iAmReady ? "✓ Ready (Click to unready)" : "Ready to Play"}</button>`)}
+            <button type="button" class="${iAmSpec ? "primary" : "ghost"}" id="streets-role" title="Switch between Player and Spectator">${iAmSpec ? "👁 Role: Spectator" : "🎮 Role: Player"}</button>
             <button type="button" class="ghost" id="streets-open-shop">✦ ${window.BeaconCosmetics?.COSTUMES_ENABLED ? "Armory &amp; Costumes" : "Armory"}</button>
             <button type="button" class="ghost" id="streets-open-controls"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
             <button type="button" class="ghost" id="streets-open-audio"><img class="kit-ic" src="/menu/kit/icon_sound.png" alt="">Audio</button>
@@ -1476,7 +1542,7 @@
       ov.querySelectorAll("[data-char]").forEach((b) => {
         b.onclick = () => {
           const cid = b.dataset.char;
-          if (!state.save.unlocked.includes(cid)) { state.shopOpen = true; renderOverlay(); return; }
+          if (!state.save.unlocked.includes(cid)) { window.BeaconCosmetics?.openShop?.({ hero: cid }, () => { state.save = loadSave(); renderOverlay(); }); return; }
           state.save.streetsChar = cid;
           persistSave(state.save);
           if (!state.ctx?.isHost) state.ctx?.sendApp?.({ app: "streets", action: "join", user: state.ctx.me, charId: cid });
@@ -1488,6 +1554,24 @@
       });
       const startBtn = ov.querySelector("#streets-start");
       if (startBtn) startBtn.onclick = () => startRun(state.startStage);
+      const readyBtn = ov.querySelector("#streets-ready");
+      if (readyBtn) readyBtn.onclick = () => {
+        const next = !state.readyUsers.has(ctx.me);
+        if (next) state.readyUsers.add(ctx.me); else state.readyUsers.delete(ctx.me);
+        ctx.sendApp?.({ app: "streets", action: "ready", user: ctx.me, ready: next, charId: state.save.streetsChar });
+        window.BeaconSfx?.play("click");
+        renderOverlay();
+      };
+      const roleBtn = ov.querySelector("#streets-role");
+      if (roleBtn) roleBtn.onclick = () => {
+        const nextSpec = !state.spectators.has(ctx.me);
+        if (nextSpec) { state.spectators.add(ctx.me); state.readyUsers.delete(ctx.me); }
+        else state.spectators.delete(ctx.me);
+        if (ctx.isHost) broadcastLobby();
+        else ctx.sendApp?.({ app: "streets", action: "role", user: ctx.me, role: nextSpec ? "spectator" : "player", charId: state.save.streetsChar });
+        window.BeaconSfx?.play("click");
+        renderOverlay();
+      };
       ov.querySelector("#streets-open-controls").onclick = () => window.BeaconInput?.openModal("streets", () => renderOverlay());
       ov.querySelector("#streets-open-shop").onclick = () => {
         if (window.BeaconCosmetics) {
@@ -1566,11 +1650,42 @@
     if (s.stageIdx !== state.stageIdx) initWeather(STAGES[s.stageIdx] || STAGES[0]);
     state.phase = s.phase; state.stageIdx = s.stageIdx; state.camX = s.camX;
     state.lockX = s.lockX; state.waveIdx = s.waveIdx; state.score = s.score; state.goTimer = s.goTimer;
-    state.players = s.players || [];
-    state.enemies = s.enemies || [];
+    // Keep the objects we already show and only move their targets, so non-hosts see smooth
+    // motion between snapshots instead of position jumps (see smoothRemote).
+    state.players = mergeSmooth(state.players, s.players || [], "id");
+    state.enemies = mergeSmooth(state.enemies, s.enemies || [], "eid");
     state.props = s.props || [];
-    state.pickups = s.pickups || [];
+    state.pickups = mergeSmooth(state.pickups, s.pickups || [], "id");
     state.projs = s.projs || [];
+  }
+
+  // Non-host smoothing: the host sends snapshots about every 33 ms; we ease what is drawn toward the
+  // latest one each frame. Big jumps (stage change, respawn) snap straight away.
+  function mergeSmooth(cur, next, key) {
+    const old = new Map(cur.map((o) => [o[key], o]));
+    return next.map((n) => {
+      const o = old.get(n[key]);
+      if (!o) return n;
+      const far = Math.abs(n.x - o.x) > 160 || Math.abs(n.z - o.z) > 160;
+      const { x, y, z } = o;
+      Object.assign(o, n);
+      o._tx = n.x; o._ty = n.y; o._tz = n.z;
+      if (far) { o._tx = undefined; return o; }
+      o.x = x; o.y = y; o.z = z;
+      return o;
+    });
+  }
+
+  function smoothRemote(dt) {
+    const k = 1 - Math.exp(-dt * 22);
+    for (const list of [state.players, state.enemies, state.pickups]) {
+      for (const o of list) {
+        if (o._tx === undefined) continue;
+        o.x += (o._tx - o.x) * k;
+        o.y += (o._ty - o.y) * k;
+        o.z += (o._tz - o.z) * k;
+      }
+    }
   }
 
   function onKeyDown(e) {
@@ -1601,6 +1716,7 @@
     box.innerHTML = `
       <div class="app-bar">
         <b>🥊 Beacon Streets</b> <small class="muted">hosted by ${ctx.esc(ctx.profileOf?.(ctx.host)?.name || ctx.host)}</small>
+        <span id="streets-spec-badge" class="pill app-spec-badge hidden">👁 Spectating</span>
         <span class="grow"></span>
         <button type="button" class="ghost" id="streets-controls" title="Controls &amp; Controller"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
         <button type="button" class="ghost" id="streets-mute" title="Toggle game sound">${window.BeaconSfx?.label?.() || "🔊"}</button>
@@ -1651,11 +1767,11 @@
         const now = Date.now();
         if (ctx.isHost !== false) {
           stepSim(1 / 60);
-          if (state.joinedUsers.size > 0 && now - state.lastStateSent >= 45) {
+          if ((state.joinedUsers.size > 0 || state.spectators.size > 0) && now - state.lastStateSent >= 33) {
             state.lastStateSent = now;
             ctx.sendApp?.({ app: "streets", action: "state", host: ctx.host, snapshot: packSnapshot() });
           }
-        } else if (now - state.lastInputSent >= 30) {
+        } else if (!isSpectating() && now - state.lastInputSent >= 20) {
           state.lastInputSent = now;
           ctx.sendApp?.({ app: "streets", action: "input", user: ctx.me, inp: readLocalInput() });
         }
@@ -1668,6 +1784,10 @@
       if (window.BeaconInput?.padStart?.() && state.phase === "playing" && !window.BeaconInput.isOpen?.() && !window.BeaconCosmetics?.isOpen?.()) {
         state.paused = !state.paused; renderOverlay();
       }
+      if (ctx.isHost === false && state.phase === "playing") {
+        smoothRemote(Math.min(0.1, (now - (state.lastFrame || now)) / 1000));
+      }
+      state.lastFrame = now;
       renderCanvas(now);
       state.rafId = requestAnimationFrame(loop);
     };
@@ -1692,12 +1812,73 @@
     state.players = [];
     state.enemies = [];
     state.joinedUsers.clear();
+    state.spectators.clear();
+    state.readyUsers.clear();
     state.remoteInputs.clear();
+  }
+
+  // A player left (or dropped out of the call): take them out for everyone, no ghost left behind.
+  function removeUser(u) {
+    if (!u) return;
+    state.joinedUsers.delete(u);
+    state.spectators.delete(u);
+    state.readyUsers?.delete?.(u);
+    state.remoteInputs.delete(u);
+    state.players = state.players.filter((p) => p.id !== u);
+  }
+
+  // Host-side sweep: anyone who is no longer in the call (closed Beacon, lost connection) is removed.
+  function pruneAbsent(present) {
+    let changed = false;
+    for (const u of [...state.joinedUsers.keys()]) {
+      if (!present.has(u) && u !== state.ctx?.host) { removeUser(u); changed = true; }
+    }
+    if (changed && state.ctx?.isHost) {
+      if (typeof broadcastLobby === "function") broadcastLobby();
+      if (state.phase === "lobby") renderOverlay();
+    }
   }
 
   function handleMessage(d, ctx) {
     if (d.action === "join" && d.user) {
       state.joinedUsers.set(d.user, d.charId || "renji");
+      if (d.role === "spectator") { state.spectators.add(d.user); state.readyUsers.delete(d.user); }
+      else if (d.role === "player") state.spectators.delete(d.user);
+      if (ctx.isHost) broadcastLobby();
+      if (state.phase === "lobby") renderOverlay();
+      return;
+    }
+    if (d.action === "role" && d.user) {
+      if (d.charId) state.joinedUsers.set(d.user, d.charId);
+      if (d.role === "spectator") { state.spectators.add(d.user); state.readyUsers.delete(d.user); }
+      else state.spectators.delete(d.user);
+      if (ctx.isHost) broadcastLobby();
+      if (state.phase === "lobby") renderOverlay();
+      return;
+    }
+    if (d.action === "ready" && d.user) {
+      if (d.charId) state.joinedUsers.set(d.user, d.charId);
+      if (!state.spectators.has(d.user)) {
+        if (d.ready) state.readyUsers.add(d.user); else state.readyUsers.delete(d.user);
+      }
+      if (ctx.isHost) broadcastLobby();
+      if (state.phase === "lobby") renderOverlay();
+      return;
+    }
+    if (d.action === "lobby-sync") {
+      if (Array.isArray(d.joined)) {
+        for (const u of d.joined) if (!state.joinedUsers.has(u)) state.joinedUsers.set(u, "renji");
+        for (const u of [...state.joinedUsers.keys()]) if (u !== ctx.me && u !== ctx.host && !d.joined.includes(u)) state.joinedUsers.delete(u);
+      }
+      if (Array.isArray(d.ready)) state.readyUsers = new Set(d.ready);
+      if (Array.isArray(d.spectators)) state.spectators = new Set(d.spectators);
+      if (state.phase === "lobby") renderOverlay();
+      return;
+    }
+    if (d.action === "leave" && d.user) {
+      removeUser(d.user);
+      if (ctx.isHost) broadcastLobby();
+      if (state.phase === "lobby") renderOverlay();
       return;
     }
     if (d.action === "input" && d.user && d.user !== ctx.me && d.inp) {
@@ -1717,12 +1898,16 @@
       state.phase = "lobby"; state.shopOpen = false;
       window.BeaconSfx?.stopBgm(); renderOverlay();
     } else if (d.action === "start" && d.snapshot) {
-      state.awarded = false; state.shopOpen = false;
+      state.awarded = false; state.shopOpen = false; state.readyUsers.clear();
       applySnapshot(d.snapshot);
       window.BeaconSfx?.play("start"); window.BeaconSfx?.startBgm("brawl");
       renderOverlay();
+      updateSpecBadge();
     } else if (d.action === "state" && d.snapshot) {
+      const wasLobby = state.phase === "lobby";
       applySnapshot(d.snapshot);
+      if (wasLobby && state.phase === "playing") renderOverlay();
+      updateSpecBadge();
     } else if (d.action === "stage-clear") {
       state.phase = "stage_clear"; state.score = d.score || state.score; state.beaconsEarned = d.beaconsEarned || 0;
       window.BeaconSfx?.play("win"); renderOverlay();
@@ -1732,5 +1917,5 @@
     }
   }
 
-  window.BeaconStreets = { mount, unmount, reset, handleMessage };
+  window.BeaconStreets = { mount, unmount, reset, handleMessage, removeUser, pruneAbsent };
 })();

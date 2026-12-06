@@ -57,8 +57,88 @@ pub fn verify_release_file(asset: &serde_json::Value, bytes: &[u8]) -> Result<()
     }
 }
 
+/// How long a GitHub release list is reused without asking again. Lodestone's update check, Beacon and
+/// Kiln all read the same list, and GitHub allows only 60 anonymous requests an hour per address.
+const RELEASES_FRESH_SECS: u64 = 180;
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct CachedList {
+    etag: Option<String>,
+    fetched: u64,
+    body: serde_json::Value,
+}
+
+fn release_cache_file(url: &str) -> std::path::PathBuf {
+    let name: String = url.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+    crate::state::data_dir().join("release-cache").join(format!("{}.json", name.chars().take(120).collect::<String>()))
+}
+
+fn is_fresh(fetched: u64, now: u64) -> bool {
+    now.saturating_sub(fetched) < RELEASES_FRESH_SECS
+}
+
+/// A repository's list of GitHub releases, shared by everything that needs it. A copy fetched in the
+/// last few minutes is reused; an older one is re-checked with its ETag (GitHub answers "not modified"
+/// without counting it against the rate limit). If GitHub refuses or can't be reached, the last copy is
+/// returned quietly instead of an error. The copy is public release data and holds no sign-in data.
+pub async fn get_releases(url: &str) -> Result<serde_json::Value, String> {
+    // One lookup at a time, so several callers at start-up make a single request between them.
+    static GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _gate = GATE.lock().await;
+    let file = release_cache_file(url);
+    let cached: Option<CachedList> = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str(&t).ok());
+    let now = crate::state::now();
+    if let Some(c) = &cached {
+        if is_fresh(c.fetched, now) {
+            return Ok(c.body.clone());
+        }
+    }
+    let mut rb = client().get(url).header("accept", "application/vnd.github+json");
+    if let Some(tag) = cached.as_ref().and_then(|c| c.etag.as_deref()) {
+        rb = rb.header("if-none-match", tag);
+    }
+    let save = |c: &CachedList| {
+        if let (Some(dir), Ok(txt)) = (file.parent(), serde_json::to_vec(c)) {
+            let _ = std::fs::create_dir_all(dir);
+            let _ = crate::os::write_private(&file, &txt);
+        }
+    };
+    match rb.send().await {
+        Ok(r) if r.status() == reqwest::StatusCode::NOT_MODIFIED && cached.is_some() => {
+            let mut c = cached.unwrap();
+            c.fetched = now;
+            save(&c);
+            Ok(c.body)
+        }
+        Ok(r) if r.status().is_success() => {
+            let etag = r.headers().get("etag").and_then(|v| v.to_str().ok()).map(String::from);
+            let body: serde_json::Value = r.json().await.map_err(err)?;
+            save(&CachedList { etag, fetched: now, body: body.clone() });
+            Ok(body)
+        }
+        Ok(r) => match cached {
+            Some(c) => Ok(c.body),
+            None if r.status() == reqwest::StatusCode::FORBIDDEN || r.status() == reqwest::StatusCode::TOO_MANY_REQUESTS => {
+                Err("GitHub is limiting requests from this connection for now (up to an hour). Try again later.".into())
+            }
+            None => Err(format!("{} from {}", r.status(), url.split('?').next().unwrap_or(url))),
+        },
+        Err(e) => match cached {
+            Some(c) => Ok(c.body),
+            None => Err(err(e)),
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn release_copies_stay_fresh_briefly() {
+        assert!(super::is_fresh(1000, 1100));
+        assert!(!super::is_fresh(1000, 1000 + super::RELEASES_FRESH_SECS));
+        assert!(super::release_cache_file("https://api.github.com/repos/a/b/releases?per_page=100").ends_with("https___api_github_com_repos_a_b_releases_per_page_100.json"));
+    }
+
     #[test]
     fn checks_release_files_against_githubs_checksum() {
         let asset = |d: &str| serde_json::json!({ "name": "tool", "digest": d });

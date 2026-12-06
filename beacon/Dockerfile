@@ -13,7 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && useradd --system --uid 10001 --home /data beacon && mkdir -p /data && chown beacon /data
 COPY --from=build /src/target/release/lodestone-beacon-server /usr/local/bin/lodestone-beacon-server
 USER beacon
-ENV BEACON_DATA=/data BEACON_BIND=0.0.0.0:8080
+ENV BEACON_DATA=/data BEACON_BIND=0.0.0.0:8080 BEACON_ADMIN_BIND=0.0.0.0:8081
 VOLUME /data
-EXPOSE 8080
+EXPOSE 8080 8081
 CMD ["lodestone-beacon-server"]

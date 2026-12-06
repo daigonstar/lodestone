@@ -52,7 +52,7 @@ const state = {
   letter: "",
   visible: [],
 };
-const isGridView = (v = state.view) => !["home", "minecraft", "downloads", "beacon", "plugins"].includes(v) && !v.startsWith("shop:");
+const isGridView = (v = state.view) => !["home", "minecraft", "wow", "downloads", "beacon", "plugins"].includes(v) && !v.startsWith("shop:");
 
 // ---------- helpers ----------
 function imgSrc(p, width) {
@@ -382,6 +382,7 @@ function renderNav() {
   if (updN) lib.splice(1, 0, ["updates", "Updates", updN]);
   const kilnN = visible.filter((g) => g.kiln && (g.installed || g.kiln_managed)).length;
   if (kilnN) lib.push(["modded", "Modded (Kiln)", kilnN]);
+  lib.push(["wow", "WoW Addons", ""]);
   const missN = visible.filter((g) => g.art_missing && inst(g)).length;
   if (missN) lib.push(["missing", "Missing artwork", missN]);
   const hiddenN = state.games.filter((g) => g.hidden).length;
@@ -407,9 +408,13 @@ function renderNav() {
     .join("");
   // Plug-ins: the installed ones, then the management page.
   const PLUGIN_VIEW = { beacon: "beacon" };
-  $("#nav-plugins").innerHTML = (state.plugins || []).filter((p) => p.installed && PLUGIN_VIEW[p.id]).map((p) =>
-    `<button data-view="${PLUGIN_VIEW[p.id]}" class="${state.view === PLUGIN_VIEW[p.id] ? "active" : ""}"><span class="dot" style="background:${p.running ? "#3ddc97" : "#5b5f6a"}"></span>${esc(p.name.replace(/^Lodestone /, ""))}</button>`).join("")
-    + `<button data-view="plugins" class="${state.view === "plugins" ? "active" : ""}"><span class="dot" style="background:transparent;border:1px solid #5b5f6a"></span>Manage plug-ins</button>`;
+  $("#nav-plugins").innerHTML = (state.plugins || []).filter((p) => p.installed && PLUGIN_VIEW[p.id]).map((p) => {
+    const badge = p.id === "beacon" && state.beaconSummary?.total_mentions > 0
+      ? `<span class="update-badge" title="Unread Beacon mentions or direct messages">${state.beaconSummary.total_mentions}</span>`
+      : "";
+    return `<button data-view="${PLUGIN_VIEW[p.id]}" class="${state.view === PLUGIN_VIEW[p.id] ? "active" : ""}"><span class="dot" style="background:${p.running ? "#3ddc97" : "#5b5f6a"}"></span>${esc(p.name.replace(/^Lodestone /, ""))}${badge}</button>`;
+  }).join("")
+    + `<button data-view="plugins" class="${state.view === "plugins" ? "active" : ""}"><span class="dot" style="background:transparent;border:1px solid #5b5f6a"></span>Manage plug-ins${pluginUpdateCount() ? `<span class="update-badge" title="A newer plug-in release is available">${pluginUpdateCount()} update${pluginUpdateCount() > 1 ? "s" : ""}</span>` : ""}</button>`;
 }
 
 function cardHTML(g) {
@@ -922,14 +927,14 @@ function render() {
   if (pluginsView && render.prevView !== "plugins") { checkBeaconRelease(); checkPluginReleases(); }
   render.prevView = state.view;
   if (pluginsView) {
-    for (const el of ["#empty", "#mini", "#mc", "#shop", "#downloads"]) $(el).classList.add("hidden");
+    for (const el of ["#empty", "#mini", "#mc", "#wow", "#shop", "#downloads"]) $(el).classList.add("hidden");
     shopHide();
     renderPluginsPage();
     return;
   }
   document.querySelector("main").classList.toggle("beacon-open", beaconView);
   if (beaconView) {
-    for (const el of ["#empty", "#mini", "#mc", "#shop", "#downloads"]) $(el).classList.add("hidden");
+    for (const el of ["#empty", "#mini", "#mc", "#wow", "#shop", "#downloads"]) $(el).classList.add("hidden");
     shopHide();
     openBeacon();
     return;
@@ -940,6 +945,7 @@ function render() {
     $("#empty").classList.add("hidden");
     $("#mini").classList.add("hidden");
     $("#mc").classList.add("hidden");
+    $("#wow").classList.add("hidden");
     $("#shop").classList.add("hidden");
     shopHide();
     renderDlView();
@@ -949,12 +955,15 @@ function render() {
   if (home) {
     $("#empty").classList.add("hidden");
     $("#mini").classList.add("hidden");
+    $("#mc").classList.add("hidden");
+    $("#wow").classList.add("hidden");
     shopHide();
     renderHome();
     renderRunning();
     return;
   }
   $("#mc").classList.toggle("hidden", state.view !== "minecraft");
+  $("#wow").classList.toggle("hidden", state.view !== "wow");
   $("#shop").classList.toggle("hidden", !shopView);
   document.querySelector("main").classList.toggle("no-scroll", shopView);
   if (shopView) {
@@ -965,9 +974,12 @@ function render() {
     return;
   }
   shopHide();
-  if (mc) {
+  if (state.view === "minecraft") {
     $("#empty").classList.add("hidden");
     window.mcShow && window.mcShow();
+  } else if (state.view === "wow") {
+    $("#empty").classList.add("hidden");
+    window.wowShow && window.wowShow();
   } else {
     renderGrid();
     renderHero();
@@ -1496,9 +1508,12 @@ $("#btn-settings").onclick = async () => {
   const s = await invoke("get_settings");
   $("#kiln-play").checked = s.kiln_play !== false;
   $("#steam-bg").checked = s.steam_background !== false;
+  if ($("#minimize-to-tray")) $("#minimize-to-tray").checked = !!s.minimize_to_tray;
   state.updateChannel = s.update_channel || "stable";
   if ($("#update-channel")) $("#update-channel").value = state.updateChannel;
   $("#form-settings").cf.value = s.curseforge_api_key || "";
+  if ($("#form-settings").wago) $("#form-settings").wago.value = s.wago_api_key || "";
+  if ($("#form-settings").wowdir) $("#form-settings").wowdir.value = s.wow_dir || "";
   $("#form-settings").gamesdir.value = s.games_dir || "";
   $("#form-settings").steamkey.value = s.steam_api_key || "";
   $("#form-settings").sgdb.value = s.steamgriddb_key || "";
@@ -1510,12 +1525,29 @@ $("#btn-settings").onclick = async () => {
   renderMangohud().catch((e) => toast(String(e), true));
   $("#dlg-settings").showModal();
 };
+$("#settings-tabs")?.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-stab]");
+  if (!b) return;
+  const tab = b.dataset.stab;
+  for (const t of document.querySelectorAll("#settings-tabs [data-stab]")) {
+    const on = t.dataset.stab === tab;
+    t.classList.toggle("on", on);
+    t.setAttribute("aria-selected", on ? "true" : "false");
+  }
+  for (const p of document.querySelectorAll("#form-settings .settings-panel")) {
+    p.classList.toggle("hidden", p.dataset.stab !== tab);
+  }
+});
+$("#btn-hide-tray")?.addEventListener("click", () => {
+  $("#dlg-settings").close();
+  invoke("hide_to_tray").catch((err) => toast(String(err), true));
+});
 $("#form-settings").onsubmit = async (e) => {
   e.preventDefault();
   try {
     const keyChanged = e.target.steamkey.value.trim() !== ((await invoke("get_settings")).steam_api_key || "");
     const before = await invoke("get_settings");
-    await invoke("save_settings", { curseforgeApiKey: e.target.cf.value, gamesDir: e.target.gamesdir.value, steamApiKey: e.target.steamkey.value, steamgriddbKey: e.target.sgdb.value, raUser: e.target.rauser.value, raKey: e.target.rakey.value });
+    await invoke("save_settings", { curseforgeApiKey: e.target.cf.value, wagoApiKey: e.target.wago ? e.target.wago.value : null, wowDir: e.target.wowdir ? e.target.wowdir.value : null, gamesDir: e.target.gamesdir.value, steamApiKey: e.target.steamkey.value, steamgriddbKey: e.target.sgdb.value, raUser: e.target.rauser.value, raKey: e.target.rakey.value, minimizeToTray: !!$("#minimize-to-tray")?.checked });
     if ((e.target.rauser.value.trim() && e.target.rakey.value.trim()) && (before.ra_user !== e.target.rauser.value.trim() || before.ra_key !== e.target.rakey.value.trim())) {
       toast("Matching your ROMs with RetroAchievements in the background…");
       invoke("ra_sync").catch((err) => toast(String(err), true));
@@ -1719,7 +1751,33 @@ function showBeacon(st) {
 if (T) {
   T.event.listen("beacon-ready", () => refreshPlugins());
   T.event.listen("beacon-stopped", () => {
+    state.beaconSummary = null; renderHomeBeacon();
     refreshPlugins(); const f = $("#beacon-frame"); f.removeAttribute("src"); f.classList.add("hidden"); if (state.view === "beacon") openBeacon(); });
+  T.event.listen("beacon-summary", (e) => {
+    state.beaconSummary = e.payload || null;
+    renderNav();
+    renderHomeBeacon();
+  });
+  T.event.listen("focus-view", (e) => {
+    const v = typeof e.payload === "string" ? e.payload : "";
+    if (v && state.view !== v) {
+      state.view = v;
+      ls.set("view", v);
+      render();
+    }
+  });
+  T.event.listen("beacon-notify", (e) => {
+    const d = e.payload || {};
+    if (state.view === "beacon" && document.visibilityState === "visible" && document.hasFocus()) return;
+    const from = d.from || "Someone";
+    const where = d.dm ? "sent you a direct message" : (d.channel_name ? `in #${d.channel_name}` : "sent a message");
+    toast(`Beacon: ${from} ${where}`);
+    try {
+      if ("Notification" in window && Notification.permission === "granted") {
+        new Notification(d.dm ? from : `${from} ${where}`, { body: d.dm ? "Sent you a direct message" : "New message in Beacon" });
+      }
+    } catch {}
+  });
   // Beacon asked to invite a friend: copy the invite (Lodestone opened their Steam chat) and say so.
   T.event.listen("beacon-open-chat", async (e) => {
     const { store, id, text } = e.payload || {};
@@ -1756,6 +1814,7 @@ function renderPluginsPage() {
         ${p.id === "kiln" ? installBtn("kiln", p) : ""}
         ${p.running ? '<button class="ghost" data-plugin-act="stop">Stop</button>' : ""}
         ${anyGranted ? '<button class="ghost" data-plugin-act="revoke">Revoke permissions</button>' : ""}
+        ${p.installed && !companion || (p.id === "kiln" && state.pluginReleases?.kiln?.installed) ? '<button class="ghost danger" data-plugin-act="uninstall">Uninstall</button>' : ""}
       </div></div>`;
   }).join("") || '<p class="muted">No plug-ins yet.</p>';
   const keep = document.querySelector("#plugin-repo-input")?.value || "";
@@ -1804,6 +1863,26 @@ $("#plugins-list").addEventListener("click", async (e) => {
       state.pluginReleases[id] = { ...state.pluginReleases[id], installed: v, update: false };
       if (id === "kiln") load(true);
     }
+    if (b.dataset.pluginAct === "uninstall") {
+      // Two clicks, so it can't happen by accident.
+      if (b.dataset.sure !== "1") {
+        b.dataset.sure = "1";
+        b.textContent = "Click again to uninstall";
+        setTimeout(() => { if (b.isConnected) { b.dataset.sure = ""; b.textContent = "Uninstall"; } }, 5000);
+        return;
+      }
+      b.disabled = true;
+      b.textContent = "Removing…";
+      await invoke("plugin_uninstall", { id });
+      if (id === "beacon") {
+        state.beaconRelease = { ...state.beaconRelease, installed: null, update: false };
+        const f = $("#beacon-frame"); f.removeAttribute("src"); f.classList.add("hidden");
+      } else if (state.pluginReleases?.[id]) {
+        state.pluginReleases[id] = { ...state.pluginReleases[id], installed: null, update: false };
+      }
+      if (id === "kiln") load(true);
+      toast("Uninstalled. Your data was kept, so installing it again picks up where you left off.");
+    }
     if (b.dataset.pluginAct === "stop") await invoke("plugin_stop", { id });
     if (b.dataset.pluginAct === "enable" || b.dataset.pluginAct === "disable") {
       await invoke("plugin_set_enabled", { id, enabled: b.dataset.pluginAct === "enable" });
@@ -1845,8 +1924,19 @@ $("#btn-plugins-check").onclick = async () => {
 
 // Beacon releases: looked up when you open Plug-ins (or Beacon while it isn't installed), never in the
 // background. Installing or updating only happens when you press the button.
+// Installed plug-ins that have a newer release (Beacon, Kiln, or an added repository), for the sidebar badge.
+function pluginUpdateCount() {
+  const inst = new Set((state.plugins || []).filter((p) => p.installed).map((p) => p.id));
+  let n = inst.has("beacon") && state.beaconRelease && state.beaconRelease.update ? 1 : 0;
+  for (const [id, r] of Object.entries(state.pluginReleases || {})) {
+    if (id === "beacon" || !r || !r.update) continue;
+    if (inst.has(id) || r.installed || state.pluginRepos?.includes(id)) n++;
+  }
+  return n;
+}
 async function checkBeaconRelease() {
   try { state.beaconRelease = await invoke("beacon_check_update"); } catch (e) { state.beaconRelease = { error: String(e) }; }
+  renderNav();
   if (state.view === "plugins") renderPluginsPage();
 }
 // Other plug-ins' releases (Kiln, and repositories you added): looked up when you open Plug-ins, never in the background.
@@ -1858,6 +1948,7 @@ async function checkPluginReleases() {
   await Promise.all(["kiln", ...state.pluginRepos].map(async (id) => {
     try { state.pluginReleases[id] = await invoke("plugin_release_check", { id }); } catch (e) { state.pluginReleases[id] = { error: String(e) }; }
   }));
+  renderNav();
   if (state.view === "plugins") renderPluginsPage();
 }
 function releaseHTML(id, p) {
@@ -1897,7 +1988,7 @@ function thirdPartyHTML() {
     return `<div class="plugin-card" data-plugin="${esc(repo)}">
       <div class="plugin-head"><div><h2>${esc((m && m.name) || repo)}</h2><p class="muted">${esc((m && m.description) || "")}</p><p class="muted small">github.com/${esc(repo)}</p></div><span class="plugin-status">${r && r.installed ? "Installed " + esc(r.installed) : "Third-party"}</span></div>
       ${perms}${releaseHTML(repo)}
-      <div class="row-btns">${installBtn(repo)}<button class="ghost" data-plugin-act="remove-repo" data-plugin-id="${esc(repo)}">Remove from list</button></div></div>`;
+      <div class="row-btns">${installBtn(repo)}${r && r.installed ? '<button class="ghost danger" data-plugin-act="uninstall" data-plugin-id="' + esc(repo) + '">Uninstall</button>' : ""}<button class="ghost" data-plugin-act="remove-repo" data-plugin-id="${esc(repo)}">Remove from list</button></div></div>`;
   }).join("");
   return `<h2 class="plugins-sub">Third-party plug-ins</h2>
     <p class="muted">Plug-ins from other people. Lodestone didn't check them: they run as you, and only a Flatpak (Linux) is sandboxed. Add a repository only if you trust who publishes it. The list is kept only on this PC.</p>
@@ -2082,7 +2173,7 @@ $("#form-add").onsubmit = async (e) => {
 // Keyboard: arrows move, Enter plays, / searches, F favorites
 document.addEventListener("keydown", (e) => {
   if (document.querySelector("dialog[open]") || !$("#onboard").classList.contains("hidden")) return;
-  if (state.view === "minecraft" || state.view.startsWith("shop:")) return;
+  if (state.view === "minecraft" || state.view === "wow" || state.view.startsWith("shop:")) return;
   const inSearch = document.activeElement === $("#search");
   if (e.key === "/" && !inSearch) {
     e.preventDefault();
@@ -2117,6 +2208,7 @@ if (T) {
     renderRunning();
     if (changed && isGridView()) { renderGrid(); renderHero(); }
     if (changed && state.view === "minecraft") window.mcShow && window.mcShow(true);
+    if (changed && state.view === "wow") window.wowShow && window.wowShow(true);
   });
   T.event.listen("stopped", ({ payload }) => {
     const g = state.games.find((x) => x.id === payload.id);
@@ -2329,6 +2421,8 @@ invoke("app_version").then((v) => {
   };
   $("#settings-version").innerHTML = `Lodestone ${esc(v)} · <a href="#" data-href="${esc(rel)}">release notes</a> · <a href="#" data-href="https://github.com/daigonstar/lodestone">source</a>`;
   checkAppUpdate(false);
+  // Same GitHub lookups as the Plug-ins page, once at start, so "Manage plug-ins" can show an update badge.
+  setTimeout(() => { checkBeaconRelease(); checkPluginReleases(); }, 3000);
 }).catch(() => {});
 
 $("#btn-app-check").onclick = () => checkAppUpdate(true);
@@ -2461,7 +2555,7 @@ async function renderAchievements(g) {
 
 async function renderAbout(g) {
   const el = $("#about");
-  if (!g || ["home", "minecraft", "downloads", "beacon", "plugins"].includes(state.view) || state.view.startsWith("shop:")) return el.classList.add("hidden");
+  if (!g || ["home", "minecraft", "wow", "downloads", "beacon", "plugins"].includes(state.view) || state.view.startsWith("shop:")) return el.classList.add("hidden");
   el.classList.remove("hidden");
   const id = g.id;
   const facts = (d) => {
@@ -2582,6 +2676,10 @@ $("#dlg-shot").addEventListener("click", (e) => { if (e.target.id === "dlg-shot"
 let homeNews = null, homeNewsAt = 0, newsFilter = "all", artChecked = false;
 function homeGames() { return state.games.filter((g) => !g.hidden); }
 async function renderHome() {
+  if (!state.beaconSummary && T) {
+    invoke("beacon_summary").then((s) => { if (s) { state.beaconSummary = s; renderNav(); renderHomeBeacon(); } }).catch(() => {});
+  }
+  renderHomeBeacon();
   const vis = homeGames();
   const inst = vis.filter((g) => g.installed);
   const played = vis.reduce((a, g) => a + (g.playtime || 0), 0);
@@ -2875,6 +2973,25 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && friends.
 // Opening a friend's game from the panel: close it so the details are visible.
 $("#friends").addEventListener("click", (e) => { if (e.target.closest("[data-open-game]")) toggleFriends(false); });
 
+function renderHomeBeacon() {
+  const panel = $("#home-beacon-panel"), el = $("#home-beacon");
+  if (!panel || !el) return;
+  const list = state.beaconSummary?.servers || [];
+  if (!list.length) { panel.classList.add("hidden"); el.innerHTML = ""; return; }
+  panel.classList.remove("hidden");
+  const openBtn = $("#home-beacon-open");
+  if (openBtn) openBtn.onclick = () => { state.view = "beacon"; render(); };
+  el.innerHTML = list.map((s) => `
+    <div class="beacon-sum-row">
+      <span class="dot" style="background:${s.connected ? "#3ddc97" : "#5b5f6a"}"></span>
+      <div class="grow">
+        <div class="title">${esc(s.name || s.url)}</div>
+        <div class="sub">${s.connected ? "Connected" : "Reconnecting…"}${s.communities ? ` · ${s.communities} ${s.communities === 1 ? "community" : "communities"}` : ""}${s.in_voice ? ` · In voice: ${esc(s.in_voice)}` : ""}</div>
+      </div>
+      ${s.mentions ? `<span class="update-badge">${s.mentions}</span>` : ""}
+    </div>`).join("");
+}
+
 function renderHomeFriends() {
   const el = $("#home-friends");
   if (!el) return;
@@ -2932,14 +3049,52 @@ for (const id of ["dlg-settings", "dlg-accounts", "dlg-log", "dlg-shot", "dlg-wo
   d.addEventListener("click", (e) => { if (downOutside && outside(e)) d.close(); downOutside = false; });
 }
 
-// The sidebar folds away for more room (remembered).
+// The sidebar folds away for more room and can be dragged wider/narrower (both remembered).
+const SIDEBAR_DEFAULT = 228;
+const SIDEBAR_MIN = 170;
+const SIDEBAR_MAX = 420;
+function applySidebarWidth(w) {
+  const max = Math.min(SIDEBAR_MAX, Math.floor(window.innerWidth * 0.45));
+  const clamped = Math.max(SIDEBAR_MIN, Math.min(max, Math.round(w || SIDEBAR_DEFAULT)));
+  document.documentElement.style.setProperty("--sidebar-w", `${clamped}px`);
+  return clamped;
+}
 function setSidebar(collapsed) {
   document.body.classList.toggle("side-collapsed", collapsed);
   ls.set("sideCollapsed", collapsed);
+  window.dispatchEvent(new Event("resize"));
 }
 $("#side-collapse").onclick = () => setSidebar(true);
 $("#side-expand").onclick = () => setSidebar(false);
+applySidebarWidth(ls.get("sideWidth", SIDEBAR_DEFAULT));
 setSidebar(!!ls.get("sideCollapsed", false));
+
+const sideResizer = $("#side-resizer");
+if (sideResizer) {
+  sideResizer.addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || document.body.classList.contains("side-collapsed")) return;
+    e.preventDefault();
+    document.body.classList.add("side-resizing");
+    let latest = ls.get("sideWidth", SIDEBAR_DEFAULT);
+    const onMove = (ev) => {
+      latest = applySidebarWidth(ev.clientX);
+    };
+    const onUp = () => {
+      document.body.classList.remove("side-resizing");
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      ls.set("sideWidth", latest);
+      window.dispatchEvent(new Event("resize"));
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  });
+  sideResizer.addEventListener("dblclick", () => {
+    const w = applySidebarWidth(SIDEBAR_DEFAULT);
+    ls.set("sideWidth", w);
+    window.dispatchEvent(new Event("resize"));
+  });
+}
 
 // ---------- updates for the programs Lodestone installs ----------
 // Only when you press "Check for updates" (Settings → Programs). The result also shows as Update

@@ -9,8 +9,7 @@
 </head>
 <body>
   <aside class="sidebar">
-    <button id="side-expand" class="side-expand" title="Show the sidebar">»</button>
-    <div class="brand"><img class="brand-icon" src="lodestone.svg" alt="" />Lodestone<a href="#" class="app-version" id="app-version" title="What's new in this version"></a></div>
+    <div class="brand"><img class="brand-icon" src="lodestone.svg" alt="" /><span class="brand-name">Lodestone</span><a href="#" class="app-version" id="app-version" title="What's new in this version"></a></div>
     <nav id="nav-library" class="nav"></nav>
     <button type="button" class="nav-label" data-section="nav-stores" aria-expanded="true">Stores</button>
     <nav id="nav-stores" class="nav"></nav>
@@ -27,6 +26,8 @@
       <button id="btn-settings" class="ghost">⚙ Settings</button>
       <button id="side-collapse" class="side-collapse" title="Fold the sidebar away for more room">« Hide sidebar</button>
     </div>
+    <button id="side-expand" class="side-expand" title="Show sidebar">»</button>
+    <div id="side-resizer" class="side-resizer" title="Drag to resize sidebar (double-click to reset)"></div>
   </aside>
 
   <main>
@@ -123,7 +124,7 @@
     </section>
     <section id="beacon" class="beacon hidden">
       <div id="beacon-msg" class="beacon-msg"></div>
-      <iframe id="beacon-frame" class="hidden" title="Lodestone Beacon" referrerpolicy="no-referrer" allow="fullscreen"></iframe>
+      <iframe id="beacon-frame" class="hidden" title="Lodestone Beacon" referrerpolicy="no-referrer" allow="fullscreen; gamepad"></iframe>
     </section>
     <section id="dlv" class="dlv hidden">
       <div class="dlv-head">
@@ -151,6 +152,10 @@
           <div class="panel">
             <div class="panel-head"><h3>Friends</h3><button class="ghost small" id="home-friends-all">All friends</button></div>
             <div id="home-friends"><span class="muted">Loading…</span></div>
+          </div>
+          <div class="panel hidden" id="home-beacon-panel">
+            <div class="panel-head"><h3>Beacon servers</h3><button class="ghost small" id="home-beacon-open">Open Beacon</button></div>
+            <div id="home-beacon"></div>
           </div>
           <div class="panel" id="home-art-panel">
             <div class="panel-head"><h3>Artwork</h3></div>
@@ -248,6 +253,51 @@
         </div>
         <div id="mc-results" class="mc-list"></div>
         <div class="center"><button id="mc-more" class="ghost hidden">Load more</button></div>
+      </div>
+    </section>
+
+    <section id="wow" class="mc hidden">
+      <div class="mc-head">
+        <div class="mc-icon"></div>
+        <div class="mc-info">
+          <select id="wow-flavor" class="hidden"></select>
+          <h1 id="wow-name">World of Warcraft Addons</h1>
+          <div id="wow-chips" class="chips"></div>
+        </div>
+        <div class="mc-actions">
+          <button id="wow-folder" class="ghost tall">Open AddOns folder</button>
+          <button id="wow-play" class="play hidden">▶ Play</button>
+        </div>
+      </div>
+      <div class="mc-bar">
+        <div class="seg" id="wow-tab">
+          <button data-tab="installed" class="on">Installed</button>
+          <button data-tab="browse">Browse</button>
+        </div>
+      </div>
+
+      <div id="wow-installed">
+        <div class="mc-tools">
+          <input id="wow-filter" type="search" placeholder="Filter installed addons…" />
+          <span id="wow-summary" class="muted"></span>
+          <label class="toggle" title="Automatically check and install addon updates when you open WoW Addons"><input type="checkbox" id="wow-auto-update" /> Auto-update</label>
+          <button id="wow-check" class="ghost">Check for updates</button>
+          <button id="wow-update-all" class="play small hidden"></button>
+        </div>
+        <div id="wow-list" class="mc-list"></div>
+      </div>
+
+      <div id="wow-browse" class="hidden">
+        <div class="mc-tools">
+          <div class="seg" id="wow-source">
+            <button data-source="wowinterface" class="on">WoWInterface</button>
+            <button data-source="curseforge">CurseForge</button>
+            <button data-source="wago">Wago</button>
+          </div>
+          <input id="wow-query" type="search" placeholder="Search WoWInterface for WoW addons…" />
+        </div>
+        <div id="wow-results" class="mc-list"></div>
+        <div class="center"><button id="wow-more" class="ghost hidden">Load more</button></div>
       </div>
     </section>
   </main>
@@ -422,82 +472,117 @@
   <dialog id="dlg-settings">
     <form method="dialog" id="form-settings">
       <h2>Settings</h2>
-      <div class="linux-only">
-      <h3>Compatibility (Proton)</h3>
-      <div class="row-line"><span id="umu-status" class="umu-status muted">Checking…</span><button type="button" id="umu-setup" class="umu-setup ghost">Set up Proton</button></div>
-      <label>Proton version
-        <select name="proton" id="proton-select" class="proton-select"></select>
-      </label>
-      <p class="hint">Windows games and launchers (Battle.net, Guild Wars 2, games you add) run through Proton using umu-launcher, which Lodestone keeps in its own folder. Steam isn't needed.</p>
+      <nav class="tabs" id="settings-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected="true" data-stab="general" class="on">General</button>
+        <button type="button" role="tab" aria-selected="false" data-stab="library">Library &amp; stores</button>
+        <button type="button" role="tab" aria-selected="false" data-stab="compat">Compatibility &amp; overlay</button>
+        <button type="button" role="tab" aria-selected="false" data-stab="emulation">Emulation &amp; RA</button>
+      </nav>
+
+      <div class="settings-panel" data-stab="general">
+        <h3>System tray</h3>
+        <label class="check"><input type="checkbox" id="minimize-to-tray" /> Minimize to system tray instead of quitting when closing Lodestone</label>
+        <div class="row-line"><span class="muted">Keep Lodestone running quietly in the background for Beacon notifications and downloads.</span><button type="button" class="ghost" id="btn-hide-tray">Minimize to tray now</button></div>
+        <h3>Updates</h3>
+        <label>Update channel
+          <select name="updatechannel" id="update-channel">
+            <option value="stable">Stable</option>
+            <option value="prerelease">Pre-release</option>
+            <option value="nightly">Nightly</option>
+          </select>
+        </label>
+        <p class="hint">Applies to Lodestone, Beacon, and plug-ins. Pre-release and Nightly builds may be unfinished or broken.</p>
+        <h3>Plug-ins</h3>
+        <div class="row-line"><span class="muted">Installed plug-ins, their permissions, and stopping them.</span><button type="button" class="ghost" id="open-plugins">Manage plug-ins…</button></div>
+        <h3>Games</h3>
+        <label>Install Epic and GOG games to
+          <input name="gamesdir" placeholder="~/Games" data-win-placeholder="C:\Games" />
+        </label>
+        <h3>Mods</h3>
+        <label class="check"><input type="checkbox" id="kiln-play" /> Play modded games through Kiln (checks mods are deployed and loaders set up first)</label>
       </div>
-      <h3>Library</h3>
-      <label class="check"><input type="checkbox" id="merge-dupes" /> Show each game once in All games, Favorites and Recently played</label>
-      <p class="hint">When you own a game on several stores, Lodestone shows the installed copy, or else the first store in this order. Use the arrows to change it.</p>
-      <div id="store-order" class="store-order"></div>
-      <label>Steam Web API key (optional)
-        <input name="steamkey" type="password" autocomplete="off" placeholder="Paste your key" />
-      </label>
-      <p class="hint">Without a key, Lodestone guesses your Steam library from Steam's local files, which also keep games you refunded. With your own free key (<a href="#" data-href="https://steamcommunity.com/dev/apikey">steamcommunity.com/dev/apikey</a>, any domain name works) it uses Steam's exact owned-games list. Your profile's <i>Game details</i> must be Public for Steam to answer.</p>
-      <h3>Steam</h3>
-      <label class="check"><input type="checkbox" id="steam-bg" /> Keep Steam in the background: Lodestone installs, updates and uninstalls Steam games itself (Steam restarts silently for a few seconds) and Steam's window stays out of the way</label>
-      <h3>Artwork</h3>
-      <label><span>SteamGridDB API key <small>(optional)</small></span><input name="sgdb" autocomplete="off" spellcheck="false" placeholder="paste key" /></label>
-      <p class="hint">Without a key, Lodestone finds artwork from Steam's store. A free SteamGridDB key (<a href="#" data-href="https://www.steamgriddb.com/profile/preferences/api">steamgriddb.com → Preferences → API</a>) adds thousands of community covers and banners, including for games that aren't on Steam.</p>
-      <h3>Emulation</h3>
-      <label><span>ROMs folder <small>(optional)</small></span>
-        <div class="row-line emu-folder"><input name="emudir" autocomplete="off" spellcheck="false" placeholder="~/Emulation" data-win-placeholder="C:\Emulation" />
-          <button type="button" class="ghost" id="emu-browse">Browse…</button>
-          <button type="button" class="ghost" id="emu-create">Create folders</button></div>
-      </label>
-      <p class="hint" id="emu-found"></p>
-      <p class="hint">Lodestone looks for EmuDeck's layout (<code>Emulation/roms/&lt;system&gt;</code>) in your home folder, RetroDECK's folder and <span class="linux-only">on mounted drives</span><span class="win-only">at the top of each drive</span>. If your ROMs are somewhere else, choose the Emulation folder, its <code>roms</code> folder, or any folder with one folder per system (<code>snes</code>, <code>gba</code>, <code>psx</code>…). Starting from scratch? <b>Create folders</b> makes that layout in the folder above (or <code>~/Emulation</code>), with a folder for every system Lodestone knows; put each system's ROMs in its folder and Rescan. Nothing existing is changed.</p>
-      <h3>RetroAchievements</h3>
-      <div class="row-line ra-row">
-        <label><span>Username</span><input name="rauser" autocomplete="off" spellcheck="false" placeholder="your RA username" /></label>
-        <label><span>Web API key</span><input name="rakey" type="password" autocomplete="off" spellcheck="false" placeholder="paste key" /></label>
+
+      <div class="settings-panel hidden" data-stab="library">
+        <h3>Library</h3>
+        <label class="check"><input type="checkbox" id="merge-dupes" /> Show each game once in All games, Favorites and Recently played</label>
+        <p class="hint">When you own a game on several stores, Lodestone shows the installed copy, or else the first store in this order. Use the arrows to change it.</p>
+        <div id="store-order" class="store-order"></div>
+        <label>Steam Web API key (optional)
+          <input name="steamkey" type="password" autocomplete="off" placeholder="Paste your key" />
+        </label>
+        <p class="hint">Without a key, Lodestone guesses your Steam library from Steam's local files, which also keep games you refunded. With your own free key (<a href="#" data-href="https://steamcommunity.com/dev/apikey">steamcommunity.com/dev/apikey</a>, any domain name works) it uses Steam's exact owned-games list. Your profile's <i>Game details</i> must be Public for Steam to answer.</p>
+        <h3>Steam</h3>
+        <label class="check"><input type="checkbox" id="steam-bg" /> Keep Steam in the background: Lodestone installs, updates and uninstalls Steam games itself (Steam restarts silently for a few seconds) and Steam's window stays out of the way</label>
+        <h3>Artwork</h3>
+        <label><span>SteamGridDB API key <small>(optional)</small></span><input name="sgdb" autocomplete="off" spellcheck="false" placeholder="paste key" /></label>
+        <p class="hint">Without a key, Lodestone finds artwork from Steam's store. A free SteamGridDB key (<a href="#" data-href="https://www.steamgriddb.com/profile/preferences/api">steamgriddb.com → Preferences → API</a>) adds thousands of community covers and banners, including for games that aren't on Steam.</p>
+        <h3>Minecraft &amp; World of Warcraft Addons</h3>
+        <label>CurseForge API key
+          <input name="cf" type="password" autocomplete="off" placeholder="Paste your key" />
+        </label>
+        <p class="hint">Modrinth and WoWInterface work without a key. CurseForge (used for Minecraft mods and WoW addons) requires a free personal key: sign in at
+          <a href="#" data-href="https://console.curseforge.com/">console.curseforge.com</a> → API keys. It's stored only in
+          <code class="linux-only">~/.config/lodestone/settings.json</code><code class="win-only">%APPDATA%\lodestone\settings.json</code> (readable only by you).</p>
+        <label><span>Wago Addons API key <small>(optional, WoW addons)</small></span>
+          <input name="wago" type="password" autocomplete="off" placeholder="Paste your Wago token" />
+        </label>
+        <label><span>World of Warcraft folder <small>(optional; auto-detected from Battle.net)</small></span>
+          <input name="wowdir" autocomplete="off" spellcheck="false" placeholder="e.g. /home/you/Games/World of Warcraft" data-win-placeholder="C:\Program Files (x86)\World of Warcraft" />
+        </label>
       </div>
-      <p class="hint">For your ROMs: proper names, box art and details from RetroAchievements, and each game's achievements with your progress. Get the key from your <a href="#" data-href="https://retroachievements.org/controlpanel.php">RetroAchievements settings → Keys</a>. Lodestone matches ROMs to RA on your PC (no ROM or fingerprint is sent) and only sends your username and key to RA. Your progress counts when you play with achievements turned on in the emulator (RetroArch: Settings → Achievements).</p>
-      <div class="linux-only">
-      <h3>Performance overlay (MangoHud)</h3>
-      <div class="row-line"><span id="mh-status" class="muted">Checking…</span><button type="button" id="mh-setup" class="ghost">Set up MangoHud</button></div>
-      <div class="row-line"><button type="button" class="ghost" id="mh-config">Customize the overlay…</button></div>
-      <label class="check"><input type="checkbox" id="mh-all" /> Show MangoHud in every game (turn it off or on per game in the game's ⋯ menu)</label>
-      <p class="hint">FPS, frame times, CPU and GPU load over your games. Lodestone uses MangoHud from your system, or sets up the official release in its own folder. It works for games Lodestone starts; for Steam games, add <code>mangohud %command%</code> to the game's launch options in Steam.</p>
+
+      <div class="settings-panel hidden" data-stab="compat">
+        <div class="linux-only">
+        <h3>Compatibility (Proton)</h3>
+        <div class="row-line"><span id="umu-status" class="umu-status muted">Checking…</span><button type="button" id="umu-setup" class="umu-setup ghost">Set up Proton</button></div>
+        <label>Proton version
+          <select name="proton" id="proton-select" class="proton-select"></select>
+        </label>
+        <p class="hint">Windows games and launchers (Battle.net, Guild Wars 2, games you add) run through Proton using umu-launcher, which Lodestone keeps in its own folder. Steam isn't needed.</p>
+        </div>
+        <div class="linux-only">
+        <h3>Performance overlay (MangoHud)</h3>
+        <div class="row-line"><span id="mh-status" class="muted">Checking…</span><button type="button" id="mh-setup" class="ghost">Set up MangoHud</button></div>
+        <div class="row-line"><button type="button" class="ghost" id="mh-config">Customize the overlay…</button></div>
+        <label class="check"><input type="checkbox" id="mh-all" /> Show MangoHud in every game (turn it off or on per game in the game's ⋯ menu)</label>
+        <p class="hint">FPS, frame times, CPU and GPU load over your games. Lodestone uses MangoHud from your system, or sets up the official release in its own folder. It works for games Lodestone starts; for Steam games, add <code>mangohud %command%</code> to the game's launch options in Steam.</p>
+        </div>
+        <h3>Programs</h3>
+        <div class="row-line"><span class="muted" id="prog-status">Emulators<span class="win-only"> and store launchers</span> that Lodestone installs. Updates are only looked for when you ask.</span><button type="button" class="ghost" id="prog-check">Check for updates</button></div>
+        <div id="prog-list" class="prog-list"></div>
       </div>
-      <h3>Programs</h3>
-      <div class="row-line"><span class="muted" id="prog-status">Emulators<span class="win-only"> and store launchers</span> that Lodestone installs. Updates are only looked for when you ask.</span><button type="button" class="ghost" id="prog-check">Check for updates</button></div>
-      <div id="prog-list" class="prog-list"></div>
-      <h3>Plug-ins</h3>
-      <div class="row-line"><span class="muted">Installed plug-ins, their permissions, and stopping them.</span><button type="button" class="ghost" id="open-plugins">Manage plug-ins…</button></div>
-      <h3>Updates</h3>
-      <label>Update channel
-        <select name="updatechannel" id="update-channel">
-          <option value="stable">Stable</option>
-          <option value="prerelease">Pre-release</option>
-          <option value="nightly">Nightly</option>
-        </select>
-      </label>
-      <p class="hint">Applies to Lodestone, Beacon, and plug-ins. Pre-release and Nightly builds may be unfinished or broken.</p>
-      <h3>Mods</h3>
-      <label class="check"><input type="checkbox" id="kiln-play" /> Play modded games through Kiln (checks mods are deployed and loaders set up first)</label>
-      <h3>Games</h3>
-      <label>Install Epic and GOG games to
-        <input name="gamesdir" placeholder="~/Games" data-win-placeholder="C:\Games" />
-      </label>
-      <h3>Minecraft</h3>
-      <label>CurseForge API key
-        <input name="cf" type="password" autocomplete="off" placeholder="Paste your key" />
-      </label>
-      <p class="hint">Modrinth works without a key. CurseForge requires a free personal key: sign in at
-        <a href="#" data-href="https://console.curseforge.com/">console.curseforge.com</a> → API keys. It's stored only in
-        <code class="linux-only">~/.config/lodestone/settings.json</code><code class="win-only">%APPDATA%\lodestone\settings.json</code> (readable only by you).</p>
-      <div class="dlg-actions">
-        <button type="button" class="ghost" id="btn-rerun-setup">Run setup guide again</button>
-        <small class="muted settings-version" id="settings-version" style="margin-right:auto"></small>
-        <button type="button" class="ghost" id="btn-app-check">Check for updates</button>
-        <button type="button" class="play hidden" id="btn-app-update"></button>
-        <button type="button" class="ghost" data-close-dialog>Cancel</button>
-        <button type="submit" class="play">Save</button>
+
+      <div class="settings-panel hidden" data-stab="emulation">
+        <h3>Emulation</h3>
+        <label><span>ROMs folder <small>(optional)</small></span>
+          <div class="row-line emu-folder"><input name="emudir" autocomplete="off" spellcheck="false" placeholder="~/Emulation" data-win-placeholder="C:\Emulation" />
+            <button type="button" class="ghost" id="emu-browse">Browse…</button>
+            <button type="button" class="ghost" id="emu-create">Create folders</button></div>
+        </label>
+        <p class="hint" id="emu-found"></p>
+        <p class="hint">Lodestone looks for EmuDeck's layout (<code>Emulation/roms/&lt;system&gt;</code>) in your home folder, RetroDECK's folder and <span class="linux-only">on mounted drives</span><span class="win-only">at the top of each drive</span>. If your ROMs are somewhere else, choose the Emulation folder, its <code>roms</code> folder, or any folder with one folder per system (<code>snes</code>, <code>gba</code>, <code>psx</code>…). Starting from scratch? <b>Create folders</b> makes that layout in the folder above (or <code>~/Emulation</code>), with a folder for every system Lodestone knows; put each system's ROMs in its folder and Rescan. Nothing existing is changed.</p>
+        <h3>RetroAchievements</h3>
+        <div class="row-line ra-row">
+          <label><span>Username</span><input name="rauser" autocomplete="off" spellcheck="false" placeholder="your RA username" /></label>
+          <label><span>Web API key</span><input name="rakey" type="password" autocomplete="off" spellcheck="false" placeholder="paste key" /></label>
+        </div>
+        <p class="hint">For your ROMs: proper names, box art and details from RetroAchievements, and each game's achievements with your progress. Get the key from your <a href="#" data-href="https://retroachievements.org/controlpanel.php">RetroAchievements settings → Keys</a>. Lodestone matches ROMs to RA on your PC (no ROM or fingerprint is sent) and only sends your username and key to RA. Your progress counts when you play with achievements turned on in the emulator (RetroArch: Settings → Achievements).</p>
+      </div>
+
+      <div class="settings-footer">
+        <div class="settings-meta">
+          <small class="muted settings-version" id="settings-version"></small>
+          <div class="settings-update-btns">
+            <button type="button" class="ghost small" id="btn-app-check">Check for updates</button>
+            <button type="button" class="play small hidden" id="btn-app-update"></button>
+          </div>
+        </div>
+        <div class="dlg-actions">
+          <button type="button" class="ghost" id="btn-rerun-setup">Run setup guide again</button>
+          <span class="grow"></span>
+          <button type="button" class="ghost" data-close-dialog>Cancel</button>
+          <button type="submit" class="play">Save</button>
+        </div>
       </div>
     </form>
   </dialog>
@@ -595,5 +680,6 @@
 
   <script src="app.js"></script>
   <script src="minecraft.js"></script>
+  <script src="wow.js"></script>
 </body>
 </html>

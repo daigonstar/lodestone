@@ -2,7 +2,7 @@
 #   Lodestone_<v>_amd64.AppImage, Lodestone_<v>_amd64.deb, lodestone-<v>-x86_64.tar.gz,
 #   lodestone-<v>.flatpak, and Lodestone_<v>_x64-setup.exe.
 # Runs when:
-#   - Pushed to `test` (not on branch creation): builds a Nightly release (<next-patch>-nightly.YYYYMMDD.RUN),
+#   - Run manually (workflow_dispatch) on the `test` branch with no tag: builds a Nightly release (<next-patch>-nightly.YYYYMMDD.RUN),
 #     publishes it as a non-draft pre-release, pushes Flatpak to the `nightly` OSTree branch, and prunes
 #     old nightlies beyond the latest 5.
 #   - A Lodestone tag is pushed (`X.Y.Z-rc.N` -> pre-release + `beta` Flatpak branch; `X.Y.Z` -> stable).
@@ -12,22 +12,20 @@ name: Release builds
 
 on:
   push:
-    branches: ['test']
     # Plug-in releases have their own workflows (kiln-release.yml, beacon-release.yml);
     # this one builds Lodestone itself, so it skips their tags.
     tags: ['*', '!kiln-v*', '!beacon-v*', '!beacon-server-v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag to build (its GitHub release must exist)
-        required: true
+        description: Tag to build. Leave empty to publish a Nightly from the `test` branch (run the workflow on `test`)
+        required: false
 
 permissions:
   contents: write
 
 jobs:
   prepare:
-    if: github.event_name != 'push' || github.ref != 'refs/heads/test' || github.event.created != true
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
@@ -36,15 +34,20 @@ jobs:
       is_nightly: ${{ steps.meta.outputs.is_nightly }}
       is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
       flatpak_branch: ${{ steps.meta.outputs.flatpak_branch }}
+      build: ${{ steps.changed.outputs.build }}
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.inputs.tag || github.sha }}
 
+      - name: Decide whether to build
+        id: changed
+        run: echo "build=true" >> "$GITHUB_OUTPUT"
+
       - name: Compute release metadata
         id: meta
         run: |
-          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/test" ]; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -z "${{ github.event.inputs.tag }}" ] && [ "${{ github.ref }}" = "refs/heads/test" ]; then
             next_patch=$(python3 -c '
           import json
           v = json.load(open("lodestone/src-tauri/tauri.conf.json"))["version"].split("-", 1)[0]
@@ -59,6 +62,7 @@ jobs:
             flatpak_branch=nightly
           else
             tag="${{ github.event.inputs.tag || github.ref_name }}"
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -z "${{ github.event.inputs.tag }}" ]; then echo "Run this workflow on the test branch to publish a Nightly, or give a tag." >&2; exit 1; fi
             ver="${tag#v}"
             ref="$tag"
             if [[ "$tag" == *-nightly.* ]] || [[ "$tag" == *-nightly ]]; then
@@ -86,6 +90,7 @@ jobs:
 
   linux:
     needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     # Ubuntu 22.04: an older glibc, so the files also run on older distributions.
     runs-on: ubuntu-22.04
     env:
@@ -170,6 +175,7 @@ jobs:
 
   windows:
     needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     runs-on: windows-latest
     env:
       TAG: ${{ needs.prepare.outputs.tag }}
@@ -187,7 +193,9 @@ jobs:
         if: env.IS_NIGHTLY == 'true'
         shell: pwsh
         run: |
-          python - "$env:VERSION" -c @"
+          # The script goes in on stdin; with `python - ver -c ...` nothing was patched (the build kept
+          # the Cargo.toml version, so the app reported an old version against its nightly tag).
+          @'
           import json, pathlib, re, sys
           ver = sys.argv[1]
           p = pathlib.Path("lodestone/src-tauri/tauri.conf.json")
@@ -198,7 +206,7 @@ jobs:
           p.write_text(re.sub(r'^version = ".*"', f'version = "{ver}"', p.read_text(), count=1, flags=re.M))
           p = pathlib.Path("lodestone/src-tauri/Cargo.lock")
           p.write_text(re.sub(r'(name = "lodestone"\r?\nversion = )"[^"]*"', rf'\g<1>"{ver}"', p.read_text(), count=1))
-          "@
+          '@ | python - "$env:VERSION"
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -248,6 +256,7 @@ jobs:
 
   linux-flatpak:
     needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -357,10 +366,10 @@ jobs:
             flatpak build-update-repo "${sign_args[@]}" --prune --prune-depth=5 --generate-static-deltas repo
           fi
 
-          mkdir -p ../../dist
+          mkdir -p ../../../dist
           flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-            repo "../../dist/lodestone-$v.flatpak" io.github.daigonstar.Lodestone "$FLATPAK_BRANCH"
-          (cd ../../dist && sha256sum -- "lodestone-$v.flatpak" > SHA256SUMS-flatpak)
+            repo "../../../dist/lodestone-$v.flatpak" io.github.daigonstar.Lodestone "$FLATPAK_BRANCH"
+          (cd ../../../dist && sha256sum -- "lodestone-$v.flatpak" > SHA256SUMS-flatpak)
 
       - name: Publish Flatpak remote to gh-pages
         if: env.FLATPAK_GPG_KEY != ''
@@ -440,7 +449,7 @@ jobs:
 
   prune-nightlies:
     needs: [prepare, linux, windows, linux-flatpak]
-    if: needs.prepare.outputs.is_nightly == 'true' && always() && (needs.linux.result == 'success' || needs.windows.result == 'success' || needs.linux-flatpak.result == 'success')
+    if: needs.prepare.outputs.is_nightly == 'true' && needs.prepare.outputs.build == 'true' && always() && (needs.linux.result == 'success' || needs.windows.result == 'success' || needs.linux-flatpak.result == 'success')
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}

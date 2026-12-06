@@ -49,6 +49,11 @@ struct Running {
 }
 
 static BEACON_PROC: Mutex<Option<Running>> = Mutex::new(None);
+static BEACON_SUMMARY: Mutex<Option<Value>> = Mutex::new(None);
+
+pub fn beacon_summary() -> Option<Value> {
+    BEACON_SUMMARY.lock().unwrap().clone()
+}
 
 #[derive(Serialize)]
 pub struct Status {
@@ -182,11 +187,97 @@ fn read_loop(app: AppHandle, stdout: std::process::ChildStdout, stdin: Input) {
                 };
                 write_line(&stdin, &reply);
             }
+            Some("event") => match msg["name"].as_str() {
+                Some("summary") => {
+                    *BEACON_SUMMARY.lock().unwrap() = Some(msg["data"].clone());
+                    let _ = app.emit("beacon-summary", &msg["data"]);
+                }
+                Some("notify") => {
+                    let d = &msg["data"];
+                    let _ = app.emit("beacon-notify", d);
+                    send_desktop_notification(&app, d);
+                }
+                _ => {}
+            },
             _ => {}
         }
     }
     *BEACON_PROC.lock().unwrap() = None;
+    *BEACON_SUMMARY.lock().unwrap() = None;
     let _ = app.emit("beacon-stopped", ());
+}
+
+/// Best-effort OS desktop notification for an incoming Beacon message (or test notification).
+/// Clicking the notification brings the existing Lodestone window to the front and switches to Beacon.
+fn send_desktop_notification(app: &AppHandle, d: &Value) {
+    let (title, body) = if d["test"] == true {
+        ("Lodestone Beacon".to_string(), "Notifications are working!")
+    } else {
+        let from = d["from"].as_str().unwrap_or("Someone");
+        let ch = d["channel_name"].as_str().unwrap_or("");
+        let dm = d["dm"] == true;
+        let mention = d["mention"] == true;
+        let title = if dm {
+            from.to_string()
+        } else if !ch.is_empty() {
+            format!("{from} in #{ch}")
+        } else {
+            format!("Lodestone Beacon — {from}")
+        };
+        let body = if dm {
+            "Sent you a direct message"
+        } else if mention {
+            "Mentioned you"
+        } else {
+            "Sent a new message"
+        };
+        (title, body)
+    };
+    #[cfg(target_os = "linux")]
+    {
+        let app = app.clone();
+        let body = body.to_string();
+        std::thread::spawn(move || {
+            // `notify-send -A default=Open` waits until the notification is clicked or dismissed
+            // and prints `default` on stdout if the user clicked it.
+            let res = std::process::Command::new("notify-send")
+                .args([
+                    "-a", "Lodestone Beacon",
+                    "-i", "io.github.daigonstar.Lodestone",
+                    "-h", "string:desktop-entry:io.github.daigonstar.Lodestone",
+                    "-A", "default=Open",
+                    &title, &body,
+                ])
+                .output();
+            match res {
+                Ok(out) if out.status.success() => {
+                    if String::from_utf8_lossy(&out.stdout).trim() == "default" {
+                        crate::focus_main_window(&app, Some("beacon"));
+                    }
+                }
+                Ok(_) => {
+                    // Older notify-send without -A: fall back to a plain notification.
+                    let _ = std::process::Command::new("notify-send")
+                        .args(["-a", "Lodestone Beacon", "-i", "io.github.daigonstar.Lodestone", &title, &body])
+                        .spawn();
+                }
+                Err(_) => {
+                    let _ = std::process::Command::new("gdbus")
+                        .args([
+                            "call", "--session",
+                            "--dest", "org.freedesktop.Notifications",
+                            "--object-path", "/org/freedesktop/Notifications",
+                            "--method", "org.freedesktop.Notifications.Notify",
+                            "Lodestone Beacon", "0", "io.github.daigonstar.Lodestone",
+                            &title, &body, "[]", "{}", "5000",
+                        ])
+                        .spawn();
+                }
+            }
+        });
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (app, title, body);
 }
 
 /// Open a YouTube sign-in window and return the resulting youtube.com Cookie header once signed in.

@@ -6,8 +6,9 @@
 
 use crate::Shared;
 use lodestone_beacon_client::Client;
-use lodestone_beacon_media::audio::{self, Gate, GstAudio, Levels, Options};
+use lodestone_beacon_media::audio::{self, Gate, GstAudio, Levels, MicChannel, Options};
 use lodestone_beacon_media::call::{self, Call, Controls};
+use lodestone_beacon_media::chimes::{self, SoundPack};
 use lodestone_beacon_media::video::{self, Capture, Picture, Quality, Viewer};
 use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
@@ -22,6 +23,10 @@ use std::time::Duration;
 pub struct Settings {
     #[serde(default)]
     pub mic: String,
+    /// Which channel of a multi-channel microphone/interface to use: "mix" (all channels, default)
+    /// or a 1-based channel number ("1", "2", ...).
+    #[serde(default = "default_mic_channel")]
+    pub mic_channel: String,
     #[serde(default)]
     pub speakers: String,
     /// "voice" (voice activity, the default), "ptt" (push to talk) or "open".
@@ -33,6 +38,9 @@ pub struct Settings {
     /// Your camera's id (from the camera list); the first camera if empty.
     #[serde(default)]
     pub camera: String,
+    /// Camera brightness, -100 to 100 (applies at once, on a running camera too).
+    #[serde(default = "brightness")]
+    pub camera_brightness: i32,
     /// Speaker volume in percent (100 = as received; up to 200).
     #[serde(default = "hundred")]
     pub volume: f64,
@@ -51,10 +59,31 @@ pub struct Settings {
     /// Screen share quality: "1080p" (the default) or "720p".
     #[serde(default = "full")]
     pub share_quality: String,
+    /// Volume of the screen shares you watch, in percent (up to 200).
+    #[serde(default = "hundred")]
+    pub stream_volume: f64,
+    /// MicForge voice processing (off unless switched on; see the voicefx crate).
+    #[serde(default)]
+    pub processing: lodestone_beacon_voicefx::Settings,
+    /// Call join/leave sound pack: "warm" (the default), "arcade", "bubble", "sonar", "scifi", "classic", "custom" or "off".
+    #[serde(default = "default_chime")]
+    pub chime_sound: String,
+}
+
+fn default_mic_channel() -> String {
+    "mix".into()
+}
+
+fn default_chime() -> String {
+    "warm".into()
 }
 
 fn hundred() -> f64 {
     100.0
+}
+
+fn brightness() -> i32 {
+    video::DEFAULT_CAMERA_BRIGHTNESS
 }
 
 fn ask() -> String {
@@ -78,19 +107,19 @@ fn threshold() -> f64 {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { mic: String::new(), speakers: String::new(), mode: voice(), threshold: threshold(), camera: String::new(), volume: hundred(), user_volumes: HashMap::new(), share_sound: default_sound(), game_share: ask(), share_quality: full() }
+        Self { mic: String::new(), mic_channel: default_mic_channel(), speakers: String::new(), mode: voice(), threshold: threshold(), camera: String::new(), camera_brightness: brightness(), volume: hundred(), user_volumes: HashMap::new(), share_sound: default_sound(), game_share: ask(), share_quality: full(), stream_volume: hundred(), chime_sound: default_chime(), processing: Default::default() }
     }
 }
 
 impl Settings {
     fn options(&self, rehearsal: bool) -> Options {
-        Options { mic: Some(self.mic.clone()).filter(|s| !s.is_empty()), speakers: Some(self.speakers.clone()).filter(|s| !s.is_empty()), silent: false, rehearsal }
+        Options { mic: Some(self.mic.clone()).filter(|s| !s.is_empty()), speakers: Some(self.speakers.clone()).filter(|s| !s.is_empty()), mic_channel: MicChannel::parse(&self.mic_channel).unwrap_or_default(), silent: false, rehearsal, processing: Some(self.processing.clone()).filter(|p| p.enabled) }
     }
 }
 
-struct Session {
-    server: String,
-    channel: String,
+pub(crate) struct Session {
+    pub(crate) server: String,
+    pub(crate) channel: String,
     client: Arc<Client>,
     call: Call,
     /// Who's in the call (from the server), refreshed every few seconds.
@@ -119,7 +148,7 @@ struct MicTest {
 
 pub struct Voice {
     pub levels: Arc<Levels>,
-    session: tokio::sync::Mutex<Option<Session>>,
+    pub(crate) session: tokio::sync::Mutex<Option<Session>>,
     test: Mutex<Option<MicTest>>,
     settings: Mutex<Settings>,
     file: std::path::PathBuf,
@@ -132,17 +161,68 @@ impl Voice {
         let settings: Settings = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         let levels = Arc::new(Levels::default());
         apply(&levels, &settings);
-        Self { levels, session: Default::default(), test: Mutex::new(None), settings: Mutex::new(settings), file, devices: Mutex::new(None), listing: AtomicBool::new(false) }
+        let voice = Self { levels, session: Default::default(), test: Mutex::new(None), settings: Mutex::new(settings), file, devices: Mutex::new(None), listing: AtomicBool::new(false) };
+        voice.load_custom_chimes();
+        voice
+    }
+
+    fn custom_chime_path(&self, joined: bool) -> std::path::PathBuf {
+        let dir = self.file.parent().unwrap_or_else(|| std::path::Path::new(".")).join("sounds");
+        dir.join(if joined { "join.wav" } else { "leave.wav" })
+    }
+
+    fn load_custom_chimes(&self) {
+        for joined in [true, false] {
+            if let Ok(bytes) = std::fs::read(self.custom_chime_path(joined)) {
+                if let Ok(samples) = chimes::decode_wav(&bytes) {
+                    self.levels.set_custom_chime(joined, Some(samples));
+                }
+            }
+        }
+    }
+
+    pub fn set_custom_chime(&self, joined: bool, wav: &[u8]) -> Result<(), String> {
+        let samples = chimes::decode_wav(wav)?;
+        let canonical = chimes::to_wav(&samples);
+        let path = self.custom_chime_path(joined);
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&path, canonical).map_err(|e| e.to_string())?;
+        self.levels.set_custom_chime(joined, Some(samples));
+        Ok(())
+    }
+
+    pub fn clear_custom_chime(&self, joined: bool) -> Result<(), String> {
+        let path = self.custom_chime_path(joined);
+        if path.exists() {
+            std::fs::remove_file(&path).map_err(|e| e.to_string())?;
+        }
+        self.levels.set_custom_chime(joined, None);
+        Ok(())
+    }
+
+    pub fn has_custom_chime(&self, joined: bool) -> bool {
+        self.levels.has_custom_chime(joined)
+    }
+
+    pub fn preview_chime_wav(&self, pack: &str, joined: bool) -> Result<Vec<u8>, String> {
+        let pack = SoundPack::parse(pack).ok_or_else(|| "Unknown call sound choice".to_string())?;
+        let custom = self.levels.custom_chime(joined);
+        let samples = chimes::render_pcm(pack, joined, custom.as_deref());
+        Ok(chimes::to_wav(&samples))
     }
 
     pub fn settings(&self) -> Settings {
         self.settings.lock().unwrap().clone()
     }
 
-    /// Save new settings. Mode and threshold apply at once; devices from the next call (or mic test).
+    /// Save new settings. Mode, threshold and devices apply at once, in a call or mic test too.
     pub fn set_settings(&self, mut s: Settings) -> Result<(), String> {
         s.volume = if s.volume.is_finite() { s.volume.clamp(0.0, 200.0) } else { 100.0 };
+        s.stream_volume = if s.stream_volume.is_finite() { s.stream_volume.clamp(0.0, 200.0) } else { 100.0 };
         s.threshold = if s.threshold.is_finite() { s.threshold.clamp(-80.0, 0.0) } else { -45.0 };
+        s.camera_brightness = s.camera_brightness.clamp(-100, 100);
         s.user_volumes.retain(|k, v| k.len() <= 300 && v.is_finite());
         for v in s.user_volumes.values_mut() {
             *v = v.clamp(0.0, 200.0);
@@ -153,6 +233,10 @@ impl Voice {
         if Gate::parse(&s.mode).is_none() {
             return Err("Unknown microphone mode".into());
         }
+        let Some(mic_channel) = MicChannel::parse(&s.mic_channel) else {
+            return Err("Unknown microphone channel".into());
+        };
+        s.mic_channel = mic_channel.name();
         if !["ask", "auto", "off"].contains(&s.game_share.as_str()) {
             return Err("Unknown game sharing choice".into());
         }
@@ -166,12 +250,22 @@ impl Voice {
         if Quality::parse(&s.share_quality).is_none() {
             return Err("Unknown screen share quality".into());
         }
+        if SoundPack::parse(&s.chime_sound).is_none() {
+            return Err("Unknown call sound choice".into());
+        }
         for d in [&s.mic, &s.speakers] {
             if !audio::valid_device(d) {
                 return Err("That isn't a sound device name".into());
             }
         }
         apply(&self.levels, &s);
+        let changed = {
+            let old = self.settings.lock().unwrap();
+            old.mic != s.mic || old.speakers != s.speakers
+        };
+        if changed {
+            self.levels.set_devices(Some(s.mic.clone()), Some(s.speakers.clone()));
+        }
         std::fs::write(&self.file, serde_json::to_string(&s).unwrap_or_default()).map_err(|e| e.to_string())?;
         *self.settings.lock().unwrap() = s;
         Ok(())
@@ -182,6 +276,11 @@ fn apply(levels: &Levels, s: &Settings) {
     levels.set_gate(Gate::parse(&s.mode).unwrap_or(Gate::VoiceActivity));
     levels.set_threshold(s.threshold);
     levels.set_volume(s.volume);
+    levels.set_mic_channel(MicChannel::parse(&s.mic_channel).unwrap_or_default());
+    levels.set_sound_pack(SoundPack::parse(&s.chime_sound).unwrap_or_default());
+    levels.set_stream_volume(s.stream_volume);
+    levels.set_processing(s.processing.clone());
+    video::set_camera_brightness(s.camera_brightness);
 }
 
 /// Sound devices, from a list kept up to date in the background: opening the settings never waits on
@@ -585,11 +684,22 @@ pub fn refresh_soon(app: &Shared, channel: &str) {
 /// Leave the call you're in, if any.
 pub async fn leave(app: &Shared) {
     let Some(s) = app.voice.session.lock().await.take() else { return };
-    // The "left" chime, heard before the sound closes.
-    app.voice.levels.chime(false);
-    tokio::time::sleep(Duration::from_millis(250)).await;
-    let _ = tokio::task::spawn_blocking(move || s.call.stop()).await;
+    // Tell the server right away so the roster updates immediately even if media teardown takes a moment.
     let _ = s.client.voice_leave(&s.channel).await;
+    // The "left" chime, heard before the sound closes.
+    let pack = app.voice.levels.sound_pack();
+    if pack != SoundPack::Off {
+        app.voice.levels.chime(false);
+        let custom = app.voice.levels.custom_chime(false);
+        let len = chimes::render_pcm(pack, false, custom.as_deref()).len();
+        let wait_ms = ((len * 1000 / chimes::RATE) as u64 + 120).clamp(250, 900);
+        tokio::time::sleep(Duration::from_millis(wait_ms)).await;
+    }
+    let _ = tokio::time::timeout(
+        Duration::from_secs(3),
+        tokio::task::spawn_blocking(move || s.call.stop()),
+    )
+    .await;
 }
 
 /// Mute or deafen in the call (deafening also mutes, as in most chat apps).
@@ -610,6 +720,7 @@ pub async fn status(app: &Shared) -> Value {
         "mic_db": v.levels.mic_db(),
         "testing": v.test.lock().unwrap().is_some(),
         "settings": s,
+        "custom_chimes": { "join": v.has_custom_chime(true), "leave": v.has_custom_chime(false) },
         "error": v.levels.error(),
     });
     let g = v.session.lock().await;
@@ -619,14 +730,27 @@ pub async fn status(app: &Shared) -> Value {
     let muted = ctl.muted.load(Ordering::Relaxed);
     let mut people = sess.participants.lock().unwrap().clone();
     let vols = s.user_volumes.clone();
+    let mut active_sharers = std::collections::HashSet::new();
+    let mut active_cameras = std::collections::HashSet::new();
+    let has_people = people.as_array().is_some_and(|a| !a.is_empty());
     for p in people.as_array_mut().into_iter().flatten() {
         let slot = p["slot"].as_u64().unwrap_or(u64::MAX);
         let me = slot == sess.slot;
+        if !me && p["sharing"].as_bool() == Some(true) {
+            active_sharers.insert(slot as usize);
+        }
+        if !me && p["camera"].as_bool() == Some(true) {
+            active_cameras.insert(slot as usize);
+        }
         let talking = if me { v.levels.talking() && !muted } else { speaking.contains(&(slot as usize)) };
         p["speaking"] = json!(talking);
         p["me"] = json!(me);
         let user = p["username"].as_str().unwrap_or_default().to_string();
         p["volume"] = json!(vols.get(&format!("{}|{user}", sess.server)).copied().unwrap_or(100.0));
+    }
+    if has_people {
+        sess.video.viewers.lock().unwrap().retain(|slot, _| active_sharers.contains(slot));
+        sess.video.cams.lock().unwrap().retain(|slot, _| active_cameras.contains(slot));
     }
     json!({
         "call": {
@@ -672,9 +796,11 @@ pub async fn start_share(app: &Shared, source: Option<String>) -> Result<(), Str
     let ctl = controls.clone();
     let share = Capture::start(quality, source.as_deref(), move |frame| {
         let mut q = ctl.video_out.lock().unwrap();
-        // If sending falls behind, drop the oldest rather than build up delay.
+        // If sending falls behind, drop the oldest rather than build up delay. A dropped frame breaks the
+        // picture for everyone watching (blocky patches) until the next keyframe, so ask for one now.
         while q.len() >= 4 {
             q.pop_front();
+            ctl.keyframe_wanted.store(true, Ordering::Relaxed);
         }
         q.push_back(frame);
     })
@@ -816,8 +942,10 @@ pub async fn set_camera(app: &Shared, on: bool) -> Result<(), String> {
     let ctl = controls.clone();
     let cam = Capture::camera(which.as_deref(), move |frame| {
         let mut q = ctl.cam_out.lock().unwrap();
+        // A dropped frame leaves blocky patches for viewers until the next keyframe: ask for one now.
         while q.len() >= 4 {
             q.pop_front();
+            ctl.cam_keyframe_wanted.store(true, Ordering::Relaxed);
         }
         q.push_back(frame);
     })
@@ -861,4 +989,116 @@ pub async fn send_data(app: &Shared, data: Value) -> Result<(), String> {
     }
     q.push_back(data.to_string().into_bytes());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_voice_file(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("beacon_voice_test_{name}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir.join("voice.json")
+    }
+
+    #[test]
+    fn settings_without_chime_sound_defaults_to_warm() {
+        let parsed: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(parsed.chime_sound, "warm");
+    }
+
+    #[test]
+    fn set_settings_validates_and_applies_chime_sound() {
+        let file = temp_voice_file("pack");
+        let voice = Voice::load(file.clone());
+        assert_eq!(voice.levels.sound_pack(), SoundPack::Warm);
+
+        let mut s = voice.settings();
+        s.chime_sound = "arcade".into();
+        voice.set_settings(s).unwrap();
+        assert_eq!(voice.levels.sound_pack(), SoundPack::Arcade);
+
+        let mut bad = voice.settings();
+        bad.chime_sound = "not-a-pack".into();
+        assert!(voice.set_settings(bad).is_err());
+
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    }
+
+    #[test]
+    fn custom_chime_persists_previews_and_clears() {
+        let file = temp_voice_file("custom");
+        let voice = Voice::load(file.clone());
+        assert!(!voice.has_custom_chime(true));
+        assert!(!voice.has_custom_chime(false));
+
+        let clip = chimes::to_wav(&vec![3000i16; 2400]);
+        voice.set_custom_chime(true, &clip).unwrap();
+        assert!(voice.has_custom_chime(true));
+        assert!(!voice.has_custom_chime(false));
+
+        // Reloading from disk restores the saved custom sound.
+        let reloaded = Voice::load(file.clone());
+        assert!(reloaded.has_custom_chime(true));
+        let preview = reloaded.preview_chime_wav("custom", true).unwrap();
+        assert_eq!(&preview[0..4], b"RIFF");
+        assert_eq!(preview.len(), 44 + 2400 * 2);
+
+        reloaded.clear_custom_chime(true).unwrap();
+        assert!(!reloaded.has_custom_chime(true));
+
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    }
+}
+
+#[cfg(test)]
+mod processing_tests {
+    use super::*;
+
+    #[test]
+    fn voice_json_without_processing_loads() {
+        let old = r#"{"mic":"micforge_mic","speakers":"","mode":"voice","threshold":-45.0,"camera":"","camera_brightness":0,"volume":100.0,"user_volumes":{},"share_sound":"default","game_share":"ask","share_quality":"1080p","stream_volume":100.0}"#;
+        let s: Settings = serde_json::from_str(old).unwrap();
+        assert_eq!(s.processing, lodestone_beacon_voicefx::Settings::default());
+        assert_eq!(s.mic, "micforge_mic");
+    }
+
+    #[test]
+    fn options_follow_master_switch() {
+        let mut s = Settings::default();
+        assert!(s.options(false).processing.is_none());
+        s.processing.enabled = true;
+        s.processing.boost = 9.0;
+        assert_eq!(s.options(false).processing, Some(s.processing.clone()));
+    }
+
+    #[test]
+    fn voice_json_without_mic_channel_defaults_to_mix() {
+        let old = r#"{"mic":"presonus","speakers":"","mode":"voice","threshold":-45.0}"#;
+        let s: Settings = serde_json::from_str(old).unwrap();
+        assert_eq!(s.mic_channel, "mix");
+        assert_eq!(s.options(false).mic_channel, MicChannel::Mix);
+    }
+
+    #[test]
+    fn mic_channel_setting_validates_and_propagates() {
+        let dir = std::env::temp_dir().join(format!("beacon-voice-ch-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let file = dir.join("voice.json");
+        let voice = Voice::load(file.clone());
+
+        let mut bad = Settings::default();
+        bad.mic_channel = "0".into();
+        assert!(voice.set_settings(bad).is_err());
+
+        let mut ok = Settings::default();
+        ok.mic_channel = "left".into();
+        voice.set_settings(ok).unwrap();
+        assert_eq!(voice.settings().mic_channel, "1");
+        assert_eq!(voice.levels.mic_channel(), MicChannel::Single(0));
+        assert_eq!(voice.settings().options(false).mic_channel, MicChannel::Single(0));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

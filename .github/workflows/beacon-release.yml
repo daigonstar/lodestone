@@ -1,5 +1,5 @@
 # Builds Lodestone Beacon for Linux (Flatpak bundle) and Windows (zip with GStreamer DLLs + NSIS installer):
-#   - Pushed to `test` (not on branch creation): builds a Nightly release (`beacon-v<next-patch>-nightly.YYYYMMDD.RUN`)
+#   - Run manually (workflow_dispatch) on the `test` branch with no tag: builds a Nightly release (`beacon-v<next-patch>-nightly.YYYYMMDD.RUN`)
 #     as a non-draft pre-release and prunes old nightlies beyond the latest 5.
 #   - Tag `beacon-vX.Y.Z-rc.N`: builds and publishes a non-draft pre-release.
 #   - Tag `beacon-vX.Y.Z`: builds and creates a `--draft` release for final review.
@@ -7,20 +7,18 @@ name: Beacon release
 
 on:
   push:
-    branches: ['test']
     tags: ['beacon-v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag to build (e.g. beacon-v0.2.3 or beacon-v0.2.3-rc.1)
-        required: true
+        description: Tag to build. Leave empty to publish a Nightly from the `test` branch (run the workflow on `test`)
+        required: false
 
 permissions:
   contents: write
 
 jobs:
   prepare:
-    if: github.event_name != 'push' || github.ref != 'refs/heads/test' || github.event.created != true
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
@@ -28,15 +26,20 @@ jobs:
       ref: ${{ steps.meta.outputs.ref }}
       is_nightly: ${{ steps.meta.outputs.is_nightly }}
       is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      build: ${{ steps.changed.outputs.build }}
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.inputs.tag || github.sha }}
 
+      - name: Decide whether to build
+        id: changed
+        run: echo "build=true" >> "$GITHUB_OUTPUT"
+
       - name: Compute release metadata
         id: meta
         run: |
-          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/test" ]; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -z "${{ github.event.inputs.tag }}" ] && [ "${{ github.ref }}" = "refs/heads/test" ]; then
             next_patch=$(python3 -c '
           import re
           txt = open("beacon/app/Cargo.toml").read()
@@ -52,6 +55,7 @@ jobs:
             is_prerelease=true
           else
             tag="${{ github.event.inputs.tag || github.ref_name }}"
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -z "${{ github.event.inputs.tag }}" ]; then echo "Run this workflow on the test branch to publish a Nightly, or give a tag." >&2; exit 1; fi
             ver="${tag#beacon-v}"
             ref="$tag"
             if [[ "$tag" == *-nightly.* ]] || [[ "$tag" == *-nightly ]]; then
@@ -75,6 +79,7 @@ jobs:
 
   linux-flatpak:
     needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -133,6 +138,7 @@ jobs:
 
   windows-zip:
     needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     runs-on: windows-latest
     timeout-minutes: 25
     env:
@@ -150,14 +156,16 @@ jobs:
         if: env.IS_NIGHTLY == 'true'
         shell: pwsh
         run: |
-          python - "$env:VERSION" -c @"
+          # The script goes in on stdin; with `python - ver -c ...` nothing was patched (the build kept
+          # the Cargo.toml version, so Beacon reported an old version against its nightly tag).
+          @'
           import pathlib, re, sys
           ver = sys.argv[1]
           p = pathlib.Path("beacon/app/Cargo.toml")
           p.write_text(re.sub(r'^version = ".*"', f'version = "{ver}"', p.read_text(), count=1, flags=re.M))
           p = pathlib.Path("beacon/Cargo.lock")
           p.write_text(re.sub(r'(name = "lodestone-beacon"\r?\nversion = )"[^"]*"', rf'\g<1>"{ver}"', p.read_text(), count=1))
-          "@
+          '@ | python - "$env:VERSION"
 
       - name: Install GStreamer MSVC x86_64
         shell: pwsh
@@ -194,7 +202,7 @@ jobs:
           New-Item -ItemType Directory -Force "$out\bin", "$out\lib\gstreamer-1.0" | Out-Null
 
           $plugins = @("coreelements", "app", "audioconvert", "audioresample", "audiotestsrc", "audiomixer", "level",
-              "volume", "opus", "webrtcdsp", "wasapi2", "videoconvertscale", "videorate", "videotestsrc", "vpx", "jpeg",
+              "volume", "opus", "webrtcdsp", "wasapi2", "videoconvertscale", "videofilter", "videorate", "videotestsrc", "vpx", "jpeg",
               "d3d11", "mediafoundation", "autodetect")
           foreach ($p in $plugins) {
               $dll = "$gst\lib\gstreamer-1.0\gst$p.dll"
@@ -287,6 +295,10 @@ jobs:
             if [ "$IS_NIGHTLY" = "true" ]; then
               flags+=(--prerelease --target "$REF")
               notes="Lodestone Beacon $VERSION (nightly build)."
+              # beacon/NIGHTLY-NOTES.md is shown in Beacon's Updates section; edit it before publishing a Nightly.
+              if [ -s "$GITHUB_WORKSPACE/beacon/NIGHTLY-NOTES.md" ]; then
+                notes="$(cat "$GITHUB_WORKSPACE/beacon/NIGHTLY-NOTES.md")"$'\n\n'"Lodestone Beacon $VERSION (nightly build)."
+              fi
             elif [ "$IS_PRERELEASE" = "true" ]; then
               flags+=(--prerelease --verify-tag)
               notes="Lodestone Beacon $VERSION (pre-release)."
