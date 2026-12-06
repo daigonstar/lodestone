@@ -227,6 +227,7 @@
     lastFrame: 0,
     nextId: 1,
     joinedUsers: new Map(),
+    spectators: new Set(),
     readyUsers: new Set(),
   };
 
@@ -1928,12 +1929,26 @@
     }
   }
 
+  function isSpectating(u = state.ctx?.me) {
+    if (!u) return false;
+    if (state.spectators.has(u)) return true;
+    return state.phase === "playing" && state.players.length > 0 && !state.players.some((p) => p.id === u);
+  }
+
+  function updateSpecBadge() {
+    const el = state.box?.querySelector("#bomber-spec-badge");
+    if (!el) return;
+    const show = state.phase === "playing" && isSpectating();
+    el.classList.toggle("hidden", !show);
+  }
+
   function buildRoster() {
     const ctx = state.ctx;
     const list = [];
     const seen = new Set();
     const add = (username, cosmetics, isBot = false) => {
       if (seen.has(username)) return;
+      if (!isBot && state.spectators.has(username)) return;
       seen.add(username);
       const prof = isBot ? null : ctx.profileOf?.(username);
       list.push({ username, name: isBot ? username : (prof?.name || username), isBot, cosmetics });
@@ -1954,6 +1969,7 @@
       host: state.ctx.host,
       joined: [...state.joinedUsers.keys()],
       ready: [...state.readyUsers],
+      spectators: [...state.spectators],
     });
   }
 
@@ -2058,6 +2074,7 @@
   }
 
   function renderOverlay() {
+    updateSpecBadge();
     const ov = state.box?.querySelector("#bomber-overlay");
     if (!ov) return;
     ov.classList.toggle("menu-bg-bomber", state.phase === "lobby" && !state.shopOpen && !state.lbOpen);
@@ -2220,21 +2237,24 @@
     const roster = buildRoster();
     const myChar = CHARACTERS.find((c) => c.id === state.save.charId) || CHARACTERS[0];
     const selMap = MAPS.find((m) => m.id === state.selectedMap);
-    const remoteHumans = [...state.joinedUsers.keys()].filter((u) => u !== ctx.host);
-    const readyCount = 1 + remoteHumans.filter((u) => state.readyUsers.has(u)).length;
-    const totalHumans = 1 + remoteHumans.length;
-    const allReady = remoteHumans.every((u) => state.readyUsers.has(u));
+    const iAmSpec = state.spectators.has(ctx.me);
+    const hostPlaying = !state.spectators.has(ctx.host);
+    const remoteHumans = [...state.joinedUsers.keys()].filter((u) => u !== ctx.host && !state.spectators.has(u));
+    const readyCount = (hostPlaying ? 1 : 0) + remoteHumans.filter((u) => state.readyUsers.has(u)).length;
+    const totalHumans = (hostPlaying ? 1 : 0) + remoteHumans.length;
+    const allReady = remoteHumans.every((u) => state.readyUsers.has(u)) && roster.length > 0;
     const iAmReady = state.readyUsers.has(ctx.me);
     const fmtPlayer = (p) => {
       if (p.isBot) return ctx.esc(p.name);
       const ok = p.username === ctx.host || state.readyUsers.has(p.username);
       return `${ctx.esc(p.name)} ${ok ? "✓" : "⏳"}`;
     };
+    const specNames = [...state.spectators].map((u) => ctx.esc(ctx.profileOf?.(u)?.name || u));
     const ownedBm = (id) => state.save.unlockedChars.includes(id);
     ov.innerHTML = `
       <div class="arcade-menu-card">
         <h2 class="arcade-title">💣 BEACON BOMBERS</h2>
-        <p class="arcade-sub">DEATHMATCH · PLAYERS ${roster.length}/8</p>
+        <p class="arcade-sub">DEATHMATCH · PLAYERS ${roster.length}/8${specNames.length ? ` · 👁 ${specNames.length} SPECTATING` : ""}</p>
         <div class="brawl-roster">
           ${CHARACTERS.map((c) => `<button type="button" class="brawl-char ${state.save.charId === c.id ? "sel" : ""} ${ownedBm(c.id) ? "" : "locked"}" data-char="${c.id}">
             <img src="/portraits/${c.id}.png" alt="${c.name}">
@@ -2243,7 +2263,7 @@
           </button>`).join("")}
         </div>
         <div class="arcade-costume-bar"><span><b>${ctx.esc(myChar.name)}</b> · ⚡ <b>${ctx.esc(myChar.ability)}</b></span></div>
-        <p class="muted m-0">${roster.map(fmtPlayer).join(", ")}</p>
+        <p class="muted m-0">Players: ${roster.length ? roster.map(fmtPlayer).join(", ") : "None"}${specNames.length ? ` · 👁 Spectators: ${specNames.join(", ")}` : ""}</p>
         ${ctx.isHost ? `<div class="streets-row">
           <button type="button" class="${state.selectedMap === "random" ? "primary" : "ghost"}" data-map="random">🎲 Random</button>
           ${MAPS.map((m) => `<button type="button" class="${state.selectedMap === m.id ? "primary" : "ghost"}" data-map="${m.id}">${m.icon} ${ctx.esc(m.name)}</button>`).join("")}
@@ -2255,7 +2275,8 @@
         <div class="streets-row">
           ${ctx.isHost ? `<button type="button" class="primary" id="bomber-start" ${allReady ? "" : "disabled"}>${remoteHumans.length ? (allReady ? `Start Match (${readyCount}/${totalHumans} Ready)` : `Waiting (${readyCount}/${totalHumans} Ready)`) : "Start Match"}</button>
           <button type="button" class="ghost" id="bomber-bot-add">+ Bot (${state.bots})</button>
-          <button type="button" class="ghost" id="bomber-bot-clr">0 Bots</button>` : `<button type="button" class="${iAmReady ? "ghost" : "primary"}" id="bomber-ready">${iAmReady ? "✓ Ready (Click to unready)" : "Ready to Play"}</button>`}
+          <button type="button" class="ghost" id="bomber-bot-clr">0 Bots</button>` : (iAmSpec ? `<span class="muted">👁 Spectating — waiting for host…</span>` : `<button type="button" class="${iAmReady ? "ghost" : "primary"}" id="bomber-ready">${iAmReady ? "✓ Ready (Click to unready)" : "Ready to Play"}</button>`)}
+          <button type="button" class="${iAmSpec ? "primary" : "ghost"}" id="bomber-role" title="Switch between Player and Spectator">${iAmSpec ? "👁 Role: Spectator" : "🎮 Role: Player"}</button>
           <button type="button" class="ghost" id="bomber-open-shop">✦ Armory</button>
           <button type="button" class="ghost" id="bomber-open-lb">🏆 Leaderboard</button>
           <button type="button" class="ghost" id="bomber-open-controls"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
@@ -2286,6 +2307,16 @@
       window.BeaconSfx?.play("click");
       renderOverlay();
     };
+    const roleBtn = ov.querySelector("#bomber-role");
+    if (roleBtn) roleBtn.onclick = () => {
+      const nextSpec = !state.spectators.has(ctx.me);
+      if (nextSpec) { state.spectators.add(ctx.me); state.readyUsers.delete(ctx.me); }
+      else state.spectators.delete(ctx.me);
+      if (ctx.isHost) broadcastLobby();
+      else ctx.sendApp({ app: "bomber", action: "role", user: ctx.me, role: nextSpec ? "spectator" : "player", cosmetics: equippedCosmetics(state.save) });
+      window.BeaconSfx?.play("click");
+      renderOverlay();
+    };
     const addBot = ov.querySelector("#bomber-bot-add");
     if (addBot) addBot.onclick = () => { state.bots = Math.min(7, state.bots + 1); renderOverlay(); };
     const clrBot = ov.querySelector("#bomber-bot-clr");
@@ -2312,7 +2343,7 @@
   }
   function takeSimInput() { return takeFrom("sim", samplePresses()); }
   function sendLocalInputNow() {
-    if (!state.mounted || state.phase !== "playing" || !state.ctx) return;
+    if (!state.mounted || state.phase !== "playing" || !state.ctx || isSpectating()) return;
     state.lastInputSent = Date.now();
     state.ctx.sendApp({ app: "bomber", action: "input", user: state.ctx.me, inp: takeFrom("net", samplePresses()) });
   }
@@ -2345,6 +2376,7 @@
     box.innerHTML = `
       <div class="app-bar">
         <b>💣 Beacon Bombers</b> <small class="muted">hosted by ${ctx.esc(ctx.profileOf?.(ctx.host)?.name || ctx.host)}</small>
+        <span id="bomber-spec-badge" class="pill hidden" style="margin-left:8px">👁 Spectating</span>
         <span class="grow"></span>
         <button type="button" class="ghost" id="bomber-controls" title="Controls &amp; Controller">🎮 Controls</button>
         <button type="button" class="ghost" id="bomber-mute" title="Toggle game sound">${window.BeaconSfx?.label?.() || "🔊"}</button>
@@ -2443,6 +2475,7 @@
     state.flames = [];
     state.items = [];
     state.joinedUsers.clear();
+    state.spectators.clear();
     state.readyUsers.clear();
     state.remoteInputs.clear();
   }
@@ -2451,6 +2484,7 @@
   function removeUser(u) {
     if (!u) return;
     state.joinedUsers.delete(u);
+    state.spectators.delete(u);
     state.readyUsers?.delete?.(u);
     state.remoteInputs.delete(u);
     state.players = state.players.filter((p) => p.id !== u);
@@ -2477,6 +2511,16 @@
     }
     if (d.action === "join" && d.user) {
       state.joinedUsers.set(d.user, d.cosmetics || { charId: "renji", skin: "default", hat: "none", bomb: "beacon" });
+      if (d.role === "spectator") { state.spectators.add(d.user); state.readyUsers.delete(d.user); }
+      else if (d.role === "player") state.spectators.delete(d.user);
+      if (ctx.isHost) broadcastLobby();
+      if (state.phase === "lobby") renderOverlay();
+      return;
+    }
+    if (d.action === "role" && d.user) {
+      if (d.cosmetics) state.joinedUsers.set(d.user, d.cosmetics);
+      if (d.role === "spectator") { state.spectators.add(d.user); state.readyUsers.delete(d.user); }
+      else state.spectators.delete(d.user);
       if (ctx.isHost) broadcastLobby();
       if (state.phase === "lobby") renderOverlay();
       return;
@@ -2489,7 +2533,9 @@
     }
     if (d.action === "ready" && d.user) {
       if (d.cosmetics) state.joinedUsers.set(d.user, d.cosmetics);
-      if (d.ready) state.readyUsers.add(d.user); else state.readyUsers.delete(d.user);
+      if (!state.spectators.has(d.user)) {
+        if (d.ready) state.readyUsers.add(d.user); else state.readyUsers.delete(d.user);
+      }
       if (ctx.isHost) broadcastLobby();
       if (state.phase === "lobby") renderOverlay();
       return;
@@ -2500,6 +2546,7 @@
         for (const u of [...state.joinedUsers.keys()]) if (u !== ctx.me && u !== ctx.host && !d.joined.includes(u)) state.joinedUsers.delete(u);
       }
       if (Array.isArray(d.ready)) state.readyUsers = new Set(d.ready);
+      if (Array.isArray(d.spectators)) state.spectators = new Set(d.spectators);
       if (state.phase === "lobby") renderOverlay();
       return;
     }
@@ -2536,7 +2583,10 @@
       renderOverlay();
     } else if (d.action === "state" && d.snapshot) {
       if (state.phase === "round_end" && d.snapshot.phase === "playing") return;
+      const wasLobby = state.phase === "lobby";
       applySnapshot(d.snapshot);
+      if (wasLobby && state.phase === "playing") renderOverlay();
+      updateSpecBadge();
     } else if (d.action === "round-end") {
       state.phase = "round_end";
       state.winner = d.winner || null;

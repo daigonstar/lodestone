@@ -51,6 +51,7 @@
       this.bank = bank;
       this.rng = opts.rng;
       this.decks = opts.decks || 6;
+      this.wholePayout = !!opts.wholePayout;
       this.shoe = [];
       this.discards = 0;
       this.phase = "betting"; // betting | player | dealer | done
@@ -186,7 +187,7 @@
         const p = handValue(h.cards).total;
         const natural = isNatural(h.cards) && !h.fromSplit;
         if (p > 21) { h.result = "bust"; h.payout = 0; }
-        else if (natural && !dealerNatural) { h.result = "blackjack"; h.payout = h.bet * 2.5; }
+        else if (natural && !dealerNatural) { h.result = "blackjack"; h.payout = this.wholePayout ? Math.floor(h.bet * 2.5) : h.bet * 2.5; }
         else if (dealerNatural && !natural) { h.result = "lose"; h.payout = 0; }
         else if (natural && dealerNatural) { h.result = "push"; h.payout = h.bet; }
         else if (d > 21 || p > d) { h.result = "win"; h.payout = h.bet * 2; }

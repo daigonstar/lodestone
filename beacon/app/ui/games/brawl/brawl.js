@@ -164,6 +164,7 @@
     keys: new Set(),
     remoteInputs: new Map(),
     joinedUsers: new Map(),
+    spectators: new Set(),
     readyUsers: new Set(),
     simTimer: null,
     rafId: null,
@@ -1089,12 +1090,26 @@
     }
   }
 
+  function isSpectating(u = state.ctx?.me) {
+    if (!u) return false;
+    if (state.spectators.has(u)) return true;
+    return state.phase === "playing" && state.players.length > 0 && !state.players.some((p) => p.id === u);
+  }
+
+  function updateSpecBadge() {
+    const el = state.box?.querySelector("#brawl-spec-badge");
+    if (!el) return;
+    const show = state.phase === "playing" && isSpectating();
+    el.classList.toggle("hidden", !show);
+  }
+
   function buildRoster() {
     const ctx = state.ctx;
     const list = [];
     const seen = new Set();
     const add = (username, charId, isBot = false) => {
       if (seen.has(username)) return;
+      if (!isBot && state.spectators.has(username)) return;
       seen.add(username);
       const prof = isBot ? null : ctx.profileOf?.(username);
       list.push({ username, name: isBot ? username : (prof?.name || username), isBot, charId });
@@ -1115,6 +1130,7 @@
       host: state.ctx.host,
       joined: [...state.joinedUsers.keys()],
       ready: [...state.readyUsers],
+      spectators: [...state.spectators],
     });
   }
 
@@ -1223,6 +1239,7 @@
   }
 
   function renderOverlay() {
+    updateSpecBadge();
     const ov = state.box?.querySelector("#brawl-overlay");
     if (!ov) return;
     ov.classList.toggle("menu-bg-brawl", state.phase === "lobby" && !state.shopOpen);
@@ -1317,21 +1334,24 @@
     const roster = buildRoster();
     const myChar = CHARACTERS.find((c) => c.id === state.save.brawlChar) || CHARACTERS[0];
     const selSt = STAGES.find((s) => s.id === state.selectedStage);
-    const remoteHumans = [...state.joinedUsers.keys()].filter((u) => u !== ctx.host);
-    const readyCount = 1 + remoteHumans.filter((u) => state.readyUsers.has(u)).length;
-    const totalHumans = 1 + remoteHumans.length;
-    const allReady = remoteHumans.every((u) => state.readyUsers.has(u));
+    const iAmSpec = state.spectators.has(ctx.me);
+    const hostPlaying = !state.spectators.has(ctx.host);
+    const remoteHumans = [...state.joinedUsers.keys()].filter((u) => u !== ctx.host && !state.spectators.has(u));
+    const readyCount = (hostPlaying ? 1 : 0) + remoteHumans.filter((u) => state.readyUsers.has(u)).length;
+    const totalHumans = (hostPlaying ? 1 : 0) + remoteHumans.length;
+    const allReady = remoteHumans.every((u) => state.readyUsers.has(u)) && roster.length > 0;
     const iAmReady = state.readyUsers.has(ctx.me);
     const fmtPlayer = (p) => {
       if (p.isBot) return ctx.esc(p.name);
       const ok = p.username === ctx.host || state.readyUsers.has(p.username);
       return `${ctx.esc(p.name)} ${ok ? "✓" : "⏳"}`;
     };
+    const specNames = [...state.spectators].map((u) => ctx.esc(ctx.profileOf?.(u)?.name || u));
     const ownedB = (id) => state.save.unlockedBrawl.includes(id);
     ov.innerHTML = `
       <div class="arcade-menu-card">
         <h2 class="arcade-title">⚔️ BEACON BRAWL</h2>
-        <p class="arcade-sub">SMASH ARENA · PLAYERS ${roster.length}/8</p>
+        <p class="arcade-sub">SMASH ARENA · PLAYERS ${roster.length}/8${specNames.length ? ` · 👁 ${specNames.length} SPECTATING` : ""}</p>
         <div class="brawl-roster">
           ${CHARACTERS.map((c) => `<button type="button" class="brawl-char ${state.save.brawlChar === c.id ? "sel" : ""} ${ownedB(c.id) ? "" : "locked"}" data-char="${c.id}">
             <img src="/portraits/${c.id}.png" alt="${c.name}">
@@ -1340,7 +1360,7 @@
           </button>`).join("")}
         </div>
         <div class="arcade-costume-bar"><span><b>${ctx.esc(myChar.name)}</b> · ⚡ <b>${ctx.esc(myChar.special)}</b></span></div>
-        <p class="muted m-0">${roster.map(fmtPlayer).join(", ")}</p>
+        <p class="muted m-0">Players: ${roster.length ? roster.map(fmtPlayer).join(", ") : "None"}${specNames.length ? ` · 👁 Spectators: ${specNames.join(", ")}` : ""}</p>
         ${ctx.isHost ? `<div class="streets-row">
           <button type="button" class="${state.selectedStage === "random" ? "primary" : "ghost"}" data-stage="random">🎲 Random</button>
           ${STAGES.map((s) => `<button type="button" class="${state.selectedStage === s.id ? "primary" : "ghost"}" data-stage="${s.id}">${s.icon} ${ctx.esc(s.name)}</button>`).join("")}
@@ -1352,7 +1372,8 @@
         <div class="streets-row">
           ${ctx.isHost ? `<button type="button" class="primary" id="brawl-start" ${allReady ? "" : "disabled"}>${remoteHumans.length ? (allReady ? `Start Brawl (${readyCount}/${totalHumans} Ready)` : `Waiting (${readyCount}/${totalHumans} Ready)`) : "Start Brawl"}</button>
           <button type="button" class="ghost" id="brawl-bot-add">+ Bot (${state.bots})</button>
-          <button type="button" class="ghost" id="brawl-bot-clr">0 Bots</button>` : `<button type="button" class="${iAmReady ? "ghost" : "primary"}" id="brawl-ready">${iAmReady ? "✓ Ready (Click to unready)" : "Ready to Play"}</button>`}
+          <button type="button" class="ghost" id="brawl-bot-clr">0 Bots</button>` : (iAmSpec ? `<span class="muted">👁 Spectating — waiting for host…</span>` : `<button type="button" class="${iAmReady ? "ghost" : "primary"}" id="brawl-ready">${iAmReady ? "✓ Ready (Click to unready)" : "Ready to Play"}</button>`)}
+          <button type="button" class="${iAmSpec ? "primary" : "ghost"}" id="brawl-role" title="Switch between Player and Spectator">${iAmSpec ? "👁 Role: Spectator" : "🎮 Role: Player"}</button>
           <button type="button" class="ghost" id="brawl-open-shop">✦ Armory</button>
           <button type="button" class="ghost" id="brawl-open-controls"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
           <button type="button" class="ghost" id="brawl-open-audio"><img class="kit-ic" src="/menu/kit/icon_sound.png" alt="">Audio</button>
@@ -1382,6 +1403,16 @@
       window.BeaconSfx?.play("click");
       renderOverlay();
     };
+    const roleBtn = ov.querySelector("#brawl-role");
+    if (roleBtn) roleBtn.onclick = () => {
+      const nextSpec = !state.spectators.has(ctx.me);
+      if (nextSpec) { state.spectators.add(ctx.me); state.readyUsers.delete(ctx.me); }
+      else state.spectators.delete(ctx.me);
+      if (ctx.isHost) broadcastLobby();
+      else ctx.sendApp({ app: "brawl", action: "role", user: ctx.me, role: nextSpec ? "spectator" : "player", charId: state.save.brawlChar });
+      window.BeaconSfx?.play("click");
+      renderOverlay();
+    };
     const addBot = ov.querySelector("#brawl-bot-add");
     if (addBot) addBot.onclick = () => { state.bots = Math.min(7, state.bots + 1); renderOverlay(); };
     const clrBot = ov.querySelector("#brawl-bot-clr");
@@ -1390,7 +1421,7 @@
   }
 
   function sendLocalInputNow() {
-    if (!state.mounted || state.phase !== "playing" || !state.ctx) return;
+    if (!state.mounted || state.phase !== "playing" || !state.ctx || isSpectating()) return;
     state.lastInputSent = Date.now();
     state.ctx.sendApp({ app: "brawl", action: "input", user: state.ctx.me, inp: readLocalInput(false) });
   }
@@ -1422,6 +1453,7 @@
     box.innerHTML = `
       <div class="app-bar">
         <b>⚔️ Beacon Brawl</b> <small class="muted">hosted by ${ctx.esc(ctx.profileOf?.(ctx.host)?.name || ctx.host)}</small>
+        <span id="brawl-spec-badge" class="pill hidden" style="margin-left:8px">👁 Spectating</span>
         <span class="grow"></span>
         <button type="button" class="ghost" id="brawl-controls" title="Controls &amp; Controller">🎮 Controls</button>
         <button type="button" class="ghost" id="brawl-mute" title="Toggle game sound">${window.BeaconSfx?.label?.() || "🔊"}</button>
@@ -1507,6 +1539,7 @@
     state.plats = [];
     state.players = [];
     state.joinedUsers.clear();
+    state.spectators.clear();
     state.readyUsers.clear();
     state.remoteInputs.clear();
   }
@@ -1515,6 +1548,7 @@
   function removeUser(u) {
     if (!u) return;
     state.joinedUsers.delete(u);
+    state.spectators.delete(u);
     state.readyUsers?.delete?.(u);
     state.remoteInputs.delete(u);
     state.players = state.players.filter((p) => p.id !== u);
@@ -1535,6 +1569,16 @@
   function handleMessage(d, ctx) {
     if (d.action === "join" && d.user) {
       state.joinedUsers.set(d.user, d.charId || "renji");
+      if (d.role === "spectator") { state.spectators.add(d.user); state.readyUsers.delete(d.user); }
+      else if (d.role === "player") state.spectators.delete(d.user);
+      if (ctx.isHost) broadcastLobby();
+      if (state.phase === "lobby") renderOverlay();
+      return;
+    }
+    if (d.action === "role" && d.user) {
+      if (d.charId) state.joinedUsers.set(d.user, d.charId);
+      if (d.role === "spectator") { state.spectators.add(d.user); state.readyUsers.delete(d.user); }
+      else state.spectators.delete(d.user);
       if (ctx.isHost) broadcastLobby();
       if (state.phase === "lobby") renderOverlay();
       return;
@@ -1547,7 +1591,9 @@
     }
     if (d.action === "ready" && d.user) {
       if (d.charId) state.joinedUsers.set(d.user, d.charId);
-      if (d.ready) state.readyUsers.add(d.user); else state.readyUsers.delete(d.user);
+      if (!state.spectators.has(d.user)) {
+        if (d.ready) state.readyUsers.add(d.user); else state.readyUsers.delete(d.user);
+      }
       if (ctx.isHost) broadcastLobby();
       if (state.phase === "lobby") renderOverlay();
       return;
@@ -1558,6 +1604,7 @@
         for (const u of [...state.joinedUsers.keys()]) if (u !== ctx.me && u !== ctx.host && !d.joined.includes(u)) state.joinedUsers.delete(u);
       }
       if (Array.isArray(d.ready)) state.readyUsers = new Set(d.ready);
+      if (Array.isArray(d.spectators)) state.spectators = new Set(d.spectators);
       if (state.phase === "lobby") renderOverlay();
       return;
     }
@@ -1583,7 +1630,10 @@
       renderOverlay();
     } else if (d.action === "state" && d.snapshot) {
       if (state.phase === "round_end" && d.snapshot.phase === "playing") return;
+      const wasLobby = state.phase === "lobby";
       applySnapshot(d.snapshot);
+      if (wasLobby && state.phase === "playing") renderOverlay();
+      updateSpecBadge();
     } else if (d.action === "round-end") {
       state.phase = "round_end";
       state.winner = d.winner || null;
