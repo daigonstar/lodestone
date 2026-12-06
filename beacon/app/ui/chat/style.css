@@ -1044,18 +1044,19 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .stage.grid-mode .stage-people > .tile,
 .stage.grid-mode .stage-people > figure {
   position: absolute; box-sizing: border-box; max-width: none; aspect-ratio: auto; margin: 0;
-  left: calc(var(--gx) * 10% + 4px); top: calc(var(--gy) * 10% + 4px);
-  width: calc(var(--gw) * 10% - 8px); height: calc(var(--gh) * 10% - 8px);
+  left: calc(var(--gx) * 100% / var(--gn, 10) + 4px); top: calc(var(--gy) * 100% / var(--gn, 10) + 4px);
+  width: calc(var(--gw) * 100% / var(--gn, 10) - 8px); height: calc(var(--gh) * 100% / var(--gn, 10) - 8px);
   cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
 }
 .stage.grid-mode .stage-people img { cursor: inherit; -webkit-user-drag: none; }
 .stage.grid-mode .stage-people > figure figcaption { flex-wrap: wrap; row-gap: 2px; padding: 4px 8px; font-size: 12px; }
 .stage.grid-mode .stage-people > .gdrag { cursor: grabbing; z-index: 30; opacity: .92; box-shadow: 0 10px 28px rgba(0,0,0,.5); }
 .stage.grid-mode.gdragging .stage-people {
-  background-size: 10% 10%;
+  background-size: calc(100% / var(--gn, 10)) calc(100% / var(--gn, 10));
   background-image: linear-gradient(to right, rgba(255,255,255,.07) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,.07) 1px, transparent 1px);
 }
 .gz-rz { display: none; position: absolute; right: 0; bottom: 0; width: 20px; height: 20px; z-index: 5; cursor: nwse-resize; opacity: 0; transition: opacity .12s;
   background: linear-gradient(135deg, transparent 52%, color-mix(in srgb, var(--accent) 85%, #fff) 52%); border-bottom-right-radius: var(--radius); }
 .stage.grid-mode .gz-rz { display: block; }
 .stage.grid-mode .stage-people > *:hover .gz-rz, .stage.grid-mode .gdrag .gz-rz { opacity: .95; }
+.hide-nv select { margin: 0; padding: 2px 4px; font-size: 12px; }

@@ -8,7 +8,7 @@
 - Beacon Streets: smoother movement when you are not the host.
 - Controllers: the D-pad now moves you in every game and works in the menus, including Xbox pads that report the D-pad as a hat.
 - Controllers: Beacon reads controllers itself, so pads work even where the app window can't see them.
-- Calls: voice channels now have an invisible 10x10 grid. Drag people and streams to move them and drag a corner to resize; new streams open under the person who started them. Double-click a stream for the classic view, and again to return to the grid. Apps keep their own layout. A new tick hides people without video. "Back to chat" still shrinks a stream into the small call card, and there is a full-screen button and call controls in the title bar.
+- Calls: voice channels now have an invisible 10x10 grid. Pick a grid size from 10x10 to 50x50. Drag people and streams to move them and drag a corner to resize; new streams open under the person who started them. Double-click a stream for the classic view, and again to return to the grid. Apps keep their own layout. A new tick hides people without video. "Back to chat" still shrinks a stream into the small call card, and there is a full-screen button and call controls in the title bar.
 - Calls: switch your mic and speakers during a call, and a volume slider for streams. New brightness slider for your camera.
 - Test builds: every shop item is unlocked, and rehearsal channels are shown.
 - Plug-ins: an update badge now shows on Manage plug-ins.
