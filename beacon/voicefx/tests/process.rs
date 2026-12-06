@@ -228,3 +228,42 @@ fn param_ids_match_micforge() {
         assert_eq!(micforge_param_id(p.name()), p as i32, "{}", p.name());
     }
 }
+
+/// A loud "s"-like 7 kHz tone comes out quieter with the de-esser on than off.
+#[test]
+fn deesser_turns_down_sibilance() {
+    let input = sine(7000.0, -12.0, 1.0);
+    let level = |on: f32| {
+        let mut fx = VoiceFx::new();
+        effects_off(&mut fx);
+        fx.set(Param::InputGain, 0.0);
+        fx.set(Param::DeessOn, on);
+        let out = run(&mut fx, &input);
+        rms_db(&out[out.len() / 2..])
+    };
+    let (off, on) = (level(0.0), level(1.0));
+    assert!(off - on >= 3.0, "de-esser took only {:.1} dB off a loud 7 kHz tone", off - on);
+}
+
+/// Beacon has no setup wizard, so the default settings must keep quiet speech (a quiet mic at about
+/// -50 dBFS, like a dynamic mic on a low-gain interface) instead of gating all but its loudest sounds.
+#[test]
+fn defaults_keep_quiet_speech() {
+    let (input, on) = syllables(-50.0, 4.0);
+    let mut fx = VoiceFx::new();
+    fx.apply(&lodestone_beacon_voicefx::Settings::default());
+    fx.set(Param::NoiseOn, 0.0); // a synthetic buzz isn't speech to RNNoise; this checks the gate
+    let mut out = input.clone();
+    let (mut open, mut total) = (0, 0);
+    let syl = (0.3 * RATE) as usize;
+    for (i, chunk) in out.chunks_mut(FRAME).enumerate() {
+        fx.process(chunk);
+        let g = fx.gate_open();
+        let mid = i * FRAME + FRAME / 2;
+        if mid > RATE as usize && on[mid] && mid % syl > syl / 3 {
+            total += 1;
+            open += g as usize;
+        }
+    }
+    assert!(open * 100 >= total * 80, "gate open in only {open} of {total} speech frames");
+}

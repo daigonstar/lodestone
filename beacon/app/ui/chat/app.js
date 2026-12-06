@@ -3052,7 +3052,7 @@ async function decodeFileToWav48k(file) {
 const FX_DEFAULTS = {
   enabled: false, boost: 15,
   noise: { on: true, amount: 100 },
-  gate: { on: true, threshold: -20, close_check: false, closeness: 6 },
+  gate: { on: true, threshold: -45, close_check: false, closeness: 6 },
   comp: { on: true, threshold: -24, ratio: 3 },
   low_cut: { on: true, freq: 80 },
   deess: { on: false, threshold: -30, max: 8 },

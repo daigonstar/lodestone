@@ -64,7 +64,11 @@ impl Default for GateFx {
     fn default() -> Self {
         Self {
             on: true,
-            threshold: -20.0,
+            // MicForge's own default is -20 dB, but MicForge's setup wizard lowers it to suit the mic; Beacon
+            // has no wizard, and quiet mics (-50 dBFS speech is common) would be gated to their loudest
+            // sounds. -45 dB matches Beacon's own voice-activity default; MicForge's adaptive gate still
+            // raises it above steady background noise.
+            threshold: -45.0,
             close_check: false,
             closeness: 6.0,
         }

@@ -18,7 +18,7 @@ fn defaults_match_design() {
         s.gate,
         GateFx {
             on: true,
-            threshold: -20.0,
+            threshold: -45.0,
             close_check: false,
             closeness: 6.0
         }
