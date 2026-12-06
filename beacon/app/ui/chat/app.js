@@ -4784,6 +4784,7 @@ function resetGridLayout(call) {
   const all = readGridStore();
   delete all[gridScope(call)];
   try { localStorage.setItem(GRID_KEY, JSON.stringify(all)); } catch {}
+  setActiveLayoutId(call, "");
   gridAuto.clear();
 }
 const gridFree = (r, taken) => taken.every((t) => r.x >= t.x + t.w || t.x >= r.x + r.w || r.y >= t.y + t.h || t.y >= r.y + r.h);
@@ -4818,14 +4819,32 @@ function layoutGrid(stage, call, cams, screens) {
   const live = items.filter((i) => i.el && !i.hidden);
   const liveKeys = new Set(live.map((i) => i.key));
   for (const k of [...gridAuto.keys()]) if (!liveKeys.has(k)) gridAuto.delete(k);
-  // Saved cards first, then cards Beacon placed. One that would sit on another (an old layout, or a smaller grid)
-  // is placed again.
-  for (const pass of [true, false]) {
+  const active = getActiveLayout(call);
+  const dyn = active && Array.isArray(active.areas) && window.BeaconLayouts
+    ? window.BeaconLayouts.resolveDynamicLayout(active, {
+        people: live.filter((i) => i.key.startsWith("p:")).map((i) => i.key),
+        streams: live.filter((i) => i.key.startsWith("s:")).map((i) => i.key),
+        speakerKey: voice.lastSpeaker ? "p:" + voice.lastSpeaker : "",
+        gridN: gridN(),
+      })
+    : null;
+  // Saved manual cards first, then active dynamic layout areas, then Beacon's previous auto placements.
+  for (const i of live) {
+    if (!custom[i.key]) continue;
+    const r = scaledRect(custom[i.key]);
+    if (gridOk(r) && gridFree(r, [...rects.values()])) rects.set(i.key, r);
+  }
+  if (dyn) {
     for (const i of live) {
-      if (rects.has(i.key) || !!custom[i.key] !== pass) continue;
-      const r = pass ? scaledRect(custom[i.key]) : gridAuto.get(i.key);
+      if (rects.has(i.key) || !dyn[i.key]) continue;
+      const r = dyn[i.key];
       if (gridOk(r) && gridFree(r, [...rects.values()])) rects.set(i.key, r);
     }
+  }
+  for (const i of live) {
+    if (rects.has(i.key)) continue;
+    const r = gridAuto.get(i.key);
+    if (gridOk(r) && gridFree(r, [...rects.values()])) rects.set(i.key, r);
   }
   for (const i of live) {
     if (rects.has(i.key)) continue;
@@ -4914,21 +4933,44 @@ document.addEventListener("click", (e) => {
   if (e.target.closest("#grid-reset") && voice.call) { resetGridLayout(voice.call); renderStage(); }
 });
 
-// ---- Saved layouts: the arrangement of the cards (people in call order, streams in the order they were open),
-// kept by name in this app's own storage. Applying one hands the cards to its places one by one, at any grid size.
+// ---- Saved & dynamic layouts: area-based layouts adapt automatically as people/streams join or leave,
+// and legacy snapshot layouts still work alongside them. Kept in this app's own local storage.
 const LAYOUTS_KEY = "beacon.stage.layouts.v1";
-const R = (x, y, w, h) => ({ x, y, w, h });
-const PEOPLE_ROW = [R(0, 6, 2, 4), R(2, 6, 2, 4), R(4, 6, 2, 4), R(6, 6, 2, 4), R(8, 6, 2, 4)];
-const LAYOUT_EXAMPLES = [
-  { id: "ex:focus", name: "Stream focus (people on the side)", n: 10, streams: [R(0, 0, 7, 10)], people: [R(7, 0, 3, 2), R(7, 2, 3, 2), R(7, 4, 3, 2), R(7, 6, 3, 2), R(7, 8, 3, 2)] },
-  { id: "ex:top", name: "Stream on top, people below", n: 10, streams: [R(0, 0, 10, 6)], people: PEOPLE_ROW },
-  { id: "ex:two", name: "Two streams side by side", n: 10, streams: [R(0, 0, 5, 6), R(5, 0, 5, 6)], people: PEOPLE_ROW },
-  { id: "ex:spot", name: "Spotlight (first person big)", n: 10, streams: [R(6, 6, 4, 4)], people: [R(0, 0, 6, 6), R(6, 0, 4, 3), R(6, 3, 4, 3), R(0, 6, 3, 4), R(3, 6, 3, 4)] },
-];
+const ACTIVE_LAYOUT_KEY = "beacon.stage.activeLayout.v1";
+const LAYOUT_EXAMPLES = window.BeaconLayouts ? window.BeaconLayouts.EXAMPLES : [];
 function readLayouts() {
-  try { const l = JSON.parse(localStorage.getItem(LAYOUTS_KEY) || "[]"); return Array.isArray(l) ? l.filter((x) => x && typeof x.name === "string" && Array.isArray(x.people) && Array.isArray(x.streams)) : []; } catch { return []; }
+  try {
+    const l = JSON.parse(localStorage.getItem(LAYOUTS_KEY) || "[]");
+    if (!Array.isArray(l)) return [];
+    const norm = window.BeaconLayouts?.normalizeLayout;
+    return l.map((x) => (norm ? norm(x) : x)).filter(Boolean);
+  } catch { return []; }
 }
 function writeLayouts(list) { try { localStorage.setItem(LAYOUTS_KEY, JSON.stringify(list.slice(0, 50))); } catch {} }
+function readActiveLayouts() {
+  try { const o = JSON.parse(localStorage.getItem(ACTIVE_LAYOUT_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch { return {}; }
+}
+function getActiveLayoutId(call) {
+  return call ? readActiveLayouts()[gridScope(call)] || "" : "";
+}
+function setActiveLayoutId(call, id) {
+  if (!call) return;
+  const all = readActiveLayouts();
+  if (id) all[gridScope(call)] = id;
+  else delete all[gridScope(call)];
+  try { localStorage.setItem(ACTIVE_LAYOUT_KEY, JSON.stringify(all)); } catch {}
+}
+function getActiveLayout(call) {
+  const id = getActiveLayoutId(call);
+  if (!id) return null;
+  if (id.startsWith("ex:")) return LAYOUT_EXAMPLES.find((l) => l.id === id) || null;
+  if (id.startsWith("my:")) {
+    const name = id.slice(3);
+    return readLayouts().find((l) => l.name === name) || null;
+  }
+  return null;
+}
+
 let layoutPopEl = null;
 const layoutPopOpen = () => !!(layoutPopEl && !layoutPopEl.classList.contains("hidden"));
 function closeLayoutPop() {
@@ -4938,9 +4980,19 @@ function closeLayoutPop() {
   if (btn) { btn.classList.remove("on"); btn.setAttribute("aria-expanded", "false"); }
 }
 function layoutPreviewHTML(layout) {
-  const n = Math.max(1, Number(layout?.n) || 10);
+  const n = Math.max(1, Number(layout?.n) || 30);
   const pct = (v) => Math.max(0, Math.min(100, (Number(v) || 0) * 100 / n)).toFixed(2);
-  const box = (r, cls) => `<span class="lp-r ${cls}" style="--lx:${pct(r.x)}%;--ly:${pct(r.y)}%;--lw:${pct(r.w)}%;--lh:${pct(r.h)}%"></span>`;
+  const box = (r, cls, inner = "") => `<span class="lp-r ${cls}" style="--lx:${pct(r.x)}%;--ly:${pct(r.y)}%;--lw:${pct(r.w)}%;--lh:${pct(r.h)}%">${inner}</span>`;
+  if (Array.isArray(layout?.areas)) {
+    const clsFor = (k) => k === "streams" ? "lp-s" : k === "speaker" ? "lp-k" : k === "any" ? "lp-a" : "lp-p";
+    const flowHint = (a) => {
+      if (a.flow === "single") return "";
+      if (a.flow === "row") return '<span class="lp-lines lp-row"><i></i><i></i><i></i></span>';
+      if (a.flow === "col") return '<span class="lp-lines lp-col"><i></i><i></i><i></i></span>';
+      return '<span class="lp-lines lp-mat"><i></i><i></i><i></i><i></i></span>';
+    };
+    return `<div class="lp-prev" aria-hidden="true">${layout.areas.map((a) => box(a, clsFor(a.kind), flowHint(a))).join("")}</div>`;
+  }
   const streams = (layout.streams || []).map((r) => box(r, "lp-s")).join("");
   const people = (layout.people || []).map((r) => box(r, "lp-p")).join("");
   return `<div class="lp-prev" aria-hidden="true">${streams}${people}</div>`;
@@ -4948,29 +5000,33 @@ function layoutPreviewHTML(layout) {
 function renderLayoutPop() {
   if (!layoutPopEl) return;
   const saved = readLayouts();
-  const card = (l, id, delIdx) => `<div class="lp-item">
-    <button type="button" class="lp-card" data-lp-pick="${esc(id)}" title="Apply ${esc(l.name)}">
+  const activeId = getActiveLayoutId(voice.call);
+  const card = (l, id, savedIdx) => `<div class="lp-item">
+    <button type="button" class="lp-card${activeId === id ? " active" : ""}" data-lp-pick="${esc(id)}" title="Apply ${esc(l.name)}">
       ${layoutPreviewHTML(l)}
       <span class="lp-name">${esc(l.name)}</span>
-    </button>${delIdx !== undefined ? `<button type="button" class="lp-del" data-lp-del="${delIdx}" title="Delete ${esc(l.name)}" aria-label="Delete ${esc(l.name)}">&times;</button>` : ""}
+    </button>${savedIdx !== undefined ? `<div class="lp-acts">${Array.isArray(l.areas) ? `<button type="button" class="lp-act" data-lp-edit="${savedIdx}" title="Edit ${esc(l.name)}" aria-label="Edit ${esc(l.name)}">✎</button>` : ""}<button type="button" class="lp-act lp-del" data-lp-del="${savedIdx}" title="Delete ${esc(l.name)}" aria-label="Delete ${esc(l.name)}">&times;</button></div>` : ""}
   </div>`;
   layoutPopEl.innerHTML = `<div class="lp-head">
       <b>Layouts</b>
-      <span class="lp-legend"><span><i class="lp-dot lp-s"></i>Stream</span><span><i class="lp-dot lp-p"></i>Person</span></span>
+      <span class="lp-legend"><span><i class="lp-dot lp-s"></i>Stream</span><span><i class="lp-dot lp-p"></i>Person</span><span><i class="lp-dot lp-k"></i>Speaker</span><span><i class="lp-dot lp-a"></i>Any</span></span>
     </div>
     <div class="lp-body">
-      <div class="lp-sec">Ready-made</div>
+      <div class="lp-sec">Ready-made (dynamic)</div>
       <div class="lp-grid">${LAYOUT_EXAMPLES.map((l) => card(l, l.id)).join("")}</div>
-      ${saved.length ? `<div class="lp-sec">Yours</div><div class="lp-grid">${saved.map((l, i) => card(l, `my:${i}`, i)).join("")}</div>` : ""}
+      ${saved.length ? `<div class="lp-sec">Yours</div><div class="lp-grid">${saved.map((l, i) => card(l, `my:${l.name}`, i)).join("")}</div>` : ""}
     </div>
-    <div class="lp-foot"><button type="button" class="primary" data-lp-save>Save current layout…</button></div>`;
+    <div class="lp-foot">
+      <button type="button" class="primary" data-lp-new>Layout editor…</button>
+      <button type="button" class="ghost" data-lp-save title="Save where cards are placed right now">Save snapshot…</button>
+    </div>`;
 }
 function positionLayoutPop() {
   const btn = $("#grid-layout-btn");
   if (!layoutPopEl || !btn) return;
   const r = btn.getBoundingClientRect();
-  const w = layoutPopEl.offsetWidth || 360;
-  const h = layoutPopEl.offsetHeight || 320;
+  const w = layoutPopEl.offsetWidth || 420;
+  const h = layoutPopEl.offsetHeight || 400;
   const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w));
   const top = Math.max(8, Math.min(window.innerHeight - h - 8, r.bottom + 6));
   layoutPopEl.style.left = `${left}px`;
@@ -4992,6 +5048,7 @@ function toggleLayoutPop() {
   if (btn) { btn.classList.add("on"); btn.setAttribute("aria-expanded", "true"); }
 }
 function scaleLayoutRect(r, from) {
+  if (window.BeaconLayouts) return window.BeaconLayouts.scaleRect(r, from, gridN());
   const n = gridN(), f = n / from;
   const w = Math.max(1, Math.round(r.w * f)), h = Math.max(1, Math.round(r.h * f));
   return { x: Math.min(Math.round(r.x * f), n - w), y: Math.min(Math.round(r.y * f), n - h), w, h };
@@ -5010,7 +5067,7 @@ function boardCards() {
 function saveCurrentLayout() {
   const { people, streams } = boardCards();
   if (!people.length && !streams.length) return toast("There is nothing on the grid to save yet", true);
-  ask("Save this layout", `<label>Name<input name="name" maxlength="40" required placeholder="Movie night"></label>
+  ask("Save this layout snapshot", `<label>Name<input name="name" maxlength="40" required placeholder="Movie night"></label>
     <p class="muted">Saves where the ${people.length} ${people.length === 1 ? "person" : "people"} and ${streams.length} ${streams.length === 1 ? "stream" : "streams"} are now, at grid size ${gridN()}x${gridN()}. It's only kept on this PC, and works with any calls and other grid sizes.</p>`, "Save", async (f) => {
     const name = String(f.get("name") || "").trim().slice(0, 40);
     if (!name) throw new Error("Give the layout a name");
@@ -5022,11 +5079,20 @@ function saveCurrentLayout() {
     toast(`Saved layout "${name}"`);
   });
 }
-function applyLayout(layout) {
+function applyLayout(layout, id) {
   const call = voice.call;
   if (!call || !layout) return;
-  const { people, streams } = boardCards();
   const store = readGridStore();
+  if (Array.isArray(layout.areas)) {
+    delete store[gridScope(call)];
+    try { localStorage.setItem(GRID_KEY, JSON.stringify(store)); } catch {}
+    setActiveLayoutId(call, id || "");
+    gridAuto.clear();
+    renderStage();
+    return;
+  }
+  setActiveLayoutId(call, "");
+  const { people, streams } = boardCards();
   const mine = (store[gridScope(call)] = {});
   const give = (cards, rects) => cards.forEach((el, i) => {
     const r = rects[i] && scaleLayoutRect(rects[i], layout.n || 10);
@@ -5038,15 +5104,298 @@ function applyLayout(layout) {
   gridAuto.clear();
   renderStage();
 }
+
+// ---- 30x30 visual Layout Editor: draw, move, resize and configure dynamic areas ----
+function openLayoutEditor(initial, editIndex = -1) {
+  const BL = window.BeaconLayouts;
+  if (!BL) return;
+  const N = BL.EDITOR_N; // 30x30 snapping grid
+  const existing = document.getElementById("layout-editor-dlg");
+  if (existing) existing.remove();
+
+  let areas = initial && Array.isArray(initial.areas)
+    ? initial.areas.map((a) => ({ ...BL.scaleRect(a, initial.n || N, N), kind: a.kind, flow: a.flow }))
+    : [
+        { x: 0, y: 0, w: 21, h: 30, kind: "streams", flow: "grid" },
+        { x: 21, y: 0, w: 9, h: 30, kind: "people", flow: "col" },
+      ];
+  let sel = areas.length ? 0 : -1;
+  let drawKind = "streams";
+
+  const dlg = document.createElement("dialog");
+  dlg.id = "layout-editor-dlg";
+  dlg.className = "le-dlg";
+  dlg.innerHTML = `<form method="dialog" class="le-form">
+    <div class="le-top">
+      <h3>${editIndex >= 0 ? "Edit layout" : "Layout editor"}</h3>
+      <span class="le-badge" title="Areas snap to a 30×30 grid">30×30 grid</span>
+      <span class="grow"></span>
+      <select class="le-tpl" id="le-tpl" title="Load a ready-made layout as a starting point">
+        <option value="">Start from preset…</option>
+        ${LAYOUT_EXAMPLES.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join("")}
+      </select>
+    </div>
+    <div class="le-name-row">
+      <label class="le-inline">Name <input id="le-name" maxlength="40" required placeholder="e.g. Co-op night" value="${esc(initial?.name || "")}"></label>
+      <div class="le-add-bar" role="group" aria-label="Add area">
+        <span class="muted">Add area:</span>
+        <button type="button" class="ghost le-add le-k-streams" data-le-add="streams">+ Streams</button>
+        <button type="button" class="ghost le-add le-k-people" data-le-add="people">+ People</button>
+        <button type="button" class="ghost le-add le-k-speaker" data-le-add="speaker">+ Speaker</button>
+        <button type="button" class="ghost le-add le-k-any" data-le-add="any">+ Anything</button>
+      </div>
+    </div>
+    <p class="le-hint muted">Drag on empty cells to draw an area, drag an area to move it, or drag its bottom-right corner to resize.</p>
+    <div class="le-board" id="le-board" style="--en:${N}"></div>
+    <div class="le-insp" id="le-insp"></div>
+    <p class="err" id="le-err"></p>
+    <div class="row end">
+      <button type="button" class="ghost" id="le-clear">Clear all</button>
+      <span class="grow"></span>
+      <button type="button" class="ghost" id="le-cancel">Cancel</button>
+      <button type="submit" class="primary">Save &amp; apply</button>
+    </div>
+  </form>`;
+  document.body.appendChild(dlg);
+
+  const board = dlg.querySelector("#le-board");
+  const insp = dlg.querySelector("#le-insp");
+  const errEl = dlg.querySelector("#le-err");
+  const nameInput = dlg.querySelector("#le-name");
+
+  const kindClass = (k) => k === "streams" ? "le-k-streams" : k === "speaker" ? "le-k-speaker" : k === "any" ? "le-k-any" : "le-k-people";
+  const defaultFlow = (k) => k === "speaker" ? "single" : "grid";
+
+  function findFreeSpot(w, h) {
+    for (const [tw, th] of [[w, h], [10, 10], [6, 6], [4, 4], [2, 2], [1, 1]]) {
+      for (let y = 0; y + th <= N; y++) {
+        for (let x = 0; x + tw <= N; x++) {
+          const r = { x, y, w: tw, h: th };
+          if (BL.areaFree(r, areas)) return r;
+        }
+      }
+    }
+    return null;
+  }
+
+  function renderBoard() {
+    board.innerHTML = areas.map((a, i) => `
+      <div class="le-area ${kindClass(a.kind)}${i === sel ? " sel" : ""}" data-le-i="${i}"
+        style="--ex:${a.x};--ey:${a.y};--ew:${a.w};--eh:${a.h}">
+        <span class="le-lbl"><b>${esc(BL.KIND_LABELS[a.kind] || a.kind)}</b><small>${esc(BL.FLOW_LABELS[a.flow] || a.flow)}</small></span>
+        <span class="le-dim">${a.w}×${a.h}</span>
+        <span class="le-rz" title="Drag to resize"></span>
+      </div>`).join("");
+    renderInsp();
+  }
+
+  function renderInsp() {
+    const a = areas[sel];
+    if (!a) {
+      insp.innerHTML = `<span class="muted">Click an area to edit its card type and arrangement, or drag on the grid to draw a new one.</span>`;
+      return;
+    }
+    insp.innerHTML = `
+      <label class="le-inline">Card type
+        <select id="le-kind">${BL.AREA_KINDS.map((k) => `<option value="${k}"${a.kind === k ? " selected" : ""}>${esc(BL.KIND_LABELS[k])}</option>`).join("")}</select>
+      </label>
+      <label class="le-inline">Arrangement
+        <select id="le-flow">${BL.AREA_FLOWS.map((f) => `<option value="${f}"${a.flow === f ? " selected" : ""}>${esc(BL.FLOW_LABELS[f])}</option>`).join("")}</select>
+      </label>
+      <span class="muted le-coords">Pos (${a.x}, ${a.y}) · Size ${a.w}×${a.h}</span>
+      <span class="grow"></span>
+      <button type="button" class="ghost danger-text" id="le-remove">Remove area</button>`;
+    insp.querySelector("#le-kind").onchange = (e) => {
+      a.kind = e.target.value;
+      drawKind = a.kind;
+      if (a.kind === "speaker") a.flow = "single";
+      renderBoard();
+    };
+    insp.querySelector("#le-flow").onchange = (e) => { a.flow = e.target.value; renderBoard(); };
+    insp.querySelector("#le-remove").onclick = () => {
+      areas.splice(sel, 1);
+      sel = Math.min(sel, areas.length - 1);
+      renderBoard();
+    };
+  }
+
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const cellAt = (ev) => {
+    const box = board.getBoundingClientRect();
+    return {
+      x: clamp(Math.floor((ev.clientX - box.left) * N / box.width), 0, N - 1),
+      y: clamp(Math.floor((ev.clientY - box.top) * N / box.height), 0, N - 1),
+      cw: box.width / N,
+      ch: box.height / N,
+    };
+  };
+
+  board.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    const areaEl = e.target.closest(".le-area");
+    if (areaEl) {
+      e.preventDefault();
+      const idx = Number(areaEl.dataset.leI);
+      sel = idx;
+      const a = areas[idx];
+      const others = areas.filter((_, j) => j !== idx);
+      const resize = !!e.target.closest(".le-rz");
+      const r0 = { x: a.x, y: a.y, w: a.w, h: a.h };
+      const sx = e.clientX, sy = e.clientY;
+      const box = board.getBoundingClientRect();
+      const cw = box.width / N, ch = box.height / N;
+      renderBoard();
+      const liveEl = () => board.querySelector(`.le-area[data-le-i="${idx}"]`);
+      const onMove = (ev) => {
+        const dx = Math.round((ev.clientX - sx) / cw);
+        const dy = Math.round((ev.clientY - sy) / ch);
+        const want = resize
+          ? { x: r0.x, y: r0.y, w: clamp(r0.w + dx, 1, N - r0.x), h: clamp(r0.h + dy, 1, N - r0.y) }
+          : { x: clamp(r0.x + dx, 0, N - r0.w), y: clamp(r0.y + dy, 0, N - r0.h), w: r0.w, h: r0.h };
+        const tries = [want, { ...a, x: want.x, w: want.w }, { ...a, y: want.y, h: want.h }];
+        const ok = tries.find((r) => BL.areaFree(r, others));
+        if (ok) {
+          a.x = ok.x; a.y = ok.y; a.w = ok.w; a.h = ok.h;
+          const el = liveEl();
+          if (el) {
+            el.style.setProperty("--ex", a.x); el.style.setProperty("--ey", a.y);
+            el.style.setProperty("--ew", a.w); el.style.setProperty("--eh", a.h);
+            const dim = el.querySelector(".le-dim");
+            if (dim) dim.textContent = `${a.w}×${a.h}`;
+          }
+          const coords = insp.querySelector(".le-coords");
+          if (coords) coords.textContent = `Pos (${a.x}, ${a.y}) · Size ${a.w}×${a.h}`;
+        }
+      };
+      const onUp = () => {
+        document.removeEventListener("pointermove", onMove);
+        document.removeEventListener("pointerup", onUp);
+        document.removeEventListener("pointercancel", onUp);
+      };
+      document.addEventListener("pointermove", onMove);
+      document.addEventListener("pointerup", onUp);
+      document.addEventListener("pointercancel", onUp);
+      return;
+    }
+
+    // Drag on empty grid cells to draw a new area.
+    e.preventDefault();
+    const start = cellAt(e);
+    if (!BL.areaFree({ x: start.x, y: start.y, w: 1, h: 1 }, areas)) return;
+    let draft = { x: start.x, y: start.y, w: 1, h: 1 };
+    const ghost = document.createElement("div");
+    ghost.className = `le-area le-ghost ${kindClass(drawKind)}`;
+    board.appendChild(ghost);
+    const paintGhost = (r) => {
+      ghost.style.setProperty("--ex", r.x); ghost.style.setProperty("--ey", r.y);
+      ghost.style.setProperty("--ew", r.w); ghost.style.setProperty("--eh", r.h);
+      ghost.textContent = `${r.w}×${r.h}`;
+    };
+    paintGhost(draft);
+    const onMove = (ev) => {
+      const cur = cellAt(ev);
+      const x0 = Math.min(start.x, cur.x), x1 = Math.max(start.x, cur.x);
+      const y0 = Math.min(start.y, cur.y), y1 = Math.max(start.y, cur.y);
+      const want = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+      const tries = [want, { ...draft, x: want.x, w: want.w }, { ...draft, y: want.y, h: want.h }];
+      const ok = tries.find((r) => BL.areaFree(r, areas));
+      if (ok) { draft = ok; paintGhost(draft); }
+    };
+    const onUp = () => {
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerup", onUp);
+      document.removeEventListener("pointercancel", onUp);
+      ghost.remove();
+      if (BL.areaFree(draft, areas)) {
+        areas.push({ ...draft, kind: drawKind, flow: defaultFlow(drawKind) });
+        sel = areas.length - 1;
+        renderBoard();
+      }
+    };
+    document.addEventListener("pointermove", onMove);
+    document.addEventListener("pointerup", onUp);
+    document.addEventListener("pointercancel", onUp);
+  });
+
+  dlg.addEventListener("click", (e) => {
+    const addBtn = e.target.closest("[data-le-add]");
+    if (!addBtn) return;
+    const kind = addBtn.dataset.leAdd;
+    drawKind = kind;
+    const spot = findFreeSpot(10, 10);
+    if (!spot) { errEl.textContent = "No empty space left on the 30×30 grid — resize or remove an area first."; return; }
+    errEl.textContent = "";
+    areas.push({ ...spot, kind, flow: defaultFlow(kind) });
+    sel = areas.length - 1;
+    renderBoard();
+  });
+
+  dlg.querySelector("#le-tpl").onchange = (e) => {
+    const ex = LAYOUT_EXAMPLES.find((l) => l.id === e.target.value);
+    e.target.value = "";
+    if (!ex) return;
+    areas = ex.areas.map((a) => ({ ...BL.scaleRect(a, ex.n || N, N), kind: a.kind, flow: a.flow }));
+    sel = areas.length ? 0 : -1;
+    errEl.textContent = "";
+    renderBoard();
+  };
+
+  dlg.querySelector("#le-clear").onclick = () => { areas = []; sel = -1; renderBoard(); };
+  dlg.querySelector("#le-cancel").onclick = () => dlg.close();
+  dlg.addEventListener("keydown", (e) => {
+    if ((e.key === "Delete" || e.key === "Backspace") && sel >= 0 && !e.target.closest("input, textarea, select")) {
+      e.preventDefault();
+      areas.splice(sel, 1);
+      sel = Math.min(sel, areas.length - 1);
+      renderBoard();
+    }
+  });
+  dlg.querySelector("form").onsubmit = (e) => {
+    e.preventDefault();
+    const name = String(nameInput.value || "").trim().slice(0, 40);
+    if (!name) { errEl.textContent = "Give the layout a name."; nameInput.focus(); return; }
+    if (!areas.length) { errEl.textContent = "Add at least one area on the grid."; return; }
+    const layout = { name, n: N, areas: areas.map((a) => ({ x: a.x, y: a.y, w: a.w, h: a.h, kind: a.kind, flow: a.flow })) };
+    const list = readLayouts();
+    if (editIndex >= 0 && editIndex < list.length) {
+      const oldName = list[editIndex].name;
+      const filtered = list.filter((l, j) => j !== editIndex && l.name !== name);
+      filtered.splice(Math.min(editIndex, filtered.length), 0, layout);
+      writeLayouts(filtered);
+      if (voice.call && getActiveLayoutId(voice.call) === `my:${oldName}`) setActiveLayoutId(voice.call, `my:${name}`);
+    } else {
+      const filtered = list.filter((l) => l.name !== name);
+      filtered.push(layout);
+      writeLayouts(filtered);
+    }
+    dlg.close();
+    applyLayout(layout, `my:${name}`);
+    toast(`Saved dynamic layout "${name}"`);
+  };
+  dlg.addEventListener("close", () => dlg.remove());
+  renderBoard();
+  dlg.showModal();
+  if (!nameInput.value) nameInput.focus();
+}
+
 document.addEventListener("click", (e) => {
   if (e.target.closest("#grid-layout-btn")) { toggleLayoutPop(); return; }
   if (!layoutPopOpen()) return;
+  const edit = e.target.closest("[data-lp-edit]");
+  if (edit && layoutPopEl.contains(edit)) {
+    const i = Number(edit.dataset.lpEdit);
+    const saved = readLayouts();
+    closeLayoutPop();
+    if (saved[i]) openLayoutEditor(saved[i], i);
+    return;
+  }
   const del = e.target.closest("[data-lp-del]");
   if (del && layoutPopEl.contains(del)) {
     const i = Number(del.dataset.lpDel);
     const saved = readLayouts();
     const removed = saved[i];
     writeLayouts(saved.filter((_, j) => j !== i));
+    if (removed && voice.call && getActiveLayoutId(voice.call) === `my:${removed.name}`) setActiveLayoutId(voice.call, "");
     renderLayoutPop();
     positionLayoutPop();
     if (removed) toast(`Deleted layout "${removed.name}"`);
@@ -5056,8 +5405,14 @@ document.addEventListener("click", (e) => {
   if (pick && layoutPopEl.contains(pick)) {
     const v = pick.dataset.lpPick;
     closeLayoutPop();
-    if (v.startsWith("ex:")) applyLayout(LAYOUT_EXAMPLES.find((l) => l.id === v));
-    else if (v.startsWith("my:")) applyLayout(readLayouts()[Number(v.slice(3))]);
+    if (v.startsWith("ex:")) applyLayout(LAYOUT_EXAMPLES.find((l) => l.id === v), v);
+    else if (v.startsWith("my:")) applyLayout(readLayouts().find((l) => l.name === v.slice(3)), v);
+    return;
+  }
+  const newBtn = e.target.closest("[data-lp-new]");
+  if (newBtn && layoutPopEl.contains(newBtn)) {
+    closeLayoutPop();
+    openLayoutEditor();
     return;
   }
   const save = e.target.closest("[data-lp-save]");
