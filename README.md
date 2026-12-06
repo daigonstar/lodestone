@@ -78,14 +78,14 @@ I'm an IT Support Engineer, not a full-time app developer—I built Lodestone fo
 
 - **No telemetry:** Zero analytics, crash reporting, tracking, or Lodestone-owned servers.
 - **Local credentials:** Store sessions/keys stay on your PC (`700` dirs / `600` files) in `~/.config/lodestone/` (`settings.json`, `ea.json`, `ubisoft.json`), `~/.local/share/lodestone/` (`legendary/`, `gog/`), and `~/.local/share/dev.lodestone.launcher/` (WebKit cookies). Passwords are never read or stored.
-- **Network destinations:** Every URL in code is listed in [network-hosts.txt](network-hosts.txt) (stores, ProtonDB/Wikipedia/SteamGridDB/Modrinth/CurseForge/RetroAchievements/libretro, SHA-256 verified GitHub releases, Flathub/`winget`, and Beacon's YouTube/GIPHY/user servers).
+- **Network destinations:** Every URL in code is listed in [network-hosts.txt](network-hosts.txt) (stores, ProtonDB/Wikipedia/SteamGridDB/Modrinth/CurseForge/WoWInterface/Wago/RetroAchievements/libretro, SHA-256 verified GitHub releases, Flathub/`winget`, and Beacon's YouTube/GIPHY/user servers).
 - **Enforced in CI:** [checks.yml](.github/workflows/checks.yml) runs `scripts/check-network.py` and `cargo audit` on every push. Strict CSP locks down the UI; security reviews are in [SECURITY.md](SECURITY.md) and rules in [AGENTS.md](AGENTS.md).
 
 <details>
 <summary><strong>Files Lodestone changes outside its own folders</strong> (only when you use each feature)</summary>
 
 - **Steam (background installs):** Edits `appmanifest_*.acf` and restarts Steam silently (never while a game is running; toggleable in Settings → Steam).
-- **Battle.net & WoW:** Updates `Battle.net.config` (stay signed in/minimized); *Play and choose a realm* clears the saved realm in `WTF/Config.wtf`.
+- **Battle.net & WoW:** Updates `Battle.net.config` (stay signed in/minimized); *Play and choose a realm* clears the saved realm in `WTF/Config.wtf`; WoW Addons installs, toggles (`.disabled/`), updates and removes addons inside each WoW flavor's `Interface/AddOns/` folder (tracking managed addons in `Interface/AddOns/.lodestone-addons.json`).
 - **MangoHud (Linux):** Writes `~/.config/MangoHud/MangoHud.conf` (`.bak` backup) and implicit Vulkan layers in `~/.local/share/vulkan/implicit_layer.d/`.
 - **Emulators & ROMs:** Installs user Flatpaks and RetroArch cores (`~/.var/app/org.libretro.RetroArch/config/retroarch/cores/`); hides installed Flatpak emulators from your app menu via `~/.local/share/applications/` (`NoDisplay=true`); *Create folders* makes empty ROM subfolders.
 - **Minecraft (ATLauncher):** Updates `instance.json` (backed up as `instance.json.lodestone-backup`).

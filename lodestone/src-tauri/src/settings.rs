@@ -9,6 +9,15 @@ pub struct Settings {
     /// CurseForge's API needs a personal key (free at console.curseforge.com). Modrinth needs none.
     #[serde(default)]
     pub curseforge_api_key: String,
+    /// Optional Wago Addons API key (addons.wago.io) for WoW addons.
+    #[serde(default)]
+    pub wago_api_key: String,
+    /// Optional manual World of Warcraft install folder (containing _retail_, _classic_, etc.).
+    #[serde(default)]
+    pub wow_dir: String,
+    /// Opt-in: automatically check for and install WoW addon updates when opening WoW Addons.
+    #[serde(default)]
+    pub wow_auto_update: bool,
     /// Path to a Proton build, "GE-Proton" (umu auto-downloads the latest), or empty for automatic.
     #[serde(default)]
     pub proton: String,
