@@ -2887,6 +2887,7 @@ dependencies = [
  "lodestone-beacon-client",
  "lodestone-beacon-media",
  "lodestone-beacon-server",
+ "lodestone-beacon-voicefx",
  "qrcode",
  "reqwest",
  "serde",
