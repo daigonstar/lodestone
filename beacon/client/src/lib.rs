@@ -312,7 +312,18 @@ impl Client {
         let sig = self.sign(&format!("lodestone-beacon/v1 login {} {nonce}", self.server.url));
         let s = self.server.post("/v1/session", json!({ "device_key": self.device, "nonce": nonce, "signature": sig })).await?;
         self.server.set_token(s["token"].as_str().map(String::from));
+        self.server.refresh_relays().await;
         Ok(())
+    }
+
+    /// Refresh the list of healthy BRN relay URLs from the server.
+    pub async fn refresh_relays(&self) {
+        self.server.refresh_relays().await;
+    }
+
+    /// The currently active relay base URL (canonical OG URL or an HA relay node).
+    pub fn active_relay_url(&self) -> String {
+        self.server.active_url()
     }
 
     /// Keep enough single-use key packages on the server for others to add this device to channels.

@@ -1,44 +1,36 @@
-# Lodestone Beacon behind a reverse proxy you already run (Zoraxy, Traefik, Nginx Proxy Manager, Caddy),
-# for example: Cloudflare Tunnel -> Zoraxy -> Beacon. Works as a Portainer stack too.
+# Lodestone Beacon behind a reverse proxy (Cloudflare Tunnel, Zoraxy, Traefik, Nginx Proxy Manager, Caddy).
+# Works directly with `docker compose -f compose.proxy.yml up -d` or as a Portainer stack.
 #
-#   1. Create a .env next to this file (in Portainer: the stack's environment variables):
-#        BEACON_DOMAIN=beacon.yourdomain.com
-#        BEACON_MEDIA_ADDR=home.yourdomain.com:7881,192.168.1.10:7881   # for voice calls, see below
-#   2. docker compose -f compose.proxy.yml up -d      (or podman-compose)
-#   3. Read the one-time setup code:  docker compose -f compose.proxy.yml logs beacon
-#   4. In your proxy, send https://beacon.yourdomain.com to this container (see "Reaching Beacon").
+# Quick start:
+#   1. Replace `beacon.yourdomain.com` below (or set BEACON_DOMAIN in a `.env` file / Portainer env vars).
+#   2. Start it: `docker compose -f compose.proxy.yml up -d`
+#   3. View the one-time setup code, BRN claim code, and initial Admin UI token:
+#        docker compose -f compose.proxy.yml logs beacon
+#   4. Point your reverse proxy at `http://lodestone-beacon:8080` (same Docker network) or `http://127.0.0.1:8095`.
+#   5. Open the Server Settings & BRN Admin UI on port 8081 and create your admin password.
+#      (If this server is claimed as a BRN HA Node by an OG, port 8081 closes automatically.)
 #
-# Beacon listens on plain HTTP; the proxy (and Cloudflare) provide HTTPS. BEACON_PUBLIC_URL must be the
-# exact address people use: it's part of every signed sign-in and every invite link.
-#
-# Voice and video calls use UDP port 7881, which a Cloudflare Tunnel or web proxy can't carry. Forward
-# UDP 7881 on your router to this server, and set BEACON_MEDIA_ADDR to the addresses clients reach it at:
-#   - first, a name for your home internet address that Cloudflare does NOT proxy (grey cloud), such as
-#     the one a DDNS container keeps up to date; the server reads it when it starts, so restart Beacon
-#     if your home IP changes;
-#   - second, the server's LAN address, so people on your own network can call even when the router
-#     can't loop back to its public address.
-# Leave BEACON_MEDIA_ADDR empty and voice is simply off; text chat still works.
+# Voice and video calls use UDP port 7881 (Cloudflare Tunnels cannot carry UDP):
+#   Forward UDP 7881 on your router and set BEACON_MEDIA_ADDR to your public DDNS hostname (grey-cloud,
+#   not proxied by Cloudflare) followed by this server's LAN IP, e.g. `home.yourdomain.com:7881,192.168.1.10:7881`.
+#   Leave BEACON_MEDIA_ADDR empty to run text chat only.
 services:
   beacon:
-    # The official image on Docker Hub. To build from this folder instead, replace `image:` with `build: .`
-    image: docker.io/daigonstar/lodestonebeacon:${BEACON_VERSION:-0.2.1}
+    image: docker.io/daigonstar/lodestonebeacon:${BEACON_VERSION:-latest}
     restart: unless-stopped
     environment:
-      BEACON_PUBLIC_URL: https://${BEACON_DOMAIN:?set BEACON_DOMAIN in .env}
+      BEACON_PUBLIC_URL: https://${BEACON_DOMAIN:-beacon.yourdomain.com}
       BEACON_MEDIA_ADDR: ${BEACON_MEDIA_ADDR:-}
-      # BEACON_ADMIN_ONLY_COMMUNITIES: "true"   # only server admins may create communities
+      # BEACON_GIPHY_KEY: ""                      # optional (can also be set in the Admin UI)
+      # BEACON_ADMIN_ONLY_COMMUNITIES: "true"     # only server admins may create communities
     volumes:
       - beacon-data:/data
     ports:
-      # Reaching Beacon, option A: on the server itself at 127.0.0.1:8095. Point the proxy at
-      # http://127.0.0.1:8095 only if the proxy runs directly on the server (not in a container).
-      - "127.0.0.1:${BEACON_PORT:-8095}:8080"
-      # Voice and video calls (forward this UDP port on your router).
-      - "7881:7881/udp"
-    # Reaching Beacon, option B: the proxy runs in Docker (like Zoraxy usually does). Uncomment both
-    # `networks` blocks, set the proxy's network name, and point the proxy at http://lodestone-beacon:8080
-    # (port 8080, the container's own port, not 8095).
+      - "127.0.0.1:${BEACON_PORT:-8095}:8080"       # Beacon on this machine (or use proxy network below)
+      - "127.0.0.1:${BEACON_ADMIN_PORT:-8081}:8081" # Admin Settings UI (swap 127.0.0.1 for LAN IP if needed)
+      - "7881:7881/udp"                             # voice and video calls
+    # If your reverse proxy runs in Docker (e.g. Zoraxy), uncomment `networks` here and at the bottom
+    # so the proxy can reach `http://lodestone-beacon:8080` (and `:8081` if proxying the Admin UI).
     # networks:
     #   - default
     #   - proxy
@@ -57,4 +49,4 @@ volumes:
 # networks:
 #   proxy:
 #     external: true
-#     name: zoraxy_default   # the network your proxy container is on (docker network ls)
+#     name: zoraxy_default

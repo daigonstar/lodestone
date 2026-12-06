@@ -1,0 +1,597 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lodestone Beacon — Server Settings</title>
+<style>
+:root{--bg:#0e1117;--panel:#161b22;--panel2:#1d2430;--border:#2b3444;--text:#e6edf3;--muted:#8b949e;--accent:#7c5cff;--accent2:#5b3fe0;--ok:#2ea043;--warn:#d29922;--err:#f85149;--radius:10px}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.45}
+a{color:var(--accent)}
+button,input,select,textarea{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--border);border-radius:7px;padding:7px 11px}
+button{cursor:pointer;background:var(--accent);border-color:var(--accent);font-weight:600}
+button:hover{background:var(--accent2)}
+button.sec{background:var(--panel2);border-color:var(--border);font-weight:500}
+button.sec:hover{border-color:var(--accent)}
+button.danger{background:#5a1d24;border-color:var(--err);color:#ffd6d6}
+button.danger:hover{background:#7c242e}
+button.sm{padding:4px 9px;font-size:12px}
+input[type=checkbox]{width:auto;accent-color:var(--accent)}
+.hidden{display:none!important}
+.wrap{max-width:1280px;margin:0 auto;padding:20px}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;background:var(--panel);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:10}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px}
+.badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;text-transform:uppercase;background:var(--panel2);border:1px solid var(--border)}
+.badge.ok{color:#56d364;border-color:#2ea043}
+.badge.warn{color:#e3b341;border-color:#d29922}
+.badge.err{color:#ff7b72;border-color:#f85149}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px;border-bottom:1px solid var(--border);padding-bottom:10px}
+.tab{background:transparent;border:1px solid transparent;color:var(--muted);padding:8px 14px;border-radius:8px;font-weight:600}
+.tab.active,.tab:hover{color:var(--text);background:var(--panel);border-color:var(--border)}
+.tab.active{border-color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-bottom:18px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:16px}
+.stat-val{font-size:24px;font-weight:700;margin-top:4px}
+.stat-lbl{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.field{display:flex;flex-direction:column;gap:5px}
+.field label{font-size:13px;color:var(--muted)}
+.field.row{flex-direction:row;align-items:center;gap:8px}
+.field.row label{color:var(--text)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:middle}
+th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase}
+tr:hover td{background:rgba(255,255,255,.02)}
+.notice{padding:12px 14px;border-radius:8px;border:1px solid var(--warn);background:rgba(210,153,34,.1);margin-bottom:14px;font-size:13px}
+.notice.info{border-color:var(--accent);background:rgba(124,92,255,.1)}
+.notice.err{border-color:var(--err);background:rgba(248,81,73,.12)}
+.toast{position:fixed;bottom:18px;right:18px;background:var(--panel2);border:1px solid var(--accent);padding:11px 16px;border-radius:8px;font-size:13px;z-index:100;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.login-box{max-width:420px;margin:10vh auto;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:24px}
+.flex{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.between{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+.muted{color:var(--muted)}
+h2{margin:0 0 12px;font-size:18px}
+h3{margin:14px 0 8px;font-size:15px}
+</style>
+</head>
+<body>
+
+<div id="loginView" class="login-box hidden">
+  <h2>Lodestone Beacon Admin</h2>
+  <p id="loginHint" class="muted" style="font-size:13px">Sign in to manage server settings, communities, user stats and the Beacon Relay Network.</p>
+  <div class="field" style="margin-bottom:12px">
+    <label id="loginLabel" for="loginSecret">Admin Password or Initial Token</label>
+    <input id="loginSecret" type="password" autocomplete="current-password" placeholder="Enter password or one-time token">
+  </div>
+  <div class="field" style="margin-bottom:14px">
+    <label for="loginDevice">Session label (optional)</label>
+    <input id="loginDevice" type="text" placeholder="e.g. Desktop browser">
+  </div>
+  <div id="loginErr" class="notice err hidden"></div>
+  <button id="loginBtn" style="width:100%">Sign in</button>
+</div>
+
+<div id="appView" class="hidden">
+  <div class="topbar">
+    <div class="brand">
+      <span>Lodestone Beacon</span>
+      <span id="modeBadge" class="badge">wait</span>
+      <span id="nodeIdHdr" class="mono muted"></span>
+    </div>
+    <div class="flex">
+      <span id="publicUrlHdr" class="mono muted"></span>
+      <button id="refreshBtn" class="sec sm">Refresh</button>
+      <button id="logoutBtn" class="sec sm">Sign out</button>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div id="pwPrompt" class="notice hidden">
+      <b>Set your own admin password:</b> You signed in with the one-time bootstrap token. Create a personal password (at least 12 characters) now — the bootstrap token will be invalidated once saved.
+      <div class="flex" style="margin-top:10px">
+        <input id="firstPw" type="password" placeholder="New password (12+ chars)" style="min-width:240px">
+        <input id="firstPw2" type="password" placeholder="Confirm password" style="min-width:240px">
+        <button id="firstPwBtn">Save password</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="overview">Overview</button>
+      <button class="tab" data-tab="settings">Server Settings</button>
+      <button class="tab" data-tab="communities">Communities</button>
+      <button class="tab" data-tab="users">Users &amp; Stats</button>
+      <button class="tab" data-tab="brn">Beacon Relay Network (BRN)</button>
+      <button class="tab" data-tab="security">Security</button>
+    </div>
+
+    <section id="tab-overview"></section>
+    <section id="tab-settings" class="hidden"></section>
+    <section id="tab-communities" class="hidden"></section>
+    <section id="tab-users" class="hidden"></section>
+    <section id="tab-brn" class="hidden"></section>
+    <section id="tab-security" class="hidden"></section>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtBytes = b => { b = Number(b||0); if (b < 1024) return b + ' B'; const u=['KiB','MiB','GiB','TiB']; let i=-1; do { b/=1024; i++; } while (b>=1024 && i<u.length-1); return b.toFixed(1)+' '+u[i]; };
+const fmtDur = s => { s = Math.max(0, Math.floor(Number(s||0))); const h = Math.floor(s/3600), m = Math.floor((s%3600)/60), sec = s%60; return (h?h+'h ':'')+(m||h?m+'m ':'')+sec+'s'; };
+const fmtDate = ts => ts ? new Date(ts*1000).toLocaleString() : '—';
+
+let activeTab = 'overview';
+let selectedCommunity = null;
+let userFilter = '';
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.remove('hidden');
+  clearTimeout(t._tid);
+  t._tid = setTimeout(() => t.classList.add('hidden'), 3200);
+}
+
+async function api(method, path, body) {
+  const opts = { method, headers: { 'X-Beacon-Admin': '1' }, credentials: 'same-origin' };
+  if (body !== undefined) {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(body);
+  }
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    if (r.status === 401 && path !== '/api/login') showLogin();
+    throw new Error(data.error || ('HTTP ' + r.status));
+  }
+  return data;
+}
+
+function showLogin(hint) {
+  $('#appView').classList.add('hidden');
+  $('#loginView').classList.remove('hidden');
+  if (hint) $('#loginHint').textContent = hint;
+}
+
+async function boot() {
+  try {
+    const h = await fetch('/api/health').then(r => r.json());
+    if (h.must_set_password) {
+      $('#loginLabel').textContent = 'Initial One-Time Admin Token (from server log)';
+    } else {
+      $('#loginLabel').textContent = 'Admin Password';
+    }
+    const me = await api('GET', '/api/me');
+    enterApp(me);
+  } catch {
+    showLogin();
+  }
+}
+
+function enterApp(me) {
+  $('#loginView').classList.add('hidden');
+  $('#appView').classList.remove('hidden');
+  $('#modeBadge').textContent = me.mode;
+  $('#modeBadge').className = 'badge ' + (me.mode === 'og' ? 'ok' : 'warn');
+  $('#nodeIdHdr').textContent = 'node ' + me.node_id;
+  $('#publicUrlHdr').textContent = me.public_url;
+  $('#pwPrompt').classList.toggle('hidden', !me.must_set_password);
+  loadTab(activeTab);
+}
+
+$('#loginBtn').onclick = async () => {
+  $('#loginErr').classList.add('hidden');
+  try {
+    await api('POST', '/api/login', { secret: $('#loginSecret').value, label: $('#loginDevice').value });
+    $('#loginSecret').value = '';
+    const me = await api('GET', '/api/me');
+    enterApp(me);
+  } catch (e) {
+    $('#loginErr').textContent = e.message;
+    $('#loginErr').classList.remove('hidden');
+  }
+};
+$('#loginSecret').addEventListener('keydown', e => { if (e.key === 'Enter') $('#loginBtn').click(); });
+
+$('#logoutBtn').onclick = async () => { await api('POST', '/api/logout').catch(()=>{}); showLogin(); };
+$('#refreshBtn').onclick = () => loadTab(activeTab);
+
+$('#firstPwBtn').onclick = async () => {
+  const p1 = $('#firstPw').value, p2 = $('#firstPw2').value;
+  if (p1 !== p2) return toast('Passwords do not match');
+  try {
+    await api('POST', '/api/password', { new_password: p1 });
+    $('#firstPw').value = ''; $('#firstPw2').value = '';
+    $('#pwPrompt').classList.add('hidden');
+    toast('Admin password saved. Bootstrap token invalidated.');
+  } catch (e) { toast(e.message); }
+};
+
+$$('.tab').forEach(btn => btn.onclick = () => {
+  activeTab = btn.dataset.tab;
+  $$('.tab').forEach(b => b.classList.toggle('active', b === btn));
+  $$('section[id^="tab-"]').forEach(s => s.classList.toggle('hidden', s.id !== 'tab-' + activeTab));
+  loadTab(activeTab);
+});
+
+async function loadTab(tab) {
+  try {
+    if (tab === 'overview') await renderOverview();
+    else if (tab === 'settings') await renderSettings();
+    else if (tab === 'communities') await renderCommunities();
+    else if (tab === 'users') await renderUsers();
+    else if (tab === 'brn') await renderBrn();
+    else if (tab === 'security') await renderSecurity();
+  } catch (e) { toast(e.message); }
+}
+
+async function renderOverview() {
+  const o = await api('GET', '/api/overview');
+  $('#tab-overview').innerHTML = `
+    <div class="grid">
+      <div class="card"><div class="stat-lbl">Server Mode</div><div class="stat-val">${esc(o.brn_mode.toUpperCase())}</div><div class="muted mono">${esc(o.brn_node_id)}</div></div>
+      <div class="card"><div class="stat-lbl">Uptime</div><div class="stat-val">${fmtDur(o.uptime_secs)}</div><div class="muted">v${esc(o.version)}</div></div>
+      <div class="card"><div class="stat-lbl">Accounts</div><div class="stat-val">${o.accounts_total}</div><div class="muted">${o.accounts_online} online now</div></div>
+      <div class="card"><div class="stat-lbl">Communities</div><div class="stat-val">${o.communities_total}</div><div class="muted">${o.channels_total} channels</div></div>
+      <div class="card"><div class="stat-lbl">Encrypted Posts</div><div class="stat-val">${o.application_messages_total}</div><div class="muted">${o.messages_total} total MLS frames</div></div>
+      <div class="card"><div class="stat-lbl">Encrypted Attachments</div><div class="stat-val">${o.blobs_count}</div><div class="muted">${fmtBytes(o.blobs_bytes)}</div></div>
+      <div class="card"><div class="stat-lbl">Total Call Time</div><div class="stat-val">${fmtDur(o.total_call_time_secs)}</div><div class="muted">${o.active_call_participants} in call now</div></div>
+      <div class="card"><div class="stat-lbl">Live Connections</div><div class="stat-val">${o.active_ws_connections}</div><div class="muted">BRN: ${o.brn_nodes_healthy}/${o.brn_nodes_total} healthy</div></div>
+    </div>
+    ${o.brn_mode === 'wait' ? `<div class="notice info"><b>Wait Mode:</b> This server is waiting to either become an <b>OG</b> (register the first admin account or promote in the BRN tab) or be claimed as an <b>HA Node</b> by an existing OG (which will automatically close this admin port).</div>` : ''}
+    ${o.maintenance_mode ? `<div class="notice"><b>Maintenance / Drain Mode Active:</b> New client writes are paused.</div>` : ''}
+  `;
+}
+
+async function renderSettings() {
+  const d = await api('GET', '/api/settings');
+  const s = d.settings;
+  $('#tab-settings').innerHTML = `
+    <div class="card">
+      <div class="between"><h2>Server-Wide Settings</h2><button id="saveSettingsBtn">Save All Settings</button></div>
+      <h3>General</h3>
+      <div class="form-grid">
+        <div class="field"><label>Server Name</label><input id="s_server_name" value="${esc(s.server_name)}"></div>
+        <div class="field"><label>Server Notice / MOTD</label><input id="s_server_motd" value="${esc(s.server_motd)}"></div>
+        <div class="field row"><input id="s_maintenance_mode" type="checkbox" ${s.maintenance_mode?'checked':''}><label for="s_maintenance_mode">Maintenance / Drain mode</label></div>
+        <div class="field row"><input id="s_admin_only_communities" type="checkbox" ${s.admin_only_communities?'checked':''}><label for="s_admin_only_communities">Only server admins can create communities</label></div>
+      </div>
+      <h3>Storage &amp; Rate Limits</h3>
+      <div class="form-grid">
+        <div class="field"><label>Max Attachment Size (MiB)</label><input id="s_max_file_mb" type="number" min="1" max="500" value="${s.max_file_mb}"></div>
+        <div class="field"><label>Default Community Quota (MiB)</label><input id="s_community_quota_mb" type="number" min="10" max="1048576" value="${s.community_quota_mb}"></div>
+        <div class="field"><label>Max Message Body (KiB)</label><input id="s_max_message_body_kb" type="number" min="4" max="512" value="${s.max_message_body_kb}"></div>
+        <div class="field"><label>Messages / Minute / Device</label><input id="s_messages_per_minute" type="number" min="5" max="600" value="${s.messages_per_minute}"></div>
+        <div class="field"><label>Uploads / Minute / Device</label><input id="s_uploads_per_minute" type="number" min="1" max="300" value="${s.uploads_per_minute}"></div>
+      </div>
+      <h3>Accounts, Sessions &amp; Community Limits</h3>
+      <div class="form-grid">
+        <div class="field"><label>Max Devices per Account</label><input id="s_max_devices_per_account" type="number" min="1" max="50" value="${s.max_devices_per_account}"></div>
+        <div class="field"><label>Session Lifetime (Days)</label><input id="s_session_days" type="number" min="1" max="365" value="${s.session_days}"></div>
+        <div class="field"><label>Challenge Lifetime (Seconds)</label><input id="s_challenge_secs" type="number" min="30" max="600" value="${s.challenge_secs}"></div>
+        <div class="field"><label>Pairing Code Lifetime (Minutes)</label><input id="s_pairing_minutes" type="number" min="1" max="60" value="${s.pairing_minutes}"></div>
+        <div class="field"><label>Max Channels / Community</label><input id="s_max_channels_per_community" type="number" min="1" max="1000" value="${s.max_channels_per_community}"></div>
+        <div class="field"><label>Max Categories / Community</label><input id="s_max_categories_per_community" type="number" min="1" max="200" value="${s.max_categories_per_community}"></div>
+        <div class="field"><label>Max Roles / Community</label><input id="s_max_roles_per_community" type="number" min="1" max="100" value="${s.max_roles_per_community}"></div>
+        <div class="field"><label>Max Invite Uses</label><input id="s_max_invite_uses" type="number" min="1" max="10000" value="${s.max_invite_uses}"></div>
+        <div class="field"><label>Max Invite Lifetime (Days)</label><input id="s_max_invite_days" type="number" min="1" max="365" value="${s.max_invite_days}"></div>
+      </div>
+      <h3>Voice &amp; BRN Cluster Defaults</h3>
+      <div class="form-grid">
+        <div class="field row"><input id="s_voice_enabled" type="checkbox" ${s.voice_enabled?'checked':''}><label for="s_voice_enabled">Voice calls enabled (${d.media_addr ? esc(d.media_addr) : 'BEACON_MEDIA_ADDR not set'})</label></div>
+        <div class="field"><label>Max Voice Participants (2–16)</label><input id="s_max_voice_participants" type="number" min="2" max="16" value="${s.max_voice_participants}"></div>
+        <div class="field"><label>BRN Heartbeat Interval (Seconds)</label><input id="s_brn_heartbeat_secs" type="number" min="2" max="60" value="${s.brn_heartbeat_secs}"></div>
+        <div class="field"><label>BRN Failover Misses</label><input id="s_brn_failover_misses" type="number" min="2" max="20" value="${s.brn_failover_misses}"></div>
+        <div class="field row"><input id="s_brn_replicate_blobs" type="checkbox" ${s.brn_replicate_blobs?'checked':''}><label for="s_brn_replicate_blobs">Auto-replicate encrypted blobs to peers</label></div>
+        <div class="field row"><input id="s_brn_allow_insecure_ip" type="checkbox" ${s.brn_allow_insecure_ip?'checked':''}><label for="s_brn_allow_insecure_ip">Allow plain HTTP/IP BRN nodes (HTTPS recommended)</label></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>GIPHY Integration</h3>
+      <p class="muted" style="font-size:13px">Status: <b>${d.giphy_configured ? 'Configured' : 'Not configured'}</b>. Key is never displayed once saved.</p>
+      <div class="flex">
+        <input id="giphyInput" type="password" placeholder="Enter new GIPHY API key (leave blank to clear)" style="min-width:300px">
+        <button id="saveGiphyBtn" class="sec">Update GIPHY Key</button>
+      </div>
+    </div>
+  `;
+  $('#saveSettingsBtn').onclick = async () => {
+    const num = id => Number($(id).value);
+    const patch = {
+      server_name: $('#s_server_name').value,
+      server_motd: $('#s_server_motd').value,
+      maintenance_mode: $('#s_maintenance_mode').checked,
+      admin_only_communities: $('#s_admin_only_communities').checked,
+      max_file_mb: num('#s_max_file_mb'),
+      community_quota_mb: num('#s_community_quota_mb'),
+      max_message_body_kb: num('#s_max_message_body_kb'),
+      messages_per_minute: num('#s_messages_per_minute'),
+      uploads_per_minute: num('#s_uploads_per_minute'),
+      max_devices_per_account: num('#s_max_devices_per_account'),
+      session_days: num('#s_session_days'),
+      challenge_secs: num('#s_challenge_secs'),
+      pairing_minutes: num('#s_pairing_minutes'),
+      max_channels_per_community: num('#s_max_channels_per_community'),
+      max_categories_per_community: num('#s_max_categories_per_community'),
+      max_roles_per_community: num('#s_max_roles_per_community'),
+      max_invite_uses: num('#s_max_invite_uses'),
+      max_invite_days: num('#s_max_invite_days'),
+      voice_enabled: $('#s_voice_enabled').checked,
+      max_voice_participants: num('#s_max_voice_participants'),
+      brn_heartbeat_secs: num('#s_brn_heartbeat_secs'),
+      brn_failover_misses: num('#s_brn_failover_misses'),
+      brn_replicate_blobs: $('#s_brn_replicate_blobs').checked,
+      brn_allow_insecure_ip: $('#s_brn_allow_insecure_ip').checked,
+    };
+    try { await api('PATCH', '/api/settings', patch); toast('Server settings saved'); } catch (e) { toast(e.message); }
+  };
+  $('#saveGiphyBtn').onclick = async () => {
+    try { await api('PUT', '/api/settings/giphy', { key: $('#giphyInput').value }); $('#giphyInput').value = ''; toast('GIPHY key updated'); renderSettings(); } catch (e) { toast(e.message); }
+  };
+}
+
+async function renderCommunities() {
+  const { communities } = await api('GET', '/api/communities');
+  let html = `<div class="card"><h2>Communities (${communities.length})</h2>
+    <table><thead><tr><th>Name</th><th>Owner</th><th>Members</th><th>Channels</th><th>Posts</th><th>Storage</th><th>Quota Override</th><th></th></tr></thead><tbody>`;
+  for (const c of communities) {
+    html += `<tr>
+      <td><b>${esc(c.name)}</b><div class="muted mono">${esc(c.id)}</div></td>
+      <td>@${esc(c.owner)}</td><td>${c.member_count}</td><td>${c.channel_count}</td><td>${c.posts_count}</td>
+      <td>${fmtBytes(c.blobs_bytes)}</td>
+      <td>${c.quota_mb ? c.quota_mb + ' MiB' : '<span class="muted">Default</span>'}</td>
+      <td><button class="sm sec" onclick="openCommunity('${esc(c.id)}')">Manage</button></td>
+    </tr>`;
+  }
+  html += `</tbody></table></div><div id="commDetail"></div>`;
+  $('#tab-communities').innerHTML = html;
+  if (selectedCommunity && communities.some(c => c.id === selectedCommunity)) await openCommunity(selectedCommunity);
+}
+
+window.openCommunity = async id => {
+  selectedCommunity = id;
+  const c = await api('GET', '/api/communities/' + encodeURIComponent(id));
+  $('#commDetail').innerHTML = `
+    <div class="card">
+      <div class="between"><h2>Manage: ${esc(c.name)}</h2><button class="danger sm" onclick="delCommunity('${esc(c.id)}')">Delete Community</button></div>
+      <div class="form-grid">
+        <div class="field"><label>Name</label><input id="c_name" value="${esc(c.name)}"></div>
+        <div class="field"><label>Description</label><input id="c_desc" value="${esc(c.description)}"></div>
+        <div class="field"><label>Quota Override (MiB, blank = default)</label><input id="c_quota" type="number" value="${c.quota_mb ?? ''}"></div>
+        <div class="field"><label>Max File Override (MiB, blank = default)</label><input id="c_maxf" type="number" value="${c.max_file_mb ?? ''}"></div>
+      </div>
+      <div class="flex" style="margin-top:12px">
+        <button onclick="saveCommunity('${esc(c.id)}')">Save Community</button>
+        ${c.has_icon ? `<button class="sec sm" onclick="clearMedia('${esc(c.id)}','icon')">Remove Icon</button>` : ''}
+        ${c.has_banner ? `<button class="sec sm" onclick="clearMedia('${esc(c.id)}','banner')">Remove Banner</button>` : ''}
+      </div>
+
+      <h3>Channels (${c.channels.length})</h3>
+      <div class="flex" style="margin-bottom:8px">
+        <input id="newChName" placeholder="New channel name">
+        <select id="newChKind"><option value="text">text</option><option value="voice">voice</option><option value="forum">forum</option><option value="media">media</option><option value="announcement">announcement</option></select>
+        <button class="sm" onclick="addChannel('${esc(c.id)}')">Add Channel</button>
+      </div>
+      <table><thead><tr><th>Name</th><th>Kind</th><th>Post Rule</th><th>Private</th><th>Epoch</th><th></th></tr></thead><tbody>
+        ${c.channels.map(ch => `<tr>
+          <td>#${esc(ch.name)} <span class="muted">${esc(ch.topic)}</span></td>
+          <td>${esc(ch.kind)}</td><td>${esc(ch.post_rule)}</td><td>${ch.private?'Yes':'No'}</td><td>${ch.epoch}</td>
+          <td><button class="danger sm" onclick="delChannel('${esc(c.id)}','${esc(ch.id)}')">Delete</button></td>
+        </tr>`).join('')}
+      </tbody></table>
+
+      <h3>Members (${c.members.length})</h3>
+      <table><thead><tr><th>Username</th><th>Role</th><th>Joined</th><th>Actions</th></tr></thead><tbody>
+        ${c.members.map(m => `<tr>
+          <td>@${esc(m.username)}</td><td>${esc(m.role)}</td><td>${fmtDate(m.joined)}</td>
+          <td class="flex">
+            ${m.role !== 'owner' ? `
+              <button class="sec sm" onclick="setRole('${esc(c.id)}','${esc(m.username)}','${m.role==='admin'?'member':'admin'}')">${m.role==='admin'?'Demote':'Make Admin'}</button>
+              <button class="sec sm" onclick="transferComm('${esc(c.id)}','${esc(m.username)}')">Make Owner</button>
+              <button class="danger sm" onclick="kickMember('${esc(c.id)}','${esc(m.username)}',false)">Kick</button>
+              <button class="danger sm" onclick="kickMember('${esc(c.id)}','${esc(m.username)}',true)">Ban</button>
+            ` : '<span class="muted">Owner</span>'}
+          </td>
+        </tr>`).join('')}
+      </tbody></table>
+
+      ${c.bans.length ? `<h3>Bans (${c.bans.length})</h3><div class="flex">${c.bans.map(b => `<span class="badge">${esc(b)} <a href="#" onclick="unban('${esc(c.id)}','${esc(b)}');return false">×</a></span>`).join('')}</div>` : ''}
+      ${c.invites.length ? `<h3>Active Invites (${c.invites.length})</h3><table><thead><tr><th>ID</th><th>Created By</th><th>Uses</th><th>Expires</th><th></th></tr></thead><tbody>${c.invites.map(i => `<tr><td class="mono">${esc(i.id)}</td><td>@${esc(i.created_by)}</td><td>${i.uses}/${i.max_uses}</td><td>${fmtDate(i.expires)}</td><td><button class="danger sm" onclick="revInvite('${esc(c.id)}','${esc(i.id)}')">Revoke</button></td></tr>`).join('')}</tbody></table>` : ''}
+    </div>
+  `;
+};
+
+window.saveCommunity = async id => {
+  const q = $('#c_quota').value.trim(), f = $('#c_maxf').value.trim();
+  try {
+    await api('PATCH', '/api/communities/' + id, { name: $('#c_name').value, description: $('#c_desc').value, quota_mb: q ? Number(q) : null, max_file_mb: f ? Number(f) : null });
+    toast('Community updated'); renderCommunities();
+  } catch (e) { toast(e.message); }
+};
+window.clearMedia = async (id, which) => {
+  try { await api('PATCH', '/api/communities/' + id, which === 'icon' ? { clear_icon: true } : { clear_banner: true }); toast('Removed'); openCommunity(id); } catch (e) { toast(e.message); }
+};
+window.delCommunity = async id => {
+  if (!confirm('Permanently delete this community and all its messages?')) return;
+  try { await api('DELETE', '/api/communities/' + id); selectedCommunity = null; toast('Community deleted'); renderCommunities(); } catch (e) { toast(e.message); }
+};
+window.addChannel = async id => {
+  try { await api('POST', '/api/communities/' + id + '/channels', { name: $('#newChName').value, kind: $('#newChKind').value }); toast('Channel added'); openCommunity(id); } catch (e) { toast(e.message); }
+};
+window.delChannel = async (cid, ch) => {
+  try { await api('DELETE', '/api/communities/' + cid + '/channels/' + ch); toast('Channel deleted'); openCommunity(cid); } catch (e) { toast(e.message); }
+};
+window.setRole = async (cid, u, role) => {
+  try { await api('PUT', '/api/communities/' + cid + '/members/' + encodeURIComponent(u) + '/role', { role }); toast('Role updated'); openCommunity(cid); } catch (e) { toast(e.message); }
+};
+window.transferComm = async (cid, u) => {
+  if (!confirm('Transfer ownership to @' + u + '?')) return;
+  try { await api('POST', '/api/communities/' + cid + '/transfer', { username: u }); toast('Ownership transferred'); renderCommunities(); } catch (e) { toast(e.message); }
+};
+window.kickMember = async (cid, u, ban) => {
+  try { await api('DELETE', '/api/communities/' + cid + '/members/' + encodeURIComponent(u) + (ban?'?ban=true':'')); toast(ban?'Banned':'Removed'); openCommunity(cid); } catch (e) { toast(e.message); }
+};
+window.unban = async (cid, u) => {
+  try { await api('DELETE', '/api/communities/' + cid + '/bans/' + encodeURIComponent(u)); toast('Unbanned'); openCommunity(cid); } catch (e) { toast(e.message); }
+};
+window.revInvite = async (cid, inv) => {
+  try { await api('DELETE', '/api/communities/' + cid + '/invites/' + inv); toast('Invite revoked'); openCommunity(cid); } catch (e) { toast(e.message); }
+};
+
+async function renderUsers() {
+  const { users } = await api('GET', '/api/users');
+  const filtered = users.filter(u => !userFilter || u.username.includes(userFilter.toLowerCase()));
+  $('#tab-users').innerHTML = `
+    <div class="card">
+      <div class="between">
+        <h2>Users &amp; Full Stats (${users.length})</h2>
+        <input id="userSearch" placeholder="Filter username..." value="${esc(userFilter)}">
+      </div>
+      <p class="muted" style="font-size:12px">All messages and files remain end-to-end encrypted; attachment stats count total encrypted uploads and media-channel posts.</p>
+      <table><thead><tr>
+        <th>User</th><th>Presence</th><th>Posts</th><th>Media Posts</th><th>Attachments</th><th>Call Time</th><th>Devices</th><th>Actions</th>
+      </tr></thead><tbody>
+        ${filtered.map(u => `<tr>
+          <td><b>@${esc(u.username)}</b> ${u.server_admin?'<span class="badge ok">Admin</span>':''}<div class="muted" style="font-size:11px">Joined ${fmtDate(u.created)}</div></td>
+          <td><span class="badge ${u.presence==='online'?'ok':''}">${esc(u.presence)}</span></td>
+          <td><b>${u.posts_total}</b> <span class="muted">(${u.forum_posts_count} forum)</span></td>
+          <td>${u.media_posts_count}</td>
+          <td><b>${u.attachments_count}</b> <span class="muted">(${fmtBytes(u.attachments_bytes)})</span></td>
+          <td><b>${fmtDur(u.call_time_secs)}</b> <span class="muted">(${u.call_sessions_count} calls)</span></td>
+          <td>${u.device_count}</td>
+          <td class="flex">
+            <button class="sec sm" onclick="toggleAdmin(${u.id},${!u.server_admin})">${u.server_admin?'Remove Admin':'Make Admin'}</button>
+            <button class="sec sm" onclick="revokeUserSess(${u.id})">Sign Out</button>
+            <button class="danger sm" onclick="delUser(${u.id},'${esc(u.username)}')">Delete</button>
+          </td>
+        </tr>`).join('')}
+      </tbody></table>
+    </div>
+  `;
+  $('#userSearch').oninput = e => { userFilter = e.target.value; renderUsers(); };
+}
+window.toggleAdmin = async (id, val) => { try { await api('PATCH', '/api/users/' + id, { server_admin: val }); toast('Updated'); renderUsers(); } catch (e) { toast(e.message); } };
+window.revokeUserSess = async id => { try { await api('POST', '/api/users/' + id + '/revoke-sessions'); toast('Sessions revoked'); } catch (e) { toast(e.message); } };
+window.delUser = async (id, name) => {
+  if (!confirm('Delete account @' + name + '?')) return;
+  try { await api('DELETE', '/api/users/' + id); toast('Account deleted'); renderUsers(); } catch (e) { toast(e.message); }
+};
+
+async function renderBrn() {
+  const b = await api('GET', '/api/brn');
+  const peers = b.nodes.filter(n => n.node_id !== b.node_id);
+  $('#tab-brn').innerHTML = `
+    <div class="card">
+      <div class="between">
+        <h2>Beacon Relay Network (BRN)</h2>
+        ${b.mode === 'wait' ? `<button onclick="promoteOg()">Promote This Server to OG</button>` : `<span class="badge ok">Mode: ${esc(b.mode.toUpperCase())}</span>`}
+      </div>
+      <div class="form-grid" style="margin-top:8px">
+        <div><div class="stat-lbl">Local Node ID</div><div class="mono">${esc(b.node_id)}</div></div>
+        <div><div class="stat-lbl">Acting Orchestrator</div><div class="mono">${esc(b.acting_orchestrator || '—')}</div></div>
+        <div><div class="stat-lbl">Healthy Relays Advertised</div><div class="mono">${b.relays.map(esc).join(', ')}</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Claim an Unclaimed Beacon Server as an HA Node</h3>
+      <div class="notice info"><b>Recommended:</b> Connect HA nodes over <b>Cloudflare Tunnelled HTTPS domains</b> (e.g. <code>https://node2.yourdomain.com</code>). Direct IPs are supported but HTTPS tunnels keep node traffic encrypted and hide origin IPs. Once claimed, the node automatically closes its port 8081 and is managed exclusively by this OG (or Acting Deputy).</div>
+      <div class="flex">
+        <input id="claimUrl" placeholder="https://node2.yourdomain.com" style="min-width:280px">
+        <input id="claimCode" placeholder="One-time BRN claim code" style="min-width:220px">
+        <button id="claimBtn">Claim HA Node</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="between">
+        <h3>Cluster Nodes (${b.nodes.length})</h3>
+        <div class="flex">
+          <label class="muted" style="font-size:13px">Deputy:</label>
+          <select id="deputySel">
+            <option value="auto" ${b.deputy_mode==='auto'?'selected':''}>Auto (healthiest node)</option>
+            ${peers.map(p => `<option value="${esc(p.node_id)}" ${b.deputy_mode===p.node_id?'selected':''}>${esc(p.node_id)} (${esc(p.url)})</option>`).join('')}
+          </select>
+          <button class="sec sm" id="saveDeputyBtn">Set Deputy</button>
+          <button class="sec sm" onclick="brnCmd('all','sync_config',{})">Push Settings to All</button>
+          <button class="sec sm" onclick="brnCmd('all','graceful_restart',{})">Rolling Restart All</button>
+        </div>
+      </div>
+      <table><thead><tr><th>Node ID</th><th>Role</th><th>URL</th><th>Transport</th><th>Status</th><th>Latency</th><th>Actions</th></tr></thead><tbody>
+        ${b.nodes.map(n => `<tr>
+          <td class="mono">${esc(n.node_id)} ${n.node_id===b.node_id?'<span class="badge">You</span>':''}</td>
+          <td><span class="badge ${n.role==='og'?'ok':n.role==='deputy'?'warn':''}">${esc(n.role)}</span></td>
+          <td class="mono">${esc(n.url)}</td>
+          <td>${n.is_tls ? '<span class="badge ok">HTTPS</span>' : '<span class="badge warn">HTTP/IP</span>'}</td>
+          <td><span class="badge ${n.status==='healthy'?'ok':n.status==='offline'?'err':'warn'}">${esc(n.status)}</span></td>
+          <td>${n.latency_ms} ms</td>
+          <td class="flex">
+            ${n.node_id !== b.node_id ? `
+              <button class="sec sm" onclick="brnCmd('${esc(n.node_id)}','sync_config',{})">Sync</button>
+              <button class="sec sm" onclick="brnCmd('${esc(n.node_id)}','set_drain',{drain:${n.status!=='draining'}})">${n.status==='draining'?'Resume':'Drain'}</button>
+              <button class="sec sm" onclick="brnCmd('${esc(n.node_id)}','graceful_restart',{})">Restart</button>
+              <button class="danger sm" onclick="removeNode('${esc(n.node_id)}')">Remove</button>
+            ` : '<span class="muted">Orchestrator</span>'}
+          </td>
+        </tr>`).join('')}
+      </tbody></table>
+    </div>
+
+    ${b.commands.length ? `<div class="card"><h3>Recent Orchestration Commands</h3><table><thead><tr><th>Time</th><th>Target</th><th>Command</th><th>Status</th></tr></thead><tbody>
+      ${b.commands.map(c => `<tr><td>${fmtDate(c.issued_at)}</td><td class="mono">${esc(c.target_node)}</td><td>${esc(c.command)}</td><td><span class="badge ${c.status==='acked'?'ok':'warn'}">${esc(c.status)}</span></td></tr>`).join('')}
+    </tbody></table></div>` : ''}
+  `;
+  $('#claimBtn').onclick = async () => {
+    try { await api('POST', '/api/brn/claim', { url: $('#claimUrl').value, claim_code: $('#claimCode').value }); toast('HA Node claimed and synced!'); renderBrn(); } catch (e) { toast(e.message); }
+  };
+  $('#saveDeputyBtn').onclick = async () => {
+    try { await api('PUT', '/api/brn/deputy', { deputy: $('#deputySel').value }); toast('Deputy updated'); renderBrn(); } catch (e) { toast(e.message); }
+  };
+}
+window.promoteOg = async () => { try { await api('POST', '/api/brn/promote-og'); toast('Server promoted to OG'); boot(); } catch (e) { toast(e.message); } };
+window.brnCmd = async (target, command, payload) => {
+  if (command === 'graceful_restart' && !confirm('Send graceful restart command to ' + target + '?')) return;
+  try { await api('POST', '/api/brn/command', { target, command, payload }); toast('Command sent: ' + command); renderBrn(); } catch (e) { toast(e.message); }
+};
+window.removeNode = async id => {
+  if (!confirm('Remove node ' + id + ' from cluster?')) return;
+  try { await api('DELETE', '/api/brn/nodes/' + id); toast('Node removed'); renderBrn(); } catch (e) { toast(e.message); }
+};
+
+async function renderSecurity() {
+  const { sessions } = await api('GET', '/api/sessions');
+  $('#tab-security').innerHTML = `
+    <div class="card">
+      <h2>Change Admin Password</h2>
+      <div class="form-grid">
+        <div class="field"><label>Current Password (blank if using initial token)</label><input id="curPw" type="password"></div>
+        <div class="field"><label>New Password (min 12 characters)</label><input id="newPw" type="password"></div>
+      </div>
+      <div style="margin-top:12px"><button id="chgPwBtn">Update Password</button></div>
+    </div>
+    <div class="card">
+      <h3>Active Admin Sessions (${sessions.length})</h3>
+      <table><thead><tr><th>ID</th><th>Label</th><th>Created</th><th>Expires</th><th></th></tr></thead><tbody>
+        ${sessions.map(s => `<tr>
+          <td class="mono">${esc(s.id)} ${s.current?'<span class="badge ok">Current</span>':''}</td>
+          <td>${esc(s.label || '—')}</td><td>${fmtDate(s.created)}</td><td>${fmtDate(s.expires)}</td>
+          <td><button class="danger sm" onclick="revAdminSess('${esc(s.id)}')">Revoke</button></td>
+        </tr>`).join('')}
+      </tbody></table>
+    </div>
+  `;
+  $('#chgPwBtn').onclick = async () => {
+    try { await api('POST', '/api/password', { current_password: $('#curPw').value || null, new_password: $('#newPw').value }); $('#curPw').value=''; $('#newPw').value=''; $('#pwPrompt').classList.add('hidden'); toast('Password updated'); } catch (e) { toast(e.message); }
+  };
+}
+window.revAdminSess = async id => { try { await api('DELETE', '/api/sessions/' + id); toast('Session revoked'); renderSecurity(); } catch (e) { toast(e.message); } };
+
+boot();
+</script>
+</body>
+</html>
