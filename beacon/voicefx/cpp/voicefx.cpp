@@ -4,6 +4,10 @@
 
 #include "dsp.h"
 
+#if defined(_M_X64) && !defined(__x86_64__)
+#include <xmmintrin.h> // MSVC: dsp.h's denormal guard only knows GCC/Clang's macros
+#endif
+
 #include <algorithm>
 #include <cstring>
 #include <vector>
@@ -40,6 +44,9 @@ void vfx_set(vfx *h, int id, float value) {
 float vfx_get(const vfx *h, int id) { return id >= 0 && id < mf::PARAM_COUNT ? h->params.get(id) : 0.0f; }
 
 void vfx_process(vfx *h, const float *in, float *out, int n) {
+#if defined(_M_X64) && !defined(__x86_64__)
+    _mm_setcsr(_mm_getcsr() | 0x8040); // flush denormals to zero, as MicForge does on GCC/Clang
+#endif
     const int block = int(h->in.size());
     for (int off = 0; off < n; off += block) {
         const int k = std::min(block, n - off);

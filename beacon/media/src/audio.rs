@@ -352,8 +352,27 @@ fn process_frame(fx: &mut VoiceFx, frame: &mut [i16], scratch: &mut Vec<f32>) {
     scratch.extend(frame.iter().map(|&s| s as f32 / 32768.0));
     fx.process(scratch);
     for (o, x) in frame.iter_mut().zip(scratch.iter()) {
-        *o = (x * 32768.0).round().clamp(-32768.0, 32767.0) as i16;
+        *o = to_i16(*x);
     }
+}
+
+/// A float sample (full scale 1.0) as 16-bit: clipped at full scale, never wrapped; NaN becomes silence.
+fn to_i16(x: f32) -> i16 {
+    (x * 32768.0).round().clamp(-32768.0, 32767.0) as i16
+}
+
+/// The voice processing step for one frame, if it was on when the microphone started: picks up new
+/// settings (the master switch in them is ignored until the next start), processes the frame in place,
+/// and returns whether MicForge's voice gate was open (`None` when processing or its gate is off).
+fn fx_frame(fx: &mut Option<VoiceFx>, levels: &Levels, frame: &mut [i16], scratch: &mut Vec<f32>) -> Option<bool> {
+    let fx = fx.as_mut()?;
+    if let Some(s) = take_pending(levels) {
+        fx.apply(&s);
+    }
+    process_frame(fx, frame, scratch);
+    // MicForge's gate listens ahead of its output (noise removal's delay, ~20-35 ms); Beacon's HANGOVER
+    // and PREROLL cover that gap so word ends and starts aren't cut.
+    (fx.get(Param::GateOn) > 0.5).then(|| fx.gate_open())
 }
 
 /// Whether this frame is sent. `fx_gate` is MicForge's voice gate (when it's on): in voice-activity mode
@@ -560,16 +579,7 @@ impl GstAudio {
         let n = self.frame_samples;
         while self.pending.len() >= n {
             let mut frame: Vec<i16> = self.pending.drain(..n).collect();
-            let mut fx_gate = None;
-            if let Some(fx) = self.fx.as_mut() {
-                if let Some(s) = take_pending(&self.levels) {
-                    fx.apply(&s);
-                }
-                process_frame(fx, &mut frame, &mut self.scratch);
-                if fx.get(Param::GateOn) > 0.5 {
-                    fx_gate = Some(fx.gate_open());
-                }
-            }
+            let fx_gate = fx_frame(&mut self.fx, &self.levels, &mut frame, &mut self.scratch);
             let power = frame.iter().map(|&s| (s as f64) * (s as f64)).sum::<f64>() / n as f64;
             let db = if power > 0.0 { 10.0 * (power.sqrt() / 32768.0).powi(2).log10() } else { -100.0 }.max(-100.0);
             self.levels.mic.store((db * 10.0) as i32, Ordering::Relaxed);
@@ -872,7 +882,7 @@ mod tests {
     }
 
     #[test]
-    fn loud_input_clips_not_wraps() {
+    fn loud_input_stays_in_range() {
         let mut fx = VoiceFx::new();
         for p in [Param::NoiseOn, Param::GateOn, Param::CompOn, Param::DeessOn, Param::LowCutOn] {
             fx.set(p, 0.0);
@@ -925,6 +935,35 @@ mod tests {
         assert!(voice_open(Gate::PushToTalk, -10.0, -45.0, true, Some(false), &mut open_for));
         assert!(!voice_open(Gate::PushToTalk, -10.0, -45.0, false, Some(true), &mut open_for));
         assert!(voice_open(Gate::Open, -90.0, -45.0, false, Some(false), &mut open_for));
+    }
+
+    #[test]
+    fn to_i16_clips_not_wraps() {
+        assert_eq!(to_i16(1.5), 32767);
+        assert_eq!(to_i16(-1.5), -32768);
+        assert_eq!(to_i16(1.0), 32767);
+        assert_eq!(to_i16(-1.0), -32768);
+        assert_eq!(to_i16(f32::INFINITY), 32767);
+        assert_eq!(to_i16(f32::NEG_INFINITY), -32768);
+        assert_eq!(to_i16(f32::NAN), 0);
+        assert_eq!(to_i16(0.5), 16384);
+    }
+
+    #[test]
+    fn running_chain_ignores_master_off() {
+        let levels = Levels::default();
+        let mut fx = Some(VoiceFx::new());
+        levels.set_processing(Settings { enabled: false, gate: lodestone_beacon_voicefx::GateFx { threshold: -33.0, ..Default::default() }, ..Settings::default() });
+        let mut frame = vec![0i16; FRAME];
+        let mut scratch = Vec::with_capacity(FRAME);
+        let gate = fx_frame(&mut fx, &levels, &mut frame, &mut scratch);
+        assert!(fx.is_some(), "master off must not stop a running chain");
+        assert_eq!(fx.as_ref().unwrap().get(Param::GateThreshold), -33.0, "effect values still applied");
+        assert!(gate.is_some(), "voice gate (on) still reports");
+        let mut none: Option<VoiceFx> = None;
+        let before = frame.clone();
+        assert_eq!(fx_frame(&mut none, &levels, &mut frame, &mut scratch), None);
+        assert_eq!(frame, before, "no processing when it was off at start");
     }
 
     #[test]
