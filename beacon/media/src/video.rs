@@ -189,7 +189,7 @@ impl Capture {
              video/x-raw,width={pw},height={ph} ! jpegenc quality=75 ! appsink name=preview sync=false max-buffers=1 drop=true \
              t. ! queue leaky=downstream max-size-buffers=2 ! \
              vp8enc name=enc deadline=1 cpu-used=8 threads=4 end-usage=cbr target-bitrate={bitrate} keyframe-max-dist=90 static-threshold=100 undershoot=95 overshoot=15 buffer-size=1000 buffer-initial-size=500 buffer-optimal-size=600 lag-in-frames=0 error-resilient=default ! \
-             appsink name=out sync=false max-buffers=2 drop=true"
+             appsink name=out sync=false max-buffers=30 drop=false"
         ))?;
         for (el, prop, value) in props {
             p.by_name(el).ok_or("video setup failed")?.set_property_from_str(prop, value);
