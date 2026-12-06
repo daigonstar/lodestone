@@ -1500,6 +1500,7 @@ $("#btn-settings").onclick = async () => {
   const s = await invoke("get_settings");
   $("#kiln-play").checked = s.kiln_play !== false;
   $("#steam-bg").checked = s.steam_background !== false;
+  if ($("#minimize-to-tray")) $("#minimize-to-tray").checked = !!s.minimize_to_tray;
   state.updateChannel = s.update_channel || "stable";
   if ($("#update-channel")) $("#update-channel").value = state.updateChannel;
   $("#form-settings").cf.value = s.curseforge_api_key || "";
@@ -1514,12 +1515,29 @@ $("#btn-settings").onclick = async () => {
   renderMangohud().catch((e) => toast(String(e), true));
   $("#dlg-settings").showModal();
 };
+$("#settings-tabs")?.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-stab]");
+  if (!b) return;
+  const tab = b.dataset.stab;
+  for (const t of document.querySelectorAll("#settings-tabs [data-stab]")) {
+    const on = t.dataset.stab === tab;
+    t.classList.toggle("on", on);
+    t.setAttribute("aria-selected", on ? "true" : "false");
+  }
+  for (const p of document.querySelectorAll("#form-settings .settings-panel")) {
+    p.classList.toggle("hidden", p.dataset.stab !== tab);
+  }
+});
+$("#btn-hide-tray")?.addEventListener("click", () => {
+  $("#dlg-settings").close();
+  invoke("hide_to_tray").catch((err) => toast(String(err), true));
+});
 $("#form-settings").onsubmit = async (e) => {
   e.preventDefault();
   try {
     const keyChanged = e.target.steamkey.value.trim() !== ((await invoke("get_settings")).steam_api_key || "");
     const before = await invoke("get_settings");
-    await invoke("save_settings", { curseforgeApiKey: e.target.cf.value, gamesDir: e.target.gamesdir.value, steamApiKey: e.target.steamkey.value, steamgriddbKey: e.target.sgdb.value, raUser: e.target.rauser.value, raKey: e.target.rakey.value });
+    await invoke("save_settings", { curseforgeApiKey: e.target.cf.value, gamesDir: e.target.gamesdir.value, steamApiKey: e.target.steamkey.value, steamgriddbKey: e.target.sgdb.value, raUser: e.target.rauser.value, raKey: e.target.rakey.value, minimizeToTray: !!$("#minimize-to-tray")?.checked });
     if ((e.target.rauser.value.trim() && e.target.rakey.value.trim()) && (before.ra_user !== e.target.rauser.value.trim() || before.ra_key !== e.target.rakey.value.trim())) {
       toast("Matching your ROMs with RetroAchievements in the background…");
       invoke("ra_sync").catch((err) => toast(String(err), true));
