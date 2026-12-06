@@ -84,3 +84,10 @@ Without containers (for development): `cargo run -p lodestone-beacon-server`, li
 ```bash
 cargo test
 ```
+
+## Game controllers
+
+The page's web view shows no controllers in some setups (Lodestone's embedded view on Linux). So Beacon reads
+controllers itself (the `gilrs` library, `app/src/pad.rs`) and its page asks `/api/pad` for them; that call needs
+the same per-launch token as every other `/api` call, and nothing leaves the PC. The Flatpak therefore has
+`--device=all` (Flatpak's narrower `--device=input` needs a newer Flatpak than many distributions ship).

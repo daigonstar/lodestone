@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lodestone</title>
+  <link rel="icon" href="lodestone.svg" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <button id="side-expand" class="side-expand" title="Show the sidebar">»</button>
+    <div class="brand"><img class="brand-icon" src="lodestone.svg" alt="" />Lodestone<a href="#" class="app-version" id="app-version" title="What's new in this version"></a></div>
+    <nav id="nav-library" class="nav"></nav>
+    <button type="button" class="nav-label" data-section="nav-stores" aria-expanded="true">Stores</button>
+    <nav id="nav-stores" class="nav"></nav>
+    <button type="button" class="nav-label hidden" id="nav-systems-label" data-section="nav-systems" aria-expanded="true">Systems</button>
+    <nav id="nav-systems" class="nav"></nav>
+    <button type="button" class="nav-label" data-section="nav-plugins" aria-expanded="true">Plug-ins</button>
+    <nav id="nav-plugins" class="nav"></nav>
+    <button type="button" class="nav-label" data-section="nav-shop" aria-expanded="true">Shop</button>
+    <nav id="nav-shop" class="nav"></nav>
+    <div class="sidebar-foot">
+      <button id="btn-add" class="ghost">+ Add game</button>
+      <button id="btn-refresh" class="ghost" title="Rescan all libraries (Ctrl+R)">⟳ Rescan</button>
+      <button id="btn-accounts" class="ghost">👤 Accounts</button>
+      <button id="btn-settings" class="ghost">⚙ Settings</button>
+      <button id="side-collapse" class="side-collapse" title="Fold the sidebar away for more room">« Hide sidebar</button>
+    </div>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <div class="search-box"><input id="search" type="search" placeholder="Search your games   ( / )" autocomplete="off" spellcheck="false" /><button id="search-close" class="search-close hidden" title="Close the search (Esc)">✕</button></div>
+      <select id="sort" title="Sort">
+        <option value="recent">Recently played</option>
+        <option value="title">A–Z</option>
+        <option value="playtime">Most played</option>
+        <option value="size">Size on disk</option>
+      </select>
+      <label class="toggle"><input id="show-uninstalled" type="checkbox" /> Not installed</label>
+      <label class="toggle" title="Minimize Lodestone when a game starts"><input id="minimize" type="checkbox" /> Minimize on play</label>
+      <button id="btn-friends" class="ghost friends-btn" title="Friends">👥 Friends <span id="friends-count" class="fcount hidden"></span></button>
+      <div id="mini" class="mini hidden">
+        <div class="mini-art"></div>
+        <div class="grow"><div class="mini-title"></div><div class="mini-store"></div></div>
+        <button id="mini-more" class="ghost" title="Back to the details">Details ↑</button>
+        <button id="mini-fav" class="icon sm" title="Favorite">☆</button>
+        <button id="mini-play" class="play">▶ Play</button>
+      </div>
+    </header>
+
+    <div id="detail-home" hidden></div>
+    <div id="detail" class="detail hidden">
+    <button id="detail-close" class="detail-close" title="Close details (Esc)">▲</button>
+    <section id="hero" class="hero empty">
+      <div class="hero-bg"></div>
+      <div class="hero-content">
+        <img class="hero-cover" alt="" />
+        <div class="hero-info">
+          <div class="hero-store"></div>
+          <h1 class="hero-title"></h1>
+          <div class="hero-meta"></div>
+          <div class="hero-tags"></div>
+          <div class="hero-kiln hidden"></div>
+          <div class="hero-also hidden"></div>
+          <div class="hero-actions">
+            <div class="play-wrap">
+              <button id="btn-play" class="play">▶ Play</button><button id="btn-play-menu" class="play menu-caret hidden" title="Play modded or without mods">▾</button>
+              <div id="play-menu" class="menu play-menu hidden"></div>
+            </div>
+            <button id="btn-update" class="ghost tall upd-btn hidden">⟳ Update</button>
+            <button id="btn-workshop" class="ghost tall hidden" title="Steam Workshop">Workshop</button>
+            <button id="btn-fav" class="icon" title="Favorite (F)">☆</button>
+            <div class="menu-wrap">
+              <button id="btn-more" class="icon" title="More">⋯</button>
+              <div id="menu" class="menu hidden">
+                <button data-act="edit">Edit details &amp; artwork…</button>
+                <button data-act="hide">Hide from library</button>
+                <button data-act="play-alt" class="hidden">Play another way</button>
+                <button data-act="emu-open" class="hidden rom-only">Open the emulator</button>
+                <button data-act="emu-system" class="hidden rom-only">Change the emulator for this system</button>
+                <button data-act="rom-reveal" class="hidden rom-only">Show the ROM file</button>
+                <button data-act="ra-page" class="hidden">On RetroAchievements</button>
+                <button data-act="mangohud" class="linux-only">MangoHud overlay: off</button>
+                <button data-act="log">View launch log</button>
+                <button data-act="runtimes">Install DirectX &amp; VC++ runtimes</button>
+                <button data-act="client">Open store app</button>
+                <button data-act="uninstall">Uninstall…</button>
+                <button data-act="remove" class="danger">Remove custom game</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="about" class="about hidden">
+      <div class="about-main">
+        <div id="about-compat" class="compat"></div>
+        <p id="about-desc" class="about-desc"></p>
+        <div id="about-facts" class="about-facts"></div>
+        <div id="about-features" class="chips"></div>
+        <div id="about-shots" class="shots"></div>
+      </div>
+      <div class="about-side">
+        <div class="about-links" id="about-links"></div>
+        <div id="about-friends-wrap" class="hidden"><h4 id="about-friends-title">Friends who own this</h4><div id="about-friends" class="owners"></div></div>
+        <div id="about-ach-wrap" class="hidden"><h4 id="about-ach-title">Achievements</h4><div id="about-ach" class="ach"></div></div>
+        <h4>Latest news</h4>
+        <div id="about-news" class="about-news"><span class="muted">Loading…</span></div>
+      </div>
+    </section>
+    </div>
+
+    <section id="plugins" class="plugins-page hidden">
+      <div class="plugins-head">
+        <h1>Plug-ins</h1>
+        <button type="button" class="ghost" id="btn-plugins-check">Check for updates</button>
+      </div>
+      <p class="muted">Plug-ins are separate programs that show inside Lodestone. Each runs in its own sandbox: it can't see your store sign-ins, keys or files, and it only gets what you allow here.</p>
+      <div id="plugins-list"></div>
+    </section>
+    <section id="beacon" class="beacon hidden">
+      <div id="beacon-msg" class="beacon-msg"></div>
+      <iframe id="beacon-frame" class="hidden" title="Lodestone Beacon" referrerpolicy="no-referrer" allow="fullscreen; gamepad"></iframe>
+    </section>
+    <section id="dlv" class="dlv hidden">
+      <div class="dlv-head">
+        <h2>Downloads</h2>
+        <div id="dlv-summary" class="dlv-summary"></div>
+      </div>
+      <div id="dlv-active" class="dlv-active"></div>
+      <div id="dlv-updates-wrap" class="hidden"><h3>Updates available</h3><div id="dlv-updates" class="dlv-rows"></div></div>
+      <div class="dlv-histhead"><h3>History</h3><button class="ghost small" id="dlv-clear">Clear history</button></div>
+      <div id="dlv-history" class="dlv-rows"></div>
+    </section>
+
+    <section id="home" class="home hidden">
+      <div class="home-stats" id="home-stats"></div>
+      <div class="home-cols">
+        <div class="home-col">
+          <div class="panel">
+            <div class="panel-head"><h3>Updates</h3><button id="home-update-all" class="ghost small hidden">Update all</button></div>
+            <div id="home-updates" class="upd-list"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h3>Continue playing</h3></div>
+            <div id="home-recent" class="recent-row"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h3>Friends</h3><button class="ghost small" id="home-friends-all">All friends</button></div>
+            <div id="home-friends"><span class="muted">Loading…</span></div>
+          </div>
+          <div class="panel hidden" id="home-beacon-panel">
+            <div class="panel-head"><h3>Beacon servers</h3><button class="ghost small" id="home-beacon-open">Open Beacon</button></div>
+            <div id="home-beacon"></div>
+          </div>
+          <div class="panel" id="home-art-panel">
+            <div class="panel-head"><h3>Artwork</h3></div>
+            <div id="home-art"></div>
+          </div>
+        </div>
+        <div class="home-col wide">
+          <div class="panel">
+            <div class="panel-head"><h3>News &amp; patch notes</h3>
+              <div class="seg small" id="news-filter"><button data-news="all" class="on">All</button><button data-news="patch">Patch notes</button></div>
+            </div>
+            <div id="home-news" class="news-list"><span class="muted">Loading…</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div id="setup" class="setup hidden"></div>
+    <div class="grid-head"><span id="grid-title">All games</span><span class="grow"></span>
+      <div class="seg small" id="layout" title="How games are shown">
+        <button data-layout="grid" title="Covers">▦ Covers</button>
+        <button data-layout="compact" title="Small covers">▪ Compact</button>
+        <button data-layout="banner" title="Wide banners">▬ Banners</button>
+        <button data-layout="list" title="List with details">☰ List</button>
+      </div>
+      <span id="grid-count"></span></div>
+    <div id="filters" class="filters">
+      <select id="f-genre" title="Genre"></select>
+      <select id="f-series" title="Series"></select>
+      <select id="f-compat" class="linux-only" title="ProtonDB rating"></select>
+      <select id="f-ach" class="hidden" title="RetroAchievements"></select>
+      <select id="f-region" class="hidden" title="Region (from the ROM's file name)"></select>
+      <select id="f-played" class="hidden" title="Played or not"></select>
+      <button id="f-clear" class="ghost hidden">✕ Clear filters</button>
+      <div id="f-letters" class="letters"></div>
+    </div>
+    <section id="grid" class="grid" tabindex="0"></section>
+    <div id="empty" class="empty-state hidden"></div>
+
+    <section id="shop" class="shop hidden">
+      <div class="shop-bar">
+        <button class="icon sm" data-shop-nav="back" title="Back">←</button>
+        <button class="icon sm" data-shop-nav="forward" title="Forward">→</button>
+        <button class="icon sm" data-shop-nav="reload" title="Reload">⟳</button>
+        <button class="icon sm" data-shop-nav="home" title="Store home">⌂</button>
+        <span id="shop-url" class="shop-url muted"></span>
+        <button class="ghost" id="shop-external" title="Open this page in your web browser">Open in browser ↗</button>
+      </div>
+      <div id="shop-frame" class="shop-frame"><div class="muted pad">Loading the store…</div></div>
+    </section>
+
+    <section id="mc" class="mc hidden">
+      <div class="mc-dev"><b>In active development.</b> The Minecraft hub works with ATLauncher today; Prism Launcher support is early, and more launchers are on the way.</div>
+      <div class="mc-head">
+        <div class="mc-icon"></div>
+        <div class="mc-info">
+          <select id="mc-instance" class="hidden"></select>
+          <h1 id="mc-name"></h1>
+          <div id="mc-chips" class="chips"></div>
+        </div>
+        <div class="mc-actions">
+          <button id="mc-folder" class="ghost tall">Open folder</button>
+          <button id="mc-play" class="play">▶ Play</button>
+        </div>
+      </div>
+      <div class="mc-bar">
+        <div class="seg" id="mc-kind">
+          <button data-kind="mod" class="on">Mods</button>
+          <button data-kind="resourcepack">Resource packs</button>
+          <button data-kind="shader">Shaders</button>
+        </div>
+        <div class="seg" id="mc-tab">
+          <button data-tab="installed" class="on">Installed</button>
+          <button data-tab="browse">Browse</button>
+        </div>
+      </div>
+
+      <div id="mc-installed">
+        <div class="mc-tools">
+          <input id="mc-filter" type="search" placeholder="Filter installed…" />
+          <span id="mc-summary" class="muted"></span>
+          <button id="mc-check" class="ghost">Check for updates</button>
+          <button id="mc-update-all" class="play small hidden"></button>
+        </div>
+        <div id="mc-list" class="mc-list"></div>
+      </div>
+
+      <div id="mc-browse" class="hidden">
+        <div class="mc-tools">
+          <div class="seg" id="mc-source">
+            <button data-source="modrinth" class="on">Modrinth</button>
+            <button data-source="curseforge">CurseForge</button>
+          </div>
+          <input id="mc-query" type="search" placeholder="Search Modrinth…" />
+        </div>
+        <div id="mc-results" class="mc-list"></div>
+        <div class="center"><button id="mc-more" class="ghost hidden">Load more</button></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="running" class="running"></div>
+  <div id="downloads" class="downloads"></div>
+  <div id="toasts" class="toasts"></div>
+
+  <dialog id="dlg-add">
+    <form method="dialog" id="form-add">
+      <h2>Add a game</h2>
+      <p class="hint linux-only">Anything with a command line: a native game, a Windows game through <code>umu-run</code> or <code>wine</code>, an emulator, a script.
+        Battle.net and Guild Wars 2 are easiest to install in Lutris; they'll show up here automatically.</p>
+      <p class="hint win-only">Anything with a program to start: a game, an emulator or a script. Pick its .exe or type its command.</p>
+      <label>Title<input name="title" required placeholder="Guild Wars 2" /></label>
+      <label class="check linux-only"><input type="checkbox" name="proton" /> Windows game: run it with Proton (own prefix, no Steam needed)</label>
+      <label><span id="cmd-label">Command</span><input name="command" required placeholder="/home/you/Games/mygame/start.sh" /></label>
+      <label>Store
+        <select name="store">
+          <option value="custom">Other</option>
+          <option value="battlenet">Battle.net</option>
+          <option value="arenanet">ArenaNet</option>
+          <option value="ea">EA</option>
+          <option value="ubisoft">Ubisoft</option>
+          <option value="minecraft">Minecraft</option>
+        </select>
+      </label>
+      <label>Cover image (optional, path or URL)<input name="cover" placeholder="/home/you/Pictures/gw2.jpg" /></label>
+      <p class="form-err" id="add-err" role="alert" hidden></p>
+      <div class="dlg-actions">
+        <button type="button" class="ghost" id="add-cancel">Cancel</button>
+        <button type="submit" class="play">Add</button>
+      </div>
+    </form>
+  </dialog>
+
+  <aside id="friends" class="friends hidden">
+    <div class="friends-head">
+      <h3>Friends</h3>
+      <button class="icon sm" id="friends-refresh" title="Refresh">⟳</button>
+      <button class="icon sm" id="friends-close" title="Close">✕</button>
+    </div>
+    <input id="friends-q" type="search" placeholder="Find a friend" autocomplete="off" spellcheck="false" />
+    <div id="friends-notes" class="friends-notes"></div>
+    <div id="friends-list" class="friends-list"></div>
+    <div class="friends-foot">
+      <button class="ghost small" data-page="https://steamcommunity.com/chat/" data-page-title="Steam Chat">💬 Steam chat</button>
+    </div>
+  </aside>
+
+  <dialog id="dlg-meta" class="wide">
+    <form method="dialog" id="form-meta">
+      <h2>Edit details</h2>
+      <p class="hint" id="meta-hint">Changes stay in Lodestone; the store's own data isn't touched.</p>
+      <div class="meta-grid">
+        <div class="meta-fields">
+          <label>Title<input name="title" /></label>
+          <label><span>Genres <small>(comma separated)</small></span><input name="genres" placeholder="Action, RPG" /></label>
+          <label>Series<input name="series" placeholder="e.g. Final Fantasy" /></label>
+          <label class="store-only"><span>Steam game used for details, news and art <small>(app id or store link)</small></span><input name="steam" placeholder="automatic" /></label>
+          <label><span>Cover image <small>(link or file path)</small></span><input name="cover" /></label>
+          <label><span>Banner image <small>(link or file path)</small></span><input name="hero" /></label>
+          <h3>Play time</h3>
+          <div class="pt-row">
+            <label><span>Hours</span><input name="pt_h" type="number" min="0" step="1" inputmode="numeric" /></label>
+            <label><span>Minutes</span><input name="pt_m" type="number" min="0" max="59" step="1" inputmode="numeric" /></label>
+            <button type="button" class="ghost small" id="pt-auto">Count automatically</button>
+          </div>
+          <p class="hint" id="pt-hint"></p>
+          <div class="store-only">
+          <h3>Install location</h3>
+          <p class="hint" id="loc-hint">Only if Lodestone didn't find the game where it's installed.</p>
+          <label><span>Install folder</span><input name="installdir" spellcheck="false" placeholder="/home/you/Games/World of Warcraft" /></label>
+          <label><span>Program to run <small>(optional; .exe runs through Proton)</small></span><input name="exe" spellcheck="false" placeholder="automatic: through the game's store" /></label>
+          </div>
+        </div>
+        <div class="meta-preview">
+          <div class="mp-cover" id="mp-cover"></div>
+          <div class="mp-hero" id="mp-hero"></div>
+        </div>
+      </div>
+      <h3>Find artwork</h3>
+      <div class="art-search">
+        <input id="art-q" placeholder="Search by game name" />
+        <div class="seg small" id="art-kind"><button type="button" data-kind="cover" class="on">Covers</button><button type="button" data-kind="hero">Banners</button></div>
+        <button type="button" class="ghost" id="art-go">Search</button>
+      </div>
+      <p class="hint" id="art-source"></p>
+      <div id="art-results" class="art-results"></div>
+      <div class="dlg-actions">
+        <button type="button" class="ghost danger-text" id="meta-reset">Reset to store data</button>
+        <span class="grow"></span>
+        <button type="button" class="ghost" id="meta-cancel">Cancel</button>
+        <button type="submit" class="play">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-mh" class="wide linux-only">
+    <form method="dialog" id="form-mh">
+      <h2>MangoHud overlay</h2>
+      <p class="hint">What the overlay shows and where. Saved to <code id="mh-path">MangoHud.conf</code>, so it applies wherever you use MangoHud. Settings Lodestone doesn't list here are kept.</p>
+      <div class="mh-presets"><span class="muted">Start from:</span>
+        <button type="button" class="ghost small" data-mh-preset="fps">FPS only</button>
+        <button type="button" class="ghost small" data-mh-preset="basic">Basic</button>
+        <button type="button" class="ghost small" data-mh-preset="full">Everything</button>
+        <button type="button" class="ghost small" data-mh-preset="bar">Slim bar</button>
+      </div>
+      <div class="mh-grid">
+        <div>
+          <h3>Show</h3>
+          <div class="mh-checks" id="mh-checks"></div>
+        </div>
+        <div>
+          <h3>Look</h3>
+          <label>Position
+            <select name="position">
+              <option value="top-left">Top left</option><option value="top-center">Top centre</option><option value="top-right">Top right</option>
+              <option value="middle-left">Middle left</option><option value="middle-right">Middle right</option>
+              <option value="bottom-left">Bottom left</option><option value="bottom-center">Bottom centre</option><option value="bottom-right">Bottom right</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" name="horizontal" /> One line across the screen (horizontal)</label>
+          <label><span>Text size <small>(default 24)</small></span><input name="font_size" type="number" min="8" max="96" /></label>
+          <label><span>Background opacity <small>(0 to 1, default 0.5)</small></span><input name="background_alpha" type="number" min="0" max="1" step="0.05" /></label>
+          <label><span>Rounded corners <small>(pixels)</small></span><input name="round_corners" type="number" min="0" max="30" /></label>
+          <h3>Behaviour</h3>
+          <label><span>FPS limit <small>(empty for none; several like 60,120 to switch between)</small></span><input name="fps_limit" placeholder="none" /></label>
+          <label><span>Show/hide key</span><input name="toggle_hud" placeholder="Shift_R+F12" /></label>
+          <label class="check"><input type="checkbox" name="no_display" /> Start hidden (press the key to show it)</label>
+        </div>
+      </div>
+      <details class="mh-adv"><summary>Advanced: edit the settings file</summary>
+        <textarea id="mh-text" spellcheck="false" rows="12"></textarea>
+        <p class="hint">Every option is in MangoHud's documentation (<a href="#" data-href="https://github.com/flightlessmango/MangoHud#hud-configuration">MangoHud on GitHub</a>). Changes here update the form, and the other way round.</p>
+      </details>
+      <div class="dlg-actions">
+        <button type="button" class="ghost" id="mh-preview" title="Opens a small spinning-cube window with the overlay on it">Preview</button>
+        <span class="grow"></span>
+        <button type="button" class="ghost" id="mh-cancel">Cancel</button>
+        <button type="submit" class="play">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-shot" class="shot-dlg"><img id="shot-img" alt="" /><button class="icon shot-close" data-close-dialog>✕</button></dialog>
+
+  <dialog id="dlg-log">
+    <h2>Launch log</h2>
+    <pre id="log-text"></pre>
+    <div class="dlg-actions"><button class="play" data-close-dialog>Close</button></div>
+  </dialog>
+
+  <dialog id="dlg-workshop">
+    <h2 id="ws-title">Steam Workshop</h2>
+    <p class="hint">Subscribing happens on Steam Community: sign in once in the browse window and Steam downloads what you subscribe to. Changes show here after Steam finishes.</p>
+    <div class="dlg-actions left">
+      <button id="ws-browse" class="play">Browse Workshop</button>
+      <button id="ws-steam" class="ghost">Open in Steam</button>
+    </div>
+    <div id="ws-list" class="ws-list"></div>
+    <div class="dlg-actions"><button class="ghost" data-close-dialog>Close</button></div>
+  </dialog>
+
+  <dialog id="dlg-accounts">
+    <h2>Accounts</h2>
+    <p class="hint">Sign in on each store's own page in a Lodestone window. Lodestone never sees your password; it only receives the store's sign-in token, kept in <code class="data-dir">Lodestone's data folder</code>.</p>
+    <div id="acct-list" class="acct-list"></div>
+    <div class="dlg-actions"><button class="ghost" data-close-dialog>Close</button></div>
+  </dialog>
+
+  <dialog id="dlg-settings">
+    <form method="dialog" id="form-settings">
+      <h2>Settings</h2>
+      <div class="linux-only">
+      <h3>Compatibility (Proton)</h3>
+      <div class="row-line"><span id="umu-status" class="umu-status muted">Checking…</span><button type="button" id="umu-setup" class="umu-setup ghost">Set up Proton</button></div>
+      <label>Proton version
+        <select name="proton" id="proton-select" class="proton-select"></select>
+      </label>
+      <p class="hint">Windows games and launchers (Battle.net, Guild Wars 2, games you add) run through Proton using umu-launcher, which Lodestone keeps in its own folder. Steam isn't needed.</p>
+      </div>
+      <h3>Library</h3>
+      <label class="check"><input type="checkbox" id="merge-dupes" /> Show each game once in All games, Favorites and Recently played</label>
+      <p class="hint">When you own a game on several stores, Lodestone shows the installed copy, or else the first store in this order. Use the arrows to change it.</p>
+      <div id="store-order" class="store-order"></div>
+      <label>Steam Web API key (optional)
+        <input name="steamkey" type="password" autocomplete="off" placeholder="Paste your key" />
+      </label>
+      <p class="hint">Without a key, Lodestone guesses your Steam library from Steam's local files, which also keep games you refunded. With your own free key (<a href="#" data-href="https://steamcommunity.com/dev/apikey">steamcommunity.com/dev/apikey</a>, any domain name works) it uses Steam's exact owned-games list. Your profile's <i>Game details</i> must be Public for Steam to answer.</p>
+      <h3>Steam</h3>
+      <label class="check"><input type="checkbox" id="steam-bg" /> Keep Steam in the background: Lodestone installs, updates and uninstalls Steam games itself (Steam restarts silently for a few seconds) and Steam's window stays out of the way</label>
+      <h3>Artwork</h3>
+      <label><span>SteamGridDB API key <small>(optional)</small></span><input name="sgdb" autocomplete="off" spellcheck="false" placeholder="paste key" /></label>
+      <p class="hint">Without a key, Lodestone finds artwork from Steam's store. A free SteamGridDB key (<a href="#" data-href="https://www.steamgriddb.com/profile/preferences/api">steamgriddb.com → Preferences → API</a>) adds thousands of community covers and banners, including for games that aren't on Steam.</p>
+      <h3>Emulation</h3>
+      <label><span>ROMs folder <small>(optional)</small></span>
+        <div class="row-line emu-folder"><input name="emudir" autocomplete="off" spellcheck="false" placeholder="~/Emulation" data-win-placeholder="C:\Emulation" />
+          <button type="button" class="ghost" id="emu-browse">Browse…</button>
+          <button type="button" class="ghost" id="emu-create">Create folders</button></div>
+      </label>
+      <p class="hint" id="emu-found"></p>
+      <p class="hint">Lodestone looks for EmuDeck's layout (<code>Emulation/roms/&lt;system&gt;</code>) in your home folder, RetroDECK's folder and <span class="linux-only">on mounted drives</span><span class="win-only">at the top of each drive</span>. If your ROMs are somewhere else, choose the Emulation folder, its <code>roms</code> folder, or any folder with one folder per system (<code>snes</code>, <code>gba</code>, <code>psx</code>…). Starting from scratch? <b>Create folders</b> makes that layout in the folder above (or <code>~/Emulation</code>), with a folder for every system Lodestone knows; put each system's ROMs in its folder and Rescan. Nothing existing is changed.</p>
+      <h3>RetroAchievements</h3>
+      <div class="row-line ra-row">
+        <label><span>Username</span><input name="rauser" autocomplete="off" spellcheck="false" placeholder="your RA username" /></label>
+        <label><span>Web API key</span><input name="rakey" type="password" autocomplete="off" spellcheck="false" placeholder="paste key" /></label>
+      </div>
+      <p class="hint">For your ROMs: proper names, box art and details from RetroAchievements, and each game's achievements with your progress. Get the key from your <a href="#" data-href="https://retroachievements.org/controlpanel.php">RetroAchievements settings → Keys</a>. Lodestone matches ROMs to RA on your PC (no ROM or fingerprint is sent) and only sends your username and key to RA. Your progress counts when you play with achievements turned on in the emulator (RetroArch: Settings → Achievements).</p>
+      <div class="linux-only">
+      <h3>Performance overlay (MangoHud)</h3>
+      <div class="row-line"><span id="mh-status" class="muted">Checking…</span><button type="button" id="mh-setup" class="ghost">Set up MangoHud</button></div>
+      <div class="row-line"><button type="button" class="ghost" id="mh-config">Customize the overlay…</button></div>
+      <label class="check"><input type="checkbox" id="mh-all" /> Show MangoHud in every game (turn it off or on per game in the game's ⋯ menu)</label>
+      <p class="hint">FPS, frame times, CPU and GPU load over your games. Lodestone uses MangoHud from your system, or sets up the official release in its own folder. It works for games Lodestone starts; for Steam games, add <code>mangohud %command%</code> to the game's launch options in Steam.</p>
+      </div>
+      <h3>Programs</h3>
+      <div class="row-line"><span class="muted" id="prog-status">Emulators<span class="win-only"> and store launchers</span> that Lodestone installs. Updates are only looked for when you ask.</span><button type="button" class="ghost" id="prog-check">Check for updates</button></div>
+      <div id="prog-list" class="prog-list"></div>
+      <h3>Plug-ins</h3>
+      <div class="row-line"><span class="muted">Installed plug-ins, their permissions, and stopping them.</span><button type="button" class="ghost" id="open-plugins">Manage plug-ins…</button></div>
+      <h3>Updates</h3>
+      <label>Update channel
+        <select name="updatechannel" id="update-channel">
+          <option value="stable">Stable</option>
+          <option value="prerelease">Pre-release</option>
+          <option value="nightly">Nightly</option>
+        </select>
+      </label>
+      <p class="hint">Applies to Lodestone, Beacon, and plug-ins. Pre-release and Nightly builds may be unfinished or broken.</p>
+      <h3>Mods</h3>
+      <label class="check"><input type="checkbox" id="kiln-play" /> Play modded games through Kiln (checks mods are deployed and loaders set up first)</label>
+      <h3>Games</h3>
+      <label>Install Epic and GOG games to
+        <input name="gamesdir" placeholder="~/Games" data-win-placeholder="C:\Games" />
+      </label>
+      <h3>Minecraft</h3>
+      <label>CurseForge API key
+        <input name="cf" type="password" autocomplete="off" placeholder="Paste your key" />
+      </label>
+      <p class="hint">Modrinth works without a key. CurseForge requires a free personal key: sign in at
+        <a href="#" data-href="https://console.curseforge.com/">console.curseforge.com</a> → API keys. It's stored only in
+        <code class="linux-only">~/.config/lodestone/settings.json</code><code class="win-only">%APPDATA%\lodestone\settings.json</code> (readable only by you).</p>
+      <div class="dlg-actions">
+        <button type="button" class="ghost" id="btn-rerun-setup">Run setup guide again</button>
+        <small class="muted settings-version" id="settings-version" style="margin-right:auto"></small>
+        <button type="button" class="ghost" id="btn-app-check">Check for updates</button>
+        <button type="button" class="play hidden" id="btn-app-update"></button>
+        <button type="button" class="ghost" data-close-dialog>Cancel</button>
+        <button type="submit" class="play">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="onboard" class="onboard hidden">
+    <div class="ob-card">
+      <div class="ob-dots" id="ob-dots"></div>
+
+      <section class="ob-step" data-step="0">
+        <div class="ob-hero"><img class="ob-icon" src="lodestone.svg" alt="" /></div>
+        <h1>Welcome to Lodestone</h1>
+        <p class="lead">All your games in one library, played from one place.</p>
+        <ul class="ob-points">
+          <li><b>Steam, Epic, GOG, Battle.net, Guild Wars 2, Minecraft</b> and anything else you add, side by side.</li>
+          <li><b>Press Play and the game starts.</b> Other launchers stay hidden in the background.</li>
+          <li class="linux-only"><b>Windows games run through Proton</b> without needing Steam, Heroic or Lutris.</li>
+          <li><b>A Minecraft mod manager</b> for Modrinth and CurseForge.</li>
+        </ul>
+        <p class="muted">This takes about two minutes. Everything here can be changed later in Settings.</p>
+      </section>
+
+      <section class="ob-step" data-step="1">
+        <h2>What's already on this PC</h2>
+        <p class="muted">Lodestone reads these launchers' libraries directly. Nothing needs to be imported.</p>
+        <div id="ob-found" class="ob-found"></div>
+      </section>
+
+      <section class="ob-step" data-step="2">
+        <div class="win-only">
+        <h2>Your store launchers</h2>
+        <p class="muted">Lodestone starts your games through each store's own launcher. Install the ones you use: Lodestone installs them with winget, Windows' own package manager, from each store's official download. Installing accepts the launcher's licence, as installing it yourself would.</p>
+        <div class="ob-box" id="ob-launchers"></div>
+        </div>
+        <div class="linux-only">
+        <h2>Windows games (Proton)</h2>
+        <p class="muted">Epic, GOG, Battle.net and Windows games you add run through Proton, the same compatibility layer Steam uses. Lodestone keeps its own runner (umu-launcher), so Steam isn't needed for these.</p>
+        <div class="ob-box">
+          <div class="row-line"><span class="umu-status">Checking…</span><button type="button" class="umu-setup play small">Set up Proton</button></div>
+          <label>Proton version
+            <select id="ob-proton" class="proton-select"></select>
+          </label>
+          <p class="hint">"Automatic" uses the newest GE-Proton on this PC, or downloads one the first time a game needs it.</p>
+        </div>
+        </div>
+      </section>
+
+      <section class="ob-step" data-step="3">
+        <h2>Connect your stores</h2>
+        <p class="muted">All optional. Sign in on each store's own page; Lodestone never sees your password.</p>
+        <div id="ob-accounts" class="acct-list"></div>
+        <div class="ob-box">
+          <label>Steam Web API key (recommended)
+            <div class="row-line"><input id="ob-steamkey" type="password" autocomplete="off" placeholder="Paste your key" /><button type="button" class="ghost" id="ob-steamkey-save">Save</button></div>
+          </label>
+          <p class="hint">Lets Lodestone list exactly the Steam games you own, so refunded games don't show up. Get one free at <a href="#" data-href="https://steamcommunity.com/dev/apikey">steamcommunity.com/dev/apikey</a> (any domain, e.g. <code>localhost</code>). Your profile's <i>Game details</i> must be Public.</p>
+        </div>
+        <div class="ob-box ob-row">
+          <div class="grow"><b>Guild Wars 2</b><br /><small class="muted">Installs ArenaNet's official launcher in its own Proton prefix.</small></div>
+          <button type="button" class="ghost" data-winsetup="gw2" id="ob-gw2">Install</button>
+        </div>
+      </section>
+
+      <section class="ob-step" data-step="4">
+        <h2>Your preferences</h2>
+        <h3>Same game on several stores</h3>
+        <p class="muted">All games shows each game once: the installed copy, or else the first store in this list.</p>
+        <div id="ob-store-order" class="store-order"></div>
+        <h3>New installs</h3>
+        <label>Install Epic and GOG games to
+          <input id="ob-gamesdir" placeholder="~/Games" data-win-placeholder="C:\Games" />
+        </label>
+        <label class="check"><input type="checkbox" id="ob-minimize" /> Minimize Lodestone when a game starts</label>
+      </section>
+
+      <section class="ob-step" data-step="5">
+        <div class="ob-hero"><span class="ob-check">✓</span></div>
+        <h1>You're all set</h1>
+        <p class="lead" id="ob-summary"></p>
+        <ul class="ob-points">
+          <li>Press <b>/</b> to search, arrow keys to move, <b>Enter</b> to play.</li>
+          <li>Use the <b>genre</b>, <b>series</b> and <b>A–Z</b> filters above the library.</li>
+          <li>Game won't start? <b>⋯ → View launch log</b>, or <b>⋯ → Install DirectX &amp; VC++ runtimes</b> for Windows games.</li>
+          <li><b>👤 Accounts</b> and <b>⚙ Settings</b> in the sidebar change anything from this guide.</li>
+        </ul>
+      </section>
+
+      <div class="ob-nav">
+        <button type="button" class="ghost" id="ob-skip">Skip setup</button>
+        <span class="grow"></span>
+        <button type="button" class="ghost" id="ob-back">Back</button>
+        <button type="button" class="play" id="ob-next">Next</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script src="minecraft.js"></script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/lodestone.svg" alt="Lodestone" width="76" />
+<img src="lodestone/assets/lodestone.svg" alt="Lodestone" width="76" />
 
 # Lodestone
 
@@ -10,7 +10,7 @@
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-4b5563?style=flat-square)](#install)
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-22c55e?style=flat-square)](LICENSE)
 
-![Lodestone's library: games from every store in one list, with play time and ProtonDB ratings](packaging/flatpak/screenshots/library.png)
+![Lodestone's library: games from every store in one list, with play time and ProtonDB ratings](lodestone/packaging/flatpak/screenshots/library.png)
 
 </div>
 
@@ -57,11 +57,18 @@ Want to build your own plug-in? See [docs/PLUGINS.md](docs/PLUGINS.md).
 | **Windows** | Run `Lodestone_*_x64-setup.exe` from the [latest release](https://github.com/daigonstar/lodestone/releases/latest) |
 
 ```bash
-cd src-tauri && cargo tauri dev        # run in development
+cd lodestone/src-tauri && cargo tauri dev        # run in development
 cargo tauri build                      # build AppImage + .deb (Linux) or NSIS installer (Windows)
 ```
 
 Flatpak & release instructions: [RELEASING.md](RELEASING.md).
+
+## Repository layout
+
+- `lodestone/`: the Lodestone app (`src-tauri/` Rust + Tauri, `ui/` plain JS, `packaging/` Flatpak and AUR files, `assets/`).
+- `kiln/`: the Kiln mod manager plug-in.
+- `beacon/`: Lodestone Beacon. `app/` is the desktop client (`src/` Rust, `ui/chat/` the chat app, `ui/games/` the three games: `streets/`, `brawl/`, `bomber/`, with art shared by all games, such as `sprites/`, `portraits/` and `menu/`, in the `games/` root), plus `server/`, `client/`, `media/` and `mobile/`.
+- `docs/`, `scripts/`, `.github/`: documentation, release scripts and CI for the whole repository.
 
 ## How it's built
 

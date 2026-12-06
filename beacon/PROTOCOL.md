@@ -214,10 +214,27 @@ messages were encrypted before they had keys. This is by design.
 Welcome to the new devices' mailboxes. Devices collect them over the live connection or with
 `GET /v1/welcomes` (removed once delivered).
 
+### Group info (joining with nobody online)
+`PUT /v1/channels/{channel}/groupinfo` `{ epoch, body }`: a member publishes the channel's MLS GroupInfo for
+the current epoch (with the ratchet tree and the external public key; signed by that member). The server
+keeps only the one for the channel's current epoch and refuses others with 409. Clients publish it after
+each sync in which the epoch changed.
+
+`GET /v1/channels/{channel}/groupinfo` returns `{ epoch, body }`, or 404 if nobody has published one for
+the current epoch. Only people who may read the channel can fetch it.
+
+The GroupInfo is public data: it holds no key that decrypts messages or calls. A newcomer uses it to join by
+an MLS external commit, sent like any commit (the epoch rule applies). Every member's client checks the
+newcomer's credential against the server's member list when it processes the commit, and removes a device
+that doesn't belong at its next sync (the same reconcile as below). The trust in the server's member list is
+the same as for Welcome-based adds: the server can't read anything, but it decides who may join.
+
 ### Joining and leaving
-- When someone joins a community, the server tells online members (`member_joined`). A member's client claims
-  the newcomer's key packages, commits an Add to each channel group and sends the Welcome. If two clients
-  try at once, the epoch rule lets one win; the other sees the member is already in.
+- When someone joins a community, their own client joins each channel it may read with that channel's group
+  info, so nobody needs to be online. If there's no group info yet (a channel nobody has synced since it was
+  made, or an older server), a member's client claims the newcomer's key packages, commits an Add and sends the
+  Welcome, as before. The server tells online members (`member_joined`). If two clients try at once, the epoch
+  rule lets one win; the other sees the member is already in.
 - When someone leaves or is removed, the server stops sending them anything at once, and a member's client
   commits a Remove so their keys no longer work for new messages.
 
