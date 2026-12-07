@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Current database schema version, stored in SQLite's `PRAGMA user_version`.
 /// Bump this whenever adding a migration step in `migrate()`.
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 
 /// Maximum number of automatic pre-migration backups to keep in `<data>/backups/`.
 const MAX_BACKUPS: usize = 10;
@@ -202,6 +202,37 @@ CREATE TABLE IF NOT EXISTS brn_commands (
     issued_at INTEGER NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending',
     acked_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS bots (
+    id TEXT PRIMARY KEY,
+    account_id INTEGER NOT NULL UNIQUE REFERENCES accounts(id) ON DELETE CASCADE,
+    username TEXT NOT NULL UNIQUE,
+    display_name TEXT NOT NULL,
+    character TEXT NOT NULL DEFAULT 'custom',
+    color TEXT NOT NULL DEFAULT '#7c5cff',
+    system_prompt TEXT NOT NULL DEFAULT '',
+    model TEXT NOT NULL DEFAULT '',
+    trigger_mode TEXT NOT NULL DEFAULT 'mention',
+    trigger_prefix TEXT NOT NULL DEFAULT '!',
+    tldr_enabled INTEGER NOT NULL DEFAULT 1,
+    max_tokens INTEGER NOT NULL DEFAULT 300,
+    cooldown_secs INTEGER NOT NULL DEFAULT 10,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created INTEGER NOT NULL,
+    updated INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS bot_communities (
+    bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+    community TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+    channel_mode TEXT NOT NULL DEFAULT 'allow',
+    added_at INTEGER NOT NULL,
+    PRIMARY KEY (bot_id, community)
+);
+CREATE TABLE IF NOT EXISTS bot_channels (
+    bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+    community TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+    channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+    PRIMARY KEY (bot_id, community, channel)
 );
 ";
 

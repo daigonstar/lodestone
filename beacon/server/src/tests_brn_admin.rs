@@ -590,3 +590,133 @@ async fn admin_panel_ai_test_prompt_handles_ollama_reasoning_field() {
     let _ = task.await;
 }
 
+#[tokio::test]
+async fn bot_builder_characters_community_bot_role_channel_rules_and_persona_test() {
+    let (app, setup_code, _claim, boot_token) = test_server("https://beacon.test");
+    let (_, sc, _) = admin_call(&app, "POST", "/api/login", None, true, json!({ "secret": boot_token })).await;
+    let cookie = cookie_pair(&sc.unwrap());
+
+    // Create an owner account + community with two channels (`general` + `bot-zone`).
+    let alice = Dev::new();
+    alice.register(&app, "alice", &setup_code).await;
+    let ta = alice.sign_in(&app).await;
+    let (s, comm) = api_call(&app, "POST", "/v1/communities", Some(&ta), json!({ "name": "Squad" })).await;
+    assert_eq!(s, StatusCode::OK, "{comm}");
+    let cid = comm["id"].as_str().unwrap().to_string();
+    let ch_general = comm["channels"][0]["id"].as_str().unwrap().to_string();
+    let (s, ch2) = api_call(&app, "POST", &format!("/v1/communities/{cid}/channels"), Some(&ta), json!({ "name": "bot-zone" })).await;
+    assert_eq!(s, StatusCode::OK, "{ch2}");
+    let ch_bot = ch2["id"].as_str().unwrap().to_string();
+
+    // 1. Character catalog returns all 7 Beacon Games heroes + portrait PNG bytes work.
+    let (s, _, chars) = admin_call(&app, "GET", "/api/bots/characters", Some(&cookie), false, Value::Null).await;
+    assert_eq!(s, StatusCode::OK, "{chars}");
+    let list = chars["characters"].as_array().unwrap();
+    assert_eq!(list.len(), 7);
+    assert!(list.iter().any(|c| c["id"] == "renji" && c["color"] == "#ff8426"));
+    assert!(list.iter().any(|c| c["id"] == "chrono" && c["color"] == "#34d399"));
+
+    let req = Request::builder().method("GET").uri("/api/bots/portraits/renji").header(header::COOKIE, &cookie).body(Body::empty()).unwrap();
+    let res = admin_router(app.clone()).oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let png = res.into_body().collect().await.unwrap().to_bytes();
+    assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"), "portrait must be PNG");
+
+    // 2. Create a bot from the `kuro` character preset.
+    let (s, _, created) = admin_call(
+        &app,
+        "POST",
+        "/api/bots",
+        Some(&cookie),
+        true,
+        json!({
+            "username": "kuro_bot",
+            "character": "kuro",
+            "trigger_mode": "mention",
+            "tldr_enabled": true,
+            "max_tokens": 250,
+            "cooldown_secs": 8
+        }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{created}");
+    let bot_id = created["bot"]["id"].as_str().unwrap().to_string();
+    assert_eq!(created["bot"]["username"], "kuro_bot");
+    assert_eq!(created["bot"]["display_name"], "Kuro");
+    assert_eq!(created["bot"]["color"], "#f43f5e");
+    assert!(!created["bot"]["system_prompt"].as_str().unwrap().is_empty());
+
+    // 3. Plug bot into the community -> automatically creates & assigns the `bot` role.
+    let (s, _, plugged) = admin_call(
+        &app,
+        "POST",
+        &format!("/api/bots/{bot_id}/communities/{cid}"),
+        Some(&cookie),
+        true,
+        json!({ "channel_mode": "allow", "channels": [ch_bot] }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{plugged}");
+
+    // Verify in community API that `bot` role exists and `kuro_bot` is a member with role `bot`.
+    let (_, roles_res) = api_call(&app, "GET", &format!("/v1/communities/{cid}/roles"), Some(&ta), Value::Null).await;
+    assert!(roles_res["roles"].as_array().unwrap().iter().any(|r| r["name"] == "bot"), "bot role should exist: {roles_res}");
+    let (_, comm_res) = api_call(&app, "GET", &format!("/v1/communities/{cid}"), Some(&ta), Value::Null).await;
+    let member = comm_res["members"].as_array().unwrap().iter().find(|m| m["username"] == "kuro_bot").expect("bot must be a member");
+    assert_eq!(member["role"], "bot");
+
+    // Verify channel targeting: allow mode allows only `ch_bot`, not `ch_general`.
+    assert!(crate::bots::bot_allowed_in_channel(&app, &bot_id, &cid, &ch_bot).unwrap());
+    assert!(!crate::bots::bot_allowed_in_channel(&app, &bot_id, &cid, &ch_general).unwrap());
+
+    // Switch to `deny` mode denying `ch_general` -> `ch_bot` allowed, `ch_general` disallowed.
+    let (s, _, _) = admin_call(
+        &app,
+        "PUT",
+        &format!("/api/bots/{bot_id}/communities/{cid}/channels"),
+        Some(&cookie),
+        true,
+        json!({ "channel_mode": "deny", "channels": [ch_general] }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(crate::bots::bot_allowed_in_channel(&app, &bot_id, &cid, &ch_bot).unwrap());
+    assert!(!crate::bots::bot_allowed_in_channel(&app, &bot_id, &cid, &ch_general).unwrap());
+
+    // 4. Test bot persona against a mock OpenAI server (verifies system_prompt is sent).
+    let mock = axum::Router::new().route(
+        "/v1/chat/completions",
+        axum::routing::post(|axum::Json(body): axum::Json<Value>| async move {
+            assert_eq!(body["messages"][0]["role"], "system");
+            assert!(body["messages"][0]["content"].as_str().unwrap().contains("Kuro"));
+            assert_eq!(body["messages"][1]["role"], "user");
+            axum::Json(json!({
+                "model": body["model"],
+                "choices": [{ "message": { "role": "assistant", "content": "...hmph. Ready." } }]
+            }))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let task = tokio::spawn(async move { axum::serve(listener, mock).await.unwrap(); });
+
+    admin_call(&app, "PUT", "/api/settings/ai", Some(&cookie), true, json!({ "url": format!("http://{addr}"), "model": "qwen3.5:9b" })).await;
+    let (s, _, res) = admin_call(&app, "POST", &format!("/api/bots/{bot_id}/test"), Some(&cookie), true, json!({ "message": "hey kuro" })).await;
+    assert_eq!(s, StatusCode::OK, "{res}");
+    assert_eq!(res["reply"], "...hmph. Ready.");
+    task.abort();
+    let _ = task.await;
+
+    // 5. Unplug from community & delete bot.
+    let (s, _, _) = admin_call(&app, "DELETE", &format!("/api/bots/{bot_id}/communities/{cid}"), Some(&cookie), true, Value::Null).await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, comm_res) = api_call(&app, "GET", &format!("/v1/communities/{cid}"), Some(&ta), Value::Null).await;
+    assert!(!comm_res["members"].as_array().unwrap().iter().any(|m| m["username"] == "kuro_bot"));
+
+    let (s, _, _) = admin_call(&app, "DELETE", &format!("/api/bots/{bot_id}"), Some(&cookie), true, Value::Null).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, _, bots) = admin_call(&app, "GET", "/api/bots", Some(&cookie), false, Value::Null).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(bots["bots"].as_array().unwrap().is_empty());
+}
+

@@ -269,7 +269,14 @@ pub struct TestAiReq {
 
 const TEST_PROMPT: &str = "Are you alive? What model are you?";
 
-pub async fn run_test_prompt(app: &Shared, model_override: Option<&str>, rate_key: &str) -> ApiResult<Value> {
+pub async fn chat_completion(
+    app: &Shared,
+    model_override: Option<&str>,
+    system_prompt: Option<&str>,
+    user_message: &str,
+    max_tokens: u32,
+    rate_key: &str,
+) -> ApiResult<Value> {
     let Some((base_url, _)) = ai_url(app) else {
         return Err(ApiError::bad("AI server URL hasn't been configured yet"));
     };
@@ -283,9 +290,15 @@ pub async fn run_test_prompt(app: &Shared, model_override: Option<&str>, rate_ke
     if model.len() > 200 || model.chars().any(char::is_control) {
         return Err(ApiError::bad("Invalid AI model name"));
     }
-    if !app.limits.allow(&format!("ai_test:{rate_key}"), 10, Duration::from_secs(60)) {
-        return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "Too many AI test prompts; wait a moment".into()));
+    if !app.limits.allow(rate_key, 10, Duration::from_secs(60)) {
+        return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "Too many AI requests; wait a moment".into()));
     }
+
+    let mut messages = Vec::new();
+    if let Some(sys) = system_prompt.map(str::trim).filter(|s| !s.is_empty()) {
+        messages.push(json!({ "role": "system", "content": sys }));
+    }
+    messages.push(json!({ "role": "user", "content": user_message }));
 
     let endpoint = format!("{base_url}/v1/chat/completions");
     let client = reqwest::Client::builder()
@@ -295,10 +308,8 @@ pub async fn run_test_prompt(app: &Shared, model_override: Option<&str>, rate_ke
 
     let mut req = client.post(&endpoint).json(&json!({
         "model": model,
-        "messages": [
-            { "role": "user", "content": TEST_PROMPT }
-        ],
-        "max_tokens": 512
+        "messages": messages,
+        "max_tokens": max_tokens.clamp(16, 2048),
     }));
     if let Some((key, _)) = ai_api_key(app) {
         req = req.bearer_auth(key);
@@ -332,10 +343,14 @@ pub async fn run_test_prompt(app: &Shared, model_override: Option<&str>, rate_ke
     Ok(json!({
         "ok": true,
         "model": reported_model,
-        "prompt": TEST_PROMPT,
+        "prompt": user_message,
         "reply": reply,
         "latency_ms": latency_ms,
     }))
+}
+
+pub async fn run_test_prompt(app: &Shared, model_override: Option<&str>, rate_key: &str) -> ApiResult<Value> {
+    chat_completion(app, model_override, None, TEST_PROMPT, 512, &format!("ai_test:{rate_key}")).await
 }
 
 pub async fn test_prompt(State(app): State<Shared>, me: Auth, Json(r): Json<TestAiReq>) -> ApiResult<Json<Value>> {

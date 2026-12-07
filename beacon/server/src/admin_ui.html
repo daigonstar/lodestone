@@ -101,6 +101,7 @@ h3{margin:14px 0 8px;font-size:15px}
       <button class="tab active" data-tab="overview">Overview</button>
       <button class="tab" data-tab="settings">Server Settings</button>
       <button class="tab" data-tab="communities">Communities</button>
+      <button class="tab" data-tab="bots">Bots</button>
       <button class="tab" data-tab="users">Users &amp; Stats</button>
       <button class="tab" data-tab="brn">Beacon Relay Network (BRN)</button>
       <button class="tab" data-tab="security">Security</button>
@@ -109,6 +110,7 @@ h3{margin:14px 0 8px;font-size:15px}
     <section id="tab-overview"></section>
     <section id="tab-settings" class="hidden"></section>
     <section id="tab-communities" class="hidden"></section>
+    <section id="tab-bots" class="hidden"></section>
     <section id="tab-users" class="hidden"></section>
     <section id="tab-brn" class="hidden"></section>
     <section id="tab-security" class="hidden"></section>
@@ -224,6 +226,7 @@ async function loadTab(tab) {
     if (tab === 'overview') await renderOverview();
     else if (tab === 'settings') await renderSettings();
     else if (tab === 'communities') await renderCommunities();
+    else if (tab === 'bots') await renderBots();
     else if (tab === 'users') await renderUsers();
     else if (tab === 'brn') await renderBrn();
     else if (tab === 'security') await renderSecurity();
@@ -693,6 +696,355 @@ async function renderSecurity() {
   };
 }
 window.revAdminSess = async id => { try { await api('DELETE', '/api/sessions/' + id); toast('Session revoked'); renderSecurity(); } catch (e) { toast(e.message); } };
+
+// ---------- Bots tab ----------
+
+let botCharactersCache = null;
+let selectedBotId = null;
+
+async function renderBots() {
+  const [{ bots }, { communities }, charsRes] = await Promise.all([
+    api('GET', '/api/bots'),
+    api('GET', '/api/communities'),
+    botCharactersCache ? Promise.resolve(botCharactersCache) : api('GET', '/api/bots/characters'),
+  ]);
+  botCharactersCache = charsRes;
+  const chars = charsRes.characters || [];
+
+  const charCards = chars.map(c => `
+    <button type="button" class="sec bot-char-pick" data-char="${esc(c.id)}" style="display:flex;align-items:center;gap:8px;padding:6px 10px;text-align:left">
+      <img src="${esc(c.portrait_url)}" alt="${esc(c.name)}" style="width:36px;height:36px;border-radius:8px;object-fit:cover;border:2px solid ${esc(c.color)}">
+      <div><div style="font-weight:600;color:${esc(c.color)}">${esc(c.name)}</div><div class="muted" style="font-size:11px">${esc(c.title)}</div></div>
+    </button>
+  `).join('') + `<button type="button" class="sec bot-char-pick" data-char="custom" style="padding:8px 12px">Custom</button>`;
+
+  let html = `
+    <div class="card">
+      <div class="flex" style="justify-content:space-between;align-items:center;margin-bottom:10px">
+        <h2 style="margin:0">Create Bot</h2>
+        <button id="toggleBotJsonMode" class="sm sec">Switch to JSON / Code</button>
+      </div>
+      <div id="botCreateUi">
+        <p class="muted" style="font-size:13px;margin-top:0">Pick a Beacon Games character to auto-fill their portrait, color &amp; personality, or build a Custom bot.</p>
+        <div class="flex" style="gap:8px;flex-wrap:wrap;margin-bottom:12px">${charCards}</div>
+        <div class="form-grid">
+          <div class="field"><label>Username (unique, a-z 0-9 _ . -)</label><input id="nb_username" placeholder="renji_bot"></div>
+          <div class="field"><label>Display Name</label><input id="nb_display" placeholder="Renji"></div>
+          <div class="field"><label>Character Preset</label><input id="nb_char" value="custom" readonly></div>
+          <div class="field"><label>Color (#rrggbb)</label><input id="nb_color" value="#7c5cff"></div>
+          <div class="field"><label>Model (blank = Server AI Default)</label><input id="nb_model" placeholder="Leave blank for server default"></div>
+          <div class="field"><label>Trigger Mode</label>
+            <select id="nb_trigger"><option value="mention">@mention</option><option value="prefix">!prefix</option><option value="always">Always reply</option></select>
+          </div>
+          <div class="field"><label>Command Prefix</label><input id="nb_prefix" value="!"></div>
+          <div class="field"><label>Max Tokens</label><input id="nb_max_tokens" type="number" min="32" max="2048" value="300"></div>
+          <div class="field"><label>Per-User Cooldown (secs)</label><input id="nb_cooldown" type="number" min="0" max="300" value="10"></div>
+          <div class="field row"><input id="nb_tldr" type="checkbox" checked><label for="nb_tldr">Enable !tldr thread summaries</label></div>
+        </div>
+        <div class="field" style="margin-top:10px">
+          <label>Personality / System Prompt</label>
+          <textarea id="nb_prompt" rows="3" style="width:100%;font-family:inherit" placeholder="Describe the bot's personality and behavior..."></textarea>
+        </div>
+        <div style="margin-top:12px"><button id="createBotBtn">Create Bot</button></div>
+      </div>
+      <div id="botCreateJson" class="hidden">
+        <p class="muted" style="font-size:13px;margin-top:0">Paste or edit a bot JSON config directly:</p>
+        <textarea id="nb_json" rows="12" class="mono" style="width:100%"></textarea>
+        <div style="margin-top:10px"><button id="createBotJsonBtn">Create Bot from JSON</button></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Configured Bots (${bots.length})</h2>
+      ${bots.length === 0 ? '<p class="muted">No bots created yet.</p>' : `
+      <table><thead><tr><th>Bot</th><th>Character</th><th>Trigger</th><th>Model</th><th>Communities</th><th>Status</th><th></th></tr></thead><tbody>
+        ${bots.map(b => `<tr>
+          <td>
+            <div class="flex" style="align-items:center;gap:8px">
+              ${b.portrait_url ? `<img src="${esc(b.portrait_url)}" style="width:32px;height:32px;border-radius:8px;object-fit:cover;border:2px solid ${esc(b.color)}">` : `<span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${esc(b.color)}"></span>`}
+              <div><b style="color:${esc(b.color)}">${esc(b.display_name)}</b> <span class="badge">bot</span><div class="muted mono">@${esc(b.username)}</div></div>
+            </div>
+          </td>
+          <td>${esc(b.character)}</td>
+          <td class="mono">${esc(b.trigger_mode)}${b.tldr_enabled ? ' + !tldr' : ''}</td>
+          <td class="mono">${b.model ? esc(b.model) : '<span class="muted">Server default</span>'}</td>
+          <td>${b.communities.length}</td>
+          <td><span class="badge ${b.enabled ? 'ok' : 'warn'}">${b.enabled ? 'Enabled' : 'Disabled'}</span></td>
+          <td><button class="sm sec" onclick="openBot('${esc(b.id)}')">Configure</button></td>
+        </tr>`).join('')}
+      </tbody></table>`}
+    </div>
+    <div id="botDetail"></div>
+  `;
+  $('#tab-bots').innerHTML = html;
+
+  const sampleJson = () => JSON.stringify({
+    username: $('#nb_username').value.trim() || 'renji_bot',
+    display_name: $('#nb_display').value.trim() || 'Renji',
+    character: $('#nb_char').value || 'renji',
+    color: $('#nb_color').value || '#ff8426',
+    model: $('#nb_model').value.trim(),
+    trigger_mode: $('#nb_trigger').value,
+    trigger_prefix: $('#nb_prefix').value || '!',
+    tldr_enabled: $('#nb_tldr').checked,
+    max_tokens: Number($('#nb_max_tokens').value) || 300,
+    cooldown_secs: Number($('#nb_cooldown').value) || 10,
+    system_prompt: $('#nb_prompt').value.trim(),
+  }, null, 2);
+
+  $('#toggleBotJsonMode').onclick = () => {
+    const jsonBox = $('#botCreateJson');
+    const uiBox = $('#botCreateUi');
+    const toJson = jsonBox.classList.contains('hidden');
+    if (toJson) $('#nb_json').value = sampleJson();
+    jsonBox.classList.toggle('hidden', !toJson);
+    uiBox.classList.toggle('hidden', toJson);
+    $('#toggleBotJsonMode').textContent = toJson ? 'Switch to Visual UI' : 'Switch to JSON / Code';
+  };
+
+  $$('.bot-char-pick').forEach(btn => {
+    btn.onclick = () => {
+      const id = btn.dataset.char;
+      $$('.bot-char-pick').forEach(b => { b.style.borderColor = ''; });
+      const preset = chars.find(c => c.id === id);
+      if (preset) {
+        btn.style.borderColor = preset.color;
+        $('#nb_char').value = preset.id;
+        $('#nb_username').value = preset.id + '_bot';
+        $('#nb_display').value = preset.name;
+        $('#nb_color').value = preset.color;
+        $('#nb_prompt').value = preset.system_prompt;
+      } else {
+        btn.style.borderColor = '#7c5cff';
+        $('#nb_char').value = 'custom';
+        $('#nb_color').value = '#7c5cff';
+      }
+    };
+  });
+
+  $('#createBotBtn').onclick = async () => {
+    try {
+      const r = await api('POST', '/api/bots', {
+        username: $('#nb_username').value,
+        display_name: $('#nb_display').value,
+        character: $('#nb_char').value,
+        color: $('#nb_color').value,
+        model: $('#nb_model').value,
+        trigger_mode: $('#nb_trigger').value,
+        trigger_prefix: $('#nb_prefix').value,
+        tldr_enabled: $('#nb_tldr').checked,
+        max_tokens: Number($('#nb_max_tokens').value),
+        cooldown_secs: Number($('#nb_cooldown').value),
+        system_prompt: $('#nb_prompt').value,
+      });
+      selectedBotId = r.bot.id;
+      toast('Bot @' + r.bot.username + ' created');
+      renderBots();
+    } catch (e) { toast(e.message); }
+  };
+
+  $('#createBotJsonBtn').onclick = async () => {
+    try {
+      const payload = JSON.parse($('#nb_json').value);
+      const r = await api('POST', '/api/bots', payload);
+      selectedBotId = r.bot.id;
+      toast('Bot @' + r.bot.username + ' created from JSON');
+      renderBots();
+    } catch (e) { toast(e.message); }
+  };
+
+  if (selectedBotId) {
+    const bot = bots.find(b => b.id === selectedBotId);
+    if (bot) await renderBotDetail(bot, communities);
+  }
+}
+
+window.openBot = async id => {
+  selectedBotId = id;
+  await renderBots();
+};
+
+async function renderBotDetail(b, allCommunities) {
+  const attachedIds = new Set(b.communities.map(c => c.community));
+  const unattached = allCommunities.filter(c => !attachedIds.has(c.id));
+
+  // Fetch channel lists for each attached community so admin can toggle allow/disallow per channel.
+  const commDetails = {};
+  for (const bc of b.communities) {
+    try { commDetails[bc.community] = await api('GET', '/api/communities/' + bc.community); } catch {}
+  }
+
+  let commHtml = b.communities.map(bc => {
+    const detail = commDetails[bc.community];
+    const chs = (detail && detail.channels) ? detail.channels : [];
+    const checked = new Set(bc.channels || []);
+    return `
+      <div style="border:1px solid var(--border,#2e3345);border-radius:8px;padding:12px;margin-bottom:10px" data-bot-comm="${esc(bc.community)}">
+        <div class="flex" style="justify-content:space-between;align-items:center;margin-bottom:8px">
+          <div><b>${esc(bc.name)}</b> <span class="badge ok">role: bot</span> <span class="muted mono">${esc(bc.community)}</span></div>
+          <button class="sm danger" onclick="detachBotComm('${esc(b.id)}','${esc(bc.community)}')">Unplug</button>
+        </div>
+        <div class="flex" style="gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+          <label style="font-size:13px">Channel Rule:</label>
+          <select class="bc-mode" data-cid="${esc(bc.community)}">
+            <option value="allow" ${bc.channel_mode === 'allow' ? 'selected' : ''}>Allow ONLY checked channels</option>
+            <option value="deny" ${bc.channel_mode === 'deny' ? 'selected' : ''}>Allow ALL EXCEPT checked channels</option>
+          </select>
+          <button class="sm" onclick="saveBotChannels('${esc(b.id)}','${esc(bc.community)}')">Save Channel Rules</button>
+        </div>
+        <div class="flex" style="gap:10px;flex-wrap:wrap">
+          ${chs.filter(c => c.kind !== 'voice').map(ch => `
+            <label style="display:flex;align-items:center;gap:5px;font-size:13px;padding:4px 8px;border:1px solid var(--border,#2e3345);border-radius:6px">
+              <input type="checkbox" class="bc-ch" data-cid="${esc(bc.community)}" value="${esc(ch.id)}" ${checked.has(ch.id) ? 'checked' : ''}>
+              #${esc(ch.name)}
+            </label>
+          `).join('') || '<span class="muted">No text channels</span>'}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  $('#botDetail').innerHTML = `
+    <div class="card">
+      <div class="flex" style="justify-content:space-between;align-items:center;margin-bottom:10px">
+        <div class="flex" style="align-items:center;gap:10px">
+          ${b.portrait_url ? `<img src="${esc(b.portrait_url)}" style="width:44px;height:44px;border-radius:10px;object-fit:cover;border:2px solid ${esc(b.color)}">` : ''}
+          <div>
+            <h2 style="margin:0;color:${esc(b.color)}">${esc(b.display_name)} <span class="badge">bot</span></h2>
+            <div class="muted mono">@${esc(b.username)} &middot; id ${esc(b.id)}</div>
+          </div>
+        </div>
+        <div class="flex" style="gap:8px">
+          <button id="exportBotJsonBtn" class="sm sec">Copy JSON</button>
+          <button class="sm danger" onclick="deleteBotById('${esc(b.id)}')">Delete Bot</button>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="field"><label>Display Name</label><input id="eb_display" value="${esc(b.display_name)}"></div>
+        <div class="field"><label>Color</label><input id="eb_color" value="${esc(b.color)}"></div>
+        <div class="field"><label>Model (blank = Server Default)</label><input id="eb_model" value="${esc(b.model)}"></div>
+        <div class="field"><label>Trigger Mode</label>
+          <select id="eb_trigger">
+            <option value="mention" ${b.trigger_mode==='mention'?'selected':''}>@mention</option>
+            <option value="prefix" ${b.trigger_mode==='prefix'?'selected':''}>!prefix</option>
+            <option value="always" ${b.trigger_mode==='always'?'selected':''}>Always reply</option>
+          </select>
+        </div>
+        <div class="field"><label>Command Prefix</label><input id="eb_prefix" value="${esc(b.trigger_prefix)}"></div>
+        <div class="field"><label>Max Tokens</label><input id="eb_max_tokens" type="number" min="32" max="2048" value="${b.max_tokens}"></div>
+        <div class="field"><label>Cooldown (secs)</label><input id="eb_cooldown" type="number" min="0" max="300" value="${b.cooldown_secs}"></div>
+        <div class="field row"><input id="eb_tldr" type="checkbox" ${b.tldr_enabled?'checked':''}><label for="eb_tldr">Enable !tldr summaries</label></div>
+        <div class="field row"><input id="eb_enabled" type="checkbox" ${b.enabled?'checked':''}><label for="eb_enabled">Bot Enabled</label></div>
+      </div>
+      <div class="field" style="margin-top:10px">
+        <label>Personality / System Prompt</label>
+        <textarea id="eb_prompt" rows="3" style="width:100%;font-family:inherit">${esc(b.system_prompt)}</textarea>
+      </div>
+      <div style="margin-top:10px"><button id="saveBotBtn">Save Bot Changes</button></div>
+
+      <hr style="border:none;border-top:1px solid var(--border,#2e3345);margin:16px 0">
+      <h3>Test Persona</h3>
+      <div class="flex" style="gap:8px;flex-wrap:wrap">
+        <input id="botTestMsg" style="flex:1;min-width:240px" placeholder="Say something to test this bot's personality..." value="Hey! Introduce yourself to the squad.">
+        <button id="runBotTestBtn" class="sec">Send Test Message</button>
+      </div>
+      <div id="botTestOut" style="margin-top:10px"></div>
+
+      <hr style="border:none;border-top:1px solid var(--border,#2e3345);margin:16px 0">
+      <h3>Communities &amp; Channel Access</h3>
+      ${unattached.length ? `
+      <div class="flex" style="gap:8px;margin-bottom:12px;flex-wrap:wrap">
+        <select id="attachCommSel">${unattached.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>
+        <button id="attachCommBtn">Plug into Community (auto-assigns bot role)</button>
+      </div>` : '<p class="muted" style="font-size:13px">Plugged into all communities on this server.</p>'}
+      ${commHtml || '<p class="muted" style="font-size:13px">Not plugged into any community yet.</p>'}
+    </div>
+  `;
+
+  $('#saveBotBtn').onclick = async () => {
+    try {
+      await api('PATCH', '/api/bots/' + b.id, {
+        display_name: $('#eb_display').value,
+        color: $('#eb_color').value,
+        model: $('#eb_model').value,
+        trigger_mode: $('#eb_trigger').value,
+        trigger_prefix: $('#eb_prefix').value,
+        max_tokens: Number($('#eb_max_tokens').value),
+        cooldown_secs: Number($('#eb_cooldown').value),
+        tldr_enabled: $('#eb_tldr').checked,
+        enabled: $('#eb_enabled').checked,
+        system_prompt: $('#eb_prompt').value,
+      });
+      toast('Bot updated');
+      renderBots();
+    } catch (e) { toast(e.message); }
+  };
+
+  $('#exportBotJsonBtn').onclick = async () => {
+    const clean = {
+      username: b.username, display_name: b.display_name, character: b.character, color: b.color,
+      model: b.model, trigger_mode: b.trigger_mode, trigger_prefix: b.trigger_prefix,
+      tldr_enabled: b.tldr_enabled, max_tokens: b.max_tokens, cooldown_secs: b.cooldown_secs,
+      enabled: b.enabled, system_prompt: b.system_prompt,
+    };
+    try { await navigator.clipboard.writeText(JSON.stringify(clean, null, 2)); toast('Bot JSON copied'); } catch { toast('Could not copy'); }
+  };
+
+  $('#runBotTestBtn').onclick = async () => {
+    const out = $('#botTestOut');
+    out.innerHTML = '<p class="muted" style="font-size:13px">Thinking…</p>';
+    try {
+      const r = await api('POST', '/api/bots/' + b.id + '/test', { message: $('#botTestMsg').value });
+      out.innerHTML = `<div style="padding:10px 12px;border-radius:8px;border:1px solid ${esc(b.color)};background:rgba(255,255,255,0.03);font-size:13px">
+        <div style="margin-bottom:4px"><b style="color:${esc(b.color)}">${esc(b.display_name)}</b> <span class="muted">(${esc(r.model)} &middot; ${r.latency_ms} ms)</span></div>
+        <div style="white-space:pre-wrap">${esc(r.reply)}</div>
+      </div>`;
+    } catch (e) {
+      out.innerHTML = `<p style="font-size:13px;color:var(--danger,#ef4444)">${esc(e.message)}</p>`;
+    }
+  };
+
+  const attachBtn = $('#attachCommBtn');
+  if (attachBtn) {
+    attachBtn.onclick = async () => {
+      const cid = $('#attachCommSel').value;
+      try {
+        await api('POST', '/api/bots/' + b.id + '/communities/' + cid, { channel_mode: 'allow', channels: [] });
+        toast('Bot plugged into community with role: bot');
+        renderBots();
+      } catch (e) { toast(e.message); }
+    };
+  }
+}
+
+window.saveBotChannels = async (botId, cid) => {
+  const mode = document.querySelector(`.bc-mode[data-cid="${cid}"]`).value;
+  const channels = [...document.querySelectorAll(`.bc-ch[data-cid="${cid}"]:checked`)].map(el => el.value);
+  try {
+    await api('PUT', `/api/bots/${botId}/communities/${cid}/channels`, { channel_mode: mode, channels });
+    toast('Channel rules saved');
+    renderBots();
+  } catch (e) { toast(e.message); }
+};
+
+window.detachBotComm = async (botId, cid) => {
+  try {
+    await api('DELETE', `/api/bots/${botId}/communities/${cid}`);
+    toast('Bot unplugged from community');
+    renderBots();
+  } catch (e) { toast(e.message); }
+};
+
+window.deleteBotById = async id => {
+  if (!confirm('Delete this bot and remove it from all communities?')) return;
+  try {
+    await api('DELETE', '/api/bots/' + id);
+    selectedBotId = null;
+    toast('Bot deleted');
+    renderBots();
+  } catch (e) { toast(e.message); }
+};
 
 boot();
 </script>
