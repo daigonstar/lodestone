@@ -554,3 +554,39 @@ async fn admin_panel_ai_test_prompt_sends_alive_check_and_returns_reply() {
     let _ = task.await;
 }
 
+#[tokio::test]
+async fn admin_panel_ai_test_prompt_handles_ollama_reasoning_field() {
+    let (app, _setup, _claim, boot_token) = test_server("https://beacon.test");
+    let (_, sc, _) = admin_call(&app, "POST", "/api/login", None, true, json!({ "secret": boot_token })).await;
+    let cookie = cookie_pair(&sc.unwrap());
+
+    let mock = axum::Router::new().route(
+        "/v1/chat/completions",
+        axum::routing::post(|| async {
+            axum::Json(json!({
+                "model": "qwen3.5:9b-q8_0",
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "reasoning": "Thinking: I am Qwen 3.5 running on Ollama."
+                    }
+                }]
+            }))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let task = tokio::spawn(async move {
+        axum::serve(listener, mock).await.unwrap();
+    });
+
+    admin_call(&app, "PUT", "/api/settings/ai", Some(&cookie), true, json!({ "url": format!("http://{addr}") })).await;
+    let (s, _, res) = admin_call(&app, "POST", "/api/settings/ai/test", Some(&cookie), true, json!({ "model": "qwen3.5:9b-q8_0" })).await;
+    assert_eq!(s, StatusCode::OK, "{res}");
+    assert_eq!(res["reply"], "Thinking: I am Qwen 3.5 running on Ollama.");
+
+    task.abort();
+    let _ = task.await;
+}
+

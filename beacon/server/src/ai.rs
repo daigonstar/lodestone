@@ -289,7 +289,7 @@ pub async fn run_test_prompt(app: &Shared, model_override: Option<&str>, rate_ke
 
     let endpoint = format!("{base_url}/v1/chat/completions");
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(30))
+        .timeout(Duration::from_secs(60))
         .build()
         .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "Couldn't create HTTP client for AI server".into()))?;
 
@@ -298,7 +298,7 @@ pub async fn run_test_prompt(app: &Shared, model_override: Option<&str>, rate_ke
         "messages": [
             { "role": "user", "content": TEST_PROMPT }
         ],
-        "max_tokens": 128
+        "max_tokens": 512
     }));
     if let Some((key, _)) = ai_api_key(app) {
         req = req.bearer_auth(key);
@@ -325,6 +325,7 @@ pub async fn run_test_prompt(app: &Shared, model_override: Option<&str>, rate_ke
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .or_else(|| msg["reasoning_content"].as_str().map(str::trim).filter(|s| !s.is_empty()))
+        .or_else(|| msg["reasoning"].as_str().map(str::trim).filter(|s| !s.is_empty()))
         .ok_or_else(|| ApiError(StatusCode::BAD_GATEWAY, "AI server returned an empty reply".into()))?;
     let reported_model = body["model"].as_str().filter(|s| !s.trim().is_empty()).unwrap_or(&model);
 
