@@ -213,6 +213,16 @@ fn channel_community_id(app: &Shared, channel: &str) -> Option<String> {
         .flatten()
 }
 
+fn bot_communities(app: &Shared, bot_id: &str) -> Vec<String> {
+    app.db
+        .with(|c| {
+            let mut stmt = c.prepare("SELECT community FROM bot_communities WHERE bot_id = ?1")?;
+            let list = stmt.query_map([bot_id], |r| r.get(0))?.collect::<Result<Vec<_>, _>>()?;
+            Ok(list)
+        })
+        .unwrap_or_default()
+}
+
 fn ensure_bot_device(app: &Shared, account_id: i64, device_key: &str) {
     let _ = app.db.with(|c| {
         c.execute(
@@ -300,6 +310,11 @@ pub async fn tick_bot(
         ensure_bot_device(app, cfg.account_id, client.device_key());
         client.sign_in().await.map_err(|e| format!("sign in: {e}"))?;
         let _ = client.top_up_key_packages().await;
+        // Notify online members now that the bot's device & MLS key packages are live so clients
+        // add the bot to channels immediately without needing a manual refresh.
+        for cid in bot_communities(app, &cfg.id) {
+            app.live.member_joined(app, &cid, &cfg.username);
+        }
         // Initial sync establishes high-water marks so we never reply to old messages on restart.
         let _ = client.sync().await;
         let mut seen_seq = HashMap::new();
@@ -349,11 +364,11 @@ pub async fn tick_bot(
     let joined_new_channel = current_channels.iter().any(|c| !lb.known_channels.contains(c));
     lb.known_channels = current_channels;
 
-    let desired_sig = format!("{}|{}|{}", cfg.display_name, cfg.color, cfg.character);
+    let avatar = bots::find_character(&cfg.character)
+        .map(|p| p.portrait)
+        .filter(|b| b.len() <= MAX_AVATAR_BYTES);
+    let desired_sig = format!("{}|{}|{}|{}", cfg.display_name, cfg.color, cfg.character, avatar.map(|b| b.len()).unwrap_or(0));
     if !lb.known_channels.is_empty() && (lb.profile_sig != desired_sig || joined_new_channel) {
-        let avatar = bots::find_character(&cfg.character)
-            .map(|p| p.portrait)
-            .filter(|b| b.len() <= MAX_AVATAR_BYTES);
         if lb.client.set_profile(&cfg.display_name, &cfg.color, avatar).await.is_ok() {
             lb.profile_sig = desired_sig;
         }

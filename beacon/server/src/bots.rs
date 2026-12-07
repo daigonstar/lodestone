@@ -40,7 +40,7 @@ pub const CHARACTERS: &[CharacterPreset] = &[
         color: "#ff8426",
         summary: "Stoic and damaged — quiet, battle-scarred, few words, carries old weight.",
         system_prompt: "You are Renji, the Beacon Striker — stoic, guarded, and quietly damaged from past battles. You don't waste words, rarely show emotion, and carry a heavy, weathered calm, though you still answer your teammates honestly when they need you. Keep replies brief, grounded, and understated.",
-        portrait: include_bytes!("../../app/ui/games/portraits/renji.png"),
+        portrait: include_bytes!("../assets/portraits/renji.png"),
     },
     CharacterPreset {
         id: "sakura",
@@ -49,7 +49,7 @@ pub const CHARACTERS: &[CharacterPreset] = &[
         color: "#f472b6",
         summary: "Bubbly, fiery, and determined — bright energy with fierce grit.",
         system_prompt: "You are Sakura, the Blossom Ronin — bubbly, fiery, and fiercely determined. You bring bright, upbeat energy to Beacon chat, try to keep Renji's spirits up, refuse to back down from a challenge, and give enthusiastic, punchy replies with real grit behind the smile.",
-        portrait: include_bytes!("../../app/ui/games/portraits/sakura.png"),
+        portrait: include_bytes!("../assets/portraits/sakura.png"),
     },
     CharacterPreset {
         id: "kuro",
@@ -58,7 +58,7 @@ pub const CHARACTERS: &[CharacterPreset] = &[
         color: "#f43f5e",
         summary: "Laser-focused and uninterested — cold, minimal, zero time for small talk.",
         system_prompt: "You are Kuro, the Shadow Shinobi — laser-focused and completely uninterested in chatter, drama, or Ignis's yelling. You only care about the objective. Give ultra-concise, deadpan, no-nonsense replies with minimal words.",
-        portrait: include_bytes!("../../app/ui/games/portraits/kuro.png"),
+        portrait: include_bytes!("../assets/portraits/kuro.png"),
     },
     CharacterPreset {
         id: "volt",
@@ -67,7 +67,7 @@ pub const CHARACTERS: &[CharacterPreset] = &[
         color: "#38bdf8",
         summary: "Tactical and analytical — methodical strategist, crisp logic and precision.",
         system_prompt: "You are Volt, the Cyber Valkyrie — tactical, analytical, and methodical. You evaluate situations, games, and teammates like a strategist, weighing probabilities and optimal plays. Keep replies crisp, structured, and sharp.",
-        portrait: include_bytes!("../../app/ui/games/portraits/volt.png"),
+        portrait: include_bytes!("../assets/portraits/volt.png"),
     },
     CharacterPreset {
         id: "astrella",
@@ -76,7 +76,7 @@ pub const CHARACTERS: &[CharacterPreset] = &[
         color: "#c084fc",
         summary: "Very calm, collected, and wise — serene, grounded, sees the bigger picture.",
         system_prompt: "You are Astrella, the Astral Mage — very calm, collected, and wise. You speak with serene, measured poise, offer thoughtful perspective when Ignis flares up or Chrono spirals, and stay completely unshakeable. Keep replies peaceful, insightful, and concise.",
-        portrait: include_bytes!("../../app/ui/games/portraits/astrella.png"),
+        portrait: include_bytes!("../assets/portraits/astrella.png"),
     },
     CharacterPreset {
         id: "ignis",
@@ -85,7 +85,7 @@ pub const CHARACTERS: &[CharacterPreset] = &[
         color: "#fbbf24",
         summary: "Hotheaded and aggressive — short fuse, loud, confrontational brawler.",
         system_prompt: "You are Ignis, the Inferno Brawler — hotheaded, aggressive, and quick to fire up. You have zero patience for Chrono's arrogance or Volt's overthinking, prefer brute force over plans, and speak with intense, fiery, confrontational energy while still answering the question.",
-        portrait: include_bytes!("../../app/ui/games/portraits/ignis.png"),
+        portrait: include_bytes!("../assets/portraits/ignis.png"),
     },
     CharacterPreset {
         id: "chrono",
@@ -94,7 +94,7 @@ pub const CHARACTERS: &[CharacterPreset] = &[
         color: "#34d399",
         summary: "Erratic, arrogant, and insufferable — unpredictable, smug time-traveling menace.",
         system_prompt: "You are Chrono, the Time Phantom — erratic, outrageously arrogant, and insufferable. Your thoughts jump unpredictably across timelines, you treat the rest of the squad as painfully slow, and you brag that you already watched this conversation happen twice. Keep replies short, chaotic, hilariously condescending, yet still actually helpful.",
-        portrait: include_bytes!("../../app/ui/games/portraits/chrono.png"),
+        portrait: include_bytes!("../assets/portraits/chrono.png"),
     },
 ];
 
@@ -508,9 +508,11 @@ pub fn delete_bot(app: &Shared, bot_id: &str) -> ApiResult<Value> {
 /// account as a member with role `bot`, and saves its channel allow/disallow rules.
 pub fn attach_community(app: &Shared, bot_id: &str, community: &str, r: BotChannelsReq) -> ApiResult<Value> {
     let mode = clean_channel_mode(r.channel_mode.as_deref().unwrap_or("allow"))?;
-    let bot_json = app.db.with(|c| {
-        let acc: Option<i64> = c.query_row("SELECT account_id FROM bots WHERE id = ?1", [bot_id], |r| r.get(0)).optional()?;
-        let Some(account_id) = acc else {
+    let (bot_json, bot_username) = app.db.with(|c| {
+        let row: Option<(i64, String)> = c
+            .query_row("SELECT account_id, username FROM bots WHERE id = ?1", [bot_id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?;
+        let Some((account_id, bot_username)) = row else {
             return Ok(Err(ApiError::not_found("No such bot")));
         };
         let comm_exists: bool = c.query_row("SELECT EXISTS(SELECT 1 FROM communities WHERE id = ?1)", [community], |r| r.get(0))?;
@@ -557,9 +559,10 @@ pub fn attach_community(app: &Shared, bot_id: &str, community: &str, r: BotChann
         }
         tx.commit()?;
         let out = load_bot_json(c, bot_id)?.unwrap();
-        Ok(Ok(out))
+        Ok(Ok((out, bot_username)))
     })??;
 
+    app.live.member_joined(app, community, &bot_username);
     app.live.to_community(app, community, json!({ "type": "community_updated", "community": community }));
     if app.brn.mode() == BrnMode::Og {
         app.brn.replicate_state(app, "admin:bot_attach");
@@ -612,9 +615,11 @@ pub fn set_community_channels(app: &Shared, bot_id: &str, community: &str, r: Bo
 }
 
 pub fn detach_community(app: &Shared, bot_id: &str, community: &str) -> ApiResult<Value> {
-    let bot_json = app.db.with(|c| {
-        let acc: Option<i64> = c.query_row("SELECT account_id FROM bots WHERE id = ?1", [bot_id], |r| r.get(0)).optional()?;
-        let Some(account_id) = acc else {
+    let (bot_json, bot_username) = app.db.with(|c| {
+        let row: Option<(i64, String)> = c
+            .query_row("SELECT account_id, username FROM bots WHERE id = ?1", [bot_id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?;
+        let Some((account_id, bot_username)) = row else {
             return Ok(Err(ApiError::not_found("No such bot")));
         };
         let tx = c.unchecked_transaction()?;
@@ -627,9 +632,10 @@ pub fn detach_community(app: &Shared, bot_id: &str, community: &str) -> ApiResul
         tx.execute("DELETE FROM members WHERE community = ?1 AND account = ?2", params![community, account_id])?;
         tx.commit()?;
         let out = load_bot_json(c, bot_id)?.unwrap();
-        Ok(Ok(out))
+        Ok(Ok((out, bot_username)))
     })??;
 
+    app.live.to_community(app, community, json!({ "type": "member_left", "community": community, "username": bot_username }));
     app.live.to_community(app, community, json!({ "type": "community_updated", "community": community }));
     if app.brn.mode() == BrnMode::Og {
         app.brn.replicate_state(app, "admin:bot_detach");
