@@ -6,8 +6,7 @@
 
 ## Episode 1: *Rain Over Cinder-Ward*
 
-> **[IMAGE SLOT 1A — Opening Splash]**
-> *Scene: A rain-slicked neon alley in Cinder-Ward at night. Holographic kanji reflects off black puddles. In the foreground, Renji stands in a dark weathered coat, one hand resting on the hilt of a glowing orange-edged katana. Behind him in the mist, silhouetted Hollows—people with dull chrome ports at their temples—stare blankly into the rain.*
+![Renji in the neon rain of Cinder-Ward with Hollows in the mist](images/ep1a-rain-over-cinder-ward.jpg)
 
 The rain in Cinder-Ward never washed anything clean. It only carried the smell of burnt copper down from the Upper Spires.
 
@@ -42,8 +41,7 @@ Renji extinguished his blade, picked the encrypted data drive off the mag-van's 
 
 Renji stopped at the tunnel's exit, looking out at the towering black needle of the Archon Spire stabbing the storm clouds.
 
-> **[IMAGE SLOT 1B — Flashback Vignette]**
-> *Scene: Three years earlier. A burning dojo in Cinder-Ward during the Hollowing. A younger Renji and a fierce, bruised young Ignis stand back-to-back while their elderly mentor, Master Takeda, collapses to his knees as pale blue light is ripped from his eyes toward the sky.*
+![Flashback to the Hollowing of Master Takeda's dojo with young Renji and Ignis](images/ep1b-takeda-hollowing.jpg)
 
 "You still have a home to go back to," Renji said quietly. His voice was gravel and old ash. "Go back to it."
 
@@ -59,8 +57,7 @@ Renji studied her for a long, silent beat. For the first time in three years, so
 
 ## Episode 2: *Blossoms in the Ash*
 
-> **[IMAGE SLOT 2A — Rooftop Ambush]**
-> *Scene: Rain-drenched cyberpunk rooftops overlooking a neon highway. Kuro perches motionless on a rusted satellite dish, crimson visor glinting in the dark, a curved shinobi blade drawn. Below him, Red Circuit cyber-samurai patrol an Archon relay tower.*
+![Kuro perched on a rainy rooftop beam above Red Circuit cyber-samurai](images/ep2a-kuro-rooftop.jpg)
 
 Lantern's drive led them to a black-site data relay perched atop the old Ward-7 slaughterhouse—a rusted tower ringed by **The Red Circuit**, Kaelen Voss's elite cyber-samurai enforcers.
 
@@ -94,8 +91,7 @@ A needle-thin cyan **Plasma Beam** lanced down from an adjacent crane, vaporizin
 
 A figure descended cleanly on twin thruster-boots, landing beside Renji with mechanical precision. Sleek chrome limbs, glowing cyan optics, and an expression that looked like she was reading a spreadsheet in the middle of a gunfight.
 
-> **[IMAGE SLOT 2B — Volt's Arrival]**
-> *Scene: Volt hovering just above the wet steel roof, electric blue plasma dissipating from her emitter gauntlet, tactical HUD overlays reflecting in her visor while Renji, Sakura, and Kuro stand ready below.*
+![Volt descending on cyan thrusters above Renji and Sakura](images/ep2b-volt-arrival.jpg)
 
 "Survival probability without intervention: 27.4 percent," **Volt** stated calmly. "Dr. Vance—*Lantern*—freed my neural limiter six months ago. After running 14,000 simulations on anti-Syndicate cells in Neo-Kurokawa, your group yields the highest probability of dismantling Voss's Loom."
 
@@ -115,8 +111,7 @@ It was a weapon. And against Kaelen Voss, it might be the only one they had.
 
 ## Episode 3: *The Glass Choir & The Last Star*
 
-> **[IMAGE SLOT 3A — The Glass Choir Catacombs]**
-> *Scene: A subterranean cathedral built inside a flooded server farm. Rows of chrome-plated Glass Choir cultists with translucent glass masks kneel before a pulsing purple holographic shrine to The Loom. Cables hang from the ceiling like vines.*
+![The Glass Choir kneeling in a flooded subterranean server cathedral before The Loom shrine](images/ep3a-glass-choir.jpg)
 
 Volt traced the stolen relay drive to the sub-levels beneath the flooded metro—territory belonging to **The Glass Choir**.
 
@@ -140,8 +135,7 @@ Every drop of water dripping from the ceiling stopped mid-fall. The purple hum o
 
 From the upper balcony floated a woman cloaked in deep violet and starlight, untouched by the grime of the tunnels. Where everyone else in Neo-Kurokawa ran on chrome and wires, **Astrella** carried something far older—a quiet, terrifying gravity that bent the neon light around her shoulders.
 
-> **[IMAGE SLOT 3B — Astrella's Descent]**
-> *Scene: Astrella floating serenely above the flooded server cathedral, glowing lavender astral runes orbiting her hands as frozen droplets of water hang suspended around her. The terrified Glass Choir cultists shield their chrome masks.*
+![Astrella descending in starlight and violet runes, shattering the Syndicate shrine](images/ep3b-astrella-descent.jpg)
 
 With a single unhurried gesture, *Starburst* bloomed—dozens of silent violet stars detonating precisely along the Syndicate's siphon coils, shattering the trap without spilling a drop of unnecessary blood. The Red Circuit troopers fled in panic; the Choir scattered into the tunnels.
 
@@ -169,8 +163,7 @@ Kuro exhaled slowly into the silence. "...Lovely."
 
 ## Episode 4: *Old Fire, Same Scars*
 
-> **[IMAGE SLOT 4A — Dockyard Clash]**
-> *Scene: A burning shipping dock at night. Ignis, massive and wreathed in roaring golden-amber flames from his kinetic gauntlets, slams his fist against Renji's blazing orange katana, sending a shockwave of sparks across wet shipping containers.*
+![Ignis slamming his flaming fist against Renji's orange katana in the burning dockyard](images/ep4a-dockyard-clash.jpg)
 
 Two nights later, Lantern flagged an Archon weapons barge unloading experimental Aegis cores at Dock 19.
 
@@ -200,8 +193,7 @@ Ignis froze dead in his tracks.
 
 The roaring flames around his gauntlets sputtered out. His face turned nearly as red as the magma glow.
 
-> **[IMAGE SLOT 4B — Ignis Flustered]**
-> *Scene: Close-up comedic contrast in the dark dockyard. Sakura stands hands-on-hips lecturing a towering Ignis, who is sweating, looking away, and furiously rubbing the back of his neck while Volt stands in the background staring at a glowing blue biometric readout showing Ignis's heart rate spiking to 168 BPM.*
+![Sakura scolding a flustered, blushing Ignis while Volt checks his spiking heart rate](images/ep4b-ignis-flustered.jpg)
 
 "I—WHAT?! I WASN'T—I mean, HEY, I HAD IT UNDER CONTROL!" Ignis bellowed, his voice cracking half an octave higher than usual as he refused to make direct eye contact with Sakura. "I'm NOT on your little team, alright?! I just happened to be wrecking this exact barge at this exact time!"
 
@@ -229,8 +221,7 @@ Renji looked down at the intact manifest Ignis had secretly grabbed *before* tor
 
 ## Episode 5: *Where the Rain Falls Up*
 
-> **[IMAGE SLOT 5A — The Time Scar]**
-> *Scene: A surreal, terrifying cyberpunk street corner in Ward-3. Neon rain droplets are falling UPWARD toward the black sky. Half a ruined bus hangs frozen mid-explosion in emerald-green static while translucent afterimages of civilians replay the same five seconds of panic.*
+![A Ward-3 Time Scar where emerald rain falls upward around a mag-bus frozen mid-explosion](images/ep5a-time-scar.jpg)
 
 Nothing in Neo-Kurokawa prepared them for Ward-3.
 
@@ -246,8 +237,7 @@ They spun around, blades flashing—and struck empty air.
 
 **Chrono** stood ten feet away atop a frozen streetlamp, emerald energy crackling erratically around his coat and along the jagged temporal rig fused straight into his spine. His grin was razor-sharp, unhinged, and dripping with smug amusement.
 
-> **[IMAGE SLOT 5B — Chrono's Confrontation]**
-> *Scene: Chrono leaning casually on a frozen streetlamp bathed in jagged emerald time-lightning, looking down with an arrogant, slightly unhinged smirk at Renji, Sakura, Volt, and Kuro below. Behind Chrono, a squad of Red Circuit troopers stands completely frozen mid-lunge.*
+![Chrono perched on a neon streetlamp in emerald time-lightning above Renji and Sakura as the Archon Spire ignites](images/ep5b-chrono-confrontation.jpg)
 
 "Chrono," Renji said, his voice dropping an octave. His hand tightened on his hilt until his knuckles went white.
 
