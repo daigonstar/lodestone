@@ -338,6 +338,7 @@ pub async fn chat_completion(
         });
         if include_think_false {
             payload["think"] = json!(false);
+            payload["reasoning_effort"] = json!("none");
         }
         let mut req = client.post(&endpoint).json(&payload);
         if let Some(ref key) = api_key {
