@@ -2955,6 +2955,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.2.17",
  "http-body-util",
+ "lodestone-beacon-client",
  "rand 0.8.8",
  "reqwest",
  "rusqlite",

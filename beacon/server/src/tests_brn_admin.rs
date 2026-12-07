@@ -726,3 +726,130 @@ async fn bot_builder_characters_community_bot_role_channel_rules_and_persona_tes
     assert!(bots["bots"].as_array().unwrap().is_empty());
 }
 
+#[tokio::test]
+async fn live_bot_runner_replies_to_mention_and_tldr_in_allowed_channel_only() {
+    let (app, setup_code, _claim, boot_token) = test_server("https://beacon.test");
+    let (_, sc, _) = admin_call(&app, "POST", "/api/login", None, true, json!({ "secret": boot_token })).await;
+    let cookie = cookie_pair(&sc.unwrap());
+
+    // Bind real Beacon server on loopback while public_url is https://beacon.test (reverse-proxy simulation).
+    let beacon_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let local_url = format!("http://127.0.0.1:{}", beacon_listener.local_addr().unwrap().port());
+    *app.local_addr.write().unwrap() = Some(local_url.clone());
+    let server_app = app.clone();
+    let beacon_task = tokio::spawn(async move {
+        let _ = serve(beacon_listener, server_app).await;
+    });
+
+    // Mock OpenAI server that echoes differently for chat vs !tldr.
+    let ai_mock = axum::Router::new().route(
+        "/v1/chat/completions",
+        axum::routing::post(|axum::Json(body): axum::Json<Value>| async move {
+            let sys = body["messages"][0]["content"].as_str().unwrap_or("");
+            let reply = if sys.contains("Summarize") {
+                "TLDR: Alice asked who the best fighter is."
+            } else {
+                "Obviously I am, Alice. I already saw this match end."
+            };
+            axum::Json(json!({
+                "model": "qwen2.5vl:7b",
+                "choices": [{ "message": { "role": "assistant", "content": reply } }]
+            }))
+        }),
+    );
+    let ai_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ai_url = format!("http://127.0.0.1:{}", ai_listener.local_addr().unwrap().port());
+    let ai_task = tokio::spawn(async move {
+        axum::serve(ai_listener, ai_mock).await.unwrap();
+    });
+
+    admin_call(&app, "PUT", "/api/settings/ai", Some(&cookie), true, json!({ "url": ai_url, "model": "qwen2.5vl:7b" })).await;
+
+    // Human client Alice registers and creates a community with `general` (disallowed) and `bot-chat` (allowed).
+    let alice_dir = std::env::temp_dir().join(format!("beacon-alice-{}", new_id()));
+    let alice = lodestone_beacon_client::Client::open_local(&alice_dir, "https://beacon.test", &local_url, "alice").unwrap();
+    alice.register("alice", &setup_code, None).await.unwrap();
+    alice.top_up_key_packages().await.unwrap();
+    let cid = alice.create_community("Squad").await.unwrap();
+    let ch_bot = alice.create_channel(&cid, "bot-chat").await.unwrap();
+    let channels = alice.channels().unwrap();
+    let ch_general = channels.iter().find(|(_, _, name)| name == "general").unwrap().0.clone();
+
+    // Create Chrono bot and plug into `Squad` allowing ONLY `bot-chat` (cooldown 0 for test).
+    let (_, _, created) = admin_call(
+        &app,
+        "POST",
+        "/api/bots",
+        Some(&cookie),
+        true,
+        json!({ "username": "chrono_bot", "character": "chrono", "trigger_mode": "mention", "tldr_enabled": true, "cooldown_secs": 0 }),
+    )
+    .await;
+    let bot_id = created["bot"]["id"].as_str().unwrap().to_string();
+    admin_call(
+        &app,
+        "POST",
+        &format!("/api/bots/{bot_id}/communities/{cid}"),
+        Some(&cookie),
+        true,
+        json!({ "channel_mode": "allow", "channels": [ch_bot] }),
+    )
+    .await;
+
+    // Run bot tick #1 (registers device + uploads key packages), Alice syncs (sends MLS Welcome), bot tick #2 (joins channels + publishes profile).
+    let mut live_bots = std::collections::HashMap::new();
+    let mut cooldowns = std::collections::HashMap::new();
+    let gpu_gate = std::sync::Arc::new(tokio::sync::Semaphore::new(1));
+    let bot_names: std::collections::HashSet<String> = ["chrono_bot".to_string()].into_iter().collect();
+    let bot_cfg = crate::bot_runner::BotConfig {
+        id: bot_id.clone(),
+        account_id: created["bot"]["account_id"].as_i64().unwrap(),
+        username: "chrono_bot".into(),
+        display_name: "Chrono".into(),
+        character: "chrono".into(),
+        color: "#34d399".into(),
+        system_prompt: created["bot"]["system_prompt"].as_str().unwrap().into(),
+        model: String::new(),
+        trigger_mode: "mention".into(),
+        trigger_prefix: "!".into(),
+        tldr_enabled: true,
+        max_tokens: 200,
+        cooldown_secs: 0,
+        enabled: true,
+    };
+
+    crate::bot_runner::tick_bot(&app, &local_url, &bot_cfg, &bot_names, &mut live_bots, &mut cooldowns, &gpu_gate).await.unwrap();
+    alice.sync().await.unwrap();
+    crate::bot_runner::tick_bot(&app, &local_url, &bot_cfg, &bot_names, &mut live_bots, &mut cooldowns, &gpu_gate).await.unwrap();
+
+    // Alice mentions Chrono in BOTH `general` (disallowed) and `bot-chat` (allowed).
+    alice.send_text(&ch_general, "@chrono_bot are you in general?").await.unwrap();
+    alice.send_text(&ch_bot, "@chrono_bot who is the best fighter?").await.unwrap();
+    crate::bot_runner::tick_bot(&app, &local_url, &bot_cfg, &bot_names, &mut live_bots, &mut cooldowns, &gpu_gate).await.unwrap();
+    alice.sync().await.unwrap();
+
+    // Chrono MUST NOT have replied in `general`, and MUST have replied in `bot-chat`.
+    let gen_msgs = alice.messages(&ch_general, 10).unwrap();
+    assert!(!gen_msgs.iter().any(|m| m.sender == "chrono_bot"), "bot must not reply in disallowed channel");
+    let bot_msgs = alice.messages(&ch_bot, 10).unwrap();
+    assert!(
+        bot_msgs.iter().any(|m| m.sender == "chrono_bot" && m.body.contains("Obviously I am")),
+        "expected Chrono reply in allowed channel, got: {:?}",
+        bot_msgs.iter().map(|m| (&m.sender, &m.body)).collect::<Vec<_>>()
+    );
+
+    // Alice runs `!tldr` in `bot-chat` -> Chrono summarizes!
+    alice.send_text(&ch_bot, "!tldr").await.unwrap();
+    crate::bot_runner::tick_bot(&app, &local_url, &bot_cfg, &bot_names, &mut live_bots, &mut cooldowns, &gpu_gate).await.unwrap();
+    alice.sync().await.unwrap();
+    let bot_msgs = alice.messages(&ch_bot, 10).unwrap();
+    assert!(
+        bot_msgs.iter().any(|m| m.sender == "chrono_bot" && m.body.contains("TLDR:")),
+        "expected TLDR reply"
+    );
+
+    beacon_task.abort();
+    ai_task.abort();
+    let _ = std::fs::remove_dir_all(&alice_dir);
+}
+

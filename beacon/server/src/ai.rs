@@ -288,11 +288,10 @@ fn strip_think_tags(s: &str) -> String {
     out.trim().to_string()
 }
 
-pub async fn chat_completion(
+pub async fn chat_messages(
     app: &Shared,
     model_override: Option<&str>,
-    system_prompt: Option<&str>,
-    user_message: &str,
+    messages: Vec<Value>,
     max_tokens: u32,
     rate_key: &str,
 ) -> ApiResult<Value> {
@@ -303,21 +302,15 @@ pub async fn chat_completion(
         Some(m) => m.to_string(),
         None => match ai_model(app) {
             Some((m, _)) => m,
-            None => return Err(ApiError::bad("Select a model before running a test prompt")),
+            None => return Err(ApiError::bad("Select a model before running a prompt")),
         },
     };
     if model.len() > 200 || model.chars().any(char::is_control) {
         return Err(ApiError::bad("Invalid AI model name"));
     }
-    if !app.limits.allow(rate_key, 10, Duration::from_secs(60)) {
+    if !app.limits.allow(rate_key, 20, Duration::from_secs(60)) {
         return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "Too many AI requests; wait a moment".into()));
     }
-
-    let mut messages = Vec::new();
-    if let Some(sys) = system_prompt.map(str::trim).filter(|s| !s.is_empty()) {
-        messages.push(json!({ "role": "system", "content": sys }));
-    }
-    messages.push(json!({ "role": "user", "content": user_message }));
 
     let endpoint = format!("{base_url}/v1/chat/completions");
     let client = reqwest::Client::builder()
@@ -327,9 +320,9 @@ pub async fn chat_completion(
     let api_key = ai_api_key(app).map(|(k, _)| k);
     let clamped_tokens = max_tokens.clamp(16, 2048);
 
-    // Send `"think": false` first so Ollama/Qwen thinking models answer directly without wasting
-    // tokens on hidden chain-of-thought. If a strict OpenAI-compatible API rejects the extra field
-    // with HTTP 400, automatically fall back to the standard OpenAI payload.
+    // Send `"think": false` + `"reasoning_effort": "none"` first so Ollama/Qwen thinking models
+    // answer directly without wasting tokens on hidden chain-of-thought. If a strict OpenAI API
+    // rejects extra fields with HTTP 400, automatically fall back to the standard OpenAI payload.
     let send = |include_think_false: bool| {
         let mut payload = json!({
             "model": model,
@@ -380,10 +373,29 @@ pub async fn chat_completion(
     Ok(json!({
         "ok": true,
         "model": reported_model,
-        "prompt": user_message,
         "reply": reply,
         "latency_ms": latency_ms,
     }))
+}
+
+pub async fn chat_completion(
+    app: &Shared,
+    model_override: Option<&str>,
+    system_prompt: Option<&str>,
+    user_message: &str,
+    max_tokens: u32,
+    rate_key: &str,
+) -> ApiResult<Value> {
+    let mut messages = Vec::new();
+    if let Some(sys) = system_prompt.map(str::trim).filter(|s| !s.is_empty()) {
+        messages.push(json!({ "role": "system", "content": sys }));
+    }
+    messages.push(json!({ "role": "user", "content": user_message }));
+    let mut out = chat_messages(app, model_override, messages, max_tokens, rate_key).await?;
+    if let Some(obj) = out.as_object_mut() {
+        obj.insert("prompt".into(), json!(user_message));
+    }
+    Ok(out)
 }
 
 pub async fn run_test_prompt(app: &Shared, model_override: Option<&str>, rate_key: &str) -> ApiResult<Value> {

@@ -22,6 +22,7 @@ pub mod ai;
 pub mod api;
 pub mod auth;
 pub mod blobs;
+pub mod bot_runner;
 pub mod bots;
 pub mod brn;
 pub mod db;
