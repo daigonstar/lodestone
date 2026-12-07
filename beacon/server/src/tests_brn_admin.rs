@@ -799,6 +799,7 @@ async fn live_bot_runner_replies_to_mention_and_tldr_in_allowed_channel_only() {
     // Run bot tick #1 (registers device + uploads key packages), Alice syncs (sends MLS Welcome), bot tick #2 (joins channels + publishes profile).
     let mut live_bots = std::collections::HashMap::new();
     let mut cooldowns = std::collections::HashMap::new();
+    let mut bot_chains = std::collections::HashMap::new();
     let gpu_gate = std::sync::Arc::new(tokio::sync::Semaphore::new(1));
     let bot_names: std::collections::HashSet<String> = ["chrono_bot".to_string()].into_iter().collect();
     let bot_cfg = crate::bot_runner::BotConfig {
@@ -818,14 +819,14 @@ async fn live_bot_runner_replies_to_mention_and_tldr_in_allowed_channel_only() {
         enabled: true,
     };
 
-    crate::bot_runner::tick_bot(&app, &local_url, &bot_cfg, &bot_names, &mut live_bots, &mut cooldowns, &gpu_gate).await.unwrap();
+    crate::bot_runner::tick_bot(&app, &local_url, &bot_cfg, &bot_names, &mut live_bots, &mut cooldowns, &mut bot_chains, &gpu_gate).await.unwrap();
     alice.sync().await.unwrap();
-    crate::bot_runner::tick_bot(&app, &local_url, &bot_cfg, &bot_names, &mut live_bots, &mut cooldowns, &gpu_gate).await.unwrap();
+    crate::bot_runner::tick_bot(&app, &local_url, &bot_cfg, &bot_names, &mut live_bots, &mut cooldowns, &mut bot_chains, &gpu_gate).await.unwrap();
 
     // Alice mentions Chrono in BOTH `general` (disallowed) and `bot-chat` (allowed).
     alice.send_text(&ch_general, "@chrono_bot are you in general?").await.unwrap();
     alice.send_text(&ch_bot, "@chrono_bot who is the best fighter?").await.unwrap();
-    crate::bot_runner::tick_bot(&app, &local_url, &bot_cfg, &bot_names, &mut live_bots, &mut cooldowns, &gpu_gate).await.unwrap();
+    crate::bot_runner::tick_bot(&app, &local_url, &bot_cfg, &bot_names, &mut live_bots, &mut cooldowns, &mut bot_chains, &gpu_gate).await.unwrap();
     alice.sync().await.unwrap();
 
     // Chrono MUST NOT have replied in `general`, and MUST have replied in `bot-chat`.
@@ -840,7 +841,7 @@ async fn live_bot_runner_replies_to_mention_and_tldr_in_allowed_channel_only() {
 
     // Alice runs `!tldr` in `bot-chat` -> Chrono summarizes!
     alice.send_text(&ch_bot, "!tldr").await.unwrap();
-    crate::bot_runner::tick_bot(&app, &local_url, &bot_cfg, &bot_names, &mut live_bots, &mut cooldowns, &gpu_gate).await.unwrap();
+    crate::bot_runner::tick_bot(&app, &local_url, &bot_cfg, &bot_names, &mut live_bots, &mut cooldowns, &mut bot_chains, &gpu_gate).await.unwrap();
     alice.sync().await.unwrap();
     let bot_msgs = alice.messages(&ch_bot, 10).unwrap();
     assert!(

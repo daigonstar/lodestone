@@ -26,6 +26,9 @@ use tokio::sync::Semaphore;
 const MAX_AVATAR_BYTES: usize = 256 * 1024;
 const POLL_INTERVAL: Duration = Duration::from_millis(1500);
 const CONTEXT_MESSAGES: i64 = 10;
+/// Maximum total bot replies per human message in a channel:
+/// Bot 1 (replies to human) -> Bot 2 (replies to Bot 1) -> Bot 3 (replies to Bot 2) -> stops.
+pub const MAX_BOT_CHAIN: u8 = 3;
 
 #[derive(Clone, Debug)]
 pub struct BotConfig {
@@ -145,12 +148,48 @@ pub fn match_chat_trigger(
     }
 }
 
+/// Check whether a message from *another bot* should trigger a banter reply from this bot.
+/// Matches `@username`, `@display_name`, whole-word `display_name` (so bots react naturally even
+/// when another bot doesn't type `@`), or `always` trigger mode.
+pub fn match_bot_banter_trigger(
+    text: &str,
+    trigger_mode: &str,
+    username: &str,
+    display_name: &str,
+) -> Option<String> {
+    let t = text.trim();
+    if t.is_empty() {
+        return None;
+    }
+    if trigger_mode == "always" {
+        return Some(t.to_string());
+    }
+    let lower = t.to_ascii_lowercase();
+    let mu = format!("@{}", username.to_ascii_lowercase());
+    let md = format!("@{}", display_name.to_ascii_lowercase());
+    let name = display_name.trim().to_ascii_lowercase();
+    let hit = contains_word(&lower, &mu)
+        || (!name.is_empty() && (contains_word(&lower, &md) || (name.len() >= 3 && contains_word(&lower, &name))));
+    if hit {
+        Some(t.to_string())
+    } else {
+        None
+    }
+}
+
 fn contains_mention(lower_text: &str, mention: &str) -> bool {
+    contains_word(lower_text, mention)
+}
+
+fn contains_word(lower_text: &str, needle: &str) -> bool {
+    if needle.is_empty() {
+        return false;
+    }
     let mut start = 0;
-    while let Some(idx) = lower_text[start..].find(mention) {
+    while let Some(idx) = lower_text[start..].find(needle) {
         let abs = start + idx;
         let before_ok = abs == 0 || !lower_text[..abs].chars().next_back().unwrap().is_alphanumeric();
-        let after_idx = abs + mention.len();
+        let after_idx = abs + needle.len();
         let after_ok = after_idx >= lower_text.len()
             || !lower_text[after_idx..].chars().next().unwrap().is_alphanumeric();
         if before_ok && after_ok {
@@ -257,6 +296,8 @@ pub fn spawn(app: Shared) {
         let gpu_gate = Arc::new(Semaphore::new(1));
         let mut live_bots: HashMap<String, LiveBot> = HashMap::new();
         let mut cooldowns: HashMap<(String, String), Instant> = HashMap::new();
+        // Per-channel `(last_human_seq, bot_replies_since)` so multiple bots share one chain cap.
+        let mut bot_chains: HashMap<String, (i64, u8)> = HashMap::new();
 
         loop {
             tokio::select! {
@@ -284,7 +325,7 @@ pub fn spawn(app: Shared) {
 
             let bot_names = all_bot_usernames(&app);
             for cfg in configs {
-                if let Err(e) = tick_bot(&app, &local_url, &cfg, &bot_names, &mut live_bots, &mut cooldowns, &gpu_gate).await {
+                if let Err(e) = tick_bot(&app, &local_url, &cfg, &bot_names, &mut live_bots, &mut cooldowns, &mut bot_chains, &gpu_gate).await {
                     eprintln!("Beacon bot @{}: {e}", cfg.username);
                 }
             }
@@ -300,6 +341,7 @@ pub async fn tick_bot(
     bot_names: &HashSet<String>,
     live_bots: &mut HashMap<String, LiveBot>,
     cooldowns: &mut HashMap<(String, String), Instant>,
+    bot_chains: &mut HashMap<String, (i64, u8)>,
     gpu_gate: &Arc<Semaphore>,
 ) -> Result<(), String> {
     let newly_opened = !live_bots.contains_key(&cfg.id);
@@ -392,8 +434,21 @@ pub async fn tick_bot(
         }
         *high = m.seq;
 
-        // Ignore own messages and messages from any other bot (prevents infinite bot loops).
-        if bot_names.contains(&m.sender.to_ascii_lowercase()) {
+        // Never reply to own messages.
+        if m.sender.eq_ignore_ascii_case(&cfg.username) {
+            continue;
+        }
+
+        let from_other_bot = bot_names.contains(&m.sender.to_ascii_lowercase());
+        if !from_other_bot {
+            // Only reset the chain when a *newer* human message arrives (so a second bot seeing
+            // the same human message after Bot 1 already replied doesn't reset the counter).
+            let entry = bot_chains.entry(m.channel.clone()).or_insert((0, 0));
+            if m.seq > entry.0 {
+                *entry = (m.seq, 0);
+            }
+        } else if bot_chains.get(&m.channel).map(|(_, c)| *c).unwrap_or(0) >= MAX_BOT_CHAIN {
+            // Hard cap reached (3 bot replies since the last human message) — stop until a human talks.
             continue;
         }
 
@@ -405,19 +460,29 @@ pub async fn tick_bot(
             continue;
         }
 
-        // Check !tldr first, then normal chat trigger.
-        let tldr_count = if cfg.tldr_enabled {
+        // Check !tldr first (humans only), then chat/banter trigger.
+        let tldr_count = if !from_other_bot && cfg.tldr_enabled {
             parse_tldr_request(&m.body, &cfg.trigger_prefix, &cfg.username, &cfg.display_name)
         } else {
             None
         };
         let chat_prompt = if tldr_count.is_none() {
-            match_chat_trigger(&m.body, &cfg.trigger_mode, &cfg.trigger_prefix, &cfg.username, &cfg.display_name)
+            if from_other_bot {
+                match_bot_banter_trigger(&m.body, &cfg.trigger_mode, &cfg.username, &cfg.display_name)
+            } else {
+                match_chat_trigger(&m.body, &cfg.trigger_mode, &cfg.trigger_prefix, &cfg.username, &cfg.display_name)
+            }
         } else {
             None
         };
 
         if tldr_count.is_none() && chat_prompt.is_none() {
+            continue;
+        }
+
+        // Re-check chain cap right before consuming GPU.
+        let current_chain = bot_chains.get(&m.channel).map(|(_, c)| *c).unwrap_or(0);
+        if current_chain >= MAX_BOT_CHAIN {
             continue;
         }
 
@@ -485,8 +550,14 @@ pub async fn tick_bot(
         match crate::ai::chat_messages(app, model_opt, messages, cfg.max_tokens, &format!("bot_live:{}", cfg.id)).await {
             Ok(res) => {
                 if let Some(reply) = res["reply"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
-                    if lb.client.send_text_reply(&m.channel, m.seq, reply).await.is_err() {
-                        let _ = lb.client.send_text(&m.channel, reply).await;
+                    let sent = if lb.client.send_text_reply(&m.channel, m.seq, reply).await.is_ok() {
+                        true
+                    } else {
+                        lb.client.send_text(&m.channel, reply).await.is_ok()
+                    };
+                    if sent {
+                        let entry = bot_chains.entry(m.channel.clone()).or_insert((0, 0));
+                        entry.1 = entry.1.saturating_add(1);
                     }
                 }
             }
@@ -526,5 +597,10 @@ mod tests {
             match_chat_trigger("anything goes", "always", "!", "sakura_bot", "Sakura").as_deref(),
             Some("anything goes")
         );
+
+        // Bot-to-bot banter triggers on character name even without `@`.
+        assert!(match_bot_banter_trigger("Shut up Volt, my heart rate is fine!", "mention", "volt_bot", "Volt").is_some());
+        assert!(match_bot_banter_trigger("voltage is high", "mention", "volt_bot", "Volt").is_none());
+        assert!(match_bot_banter_trigger("Leave Sakura out of this!", "mention", "sakura_bot", "Sakura").is_some());
     }
 }
