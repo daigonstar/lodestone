@@ -269,6 +269,25 @@ pub struct TestAiReq {
 
 const TEST_PROMPT: &str = "Are you alive? What model are you?";
 
+/// Remove `<think>...</think>` blocks (and any unclosed trailing `<think>...`) from model output.
+fn strip_think_tags(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(start) = rest.find("<think>") {
+        out.push_str(&rest[..start]);
+        rest = &rest[start + "<think>".len()..];
+        if let Some(end) = rest.find("</think>") {
+            rest = &rest[end + "</think>".len()..];
+        } else {
+            // Unclosed <think> block — drop the remainder.
+            rest = "";
+            break;
+        }
+    }
+    out.push_str(rest);
+    out.trim().to_string()
+}
+
 pub async fn chat_completion(
     app: &Shared,
     model_override: Option<&str>,
@@ -305,21 +324,37 @@ pub async fn chat_completion(
         .timeout(Duration::from_secs(60))
         .build()
         .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "Couldn't create HTTP client for AI server".into()))?;
+    let api_key = ai_api_key(app).map(|(k, _)| k);
+    let clamped_tokens = max_tokens.clamp(16, 2048);
 
-    let mut req = client.post(&endpoint).json(&json!({
-        "model": model,
-        "messages": messages,
-        "max_tokens": max_tokens.clamp(16, 2048),
-    }));
-    if let Some((key, _)) = ai_api_key(app) {
-        req = req.bearer_auth(key);
-    }
+    // Send `"think": false` first so Ollama/Qwen thinking models answer directly without wasting
+    // tokens on hidden chain-of-thought. If a strict OpenAI-compatible API rejects the extra field
+    // with HTTP 400, automatically fall back to the standard OpenAI payload.
+    let send = |include_think_false: bool| {
+        let mut payload = json!({
+            "model": model,
+            "messages": messages,
+            "max_tokens": clamped_tokens,
+        });
+        if include_think_false {
+            payload["think"] = json!(false);
+        }
+        let mut req = client.post(&endpoint).json(&payload);
+        if let Some(ref key) = api_key {
+            req = req.bearer_auth(key);
+        }
+        req.send()
+    };
 
     let started = std::time::Instant::now();
-    let resp = req
-        .send()
+    let mut resp = send(true)
         .await
         .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, format!("Couldn't reach AI server at {base_url}")))?;
+    if resp.status() == reqwest::StatusCode::BAD_REQUEST {
+        resp = send(false)
+            .await
+            .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, format!("Couldn't reach AI server at {base_url}")))?;
+    }
     let latency_ms = started.elapsed().as_millis() as u64;
     let status = resp.status();
     if !status.is_success() {
@@ -331,13 +366,14 @@ pub async fn chat_completion(
         .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "AI server returned an invalid JSON response".into()))?;
 
     let msg = &body["choices"][0]["message"];
-    let reply = msg["content"]
-        .as_str()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .or_else(|| msg["reasoning_content"].as_str().map(str::trim).filter(|s| !s.is_empty()))
-        .or_else(|| msg["reasoning"].as_str().map(str::trim).filter(|s| !s.is_empty()))
-        .ok_or_else(|| ApiError(StatusCode::BAD_GATEWAY, "AI server returned an empty reply".into()))?;
+    let raw_content = msg["content"].as_str().unwrap_or("");
+    let reply = strip_think_tags(raw_content);
+    if reply.is_empty() {
+        return Err(ApiError(
+            StatusCode::BAD_GATEWAY,
+            "AI server returned an empty reply (model may have spent all tokens thinking; try raising Max Tokens or using a non-thinking model)".into(),
+        ));
+    }
     let reported_model = body["model"].as_str().filter(|s| !s.trim().is_empty()).unwrap_or(&model);
 
     Ok(json!({

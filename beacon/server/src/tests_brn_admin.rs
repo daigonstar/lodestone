@@ -555,24 +555,30 @@ async fn admin_panel_ai_test_prompt_sends_alive_check_and_returns_reply() {
 }
 
 #[tokio::test]
-async fn admin_panel_ai_test_prompt_handles_ollama_reasoning_field() {
+async fn admin_panel_ai_test_prompt_hides_thinking_and_falls_back_if_think_rejected() {
     let (app, _setup, _claim, boot_token) = test_server("https://beacon.test");
     let (_, sc, _) = admin_call(&app, "POST", "/api/login", None, true, json!({ "secret": boot_token })).await;
     let cookie = cookie_pair(&sc.unwrap());
 
+    // Mock strict API that rejects `"think"` with 400 and returns `<think>` tags inside content.
     let mock = axum::Router::new().route(
         "/v1/chat/completions",
-        axum::routing::post(|| async {
-            axum::Json(json!({
-                "model": "qwen3.5:9b-q8_0",
-                "choices": [{
-                    "message": {
-                        "role": "assistant",
-                        "content": "",
-                        "reasoning": "Thinking: I am Qwen 3.5 running on Ollama."
-                    }
-                }]
-            }))
+        axum::routing::post(|axum::Json(body): axum::Json<Value>| async move {
+            if body.get("think").is_some() {
+                return (StatusCode::BAD_REQUEST, axum::Json(json!({ "error": "unknown field think" })));
+            }
+            (
+                StatusCode::OK,
+                axum::Json(json!({
+                    "model": "qwen3.5:9b",
+                    "choices": [{
+                        "message": {
+                            "role": "assistant",
+                            "content": "<think>internal reasoning that must be hidden</think>\nBlossoms fall, blades stay sharp. Ready to roll."
+                        }
+                    }]
+                })),
+            )
         }),
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -582,9 +588,9 @@ async fn admin_panel_ai_test_prompt_handles_ollama_reasoning_field() {
     });
 
     admin_call(&app, "PUT", "/api/settings/ai", Some(&cookie), true, json!({ "url": format!("http://{addr}") })).await;
-    let (s, _, res) = admin_call(&app, "POST", "/api/settings/ai/test", Some(&cookie), true, json!({ "model": "qwen3.5:9b-q8_0" })).await;
+    let (s, _, res) = admin_call(&app, "POST", "/api/settings/ai/test", Some(&cookie), true, json!({ "model": "qwen3.5:9b" })).await;
     assert_eq!(s, StatusCode::OK, "{res}");
-    assert_eq!(res["reply"], "Thinking: I am Qwen 3.5 running on Ollama.");
+    assert_eq!(res["reply"], "Blossoms fall, blades stay sharp. Ready to roll.");
 
     task.abort();
     let _ = task.await;
