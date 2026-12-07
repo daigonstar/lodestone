@@ -6,8 +6,7 @@
 
 ## Episode 6: *Ashes of the Veil*
 
-> **[IMAGE SLOT 6A — Kuro vs. Echo-09]**
-> *Scene: A rain-drenched elevated monorail track at night. Kuro clashes blades with Echo-09 (Vex), a damaged Red Circuit cyber-samurai whose cracked red visor flickers with glitching cyan-and-crimson ghost data. Sparks fly off their identical twin shinobi stances.*
+![Kuro clashing blades with Echo-09 (Vex) in identical shinobi stances on the rainy monorail](images/ep6a-kuro-vs-vex.jpg)
 
 Ward-3 locked down in forty seconds flat.
 
@@ -35,8 +34,7 @@ Sakura stepped forward to intervene, but Renji caught her shoulder and shook his
 
 Kuro took a shallow slash across his forearm—deliberately—just to slip inside Echo-09's guard. Instead of driving his blade through the samurai's chest, Kuro twisted his hilt and sheared cleanly through the pulsing red neural-collar clamped around Echo-09's neck.
 
-> **[IMAGE SLOT 6B — Breaking the Collar]**
-> *Scene: Close-up dramatic shot in the rain. Kuro's shinobi blade shatters the glowing red Syndicate control collar around Echo-09's neck as Volt kneels beside the collapsing cyborg, projecting a blue diagnostic field to stabilize his flickering visor.*
+![Kuro breaking Echo-09's Syndicate control collar as Volt stabilizes his amber visor](images/ep6b-breaking-the-collar.jpg)
 
 Echo-09 dropped to one knee, clutching his head as the crimson glow in his visor died into a faint, shaking amber.
 
@@ -50,8 +48,7 @@ Kuro sheathed his blade and stared down at the trembling ghost of his clan. "...
 
 ## Episode 7: *Lantern in the Dark*
 
-> **[IMAGE SLOT 7A — Lantern's Bunker]**
-> *Scene: A dimly lit underground safe-house packed with salvaged servers, glowing amber holographic city maps, and weapon racks. Dr. Mira Vance ("Lantern")—a sharp-eyed, scarred woman in a worn lab coat over tactical gear—calibrates Volt's arm while Renji, Sakura, and Kuro watch.*
+![Dr. Mira Vance (Lantern) briefing Renji, Sakura, Kuro, and Volt inside the underground Beacon bunker](images/ep7a-lantern-bunker.jpg)
 
 Three levels beneath an abandoned hydro-plant sat the beating heart of **The Beacon**.
 
@@ -69,8 +66,7 @@ Before Mira could finish, the bunker's heavy steel blast doors didn't open—the
 
 Violet starlight bled through the concrete seams. Every monitor flickered once, and **Astrella** stood silently in the corner of the room, untouched by the subterranean damp.
 
-> **[IMAGE SLOT 7B — Astrella Confronts Lantern]**
-> *Scene: Tense standoff inside the dimly lit bunker. Astrella stands bathed in soft violet starlight, calm yet piercing gaze locked onto Dr. Mira Vance, who freezes with her prosthetic hand gripping the console edge while Volt and Renji glance sharply between them.*
+![Astrella stepping out of violet starlight to confront Dr. Mira Vance inside the bunker](images/ep7b-astrella-confronts-lantern.jpg)
 
 "You upgraded your encryption, Dr. Vance," Astrella said softly. "It still smells of Archon architecture."
 
@@ -100,8 +96,7 @@ Astrella watched him go, a flicker of quiet sorrow in her violet eyes. "Be caref
 
 ## Episode 8: *Choir of Static*
 
-> **[IMAGE SLOT 8A — Seraphine's Escape]**
-> *Scene: A narrow neon-lit maintenance aqueduct. Seraphine—a haunting half-chrome woman wearing a cracked mirrored Glass Choir mask pushed half-aside to reveal one human eye—clutches a glowing data shard while Sakura and Volt shield her from pursuing Choir zealots.*
+![Sakura and Volt shielding Seraphine from Glass Choir zealots in the flooded aqueduct](images/ep8a-seraphine-escape.jpg)
 
 To locate the hidden relays, Volt tracked an anomalous broadcast looping inside the **Glass Choir's** sub-net—a single distorted voice screaming in plain human speech amid a sea of synthetic chanting.
 
@@ -117,8 +112,7 @@ The runaway tore her fractured mirrored mask off, revealing a face half-sculpted
 
 Seraphine stared at Sakura's bright, stubborn face as if looking at fire for the first time in years. Slowly, she pressed the glowing crystal into Volt's hand.
 
-> **[IMAGE SLOT 8B — The Vault Projection]**
-> *Scene: Inside a dark transit alcove, Volt projects a shimmering cyan-and-violet 3D hologram from Seraphine's crystal showing a massive subterranean Syndicate vault hidden directly beneath Cinder-Ward, with an ominous silhouette of a samurai guardian pulsing at its core.*
+![Volt projecting the hologram of the Cinder-Ward vault and its lone violet swordsman guardian](images/ep8b-vault-projection.jpg)
 
 "The Loom isn't just harvesting minds," Seraphine whispered, her chrome fingers trembling. "It's *weaving* them into a single throne for Voss. The master relay isn't in the Upper Spires. He buried it where nobody would dare look twice."
 
@@ -136,8 +130,7 @@ Back at the bunker, when Volt relayed the scan to Renji, the color drained from 
 
 ## Episode 9: *The Vault Beneath Cinder-Ward*
 
-> **[IMAGE SLOT 9A — Descending into Cinder-Ward]**
-> *Scene: A massive cracked concrete blast door buried beneath the ruined dojo of Cinder-Ward, lit by flickering orange hazard strobes. Renji stands at the threshold, orange blade drawn, facing Ignis who is already kicking through the torn Syndicate bulkhead with molten fists.*
+![Renji and Ignis meeting at the molten-torn Syndicate vault door beneath Cinder-Ward](images/ep9a-cinder-ward-vault.jpg)
 
 Renji went alone. He didn't tell Sakura. He didn't tell Volt.
 
@@ -157,8 +150,7 @@ Kneeling in the center of the cold steel floor was a tall, gaunt figure in a tat
 
 The figure stood slowly. Lifeless pale eyes opened beneath white hair. A scorched, high-frequency katana slid from its sheath with a sound both Renji and Ignis had heard ten thousand times growing up.
 
-> **[IMAGE SLOT 9B — Takeda-0 Awakens]**
-> *Scene: Chilling, heartbreaking wide shot inside the violet-lit vault. Takeda-0—the hollowed cybernetic husk of Master Takeda with glowing pale-violet eyes and neural cables trailing from his neck—rises in his classic sword stance facing a devastated Renji and a furious, trembling Ignis.*
+![Takeda-0 rising in the violet-lit vault facing Renji and a furious Ignis](images/ep9b-takeda-hollow-awakens.jpg)
 
 *"—keep your stance low, boys—don't drop your guard—"* **Takeda-0** whispered in a hollow, looping monotone.
 
@@ -174,8 +166,7 @@ He wasn't their master anymore. He was Voss's puppet—and he knew every weaknes
 
 ## Episode 10: *Two Flames, One Blade*
 
-> **[IMAGE SLOT 10A — Twin Forms]**
-> *Scene: Explosive, emotional anime action shot inside the vault. Renji and Ignis fight in perfect synchronized tandem—Renji's blazing orange Flame Dash weaving seamlessly with Ignis's roaring golden Magma Surge—driving back Takeda-0's violet-charged katana.*
+![Renji and Ignis fighting in synchronized tandem against Takeda-0 inside the violet vault](images/ep10a-two-flames-one-blade.jpg)
 
 For three years they had fought alone, angry at the choices the other had made.
 
@@ -189,8 +180,7 @@ The neural tether snapped in a shower of violet sparks.
 
 Takeda-0 staggered back, dropping to one knee as the Syndicate override fractured. For three impossible seconds, the dead violet light faded from his eyes—leaving behind the tired, warm gaze of an old man looking at two bruised boys who had grown up too fast.
 
-> **[IMAGE SLOT 10B — A Quiet Goodbye]**
-> *Scene: Soft, tragic close-up in the dying violet glow of the shattered vault. Master Takeda kneels peacefully as the neural light fades from his eyes, placing one scarred hand on Renji's shoulder and the other on Ignis's forearm while both men bow their heads in quiet grief.*
+![Master Takeda sharing one final peaceful goodbye with Renji and Ignis](images/ep10b-takeda-goodbye.jpg)
 
 "…Good form, boys," Takeda whispered—his real voice, barely audible. "Don't let the fire… eat you alive."
 
@@ -212,8 +202,7 @@ Ignis let out a short, sharp breath, flared his gauntlets once, and vanished up 
 
 ## Episode 11: *Fracture Point*
 
-> **[IMAGE SLOT 11A — Assault on the Spire]**
-> *Scene: A massive night assault on the base of the towering black Archon Spire in torrential rain. Renji, Sakura, Kuro, Volt, and Vex cut through a wall of Red Circuit cyber-samurai while Ignis blasts open the west gate in a pillar of golden flame.*
+![Ignis blasting open the Archon Spire's west gate as Kuro, Renji, Sakura, and Volt storm the perimeter](images/ep11a-spire-assault.jpg)
 
 With the Cinder-Ward master relay destroyed, Voss's countdown faltered—opening a narrow twelve-minute window before the Loom's backup core came online.
 
@@ -235,8 +224,7 @@ Emerald lightning split the lobby in half. Every Red Circuit trooper froze mid-s
 
 —and **Renji** intercepted the blade an inch from Sakura's throat.
 
-> **[IMAGE SLOT 11B — Renji vs. Chrono]**
-> *Scene: Intense, high-contrast anime clash inside the shattered Spire lobby. Renji's blazing orange katana locks dead-center against Chrono's crackling emerald temporal blade amidst frozen rain and shattered marble, two dark mirrors glaring eye-to-eye while violet starlight gathers ominously overhead.*
+![Renji clashing blades with Chrono inside the shattered Spire lobby as Astrella descends from above](images/ep11b-renji-vs-chrono.jpg)
 
 "Same ward," Renji gritted out, orange sparks clashing violently against emerald lightning. "Same loss. You're not avenging your family, Chrono—you're just becoming Voss."
 
@@ -254,8 +242,7 @@ For the first time, Chrono actually hesitated—his eyes narrowing behind his em
 
 ## Episode 12: *The First Crack in the Loom* (Season 1 Finale)
 
-> **[IMAGE SLOT 12A — Kaelen Voss Appears]**
-> *Scene: High above the stormy megacity on the Archon Spire's towering glass sky-bridge. Kaelen Voss ("The Hollow Architect")—tall, immaculate in a dark high-collared cybernetic coat with glowing violet neural filaments pulsing around him—stands calmly before the massive spinning holographic rings of The Loom.*
+![Kaelen Voss standing calmly on the Archon Spire glass bridge before the spinning violet rings of The Loom](images/ep12a-kaelen-voss.jpg)
 
 Standing on the elevated glass bridge beneath the colossal, spinning violet rings of **The Loom** was **Kaelen Voss**.
 
@@ -275,8 +262,7 @@ Volt's *Plasma Beam* cracked the north Aegis shield wide open; Kuro and Vex shat
 
 At the center, Renji ran straight up the collapsing glass bridge, flames trailing like a comet behind him, and drove his superheated katana straight into the Loom's central conduit.
 
-> **[IMAGE SLOT 12B — Shattering the Outer Ring]**
-> *Scene: Epic Season 1 climax splash. Renji drives his blazing orange katana straight through the Loom's central violet conduit on the shattering glass sky-bridge as golden, pink, cyan, crimson, and violet energy erupts across the storm sky—while Kaelen Voss retreats calmly into an ascending obsidian pod and Chrono vanishes into a jagged emerald rift.*
+![Renji shattering the Loom's central conduit as Ignis, Sakura, Chrono, and ascending Kaelen Voss collide on the sky-bridge](images/ep12b-shattering-the-loom.jpg)
 
 The outer ring **exploded** in a silent wave of violet and gold light.
 
