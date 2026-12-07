@@ -437,3 +437,120 @@ async fn inplace_v1_upgrade_with_existing_accounts_becomes_og_with_node_row() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[tokio::test]
+async fn admin_panel_ai_settings_and_model_discovery() {
+    let (app, _setup, _claim, boot_token) = test_server("https://beacon.test");
+    let (s, sc, _) = admin_call(&app, "POST", "/api/login", None, true, json!({ "secret": boot_token })).await;
+    assert_eq!(s, StatusCode::OK);
+    let cookie = cookie_pair(&sc.unwrap());
+
+    // Initial settings include unconfigured AI block.
+    let (s, _, st) = admin_call(&app, "GET", "/api/settings", Some(&cookie), false, Value::Null).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(st["ai"]["configured"], false);
+
+    // CSRF header is required for PUT /api/settings/ai.
+    let (s, _, _) = admin_call(&app, "PUT", "/api/settings/ai", Some(&cookie), false, json!({ "url": "http://127.0.0.1:8080" })).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+
+    // Start a mock local OpenAI-compatible AI server.
+    let mock = axum::Router::new().route(
+        "/v1/models",
+        axum::routing::get(|| async {
+            axum::Json(json!({
+                "object": "list",
+                "data": [{ "id": "qwen2.5-14b-q4", "owned_by": "llamacpp" }]
+            }))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let task = tokio::spawn(async move {
+        axum::serve(listener, mock).await.unwrap();
+    });
+
+    // Save AI URL via Admin Panel and list models.
+    let mock_url = format!("http://{addr}");
+    let (s, _, saved) = admin_call(&app, "PUT", "/api/settings/ai", Some(&cookie), true, json!({ "url": mock_url })).await;
+    assert_eq!(s, StatusCode::OK, "{saved}");
+    assert_eq!(saved["configured"], true);
+    assert_eq!(saved["url"], mock_url);
+
+    let (s, _, models) = admin_call(&app, "GET", "/api/settings/ai/models", Some(&cookie), false, Value::Null).await;
+    assert_eq!(s, StatusCode::OK, "{models}");
+    assert_eq!(models["ok"], true);
+    assert_eq!(models["models"][0]["id"], "qwen2.5-14b-q4");
+
+    task.abort();
+    let _ = task.await;
+}
+
+#[tokio::test]
+async fn admin_panel_ai_test_prompt_sends_alive_check_and_returns_reply() {
+    let (app, _setup, _claim, boot_token) = test_server("https://beacon.test");
+    let (s, sc, _) = admin_call(&app, "POST", "/api/login", None, true, json!({ "secret": boot_token })).await;
+    assert_eq!(s, StatusCode::OK);
+    let cookie = cookie_pair(&sc.unwrap());
+
+    // CSRF header required.
+    let (s, _, _) = admin_call(&app, "POST", "/api/settings/ai/test", Some(&cookie), false, json!({ "model": "qwen2.5-14b-q4" })).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+
+    // Fails with 400 if AI URL isn't configured yet.
+    let (s, _, _) = admin_call(&app, "POST", "/api/settings/ai/test", Some(&cookie), true, json!({ "model": "qwen2.5-14b-q4" })).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    // Mock OpenAI-compatible /v1/chat/completions endpoint.
+    let mock = axum::Router::new().route(
+        "/v1/chat/completions",
+        axum::routing::post(|headers: axum::http::HeaderMap, axum::Json(body): axum::Json<Value>| async move {
+            let auth = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("");
+            if auth != "Bearer test-ai-key" {
+                return (StatusCode::UNAUTHORIZED, axum::Json(json!({ "error": "bad key" })));
+            }
+            let model = body["model"].as_str().unwrap_or("").to_string();
+            let prompt = body["messages"][0]["content"].as_str().unwrap_or("");
+            assert!(prompt.to_ascii_lowercase().contains("are you alive"), "unexpected prompt: {prompt}");
+            assert!(prompt.to_ascii_lowercase().contains("what model are you"), "unexpected prompt: {prompt}");
+            (
+                StatusCode::OK,
+                axum::Json(json!({
+                    "id": "chatcmpl-test",
+                    "model": model,
+                    "choices": [{
+                        "index": 0,
+                        "message": {
+                            "role": "assistant",
+                            "content": "Yes, I am alive! I am qwen2.5-14b-q4."
+                        },
+                        "finish_reason": "stop"
+                    }]
+                })),
+            )
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let task = tokio::spawn(async move {
+        axum::serve(listener, mock).await.unwrap();
+    });
+
+    let mock_url = format!("http://{addr}");
+    admin_call(&app, "PUT", "/api/settings/ai", Some(&cookie), true, json!({ "url": mock_url, "api_key": "test-ai-key" })).await;
+
+    // Missing model returns 400 when no default model is saved.
+    let (s, _, _) = admin_call(&app, "POST", "/api/settings/ai/test", Some(&cookie), true, json!({})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    // Passing a selected model succeeds and returns the model's reply.
+    let (s, _, res) = admin_call(&app, "POST", "/api/settings/ai/test", Some(&cookie), true, json!({ "model": "qwen2.5-14b-q4" })).await;
+    assert_eq!(s, StatusCode::OK, "{res}");
+    assert_eq!(res["ok"], true);
+    assert_eq!(res["model"], "qwen2.5-14b-q4");
+    assert_eq!(res["reply"], "Yes, I am alive! I am qwen2.5-14b-q4.");
+    assert!(res["latency_ms"].as_u64().is_some());
+
+    task.abort();
+    let _ = task.await;
+}
+

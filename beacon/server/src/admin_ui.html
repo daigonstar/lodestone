@@ -299,6 +299,37 @@ async function renderSettings() {
         <button id="saveGiphyBtn" class="sec">Update GIPHY Key</button>
       </div>
     </div>
+    <div class="card">
+      <h3>AI Integration (OpenAI-Compatible)</h3>
+      <p class="muted" style="font-size:13px">
+        Status: <b>${d.ai && d.ai.configured ? 'Configured' : 'Not configured'}</b>
+        ${d.ai && d.ai.url_source && d.ai.url_source !== 'none' ? `(${esc(d.ai.url_source)})` : ''}
+        &middot; API Key: <b>${d.ai && d.ai.has_key ? 'Set' : 'None'}</b>.
+        Works with llama-server, llama-swap, Ollama or vLLM.
+      </p>
+      <div class="form-grid" style="margin-bottom:10px">
+        <div class="field">
+          <label>AI Server URL</label>
+          <input id="aiUrlInput" type="text" value="${esc(d.ai ? d.ai.url : '')}" placeholder="http://host.docker.internal:8080">
+        </div>
+        <div class="field">
+          <label>API Key (optional, never displayed)</label>
+          <input id="aiKeyInput" type="password" placeholder="${d.ai && d.ai.has_key ? 'Leave blank to keep existing key' : 'Optional bearer token'}">
+        </div>
+        <div class="field">
+          <label>Default Model</label>
+          <input id="aiModelInput" type="text" value="${esc(d.ai ? d.ai.model : '')}" placeholder="Click Test & List Models to browse">
+        </div>
+      </div>
+      <div class="flex" style="gap:8px;flex-wrap:wrap">
+        <button id="saveAiBtn">Save AI Settings</button>
+        <button id="testAiBtn" class="sec">List Models</button>
+        <button id="testAiPromptBtn" class="sec">Test Prompt</button>
+        ${d.ai && d.ai.has_key ? '<button id="clearAiKeyBtn" class="sec">Clear API Key</button>' : ''}
+      </div>
+      <div id="aiModelsOut" style="margin-top:12px"></div>
+      <div id="aiTestOut" style="margin-top:10px"></div>
+    </div>
   `;
   $('#saveSettingsBtn').onclick = async () => {
     const num = id => Number($(id).value);
@@ -332,6 +363,78 @@ async function renderSettings() {
   };
   $('#saveGiphyBtn').onclick = async () => {
     try { await api('PUT', '/api/settings/giphy', { key: $('#giphyInput').value }); $('#giphyInput').value = ''; toast('GIPHY key updated'); renderSettings(); } catch (e) { toast(e.message); }
+  };
+  $('#saveAiBtn').onclick = async () => {
+    const body = { url: $('#aiUrlInput').value, model: $('#aiModelInput').value };
+    if ($('#aiKeyInput').value.trim()) body.api_key = $('#aiKeyInput').value;
+    try {
+      await api('PUT', '/api/settings/ai', body);
+      $('#aiKeyInput').value = '';
+      toast('AI settings saved');
+      renderSettings();
+    } catch (e) { toast(e.message); }
+  };
+  const clearAiKeyBtn = $('#clearAiKeyBtn');
+  if (clearAiKeyBtn) {
+    clearAiKeyBtn.onclick = async () => {
+      try { await api('PUT', '/api/settings/ai', { api_key: '' }); toast('AI API key cleared'); renderSettings(); } catch (e) { toast(e.message); }
+    };
+  }
+  function highlightSelectedAiModel() {
+    const cur = $('#aiModelInput').value.trim();
+    document.querySelectorAll('.ai-model-pick').forEach(btn => {
+      const active = cur && btn.dataset.model === cur;
+      btn.style.background = active ? '#16a34a' : '';
+      btn.style.color = active ? '#fff' : '';
+      btn.style.borderColor = active ? '#16a34a' : '';
+    });
+  }
+  $('#aiModelInput').oninput = highlightSelectedAiModel;
+  $('#testAiBtn').onclick = async () => {
+    const out = $('#aiModelsOut');
+    out.innerHTML = '<p class="muted" style="font-size:13px">Connecting to AI server…</p>';
+    try {
+      const r = await api('GET', '/api/settings/ai/models');
+      const models = r.models || [];
+      if (!models.length) {
+        out.innerHTML = `<p style="font-size:13px">Connected to <span class="mono">${esc(r.url)}</span>, but no models were reported.</p>`;
+        return;
+      }
+      let html = `<p style="font-size:13px;margin-bottom:8px">Connected to <span class="mono">${esc(r.url)}</span> &mdash; <b>${models.length}</b> model(s) found (click one to select):</p><div class="flex" style="gap:6px;flex-wrap:wrap">`;
+      for (const m of models) {
+        html += `<button type="button" class="sm sec ai-model-pick" data-model="${esc(m.id)}">${esc(m.id)}</button>`;
+      }
+      html += '</div>';
+      out.innerHTML = html;
+      out.querySelectorAll('.ai-model-pick').forEach(btn => {
+        btn.onclick = () => {
+          $('#aiModelInput').value = btn.dataset.model;
+          highlightSelectedAiModel();
+          toast('Selected ' + btn.dataset.model + ' — click Test Prompt or Save AI Settings');
+        };
+      });
+      highlightSelectedAiModel();
+    } catch (e) {
+      out.innerHTML = `<p style="font-size:13px;color:var(--danger,#ef4444)">${esc(e.message)}</p>`;
+    }
+  };
+  $('#testAiPromptBtn').onclick = async () => {
+    const out = $('#aiTestOut');
+    const model = $('#aiModelInput').value.trim();
+    if (!model) {
+      out.innerHTML = '<p style="font-size:13px;color:var(--danger,#ef4444)">Select a model first.</p>';
+      return;
+    }
+    out.innerHTML = `<p class="muted" style="font-size:13px">Sending "Are you alive? What model are you?" to <span class="mono">${esc(model)}</span>…</p>`;
+    try {
+      const r = await api('POST', '/api/settings/ai/test', { model });
+      out.innerHTML = `<div style="padding:10px 12px;border-radius:8px;border:1px solid #16a34a;background:rgba(22,163,74,0.08);font-size:13px">
+        <div style="margin-bottom:4px"><b>${esc(r.model)}</b> <span class="muted">(${r.latency_ms} ms)</span></div>
+        <div style="white-space:pre-wrap">${esc(r.reply)}</div>
+      </div>`;
+    } catch (e) {
+      out.innerHTML = `<p style="font-size:13px;color:var(--danger,#ef4444)">${esc(e.message)}</p>`;
+    }
   };
 }
 

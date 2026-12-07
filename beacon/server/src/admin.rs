@@ -73,6 +73,9 @@ pub fn router(app: Shared) -> Router {
         .route("/api/overview", get(overview))
         .route("/api/settings", get(get_settings).patch(patch_settings))
         .route("/api/settings/giphy", put(set_giphy_key))
+        .route("/api/settings/ai", put(set_ai_settings))
+        .route("/api/settings/ai/models", get(list_ai_models))
+        .route("/api/settings/ai/test", post(test_ai_prompt))
         .route("/api/users", get(list_users))
         .route("/api/users/{id}", get(get_user).patch(patch_user).delete(delete_user))
         .route("/api/users/{id}/revoke-sessions", post(revoke_user_sessions))
@@ -315,6 +318,7 @@ async fn get_settings(State(app): State<Shared>, _auth: AdminAuth) -> ApiResult<
     Ok(Json(json!({
         "settings": app.runtime.get(),
         "giphy_configured": giphy_configured,
+        "ai": crate::ai::status_json(&app),
         "public_url": app.cfg.public_url,
         "media_addr": app.cfg.media_addr,
     })))
@@ -349,6 +353,18 @@ async fn set_giphy_key(State(app): State<Shared>, _auth: AdminAuth, Json(r): Jso
         app.brn.replicate_state(&app, "admin:giphy");
     }
     Ok(Json(json!({ "ok": true, "configured": !key.is_empty() })))
+}
+
+async fn set_ai_settings(State(app): State<Shared>, _auth: AdminAuth, Json(r): Json<crate::ai::UpdateAiReq>) -> ApiResult<Json<Value>> {
+    Ok(Json(crate::ai::apply_update(&app, r)?))
+}
+
+async fn list_ai_models(State(app): State<Shared>, _auth: AdminAuth) -> ApiResult<Json<Value>> {
+    Ok(Json(crate::ai::fetch_models(&app, "admin").await?))
+}
+
+async fn test_ai_prompt(State(app): State<Shared>, _auth: AdminAuth, Json(r): Json<crate::ai::TestAiReq>) -> ApiResult<Json<Value>> {
+    Ok(Json(crate::ai::run_test_prompt(&app, r.model.as_deref(), "admin").await?))
 }
 
 // ---------- users & stats ----------
