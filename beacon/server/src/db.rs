@@ -367,7 +367,13 @@ impl Db {
         }
 
         // The database holds account metadata: keep it readable only by the server's user.
+        // SQLite's write-ahead log and shared-memory files hold recent rows too.
         restrict_permissions(path, 0o600);
+        for suffix in ["-wal", "-shm"] {
+            let mut side = path.as_os_str().to_owned();
+            side.push(suffix);
+            restrict_permissions(Path::new(&side), 0o600);
+        }
         Ok(Self(Mutex::new(c)))
     }
 
