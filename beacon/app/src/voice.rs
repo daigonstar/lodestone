@@ -376,6 +376,7 @@ pub async fn join(app: &Shared, c: Arc<Client>, server: &str, channel: &str, mut
     order_relays(&mut relays);
     let (epoch, leaf, base) = c.voice_secret(channel).map_err(|e| e.to_string())?;
     app.voice.levels.clear_error();
+    app.voice.levels.reset_stream_mutes();
 
     // Try the relay's addresses in turn until one connects (a LAN address only works on the server's
     // own network; a public one from inside it only if the router loops back).
@@ -684,6 +685,7 @@ pub fn refresh_soon(app: &Shared, channel: &str) {
 /// Leave the call you're in, if any.
 pub async fn leave(app: &Shared) {
     let Some(s) = app.voice.session.lock().await.take() else { return };
+    app.voice.levels.reset_stream_mutes();
     // Tell the server right away so the roster updates immediately even if media teardown takes a moment.
     let _ = s.client.voice_leave(&s.channel).await;
     // The "left" chime, heard before the sound closes.
@@ -752,6 +754,8 @@ pub async fn status(app: &Shared) -> Value {
         sess.video.viewers.lock().unwrap().retain(|slot, _| active_sharers.contains(slot));
         sess.video.cams.lock().unwrap().retain(|slot, _| active_cameras.contains(slot));
     }
+    let watching: Vec<usize> = sess.video.viewers.lock().unwrap().keys().copied().collect();
+    let muted_streams: Vec<usize> = v.levels.stream_muted_slots().into_iter().filter(|slot| watching.contains(slot)).collect();
     json!({
         "call": {
             "server": sess.server,
@@ -767,7 +771,8 @@ pub async fn status(app: &Shared) -> Value {
             "received": ctl.received.load(Ordering::Relaxed),
             "undecryptable": ctl.undecryptable.load(Ordering::Relaxed),
             "sharing": sess.video.share.lock().unwrap().as_ref().map(|s| json!({ "width": s.size.0, "height": s.size.1, "frames": s.frames.load(Ordering::Relaxed), "sound": sess.video.share_sound.lock().unwrap().is_some() })),
-            "watching": sess.video.viewers.lock().unwrap().keys().collect::<Vec<_>>(),
+            "watching": watching,
+            "muted_streams": muted_streams,
             "camera": sess.video.camera.lock().unwrap().is_some(),
             "cameras": sess.video.cams.lock().unwrap().keys().collect::<Vec<_>>(),
             "slot": sess.slot,
@@ -891,17 +896,29 @@ pub async fn watch(app: &Shared, slot: usize, on: bool) -> Result<(), String> {
     }
     if on {
         if !video.viewers.lock().unwrap().contains_key(&slot) {
+            app.voice.levels.set_stream_muted(slot, true);
             let v = Viewer::new()?;
             video.viewers.lock().unwrap().insert(slot, v);
         }
     } else {
         video.viewers.lock().unwrap().remove(&slot);
+        app.voice.levels.set_stream_muted(slot, true);
     }
     let r = client.voice_watch(&channel, slot as u64, on).await.map_err(|e| e.to_string());
     if r.is_err() && on {
         video.viewers.lock().unwrap().remove(&slot);
+        app.voice.levels.set_stream_muted(slot, true);
     }
     r
+}
+
+/// Mute or unmute one watched screen share's audio (fades in gently when unmuted).
+pub fn set_stream_muted(app: &Shared, slot: usize, muted: bool) -> Result<(), String> {
+    if slot >= call::SLOTS {
+        return Err("No such participant".into());
+    }
+    app.voice.levels.set_stream_muted(slot, muted);
+    Ok(())
 }
 
 /// The newest picture of a share you're watching (or of someone's camera, with `cam`).

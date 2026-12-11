@@ -1241,7 +1241,10 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .stream-ctl button { width: 28px; height: 28px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 8px; border: 0; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; opacity: .75; }
 .stream-ctl button:hover { opacity: 1; }
 .stream-ctl button.stream-x:hover { background: var(--danger); }
+.stream-ctl button.muted-on { background: color-mix(in srgb, var(--danger) 82%, #000); opacity: 1; }
 .stream-ctl svg { width: 16px; height: 16px; }
+.stream-mute-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--danger) 28%, rgba(0,0,0,.6)); border: 1px solid color-mix(in srgb, var(--danger) 65%, transparent); color: #ffd4d9; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; cursor: pointer; }
+.stream-mute-pill svg { width: 12px; height: 12px; }
 .share-window-tip { grid-column: 1 / -1; font-size: 12px; margin: 4px 0 0; }
 .typing-bar { display: flex; align-items: center; gap: 6px; padding: 4px 16px 2px; font-size: 12px; color: var(--muted); min-height: 20px; flex-shrink: 0; }
 .typing-bar.hidden { display: none; }

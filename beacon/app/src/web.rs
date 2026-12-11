@@ -253,6 +253,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/voice/screens", get(voice_screens))
         .route("/api/voice/user-volume", post(voice_user_volume))
         .route("/api/voice/watch", post(voice_watch))
+        .route("/api/voice/stream-mute", post(voice_stream_mute))
         .route("/api/voice/picture", get(voice_picture))
         .route("/api/voice/camera", post(voice_camera))
         .route("/api/voice/see-cameras", post(voice_see_cameras))
@@ -1763,6 +1764,17 @@ struct WatchReq {
 
 async fn voice_watch(State(app): State<Shared>, Json(r): Json<WatchReq>) -> R {
     crate::voice::watch(&app, r.slot, r.on).await.map_err(Fail)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct StreamMuteReq {
+    slot: usize,
+    muted: bool,
+}
+
+async fn voice_stream_mute(State(app): State<Shared>, Json(r): Json<StreamMuteReq>) -> R {
+    crate::voice::set_stream_muted(&app, r.slot, r.muted).map_err(Fail)?;
     Ok(Json(json!({ "ok": true })))
 }
 

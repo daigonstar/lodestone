@@ -139,6 +139,8 @@ pub struct Levels {
     slot_volume: Mutex<[i32; SLOTS]>,
     /// Volume of the screen shares' sound in percent, on top of each person's volume.
     stream_volume: AtomicI32,
+    /// Per-slot screen share mute state (true = muted; starts true so streams fade in gently when unmuted).
+    stream_muted: Mutex<[bool; SLOTS]>,
     /// A sound to play: 1 = someone joined, 2 = someone left.
     tone: AtomicU8,
     /// Selected join/leave chime pack.
@@ -171,6 +173,7 @@ impl Default for Levels {
             volume: AtomicI32::new(100),
             slot_volume: Mutex::new([100; SLOTS]),
             stream_volume: AtomicI32::new(100),
+            stream_muted: Mutex::new([true; SLOTS]),
             tone: AtomicU8::new(0),
             sound_pack: AtomicU8::new(crate::chimes::SoundPack::Warm as u8),
             custom_join: Mutex::new(None),
@@ -230,6 +233,28 @@ impl Levels {
     /// The volume of the sound of the shares you watch, 0 to 200 percent.
     pub fn set_stream_volume(&self, percent: f64) {
         self.stream_volume.store(percent.clamp(0.0, 200.0) as i32, Ordering::Relaxed);
+    }
+    /// Mute or unmute one watched screen share's audio (leaving that person's voice untouched).
+    pub fn set_stream_muted(&self, slot: usize, muted: bool) {
+        if let Some(m) = self.stream_muted.lock().unwrap().get_mut(slot) {
+            *m = muted;
+        }
+    }
+    pub fn is_stream_muted(&self, slot: usize) -> bool {
+        self.stream_muted.lock().unwrap().get(slot).copied().unwrap_or(true)
+    }
+    pub fn stream_muted_slots(&self) -> Vec<usize> {
+        self.stream_muted
+            .lock()
+            .unwrap()
+            .iter()
+            .enumerate()
+            .filter(|(_, &m)| m)
+            .map(|(i, _)| i)
+            .collect()
+    }
+    pub fn reset_stream_mutes(&self) {
+        *self.stream_muted.lock().unwrap() = [true; SLOTS];
     }
     /// One slot's volume, 0 to 200 percent (the person in it).
     pub fn set_slot_volume(&self, slot: usize, percent: f64) {
@@ -552,6 +577,30 @@ fn take_pending(levels: &Levels) -> Option<FxSettings> {
     levels.pending_fx.try_lock().ok().and_then(|mut p| p.take())
 }
 
+/// Target linear gain for a watched screen share slot (0.0 when muted).
+fn stream_target_gain(slot_percent: i32, stream_percent: i32, muted: bool) -> f64 {
+    if muted {
+        0.0
+    } else {
+        (slot_percent.clamp(0, 200) * stream_percent.clamp(0, 200)) as f64 / 10_000.0
+    }
+}
+
+/// Ramp a stream's linear gain smoothly: ~600 ms fade-in on unmute (no jump scares), ~60 ms fade-out on mute.
+fn step_stream_gain(current: f64, target: f64, dt_secs: f64) -> f64 {
+    let dt = dt_secs.clamp(0.0, 0.25);
+    if (target - current).abs() < 1e-4 {
+        return target;
+    }
+    if target > current {
+        let step = (dt / 0.6) * target.max(1.0);
+        (current + step).min(target)
+    } else {
+        let step = (dt / 0.06) * current.max(1.0);
+        (current - step).max(target).max(0.0)
+    }
+}
+
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
 /// GStreamer sound for one call (or, without playback, the microphone test in settings).
@@ -564,7 +613,8 @@ pub struct GstAudio {
     applied_volume: i32,
     slot_vols: Vec<gst::Element>,
     applied_slots: [i32; SLOTS],
-    applied_stream: i32,
+    applied_stream_gains: [f64; SLOTS],
+    last_gain_tick: Instant,
     tone_src: Option<AppSrc>,
     levels: Arc<Levels>,
     rehearsal: bool,
@@ -691,8 +741,12 @@ impl GstAudio {
         let outvol = playback.as_ref().and_then(|(p, _)| p.by_name("outvol"));
         // A person's volume applies to their voice and their share's sound (inputs i and SLOTS + i).
         let slot_vols: Vec<gst::Element> = playback.as_ref().map(|(p, _)| (0..SLOTS).filter_map(|i| p.by_name(&format!("v{i}"))).chain((0..SLOTS).filter_map(|i| p.by_name(&format!("hv{i}")))).collect()).unwrap_or_default();
+        // Start every stream volume element at 0.0 so newly watched streams fade in gently instead of popping in loud.
+        for e in slot_vols.iter().skip(SLOTS) {
+            e.set_property("volume", 0.0f64);
+        }
         let tone_src = playback.as_ref().and_then(|(p, _)| p.by_name("tone")).and_then(|e| e.downcast::<AppSrc>().ok());
-        Ok(Self { capture, pcm, encoder, playback, outvol, applied_volume: -1, slot_vols, applied_slots: [100; SLOTS], applied_stream: 100, tone_src, levels, rehearsal, frame_samples, frame_ms, pending: Vec::new(), preroll: VecDeque::new(), open_for: 0, encoded: 0, next_pts: [None; 2 * SLOTS], fx, scratch: Vec::with_capacity(frame_samples), applied_mic_channel: opts.mic_channel })
+        Ok(Self { capture, pcm, encoder, playback, outvol, applied_volume: -1, slot_vols, applied_slots: [100; SLOTS], applied_stream_gains: [0.0; SLOTS], last_gain_tick: Instant::now(), tone_src, levels, rehearsal, frame_samples, frame_ms, pending: Vec::new(), preroll: VecDeque::new(), open_for: 0, encoded: 0, next_pts: [None; 2 * SLOTS], fx, scratch: Vec::with_capacity(frame_samples), applied_mic_channel: opts.mic_channel })
     }
 
     /// Move the microphone and speakers to newly chosen devices or input channel without ending the call.
@@ -789,14 +843,25 @@ impl Audio for GstAudio {
         let v = self.levels.volume.load(Ordering::Relaxed);
         let wanted = *self.levels.slot_volume.lock().unwrap();
         let stream = self.levels.stream_volume.load(Ordering::Relaxed);
-        if wanted != self.applied_slots || stream != self.applied_stream {
-            // Elements 0..SLOTS are voices, SLOTS..2*SLOTS the sound of shares.
-            for (i, e) in self.slot_vols.iter().enumerate() {
-                let percent = if i >= SLOTS { wanted[i % SLOTS] * stream / 100 } else { wanted[i] };
-                e.set_property("volume", percent as f64 / 100.0);
+        let muted = *self.levels.stream_muted.lock().unwrap();
+        if wanted != self.applied_slots {
+            for (i, e) in self.slot_vols.iter().take(SLOTS).enumerate() {
+                if wanted[i] != self.applied_slots[i] {
+                    e.set_property("volume", wanted[i] as f64 / 100.0);
+                }
             }
             self.applied_slots = wanted;
-            self.applied_stream = stream;
+        }
+        let now = Instant::now();
+        let dt = now.duration_since(self.last_gain_tick).as_secs_f64();
+        self.last_gain_tick = now;
+        for (i, e) in self.slot_vols.iter().skip(SLOTS).enumerate() {
+            let target = stream_target_gain(wanted[i], stream, muted[i]);
+            let next = step_stream_gain(self.applied_stream_gains[i], target, dt);
+            if (next - self.applied_stream_gains[i]).abs() > 1e-4 || (next == target && next != self.applied_stream_gains[i]) {
+                e.set_property("volume", next);
+                self.applied_stream_gains[i] = next;
+            }
         }
         match self.levels.tone.swap(0, Ordering::Relaxed) {
             0 => {}
@@ -1340,5 +1405,42 @@ mod tests {
         assert!(!samples.is_empty(), "expected stereo samples after live switch");
         let avg: i64 = samples.iter().map(|&s| s as i64).sum::<i64>() / samples.len() as i64;
         assert!((avg - 16_000).abs() < 200, "live switch to ch 1 should keep ~16000, got {avg}");
+    }
+
+    #[test]
+    fn stream_mute_defaults_and_toggles_per_slot() {
+        let levels = Levels::default();
+        assert!(levels.is_stream_muted(0), "streams start muted so they fade in cleanly");
+        levels.set_stream_muted(0, false);
+        assert!(!levels.is_stream_muted(0));
+        assert!(levels.is_stream_muted(1));
+        levels.set_stream_muted(0, true);
+        assert!(levels.is_stream_muted(0));
+        assert!(levels.stream_muted_slots().contains(&0));
+    }
+
+    #[test]
+    fn stream_target_gain_respects_mute_and_volumes() {
+        assert_eq!(stream_target_gain(100, 100, true), 0.0);
+        assert!((stream_target_gain(100, 100, false) - 1.0).abs() < 1e-6);
+        assert!((stream_target_gain(150, 50, false) - 0.75).abs() < 1e-6);
+    }
+
+    #[test]
+    fn stream_gain_fades_in_gently_and_mutes_cleanly() {
+        let mid = step_stream_gain(0.0, 1.0, 0.1);
+        assert!(mid > 0.05 && mid < 0.3, "expected gentle fade-in at 100ms, got {mid}");
+
+        let mut g = 0.0;
+        for _ in 0..70 {
+            g = step_stream_gain(g, 1.0, 0.01);
+        }
+        assert!((g - 1.0).abs() < 1e-6, "expected full gain after 700ms, got {g}");
+
+        let mut g2 = 1.0;
+        for _ in 0..10 {
+            g2 = step_stream_gain(g2, 0.0, 0.01);
+        }
+        assert_eq!(g2, 0.0, "expected silent after 100ms mute ramp, got {g2}");
     }
 }
