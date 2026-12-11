@@ -6057,12 +6057,51 @@ function updateRehearsalStats(stage, call) {
   }
 }
 
+const streamMuteOverride = new Map(); // slot -> boolean (explicit user mute/unmute override)
+const streamAppliedMute = new Map();  // slot -> boolean (last mute state sent to backend)
+let fullscreenSlot = null;
+
+function focusedStreamSlot(stage, watching) {
+  if (fullscreenSlot !== null && watching.includes(fullscreenSlot)) return fullscreenSlot;
+  if (voice.layout === "classic" && watching.includes(voice.classicSlot)) return voice.classicSlot;
+  if (stage.classList.contains("focus") && watching.length === 1) return watching[0];
+  return null;
+}
+
+function syncStreamMutes(stage, watching) {
+  for (const s of [...streamMuteOverride.keys()]) if (!watching.includes(s)) streamMuteOverride.delete(s);
+  for (const s of [...streamAppliedMute.keys()]) if (!watching.includes(s)) streamAppliedMute.delete(s);
+  const focused = focusedStreamSlot(stage, watching);
+  const sole = watching.length === 1 ? watching[0] : null;
+  for (const slot of watching) {
+    const wantMuted = streamMuteOverride.has(slot)
+      ? streamMuteOverride.get(slot)
+      : !(slot === focused || slot === sole);
+    if (streamAppliedMute.get(slot) !== wantMuted) {
+      streamAppliedMute.set(slot, wantMuted);
+      api("/api/voice/stream-mute", { slot, muted: wantMuted }).catch(() => {});
+    }
+    for (const fig of stage.querySelectorAll(`figure[data-slot="${slot}"]`)) {
+      fig.classList.toggle("stream-muted", wantMuted);
+      const btn = fig.querySelector(`[data-stream-mute="${slot}"]`);
+      if (btn) {
+        btn.classList.toggle("muted-on", wantMuted);
+        btn.title = wantMuted ? "Stream muted — click to unmute (fades in gently)" : "Mute this stream";
+        setHTML(btn, ic(wantMuted ? "volume-off" : "volume"));
+      }
+      const pill = fig.querySelector(`[data-stream-mute-pill="${slot}"]`);
+      if (pill) pill.classList.toggle("hidden", !wantMuted);
+    }
+  }
+}
+
 function renderStage() {
   const stage = $("#stage");
   const call = voice.call;
   if (!call) {
     voice.lastSpeaker = "";
     voice.layout = "grid"; gridAuto.clear(); lastDynSignature = "";
+    streamMuteOverride.clear(); streamAppliedMute.clear(); fullscreenSlot = null;
     const peopleBox = stage.querySelector(".stage-people");
     if (peopleBox) peopleBox.innerHTML = "";
     gameSessions.clear(); sessionMembers.clear(); migratedHosts.clear();
@@ -6259,12 +6298,13 @@ function renderStage() {
       return `<figure data-slot="${slot}"${gridMode ? ` data-gkey="s:${esc(p ? p.username : "slot" + slot)}"` : ""}>
       <img data-stream="s${slot}" alt="${mine ? "Preview of your screen share" : "Screen share"}">
       <div class="stream-ctl">
+        ${mine ? "" : `<button type="button" data-stream-mute="${slot}" class="muted-on" title="Stream muted — click to unmute (fades in gently)">${ic("volume-off")}</button>`}
         <button type="button" data-fullscreen title="Full screen (Esc to leave)">${ic("expand")}</button>
         <button type="button" data-stage="focus" title="${focusTitle}">${ic("screen")}</button>
         ${mine ? `<button type="button" class="stream-x" data-call="share" title="Stop sharing">${ic("close")}</button>` : `<button type="button" class="stream-x" data-watch="${slot}" title="Stop watching this stream">${ic("close")}</button>`}
       </div>
-      <figcaption><span class="live">LIVE</span> <b>${mine ? "Your screen" : p ? who(p) : "Someone"}</b>${mine ? '<small class="muted">preview: what others see, smaller</small>' : ""}<span class="grow"></span>
-        ${mine ? "" : `<label class="svol" title="Stream volume"><span>${ic("volume")}</span><input type="range" min="0" max="200" step="5" value="${voice.audio?.settings?.stream_volume ?? 100}" data-svol><span>${voice.audio?.settings?.stream_volume ?? 100}%</span></label>`}
+      <figcaption><span class="live">LIVE</span> <b>${mine ? "Your screen" : p ? who(p) : "Someone"}</b>${mine ? '<small class="muted">preview: what others see, smaller</small>' : `<button type="button" class="stream-mute-pill" data-stream-mute="${slot}" data-stream-mute-pill="${slot}" title="Click to unmute stream">${ic("volume-off")} Muted</button>`}<span class="grow"></span>
+        ${mine ? "" : `<label class="svol" title="Stream volume"><span>${ic("volume")}</span><input type="range" min="0" max="200" step="5" value="${voice.audio?.settings?.stream_volume ?? 100}" data-svol data-svol-slot="${slot}"><span>${voice.audio?.settings?.stream_volume ?? 100}%</span></label>`}
       </figcaption>${gridMode ? '<span class="gz-rz" title="Drag to resize"></span>' : ""}</figure>`;
     };
     if (gridMode) {
@@ -6278,6 +6318,7 @@ function renderStage() {
   }
   renderStagePeople(stage, call, cams, screens, appActive, who);
   if (gridMode) layoutGrid(stage, call, cams, screens);
+  syncStreamMutes(stage, watching);
   updateRehearsalStats(stage, call);
   updateShareBanner();
   for (const k of keys) {
@@ -6301,14 +6342,28 @@ document.addEventListener("click", (e) => {
   if (e.target.closest('[data-stage="close"]')) minimizeStage();
 });
 document.addEventListener("click", (e) => {
+  const muteBtn = e.target.closest("[data-stream-mute]");
+  if (muteBtn) {
+    const slot = Number(muteBtn.dataset.streamMute);
+    const cur = streamAppliedMute.get(slot) ?? true;
+    streamMuteOverride.set(slot, !cur);
+    renderStage();
+    return;
+  }
   const full = e.target.closest("[data-fullscreen]");
   if (full) {
-    const img = full.closest("figure")?.querySelector("img");
+    const fig = full.closest("figure");
+    const img = fig?.querySelector("img");
     if (document.fullscreenElement) document.exitFullscreen?.();
     else img?.requestFullscreen?.().catch(() => $("#stage").classList.add("focus"));
     return;
   }
-  if (e.target.closest('[data-stage="focus"]')) $("#stage").classList.toggle("focus");
+  if (e.target.closest('[data-stage="focus"]')) { $("#stage").classList.toggle("focus"); renderStage(); }
+});
+document.addEventListener("fullscreenchange", () => {
+  const fig = document.fullscreenElement?.closest?.("figure[data-slot]");
+  fullscreenSlot = fig ? Number(fig.dataset.slot) : null;
+  if (voice.call) renderStage();
 });
 document.addEventListener("dblclick", (e) => {
   const dmRow = e.target.closest("[data-dm-user]");
@@ -6435,6 +6490,10 @@ document.addEventListener("input", (e) => {
   const r = e.target.closest?.("[data-svol]");
   if (!r) return;
   const volume = Number(r.value);
+  if (r.dataset.svolSlot !== undefined && volume > 0 && streamAppliedMute.get(Number(r.dataset.svolSlot))) {
+    streamMuteOverride.set(Number(r.dataset.svolSlot), false);
+    renderStage();
+  }
   for (const o of document.querySelectorAll("[data-svol]")) { o.value = r.value; o.nextElementSibling.textContent = `${volume}%`; }
   clearTimeout(svolTimer);
   svolTimer = setTimeout(async () => {
