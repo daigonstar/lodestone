@@ -470,7 +470,10 @@ async fn delete_user(State(app): State<Shared>, _auth: AdminAuth, Path(id): Path
     if owns > 0 {
         return Err(ApiError::bad("Transfer or delete communities owned by this user before deleting their account"));
     }
-    let n = app.db.with(|c| c.execute("DELETE FROM accounts WHERE id = ?1", [id]))?;
+    let n = app.db.with(|c| {
+        crate::db::release_account_refs(c, id)?;
+        c.execute("DELETE FROM accounts WHERE id = ?1", [id])
+    })?;
     if n == 0 {
         return Err(ApiError::not_found("No such user"));
     }
