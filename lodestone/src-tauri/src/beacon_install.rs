@@ -33,7 +33,7 @@ pub fn installed_version() -> Option<String> {
 pub async fn check(running_version: Option<String>) -> Result<Value, String> {
     let rel = plugin_sources::latest(&source()).await.map_err(|e| if e.contains("no release") { "No Beacon release has been published yet".to_string() } else { e })?;
     let have = running_version.or_else(installed_version);
-    let update = have.as_deref().is_some_and(|h| newer(&rel.version, h));
+    let update = have.as_deref().is_some_and(|h| plugin_sources::should_offer(&rel.version, h));
     Ok(json!({ "latest": rel.version, "installed": have, "update": update }))
 }
 
