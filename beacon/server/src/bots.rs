@@ -496,6 +496,7 @@ pub fn delete_bot(app: &Shared, bot_id: &str) -> ApiResult<Value> {
         };
         let mut stmt = c.prepare("SELECT community FROM bot_communities WHERE bot_id = ?1")?;
         let comms: Vec<String> = stmt.query_map([bot_id], |r| r.get(0))?.collect::<Result<_, _>>()?;
+        crate::db::release_account_refs(c, account_id)?;
         c.execute("DELETE FROM accounts WHERE id = ?1", [account_id])?;
         Ok(Ok(comms))
     })??;

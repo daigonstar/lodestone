@@ -369,6 +369,15 @@ fn prune_backups(backup_dir: &Path, file_name: &str) {
     }
 }
 
+/// Remove rows that point at an account without `ON DELETE CASCADE` (invites it made and files it
+/// uploaded), so that deleting the account doesn't fail with a foreign key error. Uploaded files'
+/// bytes on disk are removed by the blob sweep.
+pub fn release_account_refs(c: &Connection, account: i64) -> rusqlite::Result<()> {
+    c.execute("DELETE FROM invites WHERE created_by = ?1", [account])?;
+    c.execute("DELETE FROM blobs WHERE uploader = ?1", [account])?;
+    Ok(())
+}
+
 impl Db {
     pub fn open(path: &Path) -> rusqlite::Result<Self> {
         let is_existing = path.exists() && path.metadata().map(|m| m.len() > 0).unwrap_or(false);
@@ -478,5 +487,29 @@ impl Db {
             )?;
             Ok(())
         })
+    }
+}
+
+#[cfg(test)]
+mod release_refs_tests {
+    use super::*;
+
+    #[test]
+    fn account_with_invites_and_uploads_can_be_deleted() {
+        let db = Db::memory();
+        db.with(|c| {
+            c.execute_batch(
+                "INSERT INTO accounts (id, username, created) VALUES (1, 'owner', 0), (2, 'bot', 0);
+                 INSERT INTO communities (id, name, owner, created) VALUES ('c', 'C', 1, 0);
+                 INSERT INTO channels (id, community, name, created) VALUES ('ch', 'c', 'general', 0);
+                 INSERT INTO invites (code_hash, community, created_by, max_uses, expires) VALUES ('h', 'c', 2, 1, 0);
+                 INSERT INTO blobs (id, community, channel, uploader, size, created) VALUES ('b', 'c', 'ch', 2, 1, 0);",
+            )?;
+            assert!(c.execute("DELETE FROM accounts WHERE id = 2", []).is_err());
+            release_account_refs(c, 2)?;
+            assert_eq!(c.execute("DELETE FROM accounts WHERE id = 2", [])?, 1);
+            Ok(())
+        })
+        .unwrap();
     }
 }
