@@ -1,0 +1,42 @@
+{
+  "fps": 8,
+  "loop": true,
+  "frames": [
+    {
+      "name": "contact",
+      "x": 0,
+      "y": 0,
+      "w": 140,
+      "h": 140,
+      "foot_anchor_x": 84,
+      "foot_y": 129
+    },
+    {
+      "name": "down",
+      "x": 140,
+      "y": 0,
+      "w": 140,
+      "h": 140,
+      "foot_anchor_x": 84,
+      "foot_y": 129
+    },
+    {
+      "name": "passing",
+      "x": 280,
+      "y": 0,
+      "w": 140,
+      "h": 140,
+      "foot_anchor_x": 84,
+      "foot_y": 129
+    },
+    {
+      "name": "reach",
+      "x": 420,
+      "y": 0,
+      "w": 140,
+      "h": 140,
+      "foot_anchor_x": 84,
+      "foot_y": 129
+    }
+  ]
+}
