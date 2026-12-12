@@ -191,6 +191,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/messages", get(messages))
         .route("/api/send", post(send))
         .route("/api/edit", post(edit_msg))
+        .route("/api/post-meta", post(post_meta))
         .route("/api/delete", post(delete_msg))
         .route("/api/react", post(react))
         .route("/api/status", post(set_status))
@@ -669,7 +670,7 @@ struct MessagesQuery {
 async fn messages(State(app): State<Shared>, Query(q): Query<MessagesQuery>) -> R {
     let c = client(&app, &q.server)?;
     let reactions: Vec<Value> = c.reactions(&q.channel)?.into_iter().map(|(seq, emoji, users)| json!({ "seq": seq, "emoji": emoji, "users": users })).collect();
-    Ok(Json(json!({ "messages": c.messages(&q.channel, 300)?, "reactions": reactions, "me": c.username() })))
+    Ok(Json(json!({ "messages": c.messages(&q.channel, 300)?, "reactions": reactions, "me": c.username(), "meta": c.forum_meta(&q.channel)?.into_iter().map(|(s, m)| (s.to_string(), m)).collect::<serde_json::Map<_, _>>() })))
 }
 
 #[derive(Deserialize)]
@@ -748,6 +749,23 @@ async fn edit_msg(State(app): State<Shared>, Json(r): Json<EditReq>) -> R {
         }
         _ => c.edit_message(&r.channel, r.seq, &r.text).await?,
     }
+    let _ = app.events.send(json!({ "type": "messages", "server": r.server, "channels": [r.channel] }).to_string());
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct MetaReq {
+    server: String,
+    channel: String,
+    seq: i64,
+    /// What to change: status, labels, pinned, locked, solved.
+    patch: Value,
+}
+
+async fn post_meta(State(app): State<Shared>, Json(r): Json<MetaReq>) -> R {
+    let c = client(&app, &r.server)?;
+    ensure_signed_in(&c).await?;
+    c.set_post_meta(&r.channel, r.seq, &r.patch).await?;
     let _ = app.events.send(json!({ "type": "messages", "server": r.server, "channels": [r.channel] }).to_string());
     Ok(Json(json!({ "ok": true })))
 }

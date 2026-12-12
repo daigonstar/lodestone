@@ -483,6 +483,25 @@ async fn deleting_messages_and_forum_posts_end_to_end() {
     alice.delete_message(&forum, bug.seq).await.unwrap();
     bob.sync().await.unwrap();
 
+    // Forum post state: status, labels, pin, lock, solved.
+    let tp = alice.send_post(&forum, "Tracker post", "Please fix").await.unwrap();
+    bob.sync().await.unwrap();
+    assert!(bob.set_post_meta(&forum, tp.seq, &serde_json::json!({ "status": "fixed" })).await.is_err(), "only the author or an admin");
+    alice.set_post_meta(&forum, tp.seq, &serde_json::json!({ "status": "planned", "labels": ["bug", "nonsense"], "pinned": true })).await.unwrap();
+    assert!(alice.set_post_meta(&forum, tp.seq, &serde_json::json!({ "status": "bogus" })).await.is_err());
+    bob.sync().await.unwrap();
+    let meta = bob.forum_meta(&forum).unwrap();
+    assert_eq!(meta, vec![(tp.seq, serde_json::json!({ "status": "planned", "labels": ["bug"], "pinned": true }))]);
+    let tr = bob.send_reply(&forum, tp.seq, "I can repro").await.unwrap();
+    alice.set_post_meta(&forum, tp.seq, &serde_json::json!({ "status": "fixed", "solved": tr.seq, "locked": true })).await.unwrap();
+    bob.sync().await.unwrap();
+    let m = &bob.forum_meta(&forum).unwrap()[0].1;
+    assert_eq!((m["status"].as_str(), m["solved"].as_i64(), m["locked"].as_bool(), m["pinned"].as_bool()), (Some("fixed"), Some(tr.seq), Some(true), Some(true)));
+    assert!(bob.send_reply(&forum, tp.seq, "more").await.is_err(), "locked");
+    alice.delete_message(&forum, tp.seq).await.unwrap();
+    bob.sync().await.unwrap();
+    assert!(bob.forum_meta(&forum).unwrap().is_empty());
+
     // Deleting a forum post also removes its replies and reactions.
     let post = alice.send_post(&forum, "Old idea", "Details").await.unwrap();
     bob.sync().await.unwrap();

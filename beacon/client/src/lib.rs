@@ -118,12 +118,46 @@ struct Payload {
     /// A reply to a message in a normal channel: that message's sequence number (inside the encrypted payload).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reply_to: Option<i64>,
+    /// `meta`: a patch of a forum post's state (status, labels, pinned, locked, solved), for the post `target`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    meta: Option<Value>,
     /// Spotify now-playing metadata `{ title, artist, track_id }`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     spotify: Option<Value>,
     /// Encrypted channel message history batch (for channels with `share_history` enabled).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     history: Option<Value>,
+}
+
+/// Statuses and labels a forum post can carry (they're fixed so every client shows them the same way).
+pub const POST_STATUSES: [&str; 5] = ["open", "planned", "in_progress", "fixed", "wontfix"];
+pub const POST_LABELS: [&str; 4] = ["bug", "feature", "question", "docs"];
+
+/// Check a patch of post state; keeps only known keys with valid values. `None` if nothing valid is left.
+/// Returns the cleaned patch and whether it touches pinning (which needs the edit-any-message permission).
+fn clean_meta(p: &Value) -> Option<(Value, bool)> {
+    let o = p.as_object()?;
+    let mut out = serde_json::Map::new();
+    let mut pin = false;
+    if let Some(s) = o.get("status").and_then(Value::as_str).filter(|s| POST_STATUSES.contains(s)) {
+        out.insert("status".into(), json!(s));
+    }
+    if let Some(a) = o.get("labels").and_then(Value::as_array) {
+        let mut ls: Vec<&str> = a.iter().filter_map(Value::as_str).filter(|l| POST_LABELS.contains(l)).collect();
+        ls.dedup();
+        out.insert("labels".into(), json!(ls));
+    }
+    if let Some(b) = o.get("pinned").and_then(Value::as_bool) {
+        out.insert("pinned".into(), json!(b));
+        pin = true;
+    }
+    if let Some(b) = o.get("locked").and_then(Value::as_bool) {
+        out.insert("locked".into(), json!(b));
+    }
+    if let Some(n) = o.get("solved").and_then(Value::as_i64).filter(|n| *n >= 0) {
+        out.insert("solved".into(), json!(n));
+    }
+    (!out.is_empty()).then(|| (Value::Object(out), pin))
 }
 
 /// Largest profile picture.
@@ -666,7 +700,17 @@ impl Client {
         if thread <= 0 {
             return Err(Error::Local("Reply to a post".into()));
         }
+        self.check_not_locked(channel, thread)?;
         self.send_payload(channel, Payload { t: "text".into(), body: text.to_string(), thread: Some(thread), ..Default::default() }).await
+    }
+
+    /// A locked post takes no new replies until it is unlocked (checked on this device when sending).
+    fn check_not_locked(&self, channel: &str, post: i64) -> Result<()> {
+        let locked = self.store.forum_meta(channel)?.into_iter().any(|(t, m)| t == post && m["locked"].as_bool() == Some(true));
+        if locked {
+            return Err(Error::Local("This post is locked: no new replies".into()));
+        }
+        Ok(())
     }
 
     async fn send_payload(&self, channel: &str, p: Payload) -> Result<Message> {
@@ -727,6 +771,9 @@ impl Client {
             Some(_) => return Err(Error::Local("A message is a post (with a title) or a reply, not both".into())),
             None => None,
         };
+        if let Some(t) = thread {
+            self.check_not_locked(channel, t)?;
+        }
         let file = self.upload_encrypted(channel, name, bytes).await?;
         let _g = self.op.lock().await;
         let (devices, admins) = self.community_context_for(channel).await?;
@@ -1013,6 +1060,34 @@ impl Client {
             self.store.set_attachment(channel, seq, f)?;
         }
         Ok(())
+    }
+
+    /// Change a forum post's state: `patch` may hold `status`, `labels`, `pinned`, `locked` and `solved` (a
+    /// reply's number, or 0 to clear). The post's author or a role with `edit_any_message` may change them;
+    /// pinning needs the role. Sent end-to-end encrypted, like an edit.
+    pub async fn set_post_meta(&self, channel: &str, seq: i64, patch: &Value) -> Result<()> {
+        let (patch, pin) = clean_meta(patch).ok_or_else(|| Error::Local("Nothing to change".into()))?;
+        let _g = self.op.lock().await;
+        let (devices, perms) = self.community_context_for(channel).await?;
+        self.catch_up(channel, &devices, &perms).await?;
+        let msg = self.store.message(channel, seq)?.filter(|m| m.title.is_some() && m.thread.is_none()).ok_or_else(|| Error::Local("Post not found".into()))?;
+        let me = self.username().unwrap_or_default();
+        let role = perms.edit_any.contains(&me);
+        if !role && (pin || msg.sender != me) {
+            return Err(Error::Local(if pin { "Only a role that can edit any message can pin posts" } else { "Only the post's author or an admin can change this" }.into()));
+        }
+        let mut group = self.group(channel)?.ok_or_else(|| Error::Local("You don't have this channel's keys yet: someone already in it needs to have Beacon open to let you in".into()))?;
+        let payload = serde_json::to_vec(&Payload { t: "meta".into(), target: Some(seq), meta: Some(patch.clone()), ..Default::default() }).map_err(local)?;
+        let out = group.create_message(&self.provider, &self.signer, &payload).map_err(local)?;
+        self.persist()?;
+        self.server.send(channel, "application", group.epoch().as_u64(), &out.tls_serialize_detached().map_err(local)?).await?.ok_or_else(|| Error::Local("The server refused it".into()))?;
+        self.store.patch_meta(channel, seq, &patch)?;
+        Ok(())
+    }
+
+    /// A channel's forum-post state: (post seq, state), as this device knows it.
+    pub fn forum_meta(&self, channel: &str) -> Result<Vec<(i64, Value)>> {
+        Ok(self.store.forum_meta(channel)?)
     }
 
     /// Delete a message or forum post (author, or a role with `delete_any_message`), end-to-end encrypted.
@@ -1454,6 +1529,25 @@ impl Client {
                                     f["name"] = json!(clean_file_name(f["name"].as_str().unwrap_or_default()));
                                     self.store.set_attachment(channel, target, &f)?;
                                 }
+                                let mut t = self.touched.lock().unwrap();
+                                if !t.iter().any(|c| c == channel) {
+                                    t.push(channel.to_string());
+                                }
+                            }
+                        }
+                        None
+                    }
+                    Some(p) if p.t == "meta" => {
+                        if let (Some(target), Some((patch, pin))) = (p.target.filter(|t| *t > 0), p.meta.as_ref().and_then(clean_meta)) {
+                            let allowed = !name.starts_with('⚠')
+                                && self.store.message(channel, target)?.is_some_and(|orig| {
+                                    orig.title.is_some() && orig.thread.is_none() && {
+                                        let role = perms.edit_any.contains(&name);
+                                        role || (!pin && orig.sender == name)
+                                    }
+                                });
+                            if allowed {
+                                self.store.patch_meta(channel, target, &patch)?;
                                 let mut t = self.touched.lock().unwrap();
                                 if !t.iter().any(|c| c == channel) {
                                     t.push(channel.to_string());
