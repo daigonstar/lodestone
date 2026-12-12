@@ -1254,3 +1254,33 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .typing-dots i:nth-child(3) { animation-delay: .4s; }
 @keyframes typing-bounce { 0%, 80%, 100% { opacity: .35; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
 .unread-diamond { margin-left: auto; font-size: 9px; line-height: 1; color: var(--muted); opacity: .78; flex-shrink: 0; }
+
+/* picture/file picker inside dialogs (new forum post, edit) */
+.dlg-attach { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.dlg-attach .hidden { display: none; }
+
+/* forum as a tracker: status chips, labels, votes, unread, tools */
+.post-card { cursor: pointer; }
+.post-card:focus-visible { outline: 2px solid var(--accent); }
+.post-title { font-size: 1.05em; display: flex; align-items: center; gap: 6px; }
+.fchips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fchip { font-size: .78em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-2); color: var(--muted); }
+.fchip.st-open { color: #5fd4ff; border-color: #5fd4ff66; }
+.fchip.st-planned { color: #b79cff; border-color: #b79cff66; }
+.fchip.st-in_progress { color: #ffc857; border-color: #ffc85766; }
+.fchip.st-fixed { color: #6fe09a; border-color: #6fe09a66; }
+.fchip.st-wontfix { color: #a0a0a8; }
+.fchip.lb-bug { color: #ff7a7a; border-color: #ff7a7a66; }
+.fchip.lb-feature { color: #7ad7ff; border-color: #7ad7ff66; }
+.fchip.pinned { color: var(--text); }
+.post-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.vote { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text); cursor: pointer; }
+.vote.mine { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--bg-2)); }
+.unread-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+.forum-tools { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.forum-tools input { flex: 1 1 140px; min-width: 0; }
+.forum-info { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 4px 0 8px; }
+.forum-info .fctl { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: .9em; }
+.forum-info .ftog { display: inline-flex; align-items: center; gap: 3px; }
+.msg.forum-comment.solution { border-color: #6fe09a99; }
+.solution-badge { color: #6fe09a; font-size: .85em; margin-bottom: 4px; }

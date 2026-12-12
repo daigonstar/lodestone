@@ -524,22 +524,29 @@ document.addEventListener("contextmenu", (e) => {
   const canDelete = sender === sp.me || hasPerm(sp, "delete_any_message");
   const isPost = !!(target.dataset.postCard || target.dataset.post);
   const canReply = !!seq && ch.kind !== "forum" && ch.kind !== "media" && ch.ready && !(ch.post_rule === "admins" && !hasPerm(sp, "post_announcements")) && !target.dataset.reply && !isPost;
-  if (!seq || (!canEdit && !canDelete && !canReply)) return;
+  const fc = forumCache[ch.id], openPost = fc?.posts.find((p) => p.seq === forumView[ch.id]);
+  const canSolve = !!(target.dataset.reply && openPost && (openPost.sender === sp.me || hasPerm(sp, "edit_any_message")));
+  const isSolution = canSolve && fc.meta[openPost.seq]?.solved === seq;
+  if (!seq || (!canEdit && !canDelete && !canReply && !canSolve)) return;
   e.preventDefault();
   const delLabel = isPost ? "Delete post…" : target.dataset.reply ? "Delete comment…" : "Delete message…";
   const editLabel = isPost ? "Edit post…" : target.dataset.reply ? "Edit comment…" : "Edit message…";
-  const items = `${canReply ? '<button type="button" data-msg-act="reply">Reply</button>' : ""}${canEdit ? `<button type="button" data-msg-act="edit">${editLabel}</button>` : ""}${canDelete ? `<button type="button" class="danger-text" data-msg-act="delete">${delLabel}</button>` : ""}`;
+  const items = `${canSolve ? `<button type="button" data-msg-act="solve">${isSolution ? "Clear solution mark" : "Mark as solution"}</button>` : ""}${canReply ? '<button type="button" data-msg-act="reply">Reply</button>' : ""}${canEdit ? `<button type="button" data-msg-act="edit">${editLabel}</button>` : ""}${canDelete ? `<button type="button" class="danger-text" data-msg-act="delete">${delLabel}</button>` : ""}`;
   showCtxMenu(e, items, async (btn) => {
     const act = btn.dataset.msgAct;
     if (act === "reply") { startReply(target); return; }
+    if (act === "solve") { await setPostMeta(ch, openPost.seq, { solved: isSolution ? 0 : seq }); return; }
     if (act === "edit") {
       const cur = target.dataset.body ?? "";
-      ask("Edit message", `<label>Message<textarea name="text" rows="5" maxlength="8000" required>${esc(cur)}</textarea></label>`, "Save", async (f) => {
+      ask("Edit message", `<label>Message<textarea name="text" rows="5" maxlength="8000">${esc(cur)}</textarea></label>${dlgAttachHTML("Attach a picture or file (replaces the current one)")}`, "Save", async (f) => {
         const text = String(f.get("text") || "").trim();
-        if (!text) throw new Error("Message can't be empty");
-        await api("/api/edit", { server: state.sel.server, channel: ch.id, seq, text });
+        const file = att.get();
+        if (!text && !file) throw new Error("Message can't be empty");
+        const extra = file ? { name: file.name || "pasted image", data: await fileBase64(file) } : {};
+        await api("/api/edit", { server: state.sel.server, channel: ch.id, seq, text, ...extra });
         await loadMessages();
       });
+      const att = wireDlgAttach($("#dlg-body textarea"));
       return;
     }
     if (act === "delete") {
@@ -1054,41 +1061,86 @@ async function loadMessages() {
 
 // ---------- forum channels: posts with titles, each with its own replies ----------
 const forumView = {}; // channel id -> the open post's sequence number (none = the list of posts)
+const forumUi = {}; // channel id -> { q: search text, sort, status, label }
+const forumCache = {}; // channel id -> { posts, meta, replies } from the last draw (for the right-click menu)
+const POST_STATUS = { open: "Open", planned: "Planned", in_progress: "In progress", fixed: "Fixed", wontfix: "Won't fix" };
+const POST_LABEL = { bug: "Bug", feature: "Feature", question: "Question", docs: "Docs" };
+const postStatus = (meta) => (meta && POST_STATUS[meta.status] ? meta.status : "open");
+// Which posts have been read: remembered on this device only (never sent anywhere).
+function forumSeenStore() { try { return JSON.parse(localStorage.getItem("beacon.forumSeen") || "{}"); } catch { return {}; } }
+function forumSeen(ch, update) {
+  const k = `${state.sel.server}|${ch.id}`;
+  const all = forumSeenStore();
+  const first = !all[k];
+  const cur = all[k] || (all[k] = {});
+  const changed = update(cur, first);
+  if (changed || first) try { localStorage.setItem("beacon.forumSeen", JSON.stringify(all)); } catch {}
+  return cur;
+}
+const chip = (cls, text, title) => `<span class="fchip ${cls}"${title ? ` title="${esc(title)}"` : ""}>${esc(text)}</span>`;
+const isTicket = (meta) => !!meta?.ticket;
+function metaChips(meta, solved) {
+  const st = postStatus(meta);
+  return `${isTicket(meta) ? chip("st-" + st, POST_STATUS[st]) : ""}${(meta?.labels || []).filter((l) => POST_LABEL[l]).map((l) => chip("lb-" + l, POST_LABEL[l])).join("")}${solved ? chip("st-fixed", isTicket(meta) ? "✓ Solved" : "✓ Answered") : ""}${meta?.locked ? chip("locked", "🔒 Locked", "No new replies") : ""}`;
+}
+async function setPostMeta(ch, seq, patch) {
+  try { await api("/api/post-meta", { server: state.sel.server, channel: ch.id, seq, patch }); await loadMessages(); }
+  catch (err) { toast(err.message, true); }
+}
 function renderForum(box, ch, r, makeRow, reacts) {
   box.classList.remove("gallery");
   const posts = r.messages.filter((m) => m.title && !m.thread);
   const replies = new Map();
   for (const m of r.messages) if (m.thread) { if (!replies.has(m.thread)) replies.set(m.thread, []); replies.get(m.thread).push(m); }
+  const meta = r.meta || {};
+  forumCache[ch.id] = { posts, meta, replies };
   const open = posts.find((p) => p.seq === forumView[ch.id]);
   if (!open) delete forumView[ch.id];
-  const key = JSON.stringify([open ? open.seq : 0, r.messages.map((m) => [m.seq, m.body, m.edited_at || 0, reacts.get(m.seq) || null])]);
+  const ui = (forumUi[ch.id] ||= { q: "", sort: "activity", status: "", label: "", type: "" });
+  const key = JSON.stringify([open ? open.seq : 0, ui, meta, r.messages.map((m) => [m.seq, m.body, m.edited_at || 0, reacts.get(m.seq) || null, m.attachment?.id || 0])]);
   const bar = $("#forum-bar");
-  const barKey = open ? `post:${open.seq}` : "list";
+  const barKey = open ? `post:${open.seq}:${meta[open.seq]?.locked ? 1 : 0}` : "list";
+  const { sp } = current();
+  const canPost = !(ch.post_rule === "admins" && !hasPerm(sp, "post_announcements"));
   if (bar && bar.dataset.view !== barKey) {
     bar.dataset.view = barKey;
-    const { sp } = current();
-    const canPost = !(ch.post_rule === "admins" && !hasPerm(sp, "post_announcements"));
     if (open) {
-      bar.innerHTML = canPost ? `<div class="compose-row"><textarea id="forum-reply" placeholder="Reply (Enter to send, Shift+Enter for a new line)" maxlength="8000"></textarea></div>` : `<p class="muted read-only">${ic("lock")} Only admins can reply in this channel.</p>`;
+      bar.innerHTML = meta[open.seq]?.locked ? `<p class="muted read-only">${ic("lock")} This post is locked: no new replies.</p>` : canPost ? `<div id="pending" class="pending hidden"></div><div class="compose-row"><button type="button" class="emoji-btn" id="attach-btn" title="Attach a file or image (or paste / drop one)">${ic("attach")}</button><textarea id="forum-reply" placeholder="Reply (Enter to send, Shift+Enter for a new line)" maxlength="8000"></textarea></div>` : `<p class="muted read-only">${ic("lock")} Only admins can reply in this channel.</p>`;
       const t = $("#forum-reply");
       if (t) {
         t.focus();
+        $("#attach-btn").onclick = () => $("#attach-file").click();
+        t.addEventListener("paste", (e) => {
+          const f = [...(e.clipboardData?.files || [])][0];
+          if (f) { e.preventDefault(); setPending(f); }
+        });
+        showPending();
         t.addEventListener("keydown", async (e) => {
           if (e.key !== "Enter" || e.shiftKey || e.defaultPrevented) return;
           e.preventDefault();
           const text = t.value.trim();
-          if (!text) return;
+          if (!text && !state.pending) return;
           t.disabled = true;
-          try { await api("/api/send", { server: state.sel.server, channel: ch.id, text, thread: open.seq }); t.value = ""; }
+          try {
+            if (state.pending) {
+              const f = state.pending;
+              await api("/api/upload", { server: state.sel.server, channel: ch.id, name: f.name || "pasted image", data: await fileBase64(f), caption: text, thread: open.seq });
+              setPending(null);
+            } else await api("/api/send", { server: state.sel.server, channel: ch.id, text, thread: open.seq });
+            t.value = "";
+          }
           catch (err) { toast(err.message, true); }
           t.disabled = false;
           t.focus();
         });
       }
     } else {
-      bar.innerHTML = canPost ? `<button type="button" class="primary" id="new-post">New post</button>` : `<p class="muted read-only">${ic("lock")} Only admins can start posts in this channel.</p>`;
+      bar.innerHTML = (canPost ? `<button type="button" class="primary" id="new-post">New post</button>` : `<p class="muted read-only">${ic("lock")} Only admins can start posts in this channel.</p>`) + `<div class="forum-tools"><input type="search" id="f-q" placeholder="Search posts" value="${esc(ui.q)}"><select id="f-sort" title="Sort"><option value="activity">Latest activity</option><option value="new">Newest</option><option value="replies">Most replies</option><option value="votes">Most votes</option></select><select id="f-type" title="Show only"><option value="">Tickets and discussions</option><option value="ticket">Tickets only</option><option value="discussion">Discussions only</option></select><select id="f-status" title="Show only"><option value="">Any status</option>${Object.entries(POST_STATUS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select><select id="f-label" title="Show only"><option value="">Any label</option>${Object.entries(POST_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>`;
       const b = $("#new-post");
       if (b) b.onclick = () => newPostDialog(ch);
+      $("#f-type").value = ui.type || ""; $("#f-sort").value = ui.sort; $("#f-status").value = ui.status; $("#f-label").value = ui.label;
+      const redo = () => { ui.q = $("#f-q").value; ui.type = $("#f-type").value; ui.sort = $("#f-sort").value; ui.status = $("#f-status").value; ui.label = $("#f-label").value; loadMessages(); };
+      for (const id of ["#f-q", "#f-type", "#f-sort", "#f-status", "#f-label"]) $(id).addEventListener(id === "#f-q" ? "input" : "change", redo);
     }
   }
   if (box.dataset.fkey === key && box.dataset.fview === barKey) return;
@@ -1096,8 +1148,14 @@ function renderForum(box, ch, r, makeRow, reacts) {
   box.dataset.fview = barKey;
   box.replaceChildren();
   box.dataset.stick = "";
+  const lastSeq = (p) => Math.max(p.sender === r.me ? 0 : p.seq, ...(replies.get(p.seq) || []).filter((m) => m.sender !== r.me).map((m) => m.seq));
+  const votes = (p) => (reacts.get(p.seq) || []).find((x) => x.emoji === "👍") || { users: [] };
   if (open) {
     box.classList.add("forum-thread");
+    forumSeen(ch, (cur) => { const v = Math.max(open.seq, ...(replies.get(open.seq) || []).map((m) => m.seq)); if ((cur[open.seq] || 0) >= v) return false; cur[open.seq] = v; return true; });
+    const pm = meta[open.seq] || {};
+    const canManage = open.sender === r.me || hasPerm(sp, "edit_any_message");
+    const canPin = hasPerm(sp, "edit_any_message");
     const head = document.createElement("div");
     head.className = "forum-head";
     const back = document.createElement("button");
@@ -1109,14 +1167,40 @@ function renderForum(box, ch, r, makeRow, reacts) {
     h.className = "forum-title";
     h.textContent = open.title;
     head.append(back, h);
+    const info = document.createElement("div");
+    info.className = "forum-info";
+    const v = votes(open);
+    const mine = v.users.includes(r.me);
+    info.innerHTML = `<div class="fchips">${(pm.pinned ? chip("pinned", "📌 Pinned") : "")}${metaChips(pm, pm.solved)}</div>
+      <button type="button" class="vote${mine ? " mine" : ""}" id="f-vote" title="${mine ? "Remove your vote" : "Vote for this"}">👍 ${v.users.length}</button>
+      ${canManage ? `<label class="ftog"><input type="checkbox" id="f-ticket"${isTicket(pm) ? " checked" : ""}> Track as a ticket</label>${isTicket(pm) ? `<label class="fctl">Status <select id="f-st">${Object.entries(POST_STATUS).map(([k, t]) => `<option value="${k}"${postStatus(pm) === k ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+      <span class="fctl">Labels ${Object.entries(POST_LABEL).map(([k, t]) => `<label class="ftog"><input type="checkbox" data-lb="${k}"${(pm.labels || []).includes(k) ? " checked" : ""}> ${t}</label>`).join("")}</span>` : ""}
+      <button type="button" class="ghost" id="f-lock">${pm.locked ? "Unlock replies" : "Lock replies"}</button>${pm.solved ? '<button type="button" class="ghost" id="f-unsolve">Clear solution</button>' : ""}${canPin ? `<button type="button" class="ghost" id="f-pin">${pm.pinned ? "Unpin" : "Pin to top"}</button>` : ""}` : ""}`;
     const opRow = makeRow(open);
     opRow.classList.add("forum-op");
     opRow.dataset.post = "1";
-    box.append(head, opRow);
+    box.append(head, info, opRow);
+    info.querySelector("#f-vote").onclick = () => setReaction(open.seq, "👍", !mine);
+    if (canManage) {
+      info.querySelector("#f-ticket").onchange = (e) => setPostMeta(ch, open.seq, { ticket: e.target.checked });
+      const st = info.querySelector("#f-st");
+      if (st) st.onchange = (e) => setPostMeta(ch, open.seq, { status: e.target.value });
+      for (const c of info.querySelectorAll("[data-lb]")) c.onchange = () => setPostMeta(ch, open.seq, { labels: [...info.querySelectorAll("[data-lb]:checked")].map((x) => x.dataset.lb) });
+      info.querySelector("#f-lock").onclick = () => setPostMeta(ch, open.seq, { locked: !pm.locked });
+      info.querySelector("#f-unsolve")?.addEventListener("click", () => setPostMeta(ch, open.seq, { solved: 0 }));
+      info.querySelector("#f-pin")?.addEventListener("click", () => setPostMeta(ch, open.seq, { pinned: !pm.pinned }));
+    }
     for (const m of replies.get(open.seq) || []) {
       const rRow = makeRow(m);
       rRow.classList.add("forum-comment");
       rRow.dataset.reply = "1";
+      if (pm.solved === m.seq) {
+        rRow.classList.add("solution");
+        const badge = document.createElement("div");
+        badge.className = "solution-badge";
+        badge.textContent = "✓ Marked as the solution";
+        rRow.prepend(badge);
+      }
       box.append(rRow);
     }
     box.scrollTop = box.scrollHeight;
@@ -1124,38 +1208,86 @@ function renderForum(box, ch, r, makeRow, reacts) {
   }
   box.classList.remove("forum-thread");
   if (!posts.length) { box.innerHTML = '<p class="muted">No posts yet. Start one with "New post". Posts made before you joined can\'t be read on this device, by design.</p>'; return; }
+  const seen = forumSeen(ch, (cur, first) => { if (first) for (const p of posts) cur[p.seq] = lastSeq(p); return first; });
   const last = (p) => Math.max(p.sent_at, ...(replies.get(p.seq) || []).map((m) => m.sent_at));
-  for (const p of [...posts].sort((a, b) => last(b) - last(a))) {
+  const q = ui.q.trim().toLowerCase();
+  const shown = posts.filter((p) => {
+    const pm = meta[p.seq];
+    if (ui.type === "ticket" && !isTicket(pm)) return false;
+    if (ui.type === "discussion" && isTicket(pm)) return false;
+    if (ui.status && postStatus(pm) !== ui.status) return false;
+    if (ui.label && !(pm?.labels || []).includes(ui.label)) return false;
+    if (q && !`${p.title} ${p.body} ${profileOf(p.sender).name || p.sender}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const cmp = { activity: (a, b) => last(b) - last(a), new: (a, b) => b.seq - a.seq, replies: (a, b) => (replies.get(b.seq) || []).length - (replies.get(a.seq) || []).length, votes: (a, b) => votes(b).users.length - votes(a).users.length || last(b) - last(a) }[ui.sort] || ((a, b) => last(b) - last(a));
+  shown.sort((a, b) => (meta[b.seq]?.pinned ? 1 : 0) - (meta[a.seq]?.pinned ? 1 : 0) || cmp(a, b));
+  if (!shown.length) { box.innerHTML = '<p class="muted">No posts match these filters.</p>'; return; }
+  for (const p of shown) {
     const rs = replies.get(p.seq) || [];
-    const card = document.createElement("button");
-    card.type = "button";
+    const pm = meta[p.seq] || {};
+    const card = document.createElement("div");
     card.className = "post-card";
+    card.tabIndex = 0;
+    card.setAttribute("role", "button");
     card.dataset.ctxMsg = "1";
     card.dataset.seq = p.seq;
     card.dataset.sender = p.sender;
     card.dataset.body = p.body;
     card.dataset.postCard = "1";
     const prof = profileOf(p.sender);
-    const t = document.createElement("b");
+    const unread = lastSeq(p) > (seen[p.seq] || 0);
+    const t = document.createElement("div");
     t.className = "post-title";
-    t.textContent = p.title;
+    t.innerHTML = `${unread ? '<span class="unread-dot" title="New since you last looked"></span>' : ""}${pm.pinned ? "📌 " : ""}<b></b>`;
+    t.querySelector("b").textContent = p.title;
+    const chips = document.createElement("div");
+    chips.className = "fchips";
+    chips.innerHTML = metaChips(pm, pm.solved && rs.some((m) => m.seq === pm.solved));
     const snip = document.createElement("span");
     snip.className = "post-snip";
-    snip.textContent = plainMarkdown(p.body).slice(0, 160);
-    const meta = document.createElement("small");
-    meta.className = "post-meta";
-    meta.textContent = `${prof.name || p.sender} · ${rs.length === 1 ? "1 reply" : `${rs.length} replies`} · last activity ${new Date(last(p) * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`;
-    card.append(t, snip, meta);
-    card.onclick = () => { forumView[ch.id] = p.seq; loadMessages(); };
+    snip.textContent = (p.attachment ? "📎 " : "") + plainMarkdown(p.body).slice(0, 160);
+    const foot = document.createElement("div");
+    foot.className = "post-foot";
+    const v = votes(p);
+    const meta2 = document.createElement("small");
+    meta2.className = "post-meta";
+    meta2.textContent = `${prof.name || p.sender} · ${rs.length === 1 ? "1 reply" : `${rs.length} replies`} · last activity ${new Date(last(p) * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`;
+    const vb = document.createElement("button");
+    vb.type = "button";
+    vb.className = "vote" + (v.users.includes(r.me) ? " mine" : "");
+    vb.title = v.users.includes(r.me) ? "Remove your vote" : "Vote for this";
+    vb.textContent = `👍 ${v.users.length}`;
+    vb.onclick = (e) => { e.stopPropagation(); setReaction(p.seq, "👍", !v.users.includes(r.me)); };
+    foot.append(meta2, vb);
+    card.append(t, chips, snip, foot);
+    const go = () => { forumView[ch.id] = p.seq; loadMessages(); };
+    card.onclick = go;
+    card.onkeydown = (e) => { if (e.key === "Enter" && e.target === card) go(); };
     box.append(card);
   }
 }
+const POST_TEMPLATES = {
+  "": "",
+  bug: "**What happened**\n\n**What you expected**\n\n**Steps to reproduce**\n1. \n\n**Version / system**\n",
+  feature: "**What you'd like**\n\n**Why it would help**\n",
+};
 function newPostDialog(ch) {
   ask("New post", `<label>Title<input name="title" maxlength="120" required placeholder="What's this about?"></label>
-    <label>Post<textarea name="text" maxlength="8000" required rows="6" placeholder="Write the first message"></textarea></label>`, "Post", async (f) => {
-      await api("/api/send", { server: state.sel.server, channel: ch.id, title: f.get("title"), text: f.get("text") });
+    <label>Type<select name="tpl"><option value="">Discussion (not tracked)</option><option value="bug">Ticket: bug report (template)</option><option value="feature">Ticket: feature request (template)</option></select></label>
+    <label>Post<textarea name="text" maxlength="8000" required rows="8" placeholder="Write the first message"></textarea></label>${dlgAttachHTML("Attach a picture or file (or paste one)")}`, "Post", async (f) => {
+      const file = att.get();
+      const tpl = String(f.get("tpl") || "");
+      const sent = file
+        ? await api("/api/upload", { server: state.sel.server, channel: ch.id, name: file.name || "pasted image", data: await fileBase64(file), caption: String(f.get("text") || "").trim(), title: f.get("title") })
+        : await api("/api/send", { server: state.sel.server, channel: ch.id, title: f.get("title"), text: f.get("text") });
+      if (tpl && sent?.seq) await api("/api/post-meta", { server: state.sel.server, channel: ch.id, seq: sent.seq, patch: { ticket: true, labels: [tpl] } }).catch((e) => toast(e.message, true));
       await loadMessages();
     });
+  const att = wireDlgAttach($("#dlg-body textarea"));
+  const ta = $("#dlg-body textarea"), sel = $("#dlg-body select[name=tpl]");
+  let lastTpl = "";
+  sel.onchange = () => { if (!ta.value.trim() || ta.value === POST_TEMPLATES[lastTpl]) ta.value = POST_TEMPLATES[sel.value]; lastTpl = sel.value; };
 }
 
 // ---------- members and status ----------
@@ -1840,19 +1972,43 @@ function showPending() {
   if (!f) return (el.innerHTML = "");
   el.innerHTML = `<span>📎 ${esc(f.name || "pasted image")} <small class="muted">${fmtSize(f.size)} · press Enter to send, with your message as its caption</small></span><button type="button" class="ghost" id="pending-x" title="Remove">${ic("close")}</button>`;
   $("#pending-x").onclick = () => setPending(null);
-  $("#text")?.focus();
+  ($("#text") || $("#forum-reply"))?.focus();
 }
 $("#attach-file").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) setPending(f); };
-document.addEventListener("dragover", (e) => { if ($("#text") && e.dataTransfer?.types?.includes("Files")) e.preventDefault(); });
+document.addEventListener("dragover", (e) => { if (($("#text") || $("#forum-reply")) && e.dataTransfer?.types?.includes("Files")) e.preventDefault(); });
 document.addEventListener("drop", (e) => {
   const f = [...(e.dataTransfer?.files || [])][0];
-  if (f && $("#text")) { e.preventDefault(); setPending(f); }
+  if (!f) return;
+  if ($("#dlg").open) { const z = $("#dlg-body .dlg-attach"); if (z) { e.preventDefault(); z.setFile(f); } return; }
+  if ($("#text") || $("#forum-reply")) { e.preventDefault(); setPending(f); }
 });
+
+// A picture or file in a dialog (new forum post, edit): choose, paste (Ctrl+V) or drop one.
+const dlgAttachHTML = (hint) => `<div class="dlg-attach"><button type="button" class="ghost" data-pick>${ic("attach")} ${hint || "Attach a picture or file"}</button><span class="muted" data-name></span><button type="button" class="ghost hidden" data-clear title="Remove">${ic("close")}</button><input type="file" class="hidden" data-input></div>`;
+// Call after ask(): returns { get() } for the chosen file (or null). Pasting in the dialog's text box attaches too.
+function wireDlgAttach(textarea) {
+  const z = $("#dlg-body .dlg-attach");
+  let file = null;
+  const show = () => {
+    z.querySelector("[data-name]").textContent = file ? `${file.name || "pasted image"} · ${fmtSize(file.size)}` : "";
+    z.querySelector("[data-clear]").classList.toggle("hidden", !file);
+  };
+  z.setFile = (f) => {
+    if (f && f.size > MAX_FILE) return toast(`Files can be at most ${fmtSize(MAX_FILE)}`, true);
+    file = f || null;
+    show();
+  };
+  z.querySelector("[data-pick]").onclick = () => z.querySelector("[data-input]").click();
+  z.querySelector("[data-input]").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) z.setFile(f); };
+  z.querySelector("[data-clear]").onclick = () => z.setFile(null);
+  textarea?.addEventListener("paste", (e) => { const f = [...(e.clipboardData?.files || [])][0]; if (f) { e.preventDefault(); z.setFile(f); } });
+  return { get: () => file };
+}
 
 // Decrypted files come from the plug-in with the page's secret, so they're fetched and shown as blobs.
 const fileUrls = new Map();
-async function fileUrl(seq) {
-  const key = `${state.sel.server}|${state.sel.channel}|${seq}`;
+async function fileUrl(seq, id = "") {
+  const key = `${state.sel.server}|${state.sel.channel}|${seq}|${id}`;
   if (fileUrls.has(key)) return fileUrls.get(key);
   const r = await fetch(`/api/file?server=${encodeURIComponent(state.sel.server)}&channel=${encodeURIComponent(state.sel.channel)}&seq=${seq}`, { headers: { "x-beacon-token": TOKEN } });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Couldn't open the file");
@@ -1869,7 +2025,7 @@ function attachmentEl(m) {
     img.alt = a.name;
     img.className = "attach-img";
     img.title = `${a.name} · ${fmtSize(a.size)} · click to enlarge`;
-    fileUrl(m.seq).then((u) => (img.src = u)).catch((e) => { wrap.textContent = e.message; });
+    fileUrl(m.seq, a.id).then((u) => (img.src = u)).catch((e) => { wrap.textContent = e.message; });
     img.onclick = () => { $("#lightbox-img").src = img.src; $("#lightbox").classList.remove("hidden"); };
     wrap.append(img);
   } else {
@@ -1880,7 +2036,7 @@ function attachmentEl(m) {
     b.onclick = async () => {
       try {
         const link = document.createElement("a");
-        link.href = await fileUrl(m.seq);
+        link.href = await fileUrl(m.seq, a.id);
         link.download = a.name;
         link.click();
       } catch (e) { toast(e.message, true); }

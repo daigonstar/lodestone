@@ -46,6 +46,9 @@ tr:hover td{background:rgba(255,255,255,.02)}
 .notice{padding:12px 14px;border-radius:8px;border:1px solid var(--warn);background:rgba(210,153,34,.1);margin-bottom:14px;font-size:13px}
 .notice.info{border-color:var(--accent);background:rgba(124,92,255,.1)}
 .notice.err{border-color:var(--err);background:rgba(248,81,73,.12)}
+.confirm-back{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:200;display:flex;align-items:center;justify-content:center}
+.confirm-box{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:20px;max-width:420px;width:90%}
+.confirm-box p{margin:0 0 16px}
 .toast{position:fixed;bottom:18px;right:18px;background:var(--panel2);border:1px solid var(--accent);padding:11px 16px;border-radius:8px;font-size:13px;z-index:100;box-shadow:0 8px 24px rgba(0,0,0,.4)}
 .login-box{max-width:420px;margin:10vh auto;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:24px}
 .flex{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -130,6 +133,35 @@ const fmtDate = ts => ts ? new Date(ts*1000).toLocaleString() : '—';
 let activeTab = 'overview';
 let selectedCommunity = null;
 let userFilter = '';
+
+// In-page confirmation. The browser's confirm() can be silenced by "prevent this page from
+// creating more dialogs", after which it returns false and deletes silently do nothing.
+function confirmBox(msg) {
+  return new Promise(resolve => {
+    const back = document.createElement('div');
+    back.className = 'confirm-back';
+    const box = document.createElement('div');
+    box.className = 'confirm-box';
+    const p = document.createElement('p');
+    p.textContent = msg;
+    const row = document.createElement('div');
+    row.className = 'flex';
+    const ok = document.createElement('button');
+    ok.className = 'danger';
+    ok.textContent = 'Confirm';
+    const no = document.createElement('button');
+    no.textContent = 'Cancel';
+    const done = v => { back.remove(); resolve(v); };
+    ok.onclick = () => done(true);
+    no.onclick = () => done(false);
+    back.onclick = e => { if (e.target === back) done(false); };
+    row.append(ok, no);
+    box.append(p, row);
+    back.append(box);
+    document.body.append(back);
+    no.focus();
+  });
+}
 
 function toast(msg) {
   const t = $('#toast');
@@ -523,7 +555,7 @@ window.clearMedia = async (id, which) => {
   try { await api('PATCH', '/api/communities/' + id, which === 'icon' ? { clear_icon: true } : { clear_banner: true }); toast('Removed'); openCommunity(id); } catch (e) { toast(e.message); }
 };
 window.delCommunity = async id => {
-  if (!confirm('Permanently delete this community and all its messages?')) return;
+  if (!await confirmBox('Permanently delete this community and all its messages?')) return;
   try { await api('DELETE', '/api/communities/' + id); selectedCommunity = null; toast('Community deleted'); renderCommunities(); } catch (e) { toast(e.message); }
 };
 window.addChannel = async id => {
@@ -536,7 +568,7 @@ window.setRole = async (cid, u, role) => {
   try { await api('PUT', '/api/communities/' + cid + '/members/' + encodeURIComponent(u) + '/role', { role }); toast('Role updated'); openCommunity(cid); } catch (e) { toast(e.message); }
 };
 window.transferComm = async (cid, u) => {
-  if (!confirm('Transfer ownership to @' + u + '?')) return;
+  if (!await confirmBox('Transfer ownership to @' + u + '?')) return;
   try { await api('POST', '/api/communities/' + cid + '/transfer', { username: u }); toast('Ownership transferred'); renderCommunities(); } catch (e) { toast(e.message); }
 };
 window.kickMember = async (cid, u, ban) => {
@@ -584,7 +616,7 @@ async function renderUsers() {
 window.toggleAdmin = async (id, val) => { try { await api('PATCH', '/api/users/' + id, { server_admin: val }); toast('Updated'); renderUsers(); } catch (e) { toast(e.message); } };
 window.revokeUserSess = async id => { try { await api('POST', '/api/users/' + id + '/revoke-sessions'); toast('Sessions revoked'); } catch (e) { toast(e.message); } };
 window.delUser = async (id, name) => {
-  if (!confirm('Delete account @' + name + '?')) return;
+  if (!await confirmBox('Delete account @' + name + '?')) return;
   try { await api('DELETE', '/api/users/' + id); toast('Account deleted'); renderUsers(); } catch (e) { toast(e.message); }
 };
 
@@ -661,11 +693,11 @@ async function renderBrn() {
 }
 window.promoteOg = async () => { try { await api('POST', '/api/brn/promote-og'); toast('Server promoted to OG'); boot(); } catch (e) { toast(e.message); } };
 window.brnCmd = async (target, command, payload) => {
-  if (command === 'graceful_restart' && !confirm('Send graceful restart command to ' + target + '?')) return;
+  if (command === 'graceful_restart' && !await confirmBox('Send graceful restart command to ' + target + '?')) return;
   try { await api('POST', '/api/brn/command', { target, command, payload }); toast('Command sent: ' + command); renderBrn(); } catch (e) { toast(e.message); }
 };
 window.removeNode = async id => {
-  if (!confirm('Remove node ' + id + ' from cluster?')) return;
+  if (!await confirmBox('Remove node ' + id + ' from cluster?')) return;
   try { await api('DELETE', '/api/brn/nodes/' + id); toast('Node removed'); renderBrn(); } catch (e) { toast(e.message); }
 };
 
@@ -1037,7 +1069,7 @@ window.detachBotComm = async (botId, cid) => {
 };
 
 window.deleteBotById = async id => {
-  if (!confirm('Delete this bot and remove it from all communities?')) return;
+  if (!await confirmBox('Delete this bot and remove it from all communities?')) return;
   try {
     await api('DELETE', '/api/bots/' + id);
     selectedBotId = null;

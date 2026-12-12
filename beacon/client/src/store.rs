@@ -34,6 +34,12 @@ CREATE TABLE IF NOT EXISTS reactions (
     user TEXT NOT NULL,
     PRIMARY KEY (channel, target, emoji, user)
 );
+CREATE TABLE IF NOT EXISTS forum_meta (
+    channel TEXT NOT NULL,
+    target INTEGER NOT NULL,
+    meta TEXT NOT NULL,
+    PRIMARY KEY (channel, target)
+);
 CREATE TABLE IF NOT EXISTS messages (
     channel TEXT NOT NULL,
     seq INTEGER NOT NULL,
@@ -416,6 +422,37 @@ impl Store {
         })
     }
 
+    /// Apply a patch of forum-post state (status, labels, pinned, locked, solved) on top of what is stored.
+    pub fn patch_meta(&self, channel: &str, target: i64, patch: &serde_json::Value) -> rusqlite::Result<()> {
+        self.with(|c| {
+            let cur: Option<String> = c.query_row("SELECT meta FROM forum_meta WHERE channel = ?1 AND target = ?2", params![channel, target], |r| r.get(0)).optional()?;
+            let mut v: serde_json::Value = cur.and_then(|x| serde_json::from_str(&x).ok()).unwrap_or_else(|| serde_json::json!({}));
+            if let (Some(o), Some(p)) = (v.as_object_mut(), patch.as_object()) {
+                for (k, x) in p {
+                    o.insert(k.clone(), x.clone());
+                }
+            }
+            c.execute("INSERT OR REPLACE INTO forum_meta (channel, target, meta) VALUES (?1, ?2, ?3)", params![channel, target, v.to_string()])?;
+            Ok(())
+        })
+    }
+
+    /// A channel's forum-post state: (post seq, state).
+    pub fn forum_meta(&self, channel: &str) -> rusqlite::Result<Vec<(i64, serde_json::Value)>> {
+        self.with(|c| {
+            let rows: Vec<(i64, String)> = c.prepare("SELECT target, meta FROM forum_meta WHERE channel = ?1")?.query_map([channel], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+            Ok(rows.into_iter().filter_map(|(t, m)| serde_json::from_str(&m).ok().map(|v| (t, v))).collect())
+        })
+    }
+
+    /// Replace a message's attachment (used when an edit adds a picture or file).
+    pub fn set_attachment(&self, channel: &str, seq: i64, file: &serde_json::Value) -> rusqlite::Result<bool> {
+        self.with(|c| {
+            let n = c.execute("UPDATE messages SET attachment = ?3 WHERE channel = ?1 AND seq = ?2", params![channel, seq, file.to_string()])?;
+            Ok(n > 0)
+        })
+    }
+
     /// Remove a message (and any forum replies attached to it) along with their reactions.
     pub fn delete_message(&self, channel: &str, seq: i64) -> rusqlite::Result<bool> {
         self.with(|c| {
@@ -426,6 +463,7 @@ impl Store {
                 .collect::<Result<_, _>>()?;
             let n = tx.execute("DELETE FROM messages WHERE channel = ?1 AND (seq = ?2 OR thread = ?2)", params![channel, seq])?;
             tx.execute("DELETE FROM reactions WHERE channel = ?1 AND target = ?2", params![channel, seq])?;
+            tx.execute("DELETE FROM forum_meta WHERE channel = ?1 AND target = ?2", params![channel, seq])?;
             for rseq in replies {
                 tx.execute("DELETE FROM reactions WHERE channel = ?1 AND target = ?2", params![channel, rseq])?;
             }
