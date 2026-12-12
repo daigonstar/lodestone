@@ -6,6 +6,7 @@ COPY server ./server
 COPY client ./client
 COPY app ./app
 COPY media ./media
+COPY voicefx ./voicefx
 RUN cargo build --release --locked -p lodestone-beacon-server
 
 FROM docker.io/library/debian:bookworm-slim
