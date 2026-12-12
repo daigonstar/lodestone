@@ -487,11 +487,11 @@ async fn deleting_messages_and_forum_posts_end_to_end() {
     let tp = alice.send_post(&forum, "Tracker post", "Please fix").await.unwrap();
     bob.sync().await.unwrap();
     assert!(bob.set_post_meta(&forum, tp.seq, &serde_json::json!({ "status": "fixed" })).await.is_err(), "only the author or an admin");
-    alice.set_post_meta(&forum, tp.seq, &serde_json::json!({ "status": "planned", "labels": ["bug", "nonsense"], "pinned": true })).await.unwrap();
+    alice.set_post_meta(&forum, tp.seq, &serde_json::json!({ "status": "planned", "labels": ["bug", "nonsense"], "pinned": true, "ticket": true })).await.unwrap();
     assert!(alice.set_post_meta(&forum, tp.seq, &serde_json::json!({ "status": "bogus" })).await.is_err());
     bob.sync().await.unwrap();
     let meta = bob.forum_meta(&forum).unwrap();
-    assert_eq!(meta, vec![(tp.seq, serde_json::json!({ "status": "planned", "labels": ["bug"], "pinned": true }))]);
+    assert_eq!(meta, vec![(tp.seq, serde_json::json!({ "status": "planned", "labels": ["bug"], "pinned": true, "ticket": true }))]);
     let tr = bob.send_reply(&forum, tp.seq, "I can repro").await.unwrap();
     alice.set_post_meta(&forum, tp.seq, &serde_json::json!({ "status": "fixed", "solved": tr.seq, "locked": true })).await.unwrap();
     bob.sync().await.unwrap();

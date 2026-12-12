@@ -1078,9 +1078,10 @@ function forumSeen(ch, update) {
   return cur;
 }
 const chip = (cls, text, title) => `<span class="fchip ${cls}"${title ? ` title="${esc(title)}"` : ""}>${esc(text)}</span>`;
+const isTicket = (meta) => !!meta?.ticket;
 function metaChips(meta, solved) {
   const st = postStatus(meta);
-  return `${chip("st-" + st, POST_STATUS[st])}${(meta?.labels || []).filter((l) => POST_LABEL[l]).map((l) => chip("lb-" + l, POST_LABEL[l])).join("")}${solved ? chip("st-fixed", "✓ Solved") : ""}${meta?.locked ? chip("locked", "🔒 Locked", "No new replies") : ""}`;
+  return `${isTicket(meta) ? chip("st-" + st, POST_STATUS[st]) : ""}${(meta?.labels || []).filter((l) => POST_LABEL[l]).map((l) => chip("lb-" + l, POST_LABEL[l])).join("")}${solved ? chip("st-fixed", isTicket(meta) ? "✓ Solved" : "✓ Answered") : ""}${meta?.locked ? chip("locked", "🔒 Locked", "No new replies") : ""}`;
 }
 async function setPostMeta(ch, seq, patch) {
   try { await api("/api/post-meta", { server: state.sel.server, channel: ch.id, seq, patch }); await loadMessages(); }
@@ -1095,7 +1096,7 @@ function renderForum(box, ch, r, makeRow, reacts) {
   forumCache[ch.id] = { posts, meta, replies };
   const open = posts.find((p) => p.seq === forumView[ch.id]);
   if (!open) delete forumView[ch.id];
-  const ui = (forumUi[ch.id] ||= { q: "", sort: "activity", status: "", label: "" });
+  const ui = (forumUi[ch.id] ||= { q: "", sort: "activity", status: "", label: "", type: "" });
   const key = JSON.stringify([open ? open.seq : 0, ui, meta, r.messages.map((m) => [m.seq, m.body, m.edited_at || 0, reacts.get(m.seq) || null, m.attachment?.id || 0])]);
   const bar = $("#forum-bar");
   const barKey = open ? `post:${open.seq}:${meta[open.seq]?.locked ? 1 : 0}` : "list";
@@ -1134,12 +1135,12 @@ function renderForum(box, ch, r, makeRow, reacts) {
         });
       }
     } else {
-      bar.innerHTML = (canPost ? `<button type="button" class="primary" id="new-post">New post</button>` : `<p class="muted read-only">${ic("lock")} Only admins can start posts in this channel.</p>`) + `<div class="forum-tools"><input type="search" id="f-q" placeholder="Search posts" value="${esc(ui.q)}"><select id="f-sort" title="Sort"><option value="activity">Latest activity</option><option value="new">Newest</option><option value="replies">Most replies</option><option value="votes">Most votes</option></select><select id="f-status" title="Show only"><option value="">Any status</option>${Object.entries(POST_STATUS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select><select id="f-label" title="Show only"><option value="">Any label</option>${Object.entries(POST_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>`;
+      bar.innerHTML = (canPost ? `<button type="button" class="primary" id="new-post">New post</button>` : `<p class="muted read-only">${ic("lock")} Only admins can start posts in this channel.</p>`) + `<div class="forum-tools"><input type="search" id="f-q" placeholder="Search posts" value="${esc(ui.q)}"><select id="f-sort" title="Sort"><option value="activity">Latest activity</option><option value="new">Newest</option><option value="replies">Most replies</option><option value="votes">Most votes</option></select><select id="f-type" title="Show only"><option value="">Tickets and discussions</option><option value="ticket">Tickets only</option><option value="discussion">Discussions only</option></select><select id="f-status" title="Show only"><option value="">Any status</option>${Object.entries(POST_STATUS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select><select id="f-label" title="Show only"><option value="">Any label</option>${Object.entries(POST_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>`;
       const b = $("#new-post");
       if (b) b.onclick = () => newPostDialog(ch);
-      $("#f-sort").value = ui.sort; $("#f-status").value = ui.status; $("#f-label").value = ui.label;
-      const redo = () => { ui.q = $("#f-q").value; ui.sort = $("#f-sort").value; ui.status = $("#f-status").value; ui.label = $("#f-label").value; loadMessages(); };
-      for (const id of ["#f-q", "#f-sort", "#f-status", "#f-label"]) $(id).addEventListener(id === "#f-q" ? "input" : "change", redo);
+      $("#f-type").value = ui.type || ""; $("#f-sort").value = ui.sort; $("#f-status").value = ui.status; $("#f-label").value = ui.label;
+      const redo = () => { ui.q = $("#f-q").value; ui.type = $("#f-type").value; ui.sort = $("#f-sort").value; ui.status = $("#f-status").value; ui.label = $("#f-label").value; loadMessages(); };
+      for (const id of ["#f-q", "#f-type", "#f-sort", "#f-status", "#f-label"]) $(id).addEventListener(id === "#f-q" ? "input" : "change", redo);
     }
   }
   if (box.dataset.fkey === key && box.dataset.fview === barKey) return;
@@ -1172,8 +1173,8 @@ function renderForum(box, ch, r, makeRow, reacts) {
     const mine = v.users.includes(r.me);
     info.innerHTML = `<div class="fchips">${(pm.pinned ? chip("pinned", "📌 Pinned") : "")}${metaChips(pm, pm.solved)}</div>
       <button type="button" class="vote${mine ? " mine" : ""}" id="f-vote" title="${mine ? "Remove your vote" : "Vote for this"}">👍 ${v.users.length}</button>
-      ${canManage ? `<label class="fctl">Status <select id="f-st">${Object.entries(POST_STATUS).map(([k, t]) => `<option value="${k}"${postStatus(pm) === k ? " selected" : ""}>${t}</option>`).join("")}</select></label>
-      <span class="fctl">Labels ${Object.entries(POST_LABEL).map(([k, t]) => `<label class="ftog"><input type="checkbox" data-lb="${k}"${(pm.labels || []).includes(k) ? " checked" : ""}> ${t}</label>`).join("")}</span>
+      ${canManage ? `<label class="ftog"><input type="checkbox" id="f-ticket"${isTicket(pm) ? " checked" : ""}> Track as a ticket</label>${isTicket(pm) ? `<label class="fctl">Status <select id="f-st">${Object.entries(POST_STATUS).map(([k, t]) => `<option value="${k}"${postStatus(pm) === k ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+      <span class="fctl">Labels ${Object.entries(POST_LABEL).map(([k, t]) => `<label class="ftog"><input type="checkbox" data-lb="${k}"${(pm.labels || []).includes(k) ? " checked" : ""}> ${t}</label>`).join("")}</span>` : ""}
       <button type="button" class="ghost" id="f-lock">${pm.locked ? "Unlock replies" : "Lock replies"}</button>${pm.solved ? '<button type="button" class="ghost" id="f-unsolve">Clear solution</button>' : ""}${canPin ? `<button type="button" class="ghost" id="f-pin">${pm.pinned ? "Unpin" : "Pin to top"}</button>` : ""}` : ""}`;
     const opRow = makeRow(open);
     opRow.classList.add("forum-op");
@@ -1181,7 +1182,9 @@ function renderForum(box, ch, r, makeRow, reacts) {
     box.append(head, info, opRow);
     info.querySelector("#f-vote").onclick = () => setReaction(open.seq, "👍", !mine);
     if (canManage) {
-      info.querySelector("#f-st").onchange = (e) => setPostMeta(ch, open.seq, { status: e.target.value });
+      info.querySelector("#f-ticket").onchange = (e) => setPostMeta(ch, open.seq, { ticket: e.target.checked });
+      const st = info.querySelector("#f-st");
+      if (st) st.onchange = (e) => setPostMeta(ch, open.seq, { status: e.target.value });
       for (const c of info.querySelectorAll("[data-lb]")) c.onchange = () => setPostMeta(ch, open.seq, { labels: [...info.querySelectorAll("[data-lb]:checked")].map((x) => x.dataset.lb) });
       info.querySelector("#f-lock").onclick = () => setPostMeta(ch, open.seq, { locked: !pm.locked });
       info.querySelector("#f-unsolve")?.addEventListener("click", () => setPostMeta(ch, open.seq, { solved: 0 }));
@@ -1210,6 +1213,8 @@ function renderForum(box, ch, r, makeRow, reacts) {
   const q = ui.q.trim().toLowerCase();
   const shown = posts.filter((p) => {
     const pm = meta[p.seq];
+    if (ui.type === "ticket" && !isTicket(pm)) return false;
+    if (ui.type === "discussion" && isTicket(pm)) return false;
     if (ui.status && postStatus(pm) !== ui.status) return false;
     if (ui.label && !(pm?.labels || []).includes(ui.label)) return false;
     if (q && !`${p.title} ${p.body} ${profileOf(p.sender).name || p.sender}`.toLowerCase().includes(q)) return false;
@@ -1269,14 +1274,14 @@ const POST_TEMPLATES = {
 };
 function newPostDialog(ch) {
   ask("New post", `<label>Title<input name="title" maxlength="120" required placeholder="What's this about?"></label>
-    <label>Type<select name="tpl"><option value="">Discussion</option><option value="bug">Bug report (template)</option><option value="feature">Feature request (template)</option></select></label>
+    <label>Type<select name="tpl"><option value="">Discussion (not tracked)</option><option value="bug">Ticket: bug report (template)</option><option value="feature">Ticket: feature request (template)</option></select></label>
     <label>Post<textarea name="text" maxlength="8000" required rows="8" placeholder="Write the first message"></textarea></label>${dlgAttachHTML("Attach a picture or file (or paste one)")}`, "Post", async (f) => {
       const file = att.get();
       const tpl = String(f.get("tpl") || "");
       const sent = file
         ? await api("/api/upload", { server: state.sel.server, channel: ch.id, name: file.name || "pasted image", data: await fileBase64(file), caption: String(f.get("text") || "").trim(), title: f.get("title") })
         : await api("/api/send", { server: state.sel.server, channel: ch.id, title: f.get("title"), text: f.get("text") });
-      if (tpl && sent?.seq) await api("/api/post-meta", { server: state.sel.server, channel: ch.id, seq: sent.seq, patch: { labels: [tpl] } }).catch((e) => toast(e.message, true));
+      if (tpl && sent?.seq) await api("/api/post-meta", { server: state.sel.server, channel: ch.id, seq: sent.seq, patch: { ticket: true, labels: [tpl] } }).catch((e) => toast(e.message, true));
       await loadMessages();
     });
   const att = wireDlgAttach($("#dlg-body textarea"));

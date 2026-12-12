@@ -133,6 +133,7 @@ struct Payload {
 pub const POST_STATUSES: [&str; 5] = ["open", "planned", "in_progress", "fixed", "wontfix"];
 pub const POST_LABELS: [&str; 4] = ["bug", "feature", "question", "docs"];
 
+/// `ticket` marks a post as a tracked ticket (status and labels apply); other posts are plain discussions.
 /// Check a patch of post state; keeps only known keys with valid values. `None` if nothing valid is left.
 /// Returns the cleaned patch and whether it touches pinning (which needs the edit-any-message permission).
 fn clean_meta(p: &Value) -> Option<(Value, bool)> {
@@ -150,6 +151,9 @@ fn clean_meta(p: &Value) -> Option<(Value, bool)> {
     if let Some(b) = o.get("pinned").and_then(Value::as_bool) {
         out.insert("pinned".into(), json!(b));
         pin = true;
+    }
+    if let Some(b) = o.get("ticket").and_then(Value::as_bool) {
+        out.insert("ticket".into(), json!(b));
     }
     if let Some(b) = o.get("locked").and_then(Value::as_bool) {
         out.insert("locked".into(), json!(b));
