@@ -455,6 +455,53 @@ async fn deleting_messages_and_forum_posts_end_to_end() {
     bob.sync().await.unwrap();
     assert_eq!(bodies(&bob, &general), vec!["alice: owner message"]);
 
+    // Pictures in forum posts, replies and edits.
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    png.extend(b"bug screenshot");
+    let bug = alice.send_file_in(&forum, "shot.png", &png, "It crashes", None, Some("Crash on start")).await.unwrap();
+    assert_eq!(bug.title.as_deref(), Some("Crash on start"));
+    assert!(alice.send_file_in(&forum, "shot.png", &png, "x", Some(bug.seq), Some("t")).await.is_err());
+    bob.sync().await.unwrap();
+    let seen = bob.messages(&forum, 50).unwrap().into_iter().find(|x| x.seq == bug.seq).unwrap();
+    assert!(seen.attachment.is_some() && seen.title.as_deref() == Some("Crash on start") && seen.thread.is_none());
+    let rp = bob.send_file_in(&forum, "log.png", &png, "Same here", Some(bug.seq), None).await.unwrap();
+    assert_eq!(rp.thread, Some(bug.seq));
+    alice.sync().await.unwrap();
+    let got = alice.messages(&forum, 50).unwrap().into_iter().find(|x| x.seq == rp.seq).unwrap();
+    assert!(got.attachment.is_some() && got.thread == Some(bug.seq));
+    // An edit can add a picture to a text-only reply, and an empty edit with no picture is refused.
+    let plain = bob.send_reply(&forum, bug.seq, "Added later").await.unwrap();
+    assert!(bob.edit_message_with_file(&forum, plain.seq, "", None).await.is_err());
+    let mut png2 = b"\x89PNG\r\n\x1a\n".to_vec();
+    png2.extend(b"second picture");
+    bob.edit_message_with_file(&forum, plain.seq, "Added later, with a picture", Some(("two.png", &png2))).await.unwrap();
+    alice.sync().await.unwrap();
+    let edited = alice.messages(&forum, 50).unwrap().into_iter().find(|x| x.seq == plain.seq).unwrap();
+    assert_eq!(edited.body, "Added later, with a picture");
+    let (bytes, mime, _) = alice.open_file(&forum, plain.seq).await.unwrap();
+    assert_eq!((bytes, mime.as_str()), (png2, "image/png"));
+    alice.delete_message(&forum, bug.seq).await.unwrap();
+    bob.sync().await.unwrap();
+
+    // Forum post state: status, labels, pin, lock, solved.
+    let tp = alice.send_post(&forum, "Tracker post", "Please fix").await.unwrap();
+    bob.sync().await.unwrap();
+    assert!(bob.set_post_meta(&forum, tp.seq, &serde_json::json!({ "status": "fixed" })).await.is_err(), "only the author or an admin");
+    alice.set_post_meta(&forum, tp.seq, &serde_json::json!({ "status": "planned", "labels": ["bug", "nonsense"], "pinned": true })).await.unwrap();
+    assert!(alice.set_post_meta(&forum, tp.seq, &serde_json::json!({ "status": "bogus" })).await.is_err());
+    bob.sync().await.unwrap();
+    let meta = bob.forum_meta(&forum).unwrap();
+    assert_eq!(meta, vec![(tp.seq, serde_json::json!({ "status": "planned", "labels": ["bug"], "pinned": true }))]);
+    let tr = bob.send_reply(&forum, tp.seq, "I can repro").await.unwrap();
+    alice.set_post_meta(&forum, tp.seq, &serde_json::json!({ "status": "fixed", "solved": tr.seq, "locked": true })).await.unwrap();
+    bob.sync().await.unwrap();
+    let m = &bob.forum_meta(&forum).unwrap()[0].1;
+    assert_eq!((m["status"].as_str(), m["solved"].as_i64(), m["locked"].as_bool(), m["pinned"].as_bool()), (Some("fixed"), Some(tr.seq), Some(true), Some(true)));
+    assert!(bob.send_reply(&forum, tp.seq, "more").await.is_err(), "locked");
+    alice.delete_message(&forum, tp.seq).await.unwrap();
+    bob.sync().await.unwrap();
+    assert!(bob.forum_meta(&forum).unwrap().is_empty());
+
     // Deleting a forum post also removes its replies and reactions.
     let post = alice.send_post(&forum, "Old idea", "Details").await.unwrap();
     bob.sync().await.unwrap();

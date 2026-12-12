@@ -191,6 +191,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/messages", get(messages))
         .route("/api/send", post(send))
         .route("/api/edit", post(edit_msg))
+        .route("/api/post-meta", post(post_meta))
         .route("/api/delete", post(delete_msg))
         .route("/api/react", post(react))
         .route("/api/status", post(set_status))
@@ -669,7 +670,7 @@ struct MessagesQuery {
 async fn messages(State(app): State<Shared>, Query(q): Query<MessagesQuery>) -> R {
     let c = client(&app, &q.server)?;
     let reactions: Vec<Value> = c.reactions(&q.channel)?.into_iter().map(|(seq, emoji, users)| json!({ "seq": seq, "emoji": emoji, "users": users })).collect();
-    Ok(Json(json!({ "messages": c.messages(&q.channel, 300)?, "reactions": reactions, "me": c.username() })))
+    Ok(Json(json!({ "messages": c.messages(&q.channel, 300)?, "reactions": reactions, "me": c.username(), "meta": c.forum_meta(&q.channel)?.into_iter().map(|(s, m)| (s.to_string(), m)).collect::<serde_json::Map<_, _>>() })))
 }
 
 #[derive(Deserialize)]
@@ -731,12 +732,40 @@ struct EditReq {
     channel: String,
     seq: i64,
     text: String,
+    /// A picture or file to attach in this edit (name, and the bytes as base64).
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    data: Option<String>,
 }
 
 async fn edit_msg(State(app): State<Shared>, Json(r): Json<EditReq>) -> R {
     let c = client(&app, &r.server)?;
     ensure_signed_in(&c).await?;
-    c.edit_message(&r.channel, r.seq, &r.text).await?;
+    match (&r.name, &r.data) {
+        (Some(name), Some(data)) => {
+            let bytes = lodestone_beacon_client::server::unb64(data).ok_or_else(|| Fail("Bad file".into()))?;
+            c.edit_message_with_file(&r.channel, r.seq, &r.text, Some((name, &bytes))).await?;
+        }
+        _ => c.edit_message(&r.channel, r.seq, &r.text).await?,
+    }
+    let _ = app.events.send(json!({ "type": "messages", "server": r.server, "channels": [r.channel] }).to_string());
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct MetaReq {
+    server: String,
+    channel: String,
+    seq: i64,
+    /// What to change: status, labels, pinned, locked, solved.
+    patch: Value,
+}
+
+async fn post_meta(State(app): State<Shared>, Json(r): Json<MetaReq>) -> R {
+    let c = client(&app, &r.server)?;
+    ensure_signed_in(&c).await?;
+    c.set_post_meta(&r.channel, r.seq, &r.patch).await?;
     let _ = app.events.send(json!({ "type": "messages", "server": r.server, "channels": [r.channel] }).to_string());
     Ok(Json(json!({ "ok": true })))
 }
@@ -765,13 +794,18 @@ struct UploadReq {
     data: String,
     #[serde(default)]
     caption: String,
+    /// A forum reply (the post's sequence number) or a forum post (with a title).
+    #[serde(default)]
+    thread: Option<i64>,
+    #[serde(default)]
+    title: Option<String>,
 }
 
 async fn upload(State(app): State<Shared>, Json(r): Json<UploadReq>) -> R {
     let bytes = lodestone_beacon_client::server::unb64(&r.data).ok_or_else(|| Fail("Bad file".into()))?;
     let c = client(&app, &r.server)?;
     ensure_signed_in(&c).await?;
-    let m = c.send_file(&r.channel, &r.name, &bytes, r.caption.trim()).await?;
+    let m = c.send_file_in(&r.channel, &r.name, &bytes, r.caption.trim(), r.thread, r.title.as_deref()).await?;
     let _ = app.events.send(json!({ "type": "messages", "server": r.server, "channels": [r.channel] }).to_string());
     Ok(Json(json!(m)))
 }
