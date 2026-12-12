@@ -437,3 +437,420 @@ async fn inplace_v1_upgrade_with_existing_accounts_becomes_og_with_node_row() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[tokio::test]
+async fn admin_panel_ai_settings_and_model_discovery() {
+    let (app, _setup, _claim, boot_token) = test_server("https://beacon.test");
+    let (s, sc, _) = admin_call(&app, "POST", "/api/login", None, true, json!({ "secret": boot_token })).await;
+    assert_eq!(s, StatusCode::OK);
+    let cookie = cookie_pair(&sc.unwrap());
+
+    // Initial settings include unconfigured AI block.
+    let (s, _, st) = admin_call(&app, "GET", "/api/settings", Some(&cookie), false, Value::Null).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(st["ai"]["configured"], false);
+
+    // CSRF header is required for PUT /api/settings/ai.
+    let (s, _, _) = admin_call(&app, "PUT", "/api/settings/ai", Some(&cookie), false, json!({ "url": "http://127.0.0.1:8080" })).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+
+    // Start a mock local OpenAI-compatible AI server.
+    let mock = axum::Router::new().route(
+        "/v1/models",
+        axum::routing::get(|| async {
+            axum::Json(json!({
+                "object": "list",
+                "data": [{ "id": "qwen2.5-14b-q4", "owned_by": "llamacpp" }]
+            }))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let task = tokio::spawn(async move {
+        axum::serve(listener, mock).await.unwrap();
+    });
+
+    // Save AI URL via Admin Panel and list models.
+    let mock_url = format!("http://{addr}");
+    let (s, _, saved) = admin_call(&app, "PUT", "/api/settings/ai", Some(&cookie), true, json!({ "url": mock_url })).await;
+    assert_eq!(s, StatusCode::OK, "{saved}");
+    assert_eq!(saved["configured"], true);
+    assert_eq!(saved["url"], mock_url);
+
+    let (s, _, models) = admin_call(&app, "GET", "/api/settings/ai/models", Some(&cookie), false, Value::Null).await;
+    assert_eq!(s, StatusCode::OK, "{models}");
+    assert_eq!(models["ok"], true);
+    assert_eq!(models["models"][0]["id"], "qwen2.5-14b-q4");
+
+    task.abort();
+    let _ = task.await;
+}
+
+#[tokio::test]
+async fn admin_panel_ai_test_prompt_sends_alive_check_and_returns_reply() {
+    let (app, _setup, _claim, boot_token) = test_server("https://beacon.test");
+    let (s, sc, _) = admin_call(&app, "POST", "/api/login", None, true, json!({ "secret": boot_token })).await;
+    assert_eq!(s, StatusCode::OK);
+    let cookie = cookie_pair(&sc.unwrap());
+
+    // CSRF header required.
+    let (s, _, _) = admin_call(&app, "POST", "/api/settings/ai/test", Some(&cookie), false, json!({ "model": "qwen2.5-14b-q4" })).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+
+    // Fails with 400 if AI URL isn't configured yet.
+    let (s, _, _) = admin_call(&app, "POST", "/api/settings/ai/test", Some(&cookie), true, json!({ "model": "qwen2.5-14b-q4" })).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    // Mock OpenAI-compatible /v1/chat/completions endpoint.
+    let mock = axum::Router::new().route(
+        "/v1/chat/completions",
+        axum::routing::post(|headers: axum::http::HeaderMap, axum::Json(body): axum::Json<Value>| async move {
+            let auth = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("");
+            if auth != "Bearer test-ai-key" {
+                return (StatusCode::UNAUTHORIZED, axum::Json(json!({ "error": "bad key" })));
+            }
+            let model = body["model"].as_str().unwrap_or("").to_string();
+            let prompt = body["messages"][0]["content"].as_str().unwrap_or("");
+            assert!(prompt.to_ascii_lowercase().contains("are you alive"), "unexpected prompt: {prompt}");
+            assert!(prompt.to_ascii_lowercase().contains("what model are you"), "unexpected prompt: {prompt}");
+            (
+                StatusCode::OK,
+                axum::Json(json!({
+                    "id": "chatcmpl-test",
+                    "model": model,
+                    "choices": [{
+                        "index": 0,
+                        "message": {
+                            "role": "assistant",
+                            "content": "Yes, I am alive! I am qwen2.5-14b-q4."
+                        },
+                        "finish_reason": "stop"
+                    }]
+                })),
+            )
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let task = tokio::spawn(async move {
+        axum::serve(listener, mock).await.unwrap();
+    });
+
+    let mock_url = format!("http://{addr}");
+    admin_call(&app, "PUT", "/api/settings/ai", Some(&cookie), true, json!({ "url": mock_url, "api_key": "test-ai-key" })).await;
+
+    // Missing model returns 400 when no default model is saved.
+    let (s, _, _) = admin_call(&app, "POST", "/api/settings/ai/test", Some(&cookie), true, json!({})).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    // Passing a selected model succeeds and returns the model's reply.
+    let (s, _, res) = admin_call(&app, "POST", "/api/settings/ai/test", Some(&cookie), true, json!({ "model": "qwen2.5-14b-q4" })).await;
+    assert_eq!(s, StatusCode::OK, "{res}");
+    assert_eq!(res["ok"], true);
+    assert_eq!(res["model"], "qwen2.5-14b-q4");
+    assert_eq!(res["reply"], "Yes, I am alive! I am qwen2.5-14b-q4.");
+    assert!(res["latency_ms"].as_u64().is_some());
+
+    task.abort();
+    let _ = task.await;
+}
+
+#[tokio::test]
+async fn admin_panel_ai_test_prompt_hides_thinking_and_falls_back_if_think_rejected() {
+    let (app, _setup, _claim, boot_token) = test_server("https://beacon.test");
+    let (_, sc, _) = admin_call(&app, "POST", "/api/login", None, true, json!({ "secret": boot_token })).await;
+    let cookie = cookie_pair(&sc.unwrap());
+
+    // Mock strict API that rejects `"think"` with 400 and returns `<think>` tags inside content.
+    let mock = axum::Router::new().route(
+        "/v1/chat/completions",
+        axum::routing::post(|axum::Json(body): axum::Json<Value>| async move {
+            if body.get("think").is_some() {
+                return (StatusCode::BAD_REQUEST, axum::Json(json!({ "error": "unknown field think" })));
+            }
+            (
+                StatusCode::OK,
+                axum::Json(json!({
+                    "model": "qwen3.5:9b",
+                    "choices": [{
+                        "message": {
+                            "role": "assistant",
+                            "content": "<think>internal reasoning that must be hidden</think>\nBlossoms fall, blades stay sharp. Ready to roll."
+                        }
+                    }]
+                })),
+            )
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let task = tokio::spawn(async move {
+        axum::serve(listener, mock).await.unwrap();
+    });
+
+    admin_call(&app, "PUT", "/api/settings/ai", Some(&cookie), true, json!({ "url": format!("http://{addr}") })).await;
+    let (s, _, res) = admin_call(&app, "POST", "/api/settings/ai/test", Some(&cookie), true, json!({ "model": "qwen3.5:9b" })).await;
+    assert_eq!(s, StatusCode::OK, "{res}");
+    assert_eq!(res["reply"], "Blossoms fall, blades stay sharp. Ready to roll.");
+
+    task.abort();
+    let _ = task.await;
+}
+
+#[tokio::test]
+async fn bot_builder_characters_community_bot_role_channel_rules_and_persona_test() {
+    let (app, setup_code, _claim, boot_token) = test_server("https://beacon.test");
+    let (_, sc, _) = admin_call(&app, "POST", "/api/login", None, true, json!({ "secret": boot_token })).await;
+    let cookie = cookie_pair(&sc.unwrap());
+
+    // Create an owner account + community with two channels (`general` + `bot-zone`).
+    let alice = Dev::new();
+    alice.register(&app, "alice", &setup_code).await;
+    let ta = alice.sign_in(&app).await;
+    let (s, comm) = api_call(&app, "POST", "/v1/communities", Some(&ta), json!({ "name": "Squad" })).await;
+    assert_eq!(s, StatusCode::OK, "{comm}");
+    let cid = comm["id"].as_str().unwrap().to_string();
+    let ch_general = comm["channels"][0]["id"].as_str().unwrap().to_string();
+    let (s, ch2) = api_call(&app, "POST", &format!("/v1/communities/{cid}/channels"), Some(&ta), json!({ "name": "bot-zone" })).await;
+    assert_eq!(s, StatusCode::OK, "{ch2}");
+    let ch_bot = ch2["id"].as_str().unwrap().to_string();
+
+    // 1. Character catalog returns all 7 Beacon Games heroes + portrait PNG bytes work.
+    let (s, _, chars) = admin_call(&app, "GET", "/api/bots/characters", Some(&cookie), false, Value::Null).await;
+    assert_eq!(s, StatusCode::OK, "{chars}");
+    let list = chars["characters"].as_array().unwrap();
+    assert_eq!(list.len(), 7);
+    assert!(list.iter().any(|c| c["id"] == "renji" && c["color"] == "#ff8426"));
+    assert!(list.iter().any(|c| c["id"] == "chrono" && c["color"] == "#34d399"));
+
+    let req = Request::builder().method("GET").uri("/api/bots/portraits/renji").header(header::COOKIE, &cookie).body(Body::empty()).unwrap();
+    let res = admin_router(app.clone()).oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let png = res.into_body().collect().await.unwrap().to_bytes();
+    assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"), "portrait must be PNG");
+
+    // 2. Create a bot from the `kuro` character preset.
+    let (s, _, created) = admin_call(
+        &app,
+        "POST",
+        "/api/bots",
+        Some(&cookie),
+        true,
+        json!({
+            "username": "kuro_bot",
+            "character": "kuro",
+            "trigger_mode": "mention",
+            "tldr_enabled": true,
+            "max_tokens": 250,
+            "cooldown_secs": 8
+        }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{created}");
+    let bot_id = created["bot"]["id"].as_str().unwrap().to_string();
+    assert_eq!(created["bot"]["username"], "kuro_bot");
+    assert_eq!(created["bot"]["display_name"], "Kuro");
+    assert_eq!(created["bot"]["color"], "#f43f5e");
+    assert!(!created["bot"]["system_prompt"].as_str().unwrap().is_empty());
+
+    // 3. Plug bot into the community -> automatically creates & assigns the `bot` role.
+    let (s, _, plugged) = admin_call(
+        &app,
+        "POST",
+        &format!("/api/bots/{bot_id}/communities/{cid}"),
+        Some(&cookie),
+        true,
+        json!({ "channel_mode": "allow", "channels": [ch_bot] }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{plugged}");
+
+    // Verify in community API that `bot` role exists and `kuro_bot` is a member with role `bot`.
+    let (_, roles_res) = api_call(&app, "GET", &format!("/v1/communities/{cid}/roles"), Some(&ta), Value::Null).await;
+    assert!(roles_res["roles"].as_array().unwrap().iter().any(|r| r["name"] == "bot"), "bot role should exist: {roles_res}");
+    let (_, comm_res) = api_call(&app, "GET", &format!("/v1/communities/{cid}"), Some(&ta), Value::Null).await;
+    let member = comm_res["members"].as_array().unwrap().iter().find(|m| m["username"] == "kuro_bot").expect("bot must be a member");
+    assert_eq!(member["role"], "bot");
+
+    // Verify channel targeting: allow mode allows only `ch_bot`, not `ch_general`.
+    assert!(crate::bots::bot_allowed_in_channel(&app, &bot_id, &cid, &ch_bot).unwrap());
+    assert!(!crate::bots::bot_allowed_in_channel(&app, &bot_id, &cid, &ch_general).unwrap());
+
+    // Switch to `deny` mode denying `ch_general` -> `ch_bot` allowed, `ch_general` disallowed.
+    let (s, _, _) = admin_call(
+        &app,
+        "PUT",
+        &format!("/api/bots/{bot_id}/communities/{cid}/channels"),
+        Some(&cookie),
+        true,
+        json!({ "channel_mode": "deny", "channels": [ch_general] }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(crate::bots::bot_allowed_in_channel(&app, &bot_id, &cid, &ch_bot).unwrap());
+    assert!(!crate::bots::bot_allowed_in_channel(&app, &bot_id, &cid, &ch_general).unwrap());
+
+    // 4. Test bot persona against a mock OpenAI server (verifies system_prompt is sent).
+    let mock = axum::Router::new().route(
+        "/v1/chat/completions",
+        axum::routing::post(|axum::Json(body): axum::Json<Value>| async move {
+            assert_eq!(body["messages"][0]["role"], "system");
+            assert!(body["messages"][0]["content"].as_str().unwrap().contains("Kuro"));
+            assert_eq!(body["messages"][1]["role"], "user");
+            axum::Json(json!({
+                "model": body["model"],
+                "choices": [{ "message": { "role": "assistant", "content": "...hmph. Ready." } }]
+            }))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let task = tokio::spawn(async move { axum::serve(listener, mock).await.unwrap(); });
+
+    admin_call(&app, "PUT", "/api/settings/ai", Some(&cookie), true, json!({ "url": format!("http://{addr}"), "model": "qwen3.5:9b" })).await;
+    let (s, _, res) = admin_call(&app, "POST", &format!("/api/bots/{bot_id}/test"), Some(&cookie), true, json!({ "message": "hey kuro" })).await;
+    assert_eq!(s, StatusCode::OK, "{res}");
+    assert_eq!(res["reply"], "...hmph. Ready.");
+    task.abort();
+    let _ = task.await;
+
+    // 5. Unplug from community & delete bot.
+    let (s, _, _) = admin_call(&app, "DELETE", &format!("/api/bots/{bot_id}/communities/{cid}"), Some(&cookie), true, Value::Null).await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, comm_res) = api_call(&app, "GET", &format!("/v1/communities/{cid}"), Some(&ta), Value::Null).await;
+    assert!(!comm_res["members"].as_array().unwrap().iter().any(|m| m["username"] == "kuro_bot"));
+
+    let (s, _, _) = admin_call(&app, "DELETE", &format!("/api/bots/{bot_id}"), Some(&cookie), true, Value::Null).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, _, bots) = admin_call(&app, "GET", "/api/bots", Some(&cookie), false, Value::Null).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(bots["bots"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn live_bot_runner_replies_to_mention_and_tldr_in_allowed_channel_only() {
+    let (app, setup_code, _claim, boot_token) = test_server("https://beacon.test");
+    let (_, sc, _) = admin_call(&app, "POST", "/api/login", None, true, json!({ "secret": boot_token })).await;
+    let cookie = cookie_pair(&sc.unwrap());
+
+    // Bind real Beacon server on loopback while public_url is https://beacon.test (reverse-proxy simulation).
+    let beacon_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let local_url = format!("http://127.0.0.1:{}", beacon_listener.local_addr().unwrap().port());
+    *app.local_addr.write().unwrap() = Some(local_url.clone());
+    let server_app = app.clone();
+    let beacon_task = tokio::spawn(async move {
+        let _ = serve(beacon_listener, server_app).await;
+    });
+
+    // Mock OpenAI server that echoes differently for chat vs !tldr.
+    let ai_mock = axum::Router::new().route(
+        "/v1/chat/completions",
+        axum::routing::post(|axum::Json(body): axum::Json<Value>| async move {
+            let sys = body["messages"][0]["content"].as_str().unwrap_or("");
+            let reply = if sys.contains("Summarize") {
+                "TLDR: Alice asked who the best fighter is."
+            } else {
+                "Obviously I am, Alice. I already saw this match end."
+            };
+            axum::Json(json!({
+                "model": "qwen2.5vl:7b",
+                "choices": [{ "message": { "role": "assistant", "content": reply } }]
+            }))
+        }),
+    );
+    let ai_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ai_url = format!("http://127.0.0.1:{}", ai_listener.local_addr().unwrap().port());
+    let ai_task = tokio::spawn(async move {
+        axum::serve(ai_listener, ai_mock).await.unwrap();
+    });
+
+    admin_call(&app, "PUT", "/api/settings/ai", Some(&cookie), true, json!({ "url": ai_url, "model": "qwen2.5vl:7b" })).await;
+
+    // Human client Alice registers and creates a community with `general` (disallowed) and `bot-chat` (allowed).
+    let alice_dir = std::env::temp_dir().join(format!("beacon-alice-{}", new_id()));
+    let alice = lodestone_beacon_client::Client::open_local(&alice_dir, "https://beacon.test", &local_url, "alice").unwrap();
+    alice.register("alice", &setup_code, None).await.unwrap();
+    alice.top_up_key_packages().await.unwrap();
+    let cid = alice.create_community("Squad").await.unwrap();
+    let ch_bot = alice.create_channel(&cid, "bot-chat").await.unwrap();
+    let channels = alice.channels().unwrap();
+    let ch_general = channels.iter().find(|(_, _, name)| name == "general").unwrap().0.clone();
+
+    // Create Chrono bot and plug into `Squad` allowing ONLY `bot-chat` (cooldown 0 for test).
+    let (_, _, created) = admin_call(
+        &app,
+        "POST",
+        "/api/bots",
+        Some(&cookie),
+        true,
+        json!({ "username": "chrono_bot", "character": "chrono", "trigger_mode": "mention", "tldr_enabled": true, "cooldown_secs": 0 }),
+    )
+    .await;
+    let bot_id = created["bot"]["id"].as_str().unwrap().to_string();
+    admin_call(
+        &app,
+        "POST",
+        &format!("/api/bots/{bot_id}/communities/{cid}"),
+        Some(&cookie),
+        true,
+        json!({ "channel_mode": "allow", "channels": [ch_bot] }),
+    )
+    .await;
+
+    // Run bot tick #1 (registers device + uploads key packages), Alice syncs (sends MLS Welcome), bot tick #2 (joins channels + publishes profile).
+    let mut live_bots = std::collections::HashMap::new();
+    let mut cooldowns = std::collections::HashMap::new();
+    let mut bot_chains = std::collections::HashMap::new();
+    let gpu_gate = std::sync::Arc::new(tokio::sync::Semaphore::new(1));
+    let bot_names: std::collections::HashSet<String> = ["chrono_bot".to_string()].into_iter().collect();
+    let bot_cfg = crate::bot_runner::BotConfig {
+        id: bot_id.clone(),
+        account_id: created["bot"]["account_id"].as_i64().unwrap(),
+        username: "chrono_bot".into(),
+        display_name: "Chrono".into(),
+        character: "chrono".into(),
+        color: "#34d399".into(),
+        system_prompt: created["bot"]["system_prompt"].as_str().unwrap().into(),
+        model: String::new(),
+        trigger_mode: "mention".into(),
+        trigger_prefix: "!".into(),
+        tldr_enabled: true,
+        max_tokens: 200,
+        cooldown_secs: 0,
+        enabled: true,
+    };
+
+    crate::bot_runner::tick_bot(&app, &local_url, &bot_cfg, &bot_names, &mut live_bots, &mut cooldowns, &mut bot_chains, &gpu_gate).await.unwrap();
+    alice.sync().await.unwrap();
+    crate::bot_runner::tick_bot(&app, &local_url, &bot_cfg, &bot_names, &mut live_bots, &mut cooldowns, &mut bot_chains, &gpu_gate).await.unwrap();
+
+    // Alice mentions Chrono in BOTH `general` (disallowed) and `bot-chat` (allowed).
+    alice.send_text(&ch_general, "@chrono_bot are you in general?").await.unwrap();
+    alice.send_text(&ch_bot, "@chrono_bot who is the best fighter?").await.unwrap();
+    crate::bot_runner::tick_bot(&app, &local_url, &bot_cfg, &bot_names, &mut live_bots, &mut cooldowns, &mut bot_chains, &gpu_gate).await.unwrap();
+    alice.sync().await.unwrap();
+
+    // Chrono MUST NOT have replied in `general`, and MUST have replied in `bot-chat`.
+    let gen_msgs = alice.messages(&ch_general, 10).unwrap();
+    assert!(!gen_msgs.iter().any(|m| m.sender == "chrono_bot"), "bot must not reply in disallowed channel");
+    let bot_msgs = alice.messages(&ch_bot, 10).unwrap();
+    assert!(
+        bot_msgs.iter().any(|m| m.sender == "chrono_bot" && m.body.contains("Obviously I am")),
+        "expected Chrono reply in allowed channel, got: {:?}",
+        bot_msgs.iter().map(|m| (&m.sender, &m.body)).collect::<Vec<_>>()
+    );
+
+    // Alice runs `!tldr` in `bot-chat` -> Chrono summarizes!
+    alice.send_text(&ch_bot, "!tldr").await.unwrap();
+    crate::bot_runner::tick_bot(&app, &local_url, &bot_cfg, &bot_names, &mut live_bots, &mut cooldowns, &mut bot_chains, &gpu_gate).await.unwrap();
+    alice.sync().await.unwrap();
+    let bot_msgs = alice.messages(&ch_bot, 10).unwrap();
+    assert!(
+        bot_msgs.iter().any(|m| m.sender == "chrono_bot" && m.body.contains("TLDR:")),
+        "expected TLDR reply"
+    );
+
+    beacon_task.abort();
+    ai_task.abort();
+    let _ = std::fs::remove_dir_all(&alice_dir);
+}
+

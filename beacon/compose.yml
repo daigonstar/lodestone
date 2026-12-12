@@ -9,6 +9,12 @@ services:
     environment:
       BEACON_PUBLIC_URL: https://${BEACON_DOMAIN:?set BEACON_DOMAIN to your domain}
       # BEACON_ADMIN_ONLY_COMMUNITIES: "true"   # only server admins may create communities
+      # BEACON_AI_URL: http://host.docker.internal:8080   # optional local OpenAI-compatible AI server
+      # BEACON_AI_API_KEY: ""                             # optional bearer token for the AI server
+      # BEACON_AI_MODEL: ""                               # optional default model ID
+    # Uncomment if your AI server runs directly on the Docker host (not in a container):
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"
     volumes:
       - beacon-data:/data
     expose:

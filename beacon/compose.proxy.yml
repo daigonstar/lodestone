@@ -23,6 +23,12 @@ services:
       BEACON_MEDIA_ADDR: ${BEACON_MEDIA_ADDR:-}
       # BEACON_GIPHY_KEY: ""                      # optional (can also be set in the Admin UI)
       # BEACON_ADMIN_ONLY_COMMUNITIES: "true"     # only server admins may create communities
+      # BEACON_AI_URL: ${BEACON_AI_URL:-}         # optional local OpenAI-compatible AI server (e.g. http://host.docker.internal:8080)
+      # BEACON_AI_API_KEY: ${BEACON_AI_API_KEY:-}
+      # BEACON_AI_MODEL: ${BEACON_AI_MODEL:-}
+    # Uncomment if your AI server runs directly on the Docker host (not in a container):
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"
     volumes:
       - beacon-data:/data
     ports:

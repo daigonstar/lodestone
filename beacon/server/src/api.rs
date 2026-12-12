@@ -39,6 +39,9 @@ pub fn router(app: Shared) -> Router {
         .route("/v1/me/status", axum::routing::put(crate::presence::set_status))
         .route("/v1/server/giphy", get(giphy_status).put(set_giphy_key))
         .route("/v1/giphy/search", get(giphy_search))
+        .route("/v1/server/ai", get(crate::ai::status).put(crate::ai::update))
+        .route("/v1/server/ai/models", get(crate::ai::list_models))
+        .route("/v1/server/ai/test", post(crate::ai::test_prompt))
         .route("/v1/communities", post(create_community))
         .route("/v1/communities/{community}", get(get_community).patch(settings::update_community).delete(settings::delete_community))
         .route("/v1/communities/{community}/icon", get(settings::get_icon).put(settings::put_icon).delete(settings::delete_icon))
@@ -226,7 +229,8 @@ async fn me(State(app): State<Shared>, me: Auth) -> ApiResult<Json<Value>> {
     })?;
     let devices: Vec<Value> = devices.iter().map(|d| json!({ "key": d, "fingerprint": crate::pairing::fingerprint(d), "this": d == &me.device })).collect();
     let giphy_enabled = giphy_key(&app).is_some();
-    Ok(Json(json!({ "username": me.username, "device": me.device, "server_admin": me.server_admin, "giphy_enabled": giphy_enabled, "devices": devices, "communities": communities, "status": status, "status_text": status_text, "identity": identity })))
+    let ai_enabled = crate::ai::is_configured(&app);
+    Ok(Json(json!({ "username": me.username, "device": me.device, "server_admin": me.server_admin, "giphy_enabled": giphy_enabled, "ai_enabled": ai_enabled, "devices": devices, "communities": communities, "status": status, "status_text": status_text, "identity": identity })))
 }
 
 // ---------- communities and channels ----------

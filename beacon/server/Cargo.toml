@@ -18,6 +18,7 @@ getrandom = "0.2"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 str0m = "0.25"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+lodestone-beacon-client = { path = "../client" }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
