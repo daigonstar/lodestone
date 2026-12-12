@@ -18,9 +18,12 @@
 //! - `BEACON_MEDIA_BIND`: where the voice relay listens. Default `0.0.0.0:7881`.
 
 pub mod admin;
+pub mod ai;
 pub mod api;
 pub mod auth;
 pub mod blobs;
+pub mod bot_runner;
+pub mod bots;
 pub mod brn;
 pub mod db;
 pub mod live;

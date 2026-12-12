@@ -868,3 +868,153 @@ async fn a_signed_in_device_can_adopt_a_new_device_from_its_qr_code() {
     // The new device can now sign in as alice.
     pc.sign_in(&app).await;
 }
+
+#[tokio::test]
+async fn ai_config_is_admin_only_validated_and_never_exposes_key() {
+    let (app, code) = server();
+    let (alice, bob) = (Device::new(), Device::new());
+    alice.register(&app, "alice", &code).await;
+    let ta = alice.sign_in(&app).await;
+    let (_, c) = call(&app, "POST", "/v1/communities", Some(&ta), json!({ "name": "Guild" })).await;
+    let sid = c["id"].as_str().unwrap().to_string();
+    let (_, inv) = call(&app, "POST", &format!("/v1/communities/{sid}/invites"), Some(&ta), json!({ "max_uses": 1, "expires_in": 3600 })).await;
+    bob.register(&app, "bob", inv["code"].as_str().unwrap()).await;
+    let tb = bob.sign_in(&app).await;
+
+    // Unauthenticated and non-admin callers are refused.
+    assert_eq!(call(&app, "GET", "/v1/server/ai", None, Value::Null).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(call(&app, "GET", "/v1/server/ai", Some(&tb), Value::Null).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(call(&app, "PUT", "/v1/server/ai", Some(&tb), json!({ "url": "http://127.0.0.1:8080" })).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(call(&app, "GET", "/v1/server/ai/models", Some(&tb), Value::Null).await.0, StatusCode::FORBIDDEN);
+
+    // Unconfigured initially.
+    let (s, st) = call(&app, "GET", "/v1/server/ai", Some(&ta), Value::Null).await;
+    assert_eq!(s, StatusCode::OK, "{st}");
+    assert_eq!(st["configured"], false);
+    assert_eq!(st["url"], "");
+    assert_eq!(st["has_key"], false);
+    assert_eq!(st["model"], "");
+    let (_, me) = call(&app, "GET", "/v1/me", Some(&ta), Value::Null).await;
+    assert_eq!(me["ai_enabled"], false);
+
+    // Invalid URLs are rejected.
+    for bad in [
+        "ftp://127.0.0.1:8080",
+        "file:///etc/passwd",
+        "http://",
+        "http://user:pass@127.0.0.1:8080",
+        "http://127.0.0.1:8080/bad space",
+        "not-a-url",
+    ] {
+        assert_eq!(
+            call(&app, "PUT", "/v1/server/ai", Some(&ta), json!({ "url": bad })).await.0,
+            StatusCode::BAD_REQUEST,
+            "expected 400 for url {bad}"
+        );
+    }
+
+    // Saving URL (with trailing /v1/), key, and model normalizes URL and hides the key.
+    let (s, res) = call(
+        &app,
+        "PUT",
+        "/v1/server/ai",
+        Some(&ta),
+        json!({ "url": "http://127.0.0.1:11434/v1/", "api_key": "sk-test-secret", "model": "qwen2.5-14b" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{res}");
+    assert_eq!(res["ok"], true);
+    assert_eq!(res["configured"], true);
+    assert_eq!(res["url"], "http://127.0.0.1:11434");
+    assert_eq!(res["has_key"], true);
+    assert_eq!(res["model"], "qwen2.5-14b");
+    assert!(!res.to_string().contains("sk-test-secret"), "API key must never be echoed");
+
+    let (s, st) = call(&app, "GET", "/v1/server/ai", Some(&ta), Value::Null).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(st["url"], "http://127.0.0.1:11434");
+    assert_eq!(st["url_source"], "db");
+    assert_eq!(st["has_key"], true);
+    assert_eq!(st["key_source"], "db");
+    assert_eq!(st["model"], "qwen2.5-14b");
+    assert!(!st.to_string().contains("sk-test-secret"), "API key must never be echoed");
+
+    let (_, me) = call(&app, "GET", "/v1/me", Some(&ta), Value::Null).await;
+    assert_eq!(me["ai_enabled"], true);
+
+    // Updating just the model preserves url and api_key.
+    let (s, st) = call(&app, "PUT", "/v1/server/ai", Some(&ta), json!({ "model": "qwen3-32b" })).await;
+    assert_eq!(s, StatusCode::OK, "{st}");
+    assert_eq!(st["url"], "http://127.0.0.1:11434");
+    assert_eq!(st["has_key"], true);
+    assert_eq!(st["model"], "qwen3-32b");
+
+    // Clearing all fields resets state.
+    let (s, st) = call(&app, "PUT", "/v1/server/ai", Some(&ta), json!({ "url": "", "api_key": "", "model": "" })).await;
+    assert_eq!(s, StatusCode::OK, "{st}");
+    assert_eq!(st["configured"], false);
+    assert_eq!(st["has_key"], false);
+    assert_eq!(st["model"], "");
+}
+
+#[tokio::test]
+async fn ai_models_connects_lists_models_and_handles_errors() {
+    let (app, code) = server();
+    let alice = Device::new();
+    alice.register(&app, "alice", &code).await;
+    let ta = alice.sign_in(&app).await;
+
+    // Calling models before configuring AI returns 400.
+    assert_eq!(call(&app, "GET", "/v1/server/ai/models", Some(&ta), Value::Null).await.0, StatusCode::BAD_REQUEST);
+
+    // Start a mock OpenAI-compatible AI server locally.
+    let mock_router = axum::Router::new().route(
+        "/v1/models",
+        axum::routing::get(|headers: axum::http::HeaderMap| async move {
+            let auth = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("");
+            if auth != "Bearer test-token-123" {
+                return (StatusCode::UNAUTHORIZED, axum::Json(json!({ "error": "unauthorized" })));
+            }
+            (
+                StatusCode::OK,
+                axum::Json(json!({
+                    "object": "list",
+                    "data": [
+                        { "id": "qwen2.5-14b-instruct", "object": "model", "owned_by": "llamacpp" },
+                        { "id": "qwen3-32b-coder", "object": "model", "owned_by": "llamacpp" }
+                    ]
+                })),
+            )
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server_task = tokio::spawn(async move {
+        axum::serve(listener, mock_router).await.unwrap();
+    });
+
+    // Point Beacon at the mock server with the wrong key -> 502, without leaking the key.
+    let mock_url = format!("http://{addr}");
+    call(&app, "PUT", "/v1/server/ai", Some(&ta), json!({ "url": mock_url, "api_key": "wrong-secret" })).await;
+    let (s, err) = call(&app, "GET", "/v1/server/ai/models", Some(&ta), Value::Null).await;
+    assert_eq!(s, StatusCode::BAD_GATEWAY, "{err}");
+    assert!(!err.to_string().contains("wrong-secret"), "error must not leak API key");
+
+    // Set the right key -> 200 OK with the model list.
+    call(&app, "PUT", "/v1/server/ai", Some(&ta), json!({ "api_key": "test-token-123" })).await;
+    let (s, res) = call(&app, "GET", "/v1/server/ai/models", Some(&ta), Value::Null).await;
+    assert_eq!(s, StatusCode::OK, "{res}");
+    assert_eq!(res["ok"], true);
+    assert_eq!(res["url"], mock_url);
+    let models = res["models"].as_array().unwrap();
+    assert_eq!(models.len(), 2);
+    assert_eq!(models[0]["id"], "qwen2.5-14b-instruct");
+    assert_eq!(models[0]["owned_by"], "llamacpp");
+    assert_eq!(models[1]["id"], "qwen3-32b-coder");
+
+    // Shut down the mock server -> unreachable returns 502.
+    server_task.abort();
+    let _ = server_task.await;
+    let (s, _) = call(&app, "GET", "/v1/server/ai/models", Some(&ta), Value::Null).await;
+    assert_eq!(s, StatusCode::BAD_GATEWAY);
+}

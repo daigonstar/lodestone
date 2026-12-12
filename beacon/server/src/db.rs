@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Current database schema version, stored in SQLite's `PRAGMA user_version`.
 /// Bump this whenever adding a migration step in `migrate()`.
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 
 /// Maximum number of automatic pre-migration backups to keep in `<data>/backups/`.
 const MAX_BACKUPS: usize = 10;
@@ -203,6 +203,37 @@ CREATE TABLE IF NOT EXISTS brn_commands (
     status TEXT NOT NULL DEFAULT 'pending',
     acked_at INTEGER
 );
+CREATE TABLE IF NOT EXISTS bots (
+    id TEXT PRIMARY KEY,
+    account_id INTEGER NOT NULL UNIQUE REFERENCES accounts(id) ON DELETE CASCADE,
+    username TEXT NOT NULL UNIQUE,
+    display_name TEXT NOT NULL,
+    character TEXT NOT NULL DEFAULT 'custom',
+    color TEXT NOT NULL DEFAULT '#7c5cff',
+    system_prompt TEXT NOT NULL DEFAULT '',
+    model TEXT NOT NULL DEFAULT '',
+    trigger_mode TEXT NOT NULL DEFAULT 'mention',
+    trigger_prefix TEXT NOT NULL DEFAULT '!',
+    tldr_enabled INTEGER NOT NULL DEFAULT 1,
+    max_tokens INTEGER NOT NULL DEFAULT 300,
+    cooldown_secs INTEGER NOT NULL DEFAULT 10,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created INTEGER NOT NULL,
+    updated INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS bot_communities (
+    bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+    community TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+    channel_mode TEXT NOT NULL DEFAULT 'allow',
+    added_at INTEGER NOT NULL,
+    PRIMARY KEY (bot_id, community)
+);
+CREATE TABLE IF NOT EXISTS bot_channels (
+    bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+    community TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+    channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+    PRIMARY KEY (bot_id, community, channel)
+);
 ";
 
 /// Columns added after the first release of the schema, added in place to existing databases.
@@ -338,6 +369,15 @@ fn prune_backups(backup_dir: &Path, file_name: &str) {
     }
 }
 
+/// Remove rows that point at an account without `ON DELETE CASCADE` (invites it made and files it
+/// uploaded), so that deleting the account doesn't fail with a foreign key error. Uploaded files'
+/// bytes on disk are removed by the blob sweep.
+pub fn release_account_refs(c: &Connection, account: i64) -> rusqlite::Result<()> {
+    c.execute("DELETE FROM invites WHERE created_by = ?1", [account])?;
+    c.execute("DELETE FROM blobs WHERE uploader = ?1", [account])?;
+    Ok(())
+}
+
 impl Db {
     pub fn open(path: &Path) -> rusqlite::Result<Self> {
         let is_existing = path.exists() && path.metadata().map(|m| m.len() > 0).unwrap_or(false);
@@ -453,5 +493,29 @@ impl Db {
             )?;
             Ok(())
         })
+    }
+}
+
+#[cfg(test)]
+mod release_refs_tests {
+    use super::*;
+
+    #[test]
+    fn account_with_invites_and_uploads_can_be_deleted() {
+        let db = Db::memory();
+        db.with(|c| {
+            c.execute_batch(
+                "INSERT INTO accounts (id, username, created) VALUES (1, 'owner', 0), (2, 'bot', 0);
+                 INSERT INTO communities (id, name, owner, created) VALUES ('c', 'C', 1, 0);
+                 INSERT INTO channels (id, community, name, created) VALUES ('ch', 'c', 'general', 0);
+                 INSERT INTO invites (code_hash, community, created_by, max_uses, expires) VALUES ('h', 'c', 2, 1, 0);
+                 INSERT INTO blobs (id, community, channel, uploader, size, created) VALUES ('b', 'c', 'ch', 2, 1, 0);",
+            )?;
+            assert!(c.execute("DELETE FROM accounts WHERE id = 2", []).is_err());
+            release_account_refs(c, 2)?;
+            assert_eq!(c.execute("DELETE FROM accounts WHERE id = 2", [])?, 1);
+            Ok(())
+        })
+        .unwrap();
     }
 }

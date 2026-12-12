@@ -84,6 +84,7 @@ async fn main() {
     if let Ok(local) = listener.local_addr() {
         *state.local_addr.write().unwrap() = Some(format!("http://127.0.0.1:{}", local.port()));
     }
+    lodestone_beacon_server::bot_runner::spawn(state.clone());
     let shutdown_state = state.clone();
     let mut brn_shutdown_rx = state.shutdown_tx.subscribe();
     axum::serve(listener, api::router(state))

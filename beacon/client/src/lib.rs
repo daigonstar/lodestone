@@ -205,12 +205,27 @@ pub struct Client {
 impl Client {
     /// Open (or create) this device's client for a server. One data folder per server.
     pub fn open(dir: &Path, server_url: &str) -> Result<Self> {
+        Self::open_with_transport(dir, server_url, server_url, None)
+    }
+
+    /// Open a client for a server-hosted bot: connects over `transport_url` (e.g. loopback) while
+    /// binding Ed25519 signatures to the server's canonical `public_url`.
+    pub fn open_local(dir: &Path, public_url: &str, transport_url: &str, username: &str) -> Result<Self> {
+        Self::open_with_transport(dir, public_url, transport_url, Some(username))
+    }
+
+    fn open_with_transport(dir: &Path, server_url: &str, transport_url: &str, preset_username: Option<&str>) -> Result<Self> {
         let store = Store::open(dir)?;
         let server_url = server_url.trim_end_matches('/');
         match store.get("server") {
             Some(h) if h != server_url => return Err(Error::Local(format!("This data folder belongs to {h}"))),
             Some(_) => {}
             None => store.set("server", server_url)?,
+        }
+        if let Some(u) = preset_username {
+            if store.get("username").as_deref() != Some(u) {
+                store.set("username", u)?;
+            }
         }
         let key = match store.get("device_seed").and_then(|s| unb64(&s)).and_then(|b| <[u8; 32]>::try_from(b).ok()) {
             Some(seed) => SigningKey::from_bytes(&seed),
@@ -224,7 +239,7 @@ impl Client {
         let signer = SignatureKeyPair::from_raw(SignatureScheme::ED25519, key.to_bytes().to_vec(), public.clone());
         let storage = MemoryStorage::default();
         *storage.values.write().unwrap() = store.load_mls()?;
-        Ok(Self { store, provider: Provider { crypto: RustCrypto::default(), storage }, server: Server::new(server_url), key, signer, device: b64(&public), dir: dir.to_path_buf(), op: Default::default(), touched: Default::default(), activities: Default::default(), spotify: Default::default(), announce: Default::default() })
+        Ok(Self { store, provider: Provider { crypto: RustCrypto::default(), storage }, server: Server::new_with_transport(server_url, transport_url), key, signer, device: b64(&public), dir: dir.to_path_buf(), op: Default::default(), touched: Default::default(), activities: Default::default(), spotify: Default::default(), announce: Default::default() })
     }
 
     pub fn device_key(&self) -> &str {

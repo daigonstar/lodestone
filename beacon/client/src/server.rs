@@ -25,6 +25,8 @@ pub struct Server {
     /// Index into `relays` currently preferred for requests and live connections.
     active_relay: AtomicUsize,
     last_relay_refresh: Mutex<Option<Instant>>,
+    /// When true (server-hosted local bot), never replace `relays` with public BRN relay URLs.
+    pinned_transport: bool,
 }
 
 #[derive(Debug)]
@@ -55,6 +57,12 @@ fn is_failover_status(status: u16) -> bool {
 
 impl Server {
     pub fn new(url: &str) -> Self {
+        Self::new_with_transport(url, url)
+    }
+
+    /// Connect via `transport_url` (e.g. `http://127.0.0.1:8080`) while signing Ed25519 auth
+    /// payloads against the server's canonical `public_url`. Used by server-hosted bots.
+    pub fn new_with_transport(public_url: &str, transport_url: &str) -> Self {
         let builder = reqwest::Client::builder().timeout(Duration::from_secs(30));
         // Android: the certificate check that other systems use needs Java helper code inside the app; here the
         // well-known public certificate authorities (Mozilla's list) are built in instead. Servers need a certificate
@@ -63,11 +71,14 @@ impl Server {
         #[cfg(target_os = "android")]
         let builder = builder.tls_certs_only(webpki_root_certs::TLS_SERVER_ROOT_CERTS.iter().filter_map(|c| reqwest::Certificate::from_der(c).ok()));
         let http = builder.build().expect("HTTP client");
-        let canonical = url.trim_end_matches('/').to_string();
+        let canonical = public_url.trim_end_matches('/').to_string();
+        let transport = transport_url.trim_end_matches('/').to_string();
+        let pinned_transport = transport != canonical;
         Self {
-            relays: RwLock::new(vec![canonical.clone()]),
+            relays: RwLock::new(vec![transport]),
             active_relay: AtomicUsize::new(0),
             last_relay_refresh: Mutex::new(None),
+            pinned_transport,
             url: canonical,
             http,
             token: Default::default(),
@@ -99,6 +110,9 @@ impl Server {
 
     /// Update the known BRN relay list. Never downgrades an HTTPS server to plain HTTP.
     pub fn set_relays(&self, urls: Vec<String>) {
+        if self.pinned_transport {
+            return;
+        }
         let require_https = self.url.starts_with("https://");
         let mut clean = Vec::new();
         for u in urls {
@@ -143,6 +157,9 @@ impl Server {
 
     /// Refresh the known BRN relay list from `GET /v1/cluster/relays` on the first reachable relay.
     pub async fn refresh_relays(&self) {
+        if self.pinned_transport {
+            return;
+        }
         for (idx, base) in self.candidate_relays() {
             let Ok(res) = self.http.get(format!("{base}/v1/cluster/relays")).send().await else {
                 continue;

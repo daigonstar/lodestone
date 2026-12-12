@@ -82,6 +82,9 @@ Without containers (for development): `cargo run -p lodestone-beacon-server`, li
 | `BEACON_COMMUNITY_QUOTA_MB` | `2048` | attachment space per community |
 | `BEACON_MEDIA_ADDR` | (off) | the voice relay's address as clients reach it, `server:port` (UDP); voice is off without it. Several can be given, comma-separated: put the public one first and the LAN one second, so people on the server's own network can call even if the router can't loop back to its public address |
 | `BEACON_MEDIA_BIND` | `0.0.0.0:7881` | where the voice relay listens (forward this UDP port on your router) |
+| `BEACON_AI_URL` | (off) | optional base URL of a local OpenAI-compatible AI server (e.g. `llama-server`, `llama-swap`, Ollama); can also be set by a server admin via `PUT /v1/server/ai` |
+| `BEACON_AI_API_KEY` | (off) | optional bearer token for the AI server (stored in DB or env, never returned by the API) |
+| `BEACON_AI_MODEL` | (off) | optional default model ID (list installed models with `GET /v1/server/ai/models`) |
 
 ## Server Settings UI & Beacon Relay Network (BRN)
 

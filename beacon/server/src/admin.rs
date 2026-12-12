@@ -73,6 +73,16 @@ pub fn router(app: Shared) -> Router {
         .route("/api/overview", get(overview))
         .route("/api/settings", get(get_settings).patch(patch_settings))
         .route("/api/settings/giphy", put(set_giphy_key))
+        .route("/api/settings/ai", put(set_ai_settings))
+        .route("/api/settings/ai/models", get(list_ai_models))
+        .route("/api/settings/ai/test", post(test_ai_prompt))
+        .route("/api/bots/characters", get(list_bot_characters))
+        .route("/api/bots/portraits/{character}", get(get_bot_portrait))
+        .route("/api/bots", get(list_bots).post(create_bot))
+        .route("/api/bots/{id}", patch(update_bot).delete(delete_bot))
+        .route("/api/bots/{id}/test", post(test_bot))
+        .route("/api/bots/{id}/communities/{cid}", post(attach_bot_community).delete(detach_bot_community))
+        .route("/api/bots/{id}/communities/{cid}/channels", put(set_bot_channels))
         .route("/api/users", get(list_users))
         .route("/api/users/{id}", get(get_user).patch(patch_user).delete(delete_user))
         .route("/api/users/{id}/revoke-sessions", post(revoke_user_sessions))
@@ -315,6 +325,7 @@ async fn get_settings(State(app): State<Shared>, _auth: AdminAuth) -> ApiResult<
     Ok(Json(json!({
         "settings": app.runtime.get(),
         "giphy_configured": giphy_configured,
+        "ai": crate::ai::status_json(&app),
         "public_url": app.cfg.public_url,
         "media_addr": app.cfg.media_addr,
     })))
@@ -349,6 +360,73 @@ async fn set_giphy_key(State(app): State<Shared>, _auth: AdminAuth, Json(r): Jso
         app.brn.replicate_state(&app, "admin:giphy");
     }
     Ok(Json(json!({ "ok": true, "configured": !key.is_empty() })))
+}
+
+async fn set_ai_settings(State(app): State<Shared>, _auth: AdminAuth, Json(r): Json<crate::ai::UpdateAiReq>) -> ApiResult<Json<Value>> {
+    Ok(Json(crate::ai::apply_update(&app, r)?))
+}
+
+async fn list_ai_models(State(app): State<Shared>, _auth: AdminAuth) -> ApiResult<Json<Value>> {
+    Ok(Json(crate::ai::fetch_models(&app, "admin").await?))
+}
+
+async fn test_ai_prompt(State(app): State<Shared>, _auth: AdminAuth, Json(r): Json<crate::ai::TestAiReq>) -> ApiResult<Json<Value>> {
+    Ok(Json(crate::ai::run_test_prompt(&app, r.model.as_deref(), "admin").await?))
+}
+
+// ---------- bot builder ----------
+
+async fn list_bot_characters(_auth: AdminAuth) -> Json<Value> {
+    Json(crate::bots::characters_json())
+}
+
+async fn get_bot_portrait(_auth: AdminAuth, Path(character): Path<String>) -> ApiResult<Response> {
+    let preset = crate::bots::find_character(&character).ok_or_else(|| ApiError::not_found("No such character"))?;
+    let mut h = HeaderMap::new();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static("image/png"));
+    Ok((h, preset.portrait.to_vec()).into_response())
+}
+
+async fn list_bots(State(app): State<Shared>, _auth: AdminAuth) -> ApiResult<Json<Value>> {
+    Ok(Json(crate::bots::list_bots(&app)?))
+}
+
+async fn create_bot(State(app): State<Shared>, _auth: AdminAuth, Json(r): Json<crate::bots::CreateBotReq>) -> ApiResult<Json<Value>> {
+    Ok(Json(crate::bots::create_bot(&app, r)?))
+}
+
+async fn update_bot(State(app): State<Shared>, _auth: AdminAuth, Path(id): Path<String>, Json(r): Json<crate::bots::UpdateBotReq>) -> ApiResult<Json<Value>> {
+    Ok(Json(crate::bots::update_bot(&app, &id, r)?))
+}
+
+async fn delete_bot(State(app): State<Shared>, _auth: AdminAuth, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+    Ok(Json(crate::bots::delete_bot(&app, &id)?))
+}
+
+async fn test_bot(State(app): State<Shared>, _auth: AdminAuth, Path(id): Path<String>, Json(r): Json<crate::bots::TestBotReq>) -> ApiResult<Json<Value>> {
+    Ok(Json(crate::bots::test_bot_persona(&app, &id, r.message.as_deref()).await?))
+}
+
+async fn attach_bot_community(
+    State(app): State<Shared>,
+    _auth: AdminAuth,
+    Path((id, cid)): Path<(String, String)>,
+    Json(r): Json<crate::bots::BotChannelsReq>,
+) -> ApiResult<Json<Value>> {
+    Ok(Json(crate::bots::attach_community(&app, &id, &cid, r)?))
+}
+
+async fn set_bot_channels(
+    State(app): State<Shared>,
+    _auth: AdminAuth,
+    Path((id, cid)): Path<(String, String)>,
+    Json(r): Json<crate::bots::BotChannelsReq>,
+) -> ApiResult<Json<Value>> {
+    Ok(Json(crate::bots::set_community_channels(&app, &id, &cid, r)?))
+}
+
+async fn detach_bot_community(State(app): State<Shared>, _auth: AdminAuth, Path((id, cid)): Path<(String, String)>) -> ApiResult<Json<Value>> {
+    Ok(Json(crate::bots::detach_community(&app, &id, &cid)?))
 }
 
 // ---------- users & stats ----------
@@ -392,7 +470,10 @@ async fn delete_user(State(app): State<Shared>, _auth: AdminAuth, Path(id): Path
     if owns > 0 {
         return Err(ApiError::bad("Transfer or delete communities owned by this user before deleting their account"));
     }
-    let n = app.db.with(|c| c.execute("DELETE FROM accounts WHERE id = ?1", [id]))?;
+    let n = app.db.with(|c| {
+        crate::db::release_account_refs(c, id)?;
+        c.execute("DELETE FROM accounts WHERE id = ?1", [id])
+    })?;
     if n == 0 {
         return Err(ApiError::not_found("No such user"));
     }
