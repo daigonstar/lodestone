@@ -693,8 +693,8 @@ impl Client {
     }
 
     /// Encrypt a file on this device (AES-256-GCM, a new random key per file), upload the ciphertext,
-    /// and send the key inside an end-to-end encrypted message. Images are recognised by their content.
-    pub async fn send_file(&self, channel: &str, name: &str, bytes: &[u8], caption: &str) -> Result<Message> {
+    /// and return the reference (with the key) that goes inside an end-to-end encrypted message.
+    async fn upload_encrypted(&self, channel: &str, name: &str, bytes: &[u8]) -> Result<Value> {
         use aes_gcm::aead::{Aead, KeyInit};
         if bytes.is_empty() || bytes.len() > MAX_FILE {
             return Err(Error::Local(format!("Files can be at most {} MB", MAX_FILE / 1024 / 1024)));
@@ -711,15 +711,32 @@ impl Client {
         let file = json!({ "id": id, "name": clean_file_name(name), "mime": mime, "size": bytes.len(), "key": b64(&key), "nonce": b64(&nonce) });
         let _ = std::fs::create_dir_all(self.dir.join("files"));
         let _ = std::fs::write(self.dir.join("files").join(&id), &sealed);
+        Ok(file)
+    }
+
+    /// Send a file to a channel (images are recognised by their content), with a caption.
+    pub async fn send_file(&self, channel: &str, name: &str, bytes: &[u8], caption: &str) -> Result<Message> {
+        self.send_file_in(channel, name, bytes, caption, None, None).await
+    }
+
+    /// Like `send_file`, but as a forum reply (`thread` = the post's sequence number) or as a forum post
+    /// with a title (`title`). The attachment travels inside the same encrypted message as the text.
+    pub async fn send_file_in(&self, channel: &str, name: &str, bytes: &[u8], caption: &str, thread: Option<i64>, title: Option<&str>) -> Result<Message> {
+        let title = match title {
+            Some(t) if thread.is_none() => Some(clean_title(t).ok_or_else(|| Error::Local("Posts need a title of 1 to 120 characters".into()))?),
+            Some(_) => return Err(Error::Local("A message is a post (with a title) or a reply, not both".into())),
+            None => None,
+        };
+        let file = self.upload_encrypted(channel, name, bytes).await?;
         let _g = self.op.lock().await;
         let (devices, admins) = self.community_context_for(channel).await?;
         self.catch_up(channel, &devices, &admins).await?;
         let mut group = self.group(channel)?.ok_or_else(|| Error::Local("You don't have this channel's keys yet: someone already in it needs to have Beacon open to let you in".into()))?;
-        let payload = serde_json::to_vec(&Payload { t: "file".into(), body: caption.to_string(), file: Some(file.clone()), ..Default::default() }).map_err(local)?;
+        let payload = serde_json::to_vec(&Payload { t: "file".into(), body: caption.to_string(), file: Some(file.clone()), thread, title: title.clone(), ..Default::default() }).map_err(local)?;
         let out = group.create_message(&self.provider, &self.signer, &payload).map_err(local)?;
         self.persist()?;
         let seq = self.server.send(channel, "application", group.epoch().as_u64(), &out.tls_serialize_detached().map_err(local)?).await?.ok_or_else(|| Error::Local("The server refused the message".into()))?;
-        let m = Message { channel: channel.into(), seq, sender: self.username().unwrap_or_default(), sender_device: self.device.clone(), body: caption.into(), sent_at: now(), attachment: Some(file), thread: None, title: None, edited_at: None, reply_to: None };
+        let m = Message { channel: channel.into(), seq, sender: self.username().unwrap_or_default(), sender_device: self.device.clone(), body: caption.into(), sent_at: now(), attachment: Some(file), thread, title, edited_at: None, reply_to: None };
         // The read position isn't moved here: catching up skips our own messages, and moving it could
         // jump over someone else's message that arrived just before ours.
         self.store.add_message(&m)?;
@@ -961,13 +978,23 @@ impl Client {
 
     /// Edit a message or forum post (author, or a role with `edit_any_message`), end-to-end encrypted.
     pub async fn edit_message(&self, channel: &str, seq: i64, text: &str) -> Result<()> {
+        self.edit_message_with_file(channel, seq, text, None).await
+    }
+
+    /// Like `edit_message`, and can also attach a picture or file (`(name, bytes)`) to the message,
+    /// replacing any attachment it had. With a new file the text may be empty.
+    pub async fn edit_message_with_file(&self, channel: &str, seq: i64, text: &str, file: Option<(&str, &[u8])>) -> Result<()> {
         if seq <= 0 {
             return Err(Error::Local("Pick a message to edit".into()));
         }
         let text = text.trim();
-        if text.is_empty() || text.len() > 8000 {
+        if text.len() > 8000 || (text.is_empty() && file.is_none()) {
             return Err(Error::Local("Messages need 1 to 8000 characters".into()));
         }
+        let file = match file {
+            Some((name, bytes)) => Some(self.upload_encrypted(channel, name, bytes).await?),
+            None => None,
+        };
         let _g = self.op.lock().await;
         let (devices, perms) = self.community_context_for(channel).await?;
         self.catch_up(channel, &devices, &perms).await?;
@@ -977,11 +1004,14 @@ impl Client {
             return Err(Error::Local("Your role only lets you edit your own messages".into()));
         }
         let mut group = self.group(channel)?.ok_or_else(|| Error::Local("You don't have this channel's keys yet: someone already in it needs to have Beacon open to let you in".into()))?;
-        let payload = serde_json::to_vec(&Payload { t: "edit".into(), target: Some(seq), body: text.to_string(), ..Default::default() }).map_err(local)?;
+        let payload = serde_json::to_vec(&Payload { t: "edit".into(), target: Some(seq), body: text.to_string(), file: file.clone(), ..Default::default() }).map_err(local)?;
         let out = group.create_message(&self.provider, &self.signer, &payload).map_err(local)?;
         self.persist()?;
         self.server.send(channel, "application", group.epoch().as_u64(), &out.tls_serialize_detached().map_err(local)?).await?.ok_or_else(|| Error::Local("The server refused it".into()))?;
         self.store.edit_message(channel, seq, text, now())?;
+        if let Some(f) = &file {
+            self.store.set_attachment(channel, seq, f)?;
+        }
         Ok(())
     }
 
@@ -1413,11 +1443,17 @@ impl Client {
                     Some(p) if p.t == "edit" => {
                         if let Some(target) = p.target.filter(|t| *t > 0) {
                             let body = p.body.trim();
+                            let new_file = p.file.as_ref().filter(|f| valid_file(f));
                             let allowed = !name.starts_with('⚠')
-                                && !body.is_empty()
+                                && (!body.is_empty() || new_file.is_some())
                                 && body.len() <= 8000
                                 && self.store.message(channel, target)?.is_some_and(|orig| orig.sender == name || perms.edit_any.contains(&name));
                             if allowed && self.store.edit_message(channel, target, body, m["sent_at"].as_i64().unwrap_or_else(now))? {
+                                if let Some(f) = new_file {
+                                    let mut f = f.clone();
+                                    f["name"] = json!(clean_file_name(f["name"].as_str().unwrap_or_default()));
+                                    self.store.set_attachment(channel, target, &f)?;
+                                }
                                 let mut t = self.touched.lock().unwrap();
                                 if !t.iter().any(|c| c == channel) {
                                     t.push(channel.to_string());

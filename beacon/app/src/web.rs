@@ -731,12 +731,23 @@ struct EditReq {
     channel: String,
     seq: i64,
     text: String,
+    /// A picture or file to attach in this edit (name, and the bytes as base64).
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    data: Option<String>,
 }
 
 async fn edit_msg(State(app): State<Shared>, Json(r): Json<EditReq>) -> R {
     let c = client(&app, &r.server)?;
     ensure_signed_in(&c).await?;
-    c.edit_message(&r.channel, r.seq, &r.text).await?;
+    match (&r.name, &r.data) {
+        (Some(name), Some(data)) => {
+            let bytes = lodestone_beacon_client::server::unb64(data).ok_or_else(|| Fail("Bad file".into()))?;
+            c.edit_message_with_file(&r.channel, r.seq, &r.text, Some((name, &bytes))).await?;
+        }
+        _ => c.edit_message(&r.channel, r.seq, &r.text).await?,
+    }
     let _ = app.events.send(json!({ "type": "messages", "server": r.server, "channels": [r.channel] }).to_string());
     Ok(Json(json!({ "ok": true })))
 }
@@ -765,13 +776,18 @@ struct UploadReq {
     data: String,
     #[serde(default)]
     caption: String,
+    /// A forum reply (the post's sequence number) or a forum post (with a title).
+    #[serde(default)]
+    thread: Option<i64>,
+    #[serde(default)]
+    title: Option<String>,
 }
 
 async fn upload(State(app): State<Shared>, Json(r): Json<UploadReq>) -> R {
     let bytes = lodestone_beacon_client::server::unb64(&r.data).ok_or_else(|| Fail("Bad file".into()))?;
     let c = client(&app, &r.server)?;
     ensure_signed_in(&c).await?;
-    let m = c.send_file(&r.channel, &r.name, &bytes, r.caption.trim()).await?;
+    let m = c.send_file_in(&r.channel, &r.name, &bytes, r.caption.trim(), r.thread, r.title.as_deref()).await?;
     let _ = app.events.send(json!({ "type": "messages", "server": r.server, "channels": [r.channel] }).to_string());
     Ok(Json(json!(m)))
 }

@@ -416,6 +416,14 @@ impl Store {
         })
     }
 
+    /// Replace a message's attachment (used when an edit adds a picture or file).
+    pub fn set_attachment(&self, channel: &str, seq: i64, file: &serde_json::Value) -> rusqlite::Result<bool> {
+        self.with(|c| {
+            let n = c.execute("UPDATE messages SET attachment = ?3 WHERE channel = ?1 AND seq = ?2", params![channel, seq, file.to_string()])?;
+            Ok(n > 0)
+        })
+    }
+
     /// Remove a message (and any forum replies attached to it) along with their reactions.
     pub fn delete_message(&self, channel: &str, seq: i64) -> rusqlite::Result<bool> {
         self.with(|c| {

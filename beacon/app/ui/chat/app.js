@@ -534,12 +534,15 @@ document.addEventListener("contextmenu", (e) => {
     if (act === "reply") { startReply(target); return; }
     if (act === "edit") {
       const cur = target.dataset.body ?? "";
-      ask("Edit message", `<label>Message<textarea name="text" rows="5" maxlength="8000" required>${esc(cur)}</textarea></label>`, "Save", async (f) => {
+      ask("Edit message", `<label>Message<textarea name="text" rows="5" maxlength="8000">${esc(cur)}</textarea></label>${dlgAttachHTML("Attach a picture or file (replaces the current one)")}`, "Save", async (f) => {
         const text = String(f.get("text") || "").trim();
-        if (!text) throw new Error("Message can't be empty");
-        await api("/api/edit", { server: state.sel.server, channel: ch.id, seq, text });
+        const file = att.get();
+        if (!text && !file) throw new Error("Message can't be empty");
+        const extra = file ? { name: file.name || "pasted image", data: await fileBase64(file) } : {};
+        await api("/api/edit", { server: state.sel.server, channel: ch.id, seq, text, ...extra });
         await loadMessages();
       });
+      const att = wireDlgAttach($("#dlg-body textarea"));
       return;
     }
     if (act === "delete") {
@@ -1069,17 +1072,30 @@ function renderForum(box, ch, r, makeRow, reacts) {
     const { sp } = current();
     const canPost = !(ch.post_rule === "admins" && !hasPerm(sp, "post_announcements"));
     if (open) {
-      bar.innerHTML = canPost ? `<div class="compose-row"><textarea id="forum-reply" placeholder="Reply (Enter to send, Shift+Enter for a new line)" maxlength="8000"></textarea></div>` : `<p class="muted read-only">${ic("lock")} Only admins can reply in this channel.</p>`;
+      bar.innerHTML = canPost ? `<div id="pending" class="pending hidden"></div><div class="compose-row"><button type="button" class="emoji-btn" id="attach-btn" title="Attach a file or image (or paste / drop one)">${ic("attach")}</button><textarea id="forum-reply" placeholder="Reply (Enter to send, Shift+Enter for a new line)" maxlength="8000"></textarea></div>` : `<p class="muted read-only">${ic("lock")} Only admins can reply in this channel.</p>`;
       const t = $("#forum-reply");
       if (t) {
         t.focus();
+        $("#attach-btn").onclick = () => $("#attach-file").click();
+        t.addEventListener("paste", (e) => {
+          const f = [...(e.clipboardData?.files || [])][0];
+          if (f) { e.preventDefault(); setPending(f); }
+        });
+        showPending();
         t.addEventListener("keydown", async (e) => {
           if (e.key !== "Enter" || e.shiftKey || e.defaultPrevented) return;
           e.preventDefault();
           const text = t.value.trim();
-          if (!text) return;
+          if (!text && !state.pending) return;
           t.disabled = true;
-          try { await api("/api/send", { server: state.sel.server, channel: ch.id, text, thread: open.seq }); t.value = ""; }
+          try {
+            if (state.pending) {
+              const f = state.pending;
+              await api("/api/upload", { server: state.sel.server, channel: ch.id, name: f.name || "pasted image", data: await fileBase64(f), caption: text, thread: open.seq });
+              setPending(null);
+            } else await api("/api/send", { server: state.sel.server, channel: ch.id, text, thread: open.seq });
+            t.value = "";
+          }
           catch (err) { toast(err.message, true); }
           t.disabled = false;
           t.focus();
@@ -1141,7 +1157,7 @@ function renderForum(box, ch, r, makeRow, reacts) {
     t.textContent = p.title;
     const snip = document.createElement("span");
     snip.className = "post-snip";
-    snip.textContent = plainMarkdown(p.body).slice(0, 160);
+    snip.textContent = (p.attachment ? "📎 " : "") + plainMarkdown(p.body).slice(0, 160);
     const meta = document.createElement("small");
     meta.className = "post-meta";
     meta.textContent = `${prof.name || p.sender} · ${rs.length === 1 ? "1 reply" : `${rs.length} replies`} · last activity ${new Date(last(p) * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`;
@@ -1152,10 +1168,13 @@ function renderForum(box, ch, r, makeRow, reacts) {
 }
 function newPostDialog(ch) {
   ask("New post", `<label>Title<input name="title" maxlength="120" required placeholder="What's this about?"></label>
-    <label>Post<textarea name="text" maxlength="8000" required rows="6" placeholder="Write the first message"></textarea></label>`, "Post", async (f) => {
-      await api("/api/send", { server: state.sel.server, channel: ch.id, title: f.get("title"), text: f.get("text") });
+    <label>Post<textarea name="text" maxlength="8000" required rows="6" placeholder="Write the first message"></textarea></label>${dlgAttachHTML("Attach a picture or file (or paste one)")}`, "Post", async (f) => {
+      const file = att.get();
+      if (file) await api("/api/upload", { server: state.sel.server, channel: ch.id, name: file.name || "pasted image", data: await fileBase64(file), caption: String(f.get("text") || "").trim(), title: f.get("title") });
+      else await api("/api/send", { server: state.sel.server, channel: ch.id, title: f.get("title"), text: f.get("text") });
       await loadMessages();
     });
+  const att = wireDlgAttach($("#dlg-body textarea"));
 }
 
 // ---------- members and status ----------
@@ -1840,19 +1859,43 @@ function showPending() {
   if (!f) return (el.innerHTML = "");
   el.innerHTML = `<span>📎 ${esc(f.name || "pasted image")} <small class="muted">${fmtSize(f.size)} · press Enter to send, with your message as its caption</small></span><button type="button" class="ghost" id="pending-x" title="Remove">${ic("close")}</button>`;
   $("#pending-x").onclick = () => setPending(null);
-  $("#text")?.focus();
+  ($("#text") || $("#forum-reply"))?.focus();
 }
 $("#attach-file").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) setPending(f); };
-document.addEventListener("dragover", (e) => { if ($("#text") && e.dataTransfer?.types?.includes("Files")) e.preventDefault(); });
+document.addEventListener("dragover", (e) => { if (($("#text") || $("#forum-reply")) && e.dataTransfer?.types?.includes("Files")) e.preventDefault(); });
 document.addEventListener("drop", (e) => {
   const f = [...(e.dataTransfer?.files || [])][0];
-  if (f && $("#text")) { e.preventDefault(); setPending(f); }
+  if (!f) return;
+  if ($("#dlg").open) { const z = $("#dlg-body .dlg-attach"); if (z) { e.preventDefault(); z.setFile(f); } return; }
+  if ($("#text") || $("#forum-reply")) { e.preventDefault(); setPending(f); }
 });
+
+// A picture or file in a dialog (new forum post, edit): choose, paste (Ctrl+V) or drop one.
+const dlgAttachHTML = (hint) => `<div class="dlg-attach"><button type="button" class="ghost" data-pick>${ic("attach")} ${hint || "Attach a picture or file"}</button><span class="muted" data-name></span><button type="button" class="ghost hidden" data-clear title="Remove">${ic("close")}</button><input type="file" class="hidden" data-input></div>`;
+// Call after ask(): returns { get() } for the chosen file (or null). Pasting in the dialog's text box attaches too.
+function wireDlgAttach(textarea) {
+  const z = $("#dlg-body .dlg-attach");
+  let file = null;
+  const show = () => {
+    z.querySelector("[data-name]").textContent = file ? `${file.name || "pasted image"} · ${fmtSize(file.size)}` : "";
+    z.querySelector("[data-clear]").classList.toggle("hidden", !file);
+  };
+  z.setFile = (f) => {
+    if (f && f.size > MAX_FILE) return toast(`Files can be at most ${fmtSize(MAX_FILE)}`, true);
+    file = f || null;
+    show();
+  };
+  z.querySelector("[data-pick]").onclick = () => z.querySelector("[data-input]").click();
+  z.querySelector("[data-input]").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) z.setFile(f); };
+  z.querySelector("[data-clear]").onclick = () => z.setFile(null);
+  textarea?.addEventListener("paste", (e) => { const f = [...(e.clipboardData?.files || [])][0]; if (f) { e.preventDefault(); z.setFile(f); } });
+  return { get: () => file };
+}
 
 // Decrypted files come from the plug-in with the page's secret, so they're fetched and shown as blobs.
 const fileUrls = new Map();
-async function fileUrl(seq) {
-  const key = `${state.sel.server}|${state.sel.channel}|${seq}`;
+async function fileUrl(seq, id = "") {
+  const key = `${state.sel.server}|${state.sel.channel}|${seq}|${id}`;
   if (fileUrls.has(key)) return fileUrls.get(key);
   const r = await fetch(`/api/file?server=${encodeURIComponent(state.sel.server)}&channel=${encodeURIComponent(state.sel.channel)}&seq=${seq}`, { headers: { "x-beacon-token": TOKEN } });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Couldn't open the file");
@@ -1869,7 +1912,7 @@ function attachmentEl(m) {
     img.alt = a.name;
     img.className = "attach-img";
     img.title = `${a.name} · ${fmtSize(a.size)} · click to enlarge`;
-    fileUrl(m.seq).then((u) => (img.src = u)).catch((e) => { wrap.textContent = e.message; });
+    fileUrl(m.seq, a.id).then((u) => (img.src = u)).catch((e) => { wrap.textContent = e.message; });
     img.onclick = () => { $("#lightbox-img").src = img.src; $("#lightbox").classList.remove("hidden"); };
     wrap.append(img);
   } else {
@@ -1880,7 +1923,7 @@ function attachmentEl(m) {
     b.onclick = async () => {
       try {
         const link = document.createElement("a");
-        link.href = await fileUrl(m.seq);
+        link.href = await fileUrl(m.seq, a.id);
         link.download = a.name;
         link.click();
       } catch (e) { toast(e.message, true); }
