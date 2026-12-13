@@ -13,7 +13,8 @@
       { id: "heavy",   label: "Heavy Attack", keys: ["KeyK", "KeyX"],            pad: 3 },
       { id: "special", label: "Special Move", keys: ["KeyL", "KeyC"],            pad: 1 },
       { id: "jump",    label: "Jump",         keys: ["Space"],                   pad: 0 },
-      { id: "dash",    label: "Dash / Dodge", keys: ["ShiftLeft", "ShiftRight"], pad: 5 },
+      { id: "dash",    label: "Dodge / Dash", keys: ["ShiftLeft", "ShiftRight"], pad: 5 },
+      { id: "block",   label: "Guard / Parry", keys: ["KeyI", "ControlLeft"],    pad: 4 },
     ],
     brawl: [
       { id: "left",    label: "Move Left",    keys: ["ArrowLeft", "KeyA"],       pad: 14, stick: "x-" },

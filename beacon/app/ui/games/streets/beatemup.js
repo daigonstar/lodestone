@@ -434,7 +434,9 @@
       hp: maxHp, maxHp, sp: 100, maxSp: 100,
       lives: 3, weaponTimer: 0,
       atkKind: 0, atkTimer: 0, atkDur: 0, atkHitSet: new Set(), comboStep: 0, comboReset: 0,
-      dashTimer: 0, dashCd: 0, hurtTimer: 0, invuln: 0, walkAnim: 0,
+      dashTimer: 0, dashCd: 0, perfectDodged: false, afterimages: [],
+      blocking: false, parryWindow: 0,
+      hurtTimer: 0, invuln: 0, walkAnim: 0,
       comboCount: 0, comboFade: 0, alive: true, respawnTimer: 0,
     };
   }
@@ -755,6 +757,8 @@
         heavy: !!p.pressed.heavy,
         special: !!p.pressed.special,
         dash: !!p.pressed.dash,
+        block: !!p.held.block,
+        blockPressed: !!p.pressed.block,
       };
     }
     const k = state.keys;
@@ -767,6 +771,8 @@
       heavy: jp.has("KeyK") || jp.has("KeyX"),
       special: jp.has("KeyL") || jp.has("KeyC"),
       dash: jp.has("ShiftLeft") || jp.has("ShiftRight"),
+      block: k.has("KeyI") || k.has("ControlLeft"),
+      blockPressed: jp.has("KeyI") || jp.has("ControlLeft"),
     };
     if (consume) jp.clear();
     return inp;
@@ -775,9 +781,9 @@
   function playerInputFor(p) {
     if (p.id === (state.ctx?.me || "Player")) return readLocalInput();
     const ri = state.remoteInputs.get(p.id);
-    if (!ri) return { mx: 0, mz: 0, jump: false, light: false, heavy: false, special: false, dash: false };
+    if (!ri) return { mx: 0, mz: 0, jump: false, light: false, heavy: false, special: false, dash: false, block: false, blockPressed: false };
     const out = { ...ri };
-    ri.jump = ri.light = ri.heavy = ri.special = ri.dash = false;
+    ri.jump = ri.light = ri.heavy = ri.special = ri.dash = ri.blockPressed = false;
     return out;
   }
 
@@ -846,14 +852,63 @@
     }
   }
 
-  function hurtPlayer(p, dmg, kbX) {
-    if (!p.alive || p.invuln > 0 || p.dashTimer > 0) return;
+  function hurtPlayer(p, dmg, kbX, attacker = null) {
+    if (!p.alive) return;
+    // Dodge roll / phase-dash i-frames -> trigger Perfect Dodge reward!
+    if (p.dashTimer > 0) {
+      if (!p.perfectDodged) {
+        p.perfectDodged = true;
+        p.sp = Math.min(p.maxSp, p.sp + 22);
+        p.dashCd = 0;
+        p.invuln = Math.max(p.invuln, 0.45);
+        state.hitstop = Math.max(state.hitstop, 0.065);
+        addParticles(p.x, p.z, 54, "#38bdf8", 16, 220);
+        addPopup(p.x, p.z, 118, "⚡ PERFECT DODGE! +SP", "#38bdf8", true);
+        window.BeaconSfx?.play("pickup");
+      }
+      return;
+    }
+    if (p.invuln > 0) return;
+
+    // Guard / Perfect Parry
+    if (p.blocking && p.y <= 4) {
+      if (p.parryWindow > 0) {
+        p.parryWindow = 0;
+        p.invuln = Math.max(p.invuln, 0.55);
+        p.sp = Math.min(p.maxSp, p.sp + 30);
+        state.hitstop = Math.max(state.hitstop, 0.09);
+        state.shake = Math.max(state.shake, 5);
+        addParticles(p.x + p.face * 20, p.z, 60, "#facc15", 22, 260);
+        addPopup(p.x, p.z, 122, "🛡️ PERFECT PARRY!", "#fde047", true);
+        window.BeaconSfx?.play("special");
+        if (attacker && !attacker.dead) {
+          attacker.hurtTimer = Math.max(attacker.hurtTimer || 0, 0.75);
+          attacker.atkTimer = 0;
+          attacker.atkKind = 0;
+          attacker.flash = 0.25;
+          attacker.vx = -Math.sign(kbX || attacker.face || 1) * 180;
+          addPopup(attacker.x, attacker.z, 125, "STAGGERED!", "#facc15", true);
+        }
+        return;
+      }
+      // Standard guard: 75% damage reduction, small chip & knockback, +SP
+      const chip = Math.max(1, Math.round(dmg * 0.25));
+      p.hp = Math.max(1, p.hp - chip);
+      p.sp = Math.min(p.maxSp, p.sp + 8);
+      p.vx = kbX * 0.45;
+      p.invuln = 0.24;
+      addParticles(p.x + p.face * 18, p.z, 54, "#93c5fd", 10, 150);
+      addPopup(p.x, p.z, 102, `BLOCK -${chip}`, "#7dd3fc", false);
+      window.BeaconSfx?.play("crate");
+      return;
+    }
+
     p.hp = Math.max(0, p.hp - dmg);
     p.hurtTimer = 0.32;
     p.invuln = 0.85;
     p.vx = kbX;
     p.vy = 160;
-    p.atkKind = 0; p.atkTimer = 0;
+    p.atkKind = 0; p.atkTimer = 0; p.blocking = false;
     p.comboCount = 0;
     state.shake = Math.max(state.shake, 6);
     addParticles(p.x, p.z, 55, "#f43f5e", 10, 170);
@@ -883,6 +938,13 @@
       if (p.weaponTimer > 0) p.weaponTimer = Math.max(0, p.weaponTimer - dt);
       if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
       if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
+      if (p.parryWindow > 0) p.parryWindow = Math.max(0, p.parryWindow - dt);
+      if (p.afterimages?.length) {
+        for (let ai = p.afterimages.length - 1; ai >= 0; ai--) {
+          p.afterimages[ai].alpha -= dt * 3.8;
+          if (p.afterimages[ai].alpha <= 0) p.afterimages.splice(ai, 1);
+        }
+      }
       if (p.comboReset > 0) { p.comboReset -= dt; if (p.comboReset <= 0) p.comboStep = 0; }
 
       if (!p.alive) {
@@ -904,19 +966,41 @@
 
       if (p.hurtTimer > 0) {
         p.hurtTimer -= dt;
+        p.blocking = false;
         p.vx *= 0.88;
       } else if (p.dashTimer > 0) {
         p.dashTimer -= dt;
+        p.blocking = false;
+        if (!p.afterimages) p.afterimages = [];
+        if (Math.floor(p.dashTimer * 36) !== Math.floor((p.dashTimer + dt) * 36)) {
+          p.afterimages.push({ x: p.x, z: p.z, y: p.y, face: p.face, alpha: 0.58 });
+        }
+        if (p.dashTimer <= 0) { p.vx *= 0.35; p.vz *= 0.35; }
       } else {
+        // Attack-cancelable Dodge Roll / Phase-Dash (Shift / RB)
         if (inp.dash && p.dashCd <= 0) {
-          p.dashTimer = 0.22;
-          p.dashCd = 0.75 * (p.mods?.cdMult || 1);
-          p.vx = (inp.mx !== 0 ? inp.mx : p.face) * 460 * (p.mods?.spdMult || 1);
-          p.vz = inp.mz * 170;
+          p.atkKind = 0; p.atkTimer = 0; p.blocking = false;
+          p.dashTimer = 0.34;
+          p.perfectDodged = false;
+          p.invuln = Math.max(p.invuln, 0.38);
+          p.dashCd = 0.55 * (p.mods?.cdMult || 1);
+          const dirX = inp.mx !== 0 ? inp.mx : (inp.mz !== 0 ? 0 : p.face);
+          p.vx = dirX * 490 * (p.mods?.spdMult || 1);
+          p.vz = inp.mz * 260 * (p.mods?.spdMult || 1);
           if (inp.mx !== 0) p.face = inp.mx > 0 ? 1 : -1;
-          addParticles(p.x, p.z, 22, p.color, 7, 110);
+          addParticles(p.x, p.z, 22, "#38bdf8", 9, 130);
           window.BeaconSfx?.play("dash");
+        } else if (inp.block && p.y <= 2) {
+          // Guard / Perfect Parry (KeyI / Ctrl / LT) — also cancels attacks
+          if (!p.blocking || inp.blockPressed) {
+            p.parryWindow = 0.20;
+          }
+          p.blocking = true;
+          p.atkKind = 0; p.atkTimer = 0;
+          p.vx *= 0.7; p.vz *= 0.7;
+          if (inp.mx !== 0) p.face = inp.mx > 0 ? 1 : -1;
         } else if (p.atkTimer <= 0) {
+          p.blocking = false;
           p.vx = inp.mx * spd;
           p.vz = inp.mz * (spd * 0.62);
           if (inp.mx !== 0) p.face = inp.mx > 0 ? 1 : -1;
@@ -1075,7 +1159,7 @@
             for (const p of alivePlayers) {
               const dx = (p.x - e.x) * e.face;
               if (dx >= -18 && dx <= reach && Math.abs(p.z - e.z) <= 38 && p.y < 52) {
-                hurtPlayer(p, e.atkKind === 2 ? Math.round(e.atk * 1.35) : e.atk, e.face * 210);
+                hurtPlayer(p, e.atkKind === 2 ? Math.round(e.atk * 1.35) : e.atk, e.face * 210, e);
               }
             }
           }
@@ -1318,6 +1402,8 @@
     let frame;
     if (p.hurtTimer > 0.12 && rows[5] && rows[5].length >= 2) {
       frame = rows[5][p.hurtTimer > 0.28 && rows[5].length >= 3 ? 2 : 1];
+    } else if (p.blocking && rows[5] && rows[5].length >= 1) {
+      frame = rows[5][0];
     } else if (p.atkKind > 0) {
       const row = rows[clamp(p.atkKind, 1, 3)] || rows[1] || rows[0];
       const prog = clamp(1 - p.atkTimer / Math.max(0.01, p.atkDur), 0, 0.99);
@@ -1512,6 +1598,19 @@
           ctx.fillStyle = "#ef4444";
           ctx.fillRect(sx - bw / 2 + 1, e.z - th - e.y - 9, (bw - 2) * (e.hp / e.maxHp), 3);
         }
+        // Boss wind-up telegraph ("!") so players can read swings & trigger Perfect Dodge / Parry
+        if (e.boss && !e.dead && e.atkTimer > e.atkDur * 0.52 && !e.atkDidHit) {
+          const pulse = 1 + Math.sin(now * 0.03) * 0.16;
+          ctx.save();
+          ctx.translate(sx, e.z - th - e.y - 22);
+          ctx.scale(pulse, pulse);
+          ctx.font = "900 24px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.strokeStyle = "#000"; ctx.lineWidth = 4;
+          ctx.fillStyle = Math.floor(now / 65) % 2 === 0 ? "#fde047" : "#ef4444";
+          ctx.strokeText("!", 0, 0); ctx.fillText("!", 0, 0);
+          ctx.restore();
+        }
       }});
     }
 
@@ -1527,12 +1626,36 @@
           ctx.beginPath(); ctx.ellipse(sx, p.z + 2, 30, 11, 0, 0, Math.PI * 2); ctx.stroke();
         }
         const hs = selectHeroSprite(p, now);
+        // Dodge phase-dash cyan ghost afterimages
+        if (p.afterimages?.length) {
+          for (const g of p.afterimages) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, g.alpha * 0.65);
+            drawSpriteFrame(ctx, hs.img, hs.frame, g.x - state.camX, g.z + 4, g.y, g.face, Math.round(126 * (hs.scale || 1)), false, 1, hs.baseH, null, "hue-rotate(180deg) brightness(1.6) saturate(1.8)");
+            ctx.restore();
+          }
+        }
         const isWalking = p.atkKind === 0 && (Math.abs(p.vx) > 12 || Math.abs(p.vz) > 12) && p.y <= 0;
         const isIdle = p.atkKind === 0 && !isWalking && p.y <= 0;
         const br = 1;
         const walkPhase = null;   // real walk frames now; no hip-split swing
         const walkBob = hs.hover ? 14 + Math.sin(now / 260) * 5 : (isWalking ? Math.abs(Math.sin(p.walkAnim * 1.35)) * 3 : 0);
         drawSpriteFrame(ctx, hs.img, hs.frame, sx, p.z + 4, p.y + walkBob, p.face, Math.round(126 * (hs.scale || 1)), p.hurtTimer > 0.15, br, hs.baseH, walkPhase);
+        // Guard / Perfect Parry energy barrier arc
+        if (p.blocking) {
+          ctx.save();
+          const isParry = p.parryWindow > 0;
+          ctx.strokeStyle = isParry ? "#fde047" : "#38bdf8";
+          ctx.fillStyle = isParry ? "rgba(250, 204, 21, 0.24)" : "rgba(56, 189, 248, 0.18)";
+          ctx.lineWidth = isParry ? 4 : 2.5;
+          ctx.beginPath();
+          const arcX = sx + p.face * 22;
+          const arcY = p.z - 54 - p.y;
+          ctx.arc(arcX, arcY, 34, p.face > 0 ? -Math.PI * 0.45 : Math.PI * 0.55, p.face > 0 ? Math.PI * 0.45 : Math.PI * 1.45);
+          ctx.stroke();
+          ctx.fill();
+          ctx.restore();
+        }
         // Player indicator tag
         ctx.font = "bold 11px system-ui, sans-serif";
         ctx.textAlign = "center";
@@ -2454,6 +2577,7 @@
         heavy: prev.heavy || d.inp.heavy,
         special: prev.special || d.inp.special,
         dash: prev.dash || d.inp.dash,
+        blockPressed: prev.blockPressed || d.inp.blockPressed,
       });
       return;
     }
