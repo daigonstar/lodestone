@@ -628,7 +628,7 @@
               p.vx = p.face * 490 * (p.mods?.spdMult || 1);
             } else {
               state.projs.push({
-                id: state.nextId++, fromPlayer: p.id, color: p.color,
+                id: state.nextId++, fromPlayer: p.id, charId: p.charId, color: p.color,
                 x: p.x + p.face * 42, z: p.z, y: p.y + 48,
                 vx: p.face * 540 * (p.mods?.projSpeed || 1),
                 dmg: Math.round(cd.atk * 2.0 * (p.mods?.atkMult || 1) * (p.mods?.specialMult || 1)),
@@ -1216,13 +1216,16 @@
     // 4. Projectiles & Particles
     for (const pr of state.projs) {
       const sx = pr.x - state.camX;
-      ctx.save();
-      ctx.shadowColor = pr.color; ctx.shadowBlur = 16;
-      ctx.fillStyle = pr.color;
-      ctx.beginPath(); ctx.ellipse(sx, pr.z - pr.y, pr.r * 1.1, pr.r * 0.55, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath(); ctx.ellipse(sx, pr.z - pr.y, pr.r * 0.5, pr.r * 0.25, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
+      const drawn = pr.charId && window.BeaconCosmetics?.drawProjectile?.(ctx, pr.charId, sx, pr.z - pr.y, (pr.vx || 1) >= 0 ? 1 : -1, Math.max(58, (pr.r || 34) * 2.1), now);
+      if (!drawn) {
+        ctx.save();
+        ctx.shadowColor = pr.color; ctx.shadowBlur = 16;
+        ctx.fillStyle = pr.color;
+        ctx.beginPath(); ctx.ellipse(sx, pr.z - pr.y, pr.r * 1.1, pr.r * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath(); ctx.ellipse(sx, pr.z - pr.y, pr.r * 0.5, pr.r * 0.25, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
     }
 
     for (const pt of state.particles) {
@@ -1576,7 +1579,7 @@
       })),
       props: state.props.map((pr) => ({ pid: pr.pid, sheet: pr.sheet, frameIdx: pr.frameIdx, x: pr.x, z: pr.z, broken: pr.broken, flash: pr.flash })),
       pickups: state.pickups.map((pk) => ({ id: pk.id, kind: pk.kind, frameIdx: pk.frameIdx, x: Math.round(pk.x), z: Math.round(pk.z), y: Math.round(pk.y) })),
-      projs: state.projs.map((pr) => ({ x: Math.round(pr.x), z: Math.round(pr.z), y: Math.round(pr.y), r: pr.r, color: pr.color })),
+      projs: state.projs.map((pr) => ({ x: Math.round(pr.x), z: Math.round(pr.z), y: Math.round(pr.y), vx: Math.round(pr.vx || 0), r: pr.r, color: pr.color, charId: pr.charId || null })),
     };
   }
 

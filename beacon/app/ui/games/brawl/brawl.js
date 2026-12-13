@@ -345,7 +345,7 @@
             }
           } else {
             state.projs.push({
-              owner: p.id, x: p.x + p.dir * 26, y: p.y - 18,
+              owner: p.id, charId: p.charId, x: p.x + p.dir * 26, y: p.y - 24,
               vx: p.dir * 480, vy: 0, col: ch.color, dmg: 13, kb: 275, life: 1.4,
             });
           }
@@ -970,10 +970,13 @@
     const st = activeStage();
     renderStageBg(c, st, now);
 
-    // Projectiles
+    // Projectiles (32-bit VFX sprites with glowing-orb fallback)
     for (const pr of state.projs) {
-      c.fillStyle = pr.col; c.beginPath(); c.arc(pr.x, pr.y, 9, 0, Math.PI * 2); c.fill();
-      c.fillStyle = "#fff"; c.beginPath(); c.arc(pr.x, pr.y, 4, 0, Math.PI * 2); c.fill();
+      const drawn = pr.charId && window.BeaconCosmetics?.drawProjectile?.(c, pr.charId, pr.x, pr.y, pr.vx >= 0 ? 1 : -1, 56, now);
+      if (!drawn) {
+        c.fillStyle = pr.col; c.beginPath(); c.arc(pr.x, pr.y, 9, 0, Math.PI * 2); c.fill();
+        c.fillStyle = "#fff"; c.beginPath(); c.arc(pr.x, pr.y, 4, 0, Math.PI * 2); c.fill();
+      }
     }
 
     // Fighters (4-row 32-bit sprite sheets: Row 0 Idle/Walk, Row 1 Light, Row 2 Heavy, Row 3 Special)

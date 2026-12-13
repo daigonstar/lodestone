@@ -656,9 +656,52 @@
   window.addEventListener("beacon-store-ready", unlockAllForNightly);
   unlockAllForNightly();
 
+
+  // Shared 32-bit projectile & hit/block VFX sprites (projectiles_core.png + voss_projectile.png)
+  const VFX_FRAMES = {"sakura_wave_travel":{"fps":10,"frames":[["projectiles_core.png",37,19,119,130],["projectiles_core.png",183,19,133,130],["projectiles_core.png",345,20,132,126]]},"sakura_wave_impact":{"fps":8,"frames":[["projectiles_core.png",515,20,131,127],["projectiles_core.png",683,26,126,118]]},"kuro_shuriken_travel":{"fps":14,"frames":[["projectiles_core.png",25,178,136,112],["projectiles_core.png",179,182,132,79]]},"kuro_shuriken_impact":{"fps":8,"frames":[["projectiles_core.png",348,174,91,94]]},"volt_arc_travel":{"fps":12,"frames":[["projectiles_core.png",473,177,181,87],["projectiles_core.png",673,175,164,92]]},"volt_arc_impact":{"fps":8,"frames":[["projectiles_core.png",856,150,145,140]]},"chrono_rift_travel":{"fps":10,"frames":[["projectiles_core.png",34,290,113,145],["projectiles_core.png",184,291,125,143],["projectiles_core.png",336,293,142,138]]},"chrono_rift_impact":{"fps":8,"frames":[["projectiles_core.png",509,291,149,143],["projectiles_core.png",691,296,138,136]]},"astrella_comet_travel":{"fps":10,"frames":[["projectiles_core.png",23,463,174,81],["projectiles_core.png",217,460,180,86]]},"astrella_comet_impact":{"fps":8,"frames":[["projectiles_core.png",419,436,136,134],["projectiles_core.png",577,446,132,112]]},"hit_spark":{"fps":6,"frames":[["projectiles_core.png",759,452,108,102]]},"block_spark":{"fps":6,"frames":[["projectiles_core.png",896,453,100,100]]},"voss_lance_travel":{"fps":12,"frames":[["voss_projectile.png",41,255,200,69],["voss_projectile.png",263,234,251,110]]},"voss_lance_impact":{"fps":8,"frames":[["voss_projectile.png",538,179,225,220],["voss_projectile.png",786,182,219,218]]}};
+  const HERO_PROJ_VFX = {
+    sakura: "sakura_wave_travel",
+    kuro: "kuro_shuriken_travel",
+    volt: "volt_arc_travel",
+    chrono: "chrono_rift_travel",
+    astrella: "astrella_comet_travel",
+    voss: "voss_lance_travel",
+    ignis: "hit_spark",
+    renji: "hit_spark",
+  };
+  const VFX_IMGS = {};
+  function getVfxImg(sheet) {
+    if (!VFX_IMGS[sheet]) {
+      const im = new Image();
+      im.src = `/sprites/${sheet}`;
+      VFX_IMGS[sheet] = im;
+    }
+    return VFX_IMGS[sheet];
+  }
+  function drawVfx(ctx, key, x, y, dir, targetH, now) {
+    const def = VFX_FRAMES[key];
+    if (!def || !def.frames.length) return false;
+    const idx = Math.floor((now || performance.now()) / (1000 / (def.fps || 10))) % def.frames.length;
+    const [sheet, sx, sy, sw, sh] = def.frames[idx];
+    const im = getVfxImg(sheet);
+    if (!im || !im.complete || !im.naturalWidth) return false;
+    const sc = (targetH || 52) / Math.max(sw, sh);
+    const dw = sw * sc, dh = sh * sc;
+    ctx.save();
+    ctx.translate(x, y);
+    if (dir < 0) ctx.scale(-1, 1);
+    ctx.drawImage(im, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh);
+    ctx.restore();
+    return true;
+  }
+  function drawProjectile(ctx, charId, x, y, dir, targetH, now) {
+    const key = HERO_PROJ_VFX[charId];
+    return key ? drawVfx(ctx, key, x, y, dir, targetH, now) : false;
+  }
+
   window.BeaconCosmetics = {
     HEROES, COSTUME_TIERS, COSTUME_INFO, BOMBS, COSTUMES_ENABLED,
-    heroDef, tierDef, loadSave, saveState, getEquippedCostume, getSprite, getPortrait,
+    heroDef, tierDef, loadSave, saveState, getEquippedCostume, getSprite, getPortrait, drawVfx, drawProjectile,
     openShop, closeShop, isOpen: () => !!modalEl,
     CARD_TABLES, CARD_BACKS, cardLook,
   };
