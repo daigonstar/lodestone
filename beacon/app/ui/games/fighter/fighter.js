@@ -99,10 +99,19 @@
     p1User: null,
     p1Name: "Player 1",
     p1Ready: false,
+    p1Streak: 0,
     p2User: null, // remote peer username in 2P Online
     p2Name: "",
     p2Ready: false,
-    spectators: [],
+    queue: [],      // [{ user, name, charId }] waiting for next seat
+    spectators: [], // [{ user, name }] watching without queuing
+    settings: {
+      queueMode: true,    // joiners start as spectators & must click to join seat/queue
+      winnerStays: true,  // winner stays in P1, loser rotates to back of queue
+      roundsToWin: 2,     // 1 (BO1) | 2 (BO3) | 3 (BO5)
+      roundTime: 99,      // 60 | 99 | 0 (Infinite)
+      startSuper: 0,      // 0 | 50 | 100
+    },
     round: 1,
     timer: 99,
     bannerText: "",
@@ -117,8 +126,7 @@
     sparks: [],
     popups: [],
     keys: new Set(),
-    remoteInp: {},
-    remotePressed: {},
+    remoteInps: {}, // user -> { held, pressed }
     lastSentInp: "",
     netTick: 0,
     awarded: false,
@@ -134,8 +142,130 @@
     return !state.ctx || state.ctx.isHost !== false;
   }
 
+  function myUserId() {
+    return state.ctx?.me || "local";
+  }
+
+  function amIP1() {
+    return state.mode === "online" ? (!!state.p1User && state.p1User === myUserId()) : true;
+  }
+
   function amIP2() {
-    return !amIHost() && !!state.p2User && state.p2User === state.ctx?.me;
+    return state.mode === "online" && !!state.p2User && state.p2User === myUserId();
+  }
+
+  function amISeated() {
+    return state.mode !== "online" || amIP1() || amIP2();
+  }
+
+  function myQueueIndex() {
+    const me = myUserId();
+    return state.queue.findIndex((q) => q.user === me);
+  }
+
+  function fillOpenSeats() {
+    if (!amIHost()) return;
+    while ((!state.p1User || !state.p2User) && state.queue.length > 0) {
+      const next = state.queue.shift();
+      if (!state.p1User) {
+        state.p1User = next.user;
+        state.p1Name = next.name || displayName(next.user);
+        state.p1Char = next.charId || "renji";
+        state.p1Ready = false;
+        state.p1Streak = 0;
+      } else if (!state.p2User) {
+        state.p2User = next.user;
+        state.p2Name = next.name || displayName(next.user);
+        state.p2Char = next.charId || "sakura";
+        state.p2Ready = false;
+      }
+    }
+  }
+
+  function joinQueueOrSeat(user, name, charId) {
+    if (!user) return;
+    const nm = name || displayName(user);
+    const ch = charId || "renji";
+    state.spectators = state.spectators.filter((sp) => sp.user !== user);
+    if (state.p1User === user) {
+      state.p1Name = nm;
+      if (charId) state.p1Char = ch;
+      return;
+    }
+    if (state.p2User === user) {
+      state.p2Name = nm;
+      if (charId) state.p2Char = ch;
+      return;
+    }
+    const existing = state.queue.find((q) => q.user === user);
+    if (existing) {
+      existing.name = nm;
+      if (charId) existing.charId = ch;
+    } else if (!state.p1User) {
+      state.p1User = user;
+      state.p1Name = nm;
+      state.p1Char = ch;
+      state.p1Ready = false;
+      state.p1Streak = 0;
+    } else if (!state.p2User) {
+      state.p2User = user;
+      state.p2Name = nm;
+      state.p2Char = ch;
+      state.p2Ready = false;
+    } else {
+      state.queue.push({ user, name: nm, charId: ch });
+    }
+  }
+
+  function moveToSpectators(user, name) {
+    if (!user) return;
+    const nm = name || displayName(user);
+    if (state.p1User === user) {
+      state.p1User = null;
+      state.p1Name = "";
+      state.p1Ready = false;
+      state.p1Streak = 0;
+    }
+    if (state.p2User === user) {
+      state.p2User = null;
+      state.p2Name = "";
+      state.p2Ready = false;
+    }
+    state.queue = state.queue.filter((q) => q.user !== user);
+    if (!state.spectators.some((sp) => sp.user === user)) {
+      state.spectators.push({ user, name: nm });
+    }
+    fillOpenSeats();
+  }
+
+  function rotateWinnerStaysOn(winnerSlot) {
+    if (!amIHost() || state.mode !== "online" || !state.settings.winnerStays) return;
+    const p1Win = winnerSlot === 0;
+    const winUser = p1Win ? state.p1User : state.p2User;
+    const winName = p1Win ? state.p1Name : state.p2Name;
+    const winChar = p1Win ? state.p1Char : state.p2Char;
+    const loseUser = p1Win ? state.p2User : state.p1User;
+    const loseName = p1Win ? state.p2Name : state.p1Name;
+    const loseChar = p1Win ? state.p2Char : state.p1Char;
+
+    state.p1Streak = p1Win ? (state.p1Streak || 0) + 1 : 1;
+    state.p1User = winUser;
+    state.p1Name = winName;
+    state.p1Char = winChar;
+    state.p1Ready = false;
+
+    if (state.queue.length > 0) {
+      if (loseUser) state.queue.push({ user: loseUser, name: loseName, charId: loseChar });
+      const next = state.queue.shift();
+      state.p2User = next.user;
+      state.p2Name = next.name || displayName(next.user);
+      state.p2Char = next.charId || "sakura";
+    } else {
+      state.p2User = loseUser;
+      state.p2Name = loseName;
+      state.p2Char = loseChar;
+    }
+    state.p2Ready = false;
   }
 
   function sendLobbyState() {
@@ -146,28 +276,33 @@
       host: state.ctx.host || state.ctx.me,
       mode: state.mode,
       stageIdx: state.stageIdx,
-      p1User: state.ctx.me || "host",
-      p1Name: displayName(state.ctx.me || "Player 1"),
+      settings: { ...state.settings },
+      p1User: state.p1User,
+      p1Name: state.p1User ? (state.p1Name || displayName(state.p1User)) : "",
       p1Char: state.p1Char,
       p1Ready: state.p1Ready,
+      p1Streak: state.p1Streak,
       p2User: state.p2User,
       p2Name: state.p2User ? (state.p2Name || displayName(state.p2User)) : "",
       p2Char: state.p2Char,
       p2Ready: state.p2Ready,
+      queue: state.queue,
       spectators: state.spectators,
     });
   }
 
-  function sendGuestUpdate(action = "join") {
+  function sendGuestUpdate(action = "join", extra = {}) {
     if (amIHost() || !state.ctx?.sendApp) return;
+    const myChar = amIP1() ? state.p1Char : (amIP2() ? state.p2Char : (state.save.fighterChar || "renji"));
+    const myReady = amIP1() ? state.p1Ready : state.p2Ready;
     state.ctx.sendApp({
       app: "fighter",
       action,
       host: state.ctx.host,
       user: state.ctx.me,
       name: displayName(state.ctx.me),
-      charId: state.p2Char,
-      ready: state.p2Ready,
+      charId: extra.charId || myChar,
+      ready: typeof extra.ready === "boolean" ? extra.ready : myReady,
     });
   }
 
@@ -179,9 +314,15 @@
       host: state.ctx.host || state.ctx.me,
       phase: state.phase,
       mode: state.mode,
+      settings: { ...state.settings },
       round: state.round,
-      timer: Math.ceil(state.timer),
+      timer: state.settings.roundTime === 0 ? 0 : Math.ceil(state.timer),
       stageIdx: state.stageIdx,
+      p1User: state.p1User,
+      p2User: state.p2User,
+      p1Streak: state.p1Streak,
+      queue: state.queue,
+      spectators: state.spectators,
       bannerText: state.bannerText,
       bannerSub: state.bannerSub,
       superFlash: Number(state.superFlash.toFixed(2)),
@@ -249,10 +390,15 @@
   function startMatch(mode) {
     state.mode = mode || state.mode;
     state.save = loadSave();
-    state.p1Char = state.save.fighterChar || "renji";
+    if (state.mode !== "online") {
+      state.p1Char = state.save.fighterChar || state.p1Char || "renji";
+    }
     state.awarded = false;
     state.round = 1;
 
+    let p1Id = myUserId();
+    let p1Name = displayName(p1Id);
+    let p1IsBot = false;
     let oppId = state.p2Char;
     let oppName = heroMeta(oppId).name + " (CPU)";
     let oppIsBot = true;
@@ -264,20 +410,20 @@
         oppId = "astrella";
       }
       oppName = state.stageIdx === STAGES.length - 1 ? "👑 KAELEN VOSS" : `${heroMeta(oppId).name} (CPU)`;
-    } else if (state.mode === "online" && state.p2User) {
-      oppName = state.p2Name || displayName(state.p2User);
-      oppIsBot = false;
+    } else if (state.mode === "online") {
+      p1Id = state.p1User || myUserId();
+      p1Name = state.p1User ? (state.p1Name || displayName(state.p1User)) : `${heroMeta(state.p1Char).name} (CPU)`;
+      p1IsBot = !state.p1User;
+      oppName = state.p2User ? (state.p2Name || displayName(state.p2User)) : `${heroMeta(oppId).name} (CPU)`;
+      oppIsBot = !state.p2User;
     } else if (state.mode === "local_2p") {
       oppName = "Player 2";
       oppIsBot = false;
     }
 
-    const me = state.ctx?.me || "player1";
-    const myName = displayName(me);
-    state.remoteInp = {};
-    state.remotePressed = {};
+    state.remoteInps = {};
     state.fighters = [
-      makeFighter(0, me, myName, state.p1Char, false),
+      makeFighter(0, p1Id, p1Name, state.p1Char, p1IsBot),
       makeFighter(1, oppIsBot ? "cpu" : (state.mode === "online" ? state.p2User : "player2"), oppName, oppId, oppIsBot),
     ];
     beginRound(true);
@@ -290,7 +436,7 @@
     state.projs = [];
     state.sparks = [];
     state.popups = [];
-    state.timer = 99;
+    state.timer = state.settings.roundTime === 0 ? 999 : (state.settings.roundTime || 99);
     state.hitstop = 0;
     state.shake = 0;
     state.superFlash = 0;
@@ -299,7 +445,7 @@
       f.y = 0; f.vx = 0; f.vy = 0;
       f.dir = f.slot === 0 ? 1 : -1;
       f.hp = f.maxHp; f.trailHp = f.maxHp;
-      if (resetSuper) f.superMeter = 0;
+      if (resetSuper) f.superMeter = state.mode === "arcade" ? 0 : (state.settings.startSuper || 0);
       f.grounded = true; f.crouching = false; f.blocking = false;
       f.action = "idle"; f.atkKind = ""; f.atkTimer = 0; f.atkDur = 0; f.atkHitDone = false;
       f.hitStun = 0; f.knockTimer = 0; f.invuln = 0; f.comboCount = 0; f.comboTimer = 0;
@@ -385,9 +531,11 @@
     return inp;
   }
 
-  function consumeRemoteInput() {
-    const base = state.remoteInp || {};
-    const pr = state.remotePressed || {};
+  function consumeRemoteInput(user) {
+    const slot = user && state.remoteInps[user];
+    if (!slot) return { left: false, right: false, up: false, down: false, block: false, jump: false, light: false, heavy: false, special: false, super: false };
+    const base = slot.held || {};
+    const pr = slot.pressed || {};
     const merged = {
       left: !!base.left,
       right: !!base.right,
@@ -400,14 +548,8 @@
       special: !!pr.special || !!base.special,
       super: !!pr.super || !!base.super,
     };
-    state.remotePressed = {};
-    if (state.remoteInp) {
-      state.remoteInp.jump = false;
-      state.remoteInp.light = false;
-      state.remoteInp.heavy = false;
-      state.remoteInp.special = false;
-      state.remoteInp.super = false;
-    }
+    slot.pressed = {};
+    base.jump = false; base.light = false; base.heavy = false; base.special = false; base.super = false;
     return merged;
   }
 
@@ -546,10 +688,12 @@
     state.bannerSub = winner ? `${winner.name.toUpperCase()} WINS ROUND ${state.round}` : "DRAW ROUND";
     state.bannerTimer = 2.4;
 
-    if (winner && winner.roundsWon >= 2) {
+    const neededRounds = state.mode === "arcade" ? 2 : (state.settings.roundsToWin || 2);
+    if (winner && winner.roundsWon >= neededRounds) {
       state.phase = "match_end";
-      awardMatchBeacons(winner);
-      const myWin = state.mode === "online" ? (winner.id === state.ctx?.me) : (winner.slot === 0);
+      if (state.mode !== "online" || amISeated()) awardMatchBeacons(winner);
+      else renderOverlay();
+      const myWin = state.mode === "online" ? (winner.id === myUserId()) : (winner.slot === 0);
       window.BeaconSfx?.play?.(myWin ? "win" : "lose");
     } else {
       state.phase = "round_end";
@@ -763,7 +907,7 @@
       }
     }
 
-    if (state.phase === "fighting") {
+    if (state.phase === "fighting" && (state.mode === "arcade" || state.settings.roundTime !== 0)) {
       state.timer = Math.max(0, state.timer - dt);
       if (state.timer <= 0) {
         const [p1, p2] = state.fighters;
@@ -777,10 +921,15 @@
 
     const isHost = state.mode !== "online" || amIHost();
     if (isHost) {
-      const inp1 = readLocalInput(true);
+      const me = myUserId();
+      const inp1 = p1.isBot
+        ? computeAiInput(p1, p2, dt)
+        : (state.mode !== "online" || p1.id === me ? readLocalInput(true) : consumeRemoteInput(p1.id));
       const inp2 = p2.isBot
         ? computeAiInput(p2, p1, dt)
-        : (state.mode === "local_2p" ? readLocalP2Input(true) : consumeRemoteInput());
+        : (state.mode === "local_2p"
+            ? readLocalP2Input(true)
+            : (p2.id === me ? readLocalInput(true) : consumeRemoteInput(p2.id)));
       stepFighter(p1, p2, inp1, dt);
       stepFighter(p2, p1, inp2, dt);
 
@@ -822,8 +971,8 @@
       for (const f of state.fighters) {
         if (f.trailHp > f.hp) f.trailHp = Math.max(f.hp, f.trailHp - 420 * dt);
       }
-      // Seated P2 guest sends inputs immediately on button press + 25Hz heartbeat
-      if (amIP2()) {
+      // Seated guest (P1 or P2) sends inputs immediately on button press + 25Hz heartbeat
+      if (amIP1() || amIP2()) {
         const inp = readLocalInput(true);
         const hasEdge = inp.jump || inp.light || inp.heavy || inp.special || inp.super;
         const sig = `${inp.left?1:0}${inp.right?1:0}${inp.up?1:0}${inp.down?1:0}${inp.block?1:0}`;
@@ -1119,7 +1268,8 @@
     drawHpBar(p2, p2x, false);
 
     // Octagonal Arcade Timer
-    const lowTime = state.timer <= 15 && state.phase === "fighting";
+    const isInfTime = state.mode !== "arcade" && state.settings.roundTime === 0;
+    const lowTime = !isInfTime && state.timer <= 15 && state.phase === "fighting";
     c.save();
     const tx = W / 2, ty = 36;
     c.beginPath();
@@ -1136,7 +1286,7 @@
     c.font = "italic 900 28px sans-serif";
     c.textAlign = "center";
     c.fillStyle = lowTime && Math.floor(now / 200) % 2 === 0 ? "#ff4f6d" : "#fde047";
-    c.fillText(String(Math.ceil(state.timer)).padStart(2, "0"), tx, ty + 10);
+    c.fillText(isInfTime ? "∞" : String(Math.ceil(state.timer)).padStart(2, "0"), tx, ty + 10);
     c.restore();
 
     // Italic Nameplates & Glowing Win Orbs
@@ -1154,8 +1304,9 @@
     c.fillStyle = "#ffffff";
     c.fillText(p2.name.toUpperCase(), p2x + barW - 4, barY + barH + 18);
 
+    const orbCount = state.mode === "arcade" ? 2 : (state.settings.roundsToWin || 2);
     const drawOrbs = (wins, startX, stepX) => {
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < orbCount; i++) {
         const ox = startX + i * stepX;
         const oy = barY + barH + 13;
         c.beginPath();
@@ -1168,8 +1319,8 @@
         c.stroke();
       }
     };
-    drawOrbs(p1.roundsWon, p1x + barW - 28, 16);
-    drawOrbs(p2.roundsWon, p2x + 28, -16);
+    drawOrbs(p1.roundsWon, p1x + barW - 12 - (orbCount - 1) * 16, 16);
+    drawOrbs(p2.roundsWon, p2x + 12 + (orbCount - 1) * 16, -16);
     c.restore();
 
     // Bottom Slanted Super Art Gauges
@@ -1626,6 +1777,90 @@
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
       }
+      #fighter-overlay .ft-settings-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 14px;
+        justify-content: center;
+        align-items: center;
+        padding: 7px 12px;
+        margin: 6px 0 8px;
+        background: rgba(11, 15, 28, 0.86);
+        border: 1px solid rgba(148, 163, 184, 0.28);
+        clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+        font-size: 11px;
+        color: #cbd5e1;
+      }
+      #fighter-overlay .ft-set-grp {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-weight: 800;
+        letter-spacing: 0.4px;
+        text-transform: uppercase;
+      }
+      #fighter-overlay .ft-set-grp > span { color: #94a3b8; font-size: 10px; margin-right: 2px; }
+      #fighter-overlay .ft-chip-btn {
+        background: rgba(30, 41, 59, 0.85) !important;
+        background-image: none !important;
+        border: 1px solid rgba(148, 163, 184, 0.35) !important;
+        color: #cbd5e1 !important;
+        font-size: 10px !important;
+        font-weight: 800 !important;
+        padding: 3px 8px !important;
+        clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+        cursor: pointer;
+      }
+      #fighter-overlay .ft-chip-btn.on {
+        background: linear-gradient(135deg, #fde047 0%, #f59e0b 100%) !important;
+        border-color: #fef08a !important;
+        color: #090b14 !important;
+      }
+      #fighter-overlay .ft-chip-btn.on-cyan {
+        background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%) !important;
+        border-color: #7dd3fc !important;
+        color: #04111d !important;
+      }
+      #fighter-overlay .ft-queue-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        justify-content: space-between;
+        padding: 7px 12px;
+        margin: 0 0 8px;
+        background: rgba(10, 15, 28, 0.82);
+        border: 1px solid rgba(56, 189, 248, 0.35);
+        clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+        font-size: 11px;
+      }
+      #fighter-overlay .ft-queue-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+      #fighter-overlay .ft-q-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        background: rgba(56, 189, 248, 0.14);
+        border: 1px solid rgba(56, 189, 248, 0.4);
+        color: #e0f2fe;
+        font-weight: 800;
+        font-size: 11px;
+      }
+      #fighter-overlay .ft-q-chip b { color: #fde047; }
+      #fighter-overlay .ft-streak-pill {
+        display: inline-block;
+        font-size: 9px;
+        font-weight: 900;
+        padding: 1px 6px;
+        background: linear-gradient(135deg, #f97316, #ef4444);
+        color: #fff;
+        letter-spacing: 0.6px;
+      }
     `;
     document.head.appendChild(st);
   }
@@ -1644,39 +1879,52 @@
     const roster = visibleRoster(s.unlocked);
     const owned = (id) => s.unlocked.includes(id);
     const isHost = amIHost();
+    const isP1 = amIP1();
     const isP2 = amIP2();
+    const qIdx = myQueueIndex();
     const esc = (v) => state.ctx?.esc ? state.ctx.esc(v) : String(v || "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[m]));
 
     if (state.phase === "match_end") {
       const [p1, p2] = state.fighters;
-      const p1Won = p1 && p1.roundsWon >= 2;
+      const neededRounds = state.mode === "arcade" ? 2 : (state.settings.roundsToWin || 2);
+      const p1Won = p1 && p1.roundsWon >= neededRounds;
       const winner = p1Won ? p1 : p2;
-      const iWon = state.mode === "online" ? (winner && winner.id === state.ctx?.me) : p1Won;
+      const iWon = state.mode === "online" ? (winner && winner.id === myUserId()) : p1Won;
       const canNextArcade = state.mode === "arcade" && p1Won && state.arcadeStep < STAGES.length - 1;
       const clearedArcade = state.mode === "arcade" && p1Won && state.arcadeStep === STAGES.length - 1;
+      const wsoActive = state.mode === "online" && state.settings.winnerStays;
+      const nextChallenger = wsoActive && state.queue.length > 0 ? state.queue[0] : null;
       const title = clearedArcade
         ? "👑 SEASON 1 CLEARED!"
-        : state.mode === "local_2p"
+        : (state.mode === "local_2p" || (state.mode === "online" && !amISeated()))
           ? `🏆 ${esc(winner?.name || "PLAYER")} WINS!`
           : iWon
             ? "🏆 VICTORY!"
             : "💀 DEFEATED";
       ov.innerHTML = `<div class="ft-shell ft-end-card">
-        <h3 class="ft-end-title ${iWon || state.mode === "local_2p" ? "" : "loss"}">${title}</h3>
-        <p style="color:#cbd5e1;font-weight:700;margin:4px 0 14px;">
+        <h3 class="ft-end-title ${iWon || state.mode === "local_2p" || !amISeated() ? "" : "loss"}">${title}</h3>
+        <p style="color:#cbd5e1;font-weight:700;margin:4px 0 10px;">
           ${esc(p1?.name)} <span style="color:#fde047;">${p1?.roundsWon}</span> — <span style="color:#38bdf8;">${p2?.roundsWon}</span> ${esc(p2?.name)}
         </p>
+        ${wsoActive ? `<p style="color:#fde047;font-size:12px;font-weight:800;margin:0 0 12px;">👑 Winner Stays On: ${esc(winner?.name)} stays in P1${nextChallenger ? ` · Next Up: ${esc(nextChallenger.name)}` : ""}</p>` : ""}
         ${state.mode === "online" && !isHost
-          ? `<p style="color:#94a3b8;font-size:13px;">Waiting for Host (<b>${esc(state.p1Name)}</b>) to Rematch or return to Select...</p>`
+          ? `<p style="color:#94a3b8;font-size:13px;">Waiting for Host to advance to the next match...</p>`
           : `<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
               ${canNextArcade ? `<button type="button" class="ft-btn fight" id="ft-next" style="font-size:14px;padding:8px 20px;">Next: ${STAGES[state.arcadeStep + 1].name} →</button>` : ""}
-              <button type="button" class="ft-btn ${canNextArcade ? "" : "active"}" id="ft-rematch">Rematch</button>
-              <button type="button" class="ft-btn" id="ft-lobby">Character Select</button>
+              ${wsoActive
+                ? `<button type="button" class="ft-btn fight" id="ft-wso-next" style="font-size:14px;padding:8px 20px;">${nextChallenger ? `Next Challenger (${esc(nextChallenger.name)}) →` : "Winner Stays · Rematch →"}</button>`
+                : `<button type="button" class="ft-btn ${canNextArcade ? "" : "active"}" id="ft-rematch">Rematch</button>`}
+              <button type="button" class="ft-btn" id="ft-lobby">${wsoActive ? "Rotate & Lobby" : "Character Select"}</button>
             </div>`}
       </div>`;
       ov.querySelector("#ft-next")?.addEventListener("click", () => { state.arcadeStep += 1; startMatch("arcade"); });
+      ov.querySelector("#ft-wso-next")?.addEventListener("click", () => {
+        rotateWinnerStaysOn(p1Won ? 0 : 1);
+        startMatch("online");
+      });
       ov.querySelector("#ft-rematch")?.addEventListener("click", () => startMatch(state.mode));
       ov.querySelector("#ft-lobby")?.addEventListener("click", () => {
+        if (wsoActive) rotateWinnerStaysOn(p1Won ? 0 : 1);
         state.phase = "lobby";
         state.p1Ready = false;
         state.p2Ready = false;
@@ -1687,7 +1935,10 @@
     }
 
     // Lobby / Arcade Character & Stage Select
-    const mySelectedChar = (!isHost && state.mode === "online") ? state.p2Char : state.p1Char;
+    const myQueueEntry = qIdx >= 0 ? state.queue[qIdx] : null;
+    const mySelectedChar = state.mode === "online"
+      ? (isP1 ? state.p1Char : isP2 ? state.p2Char : (myQueueEntry?.charId || state.save.fighterChar || "renji"))
+      : state.p1Char;
     const curStage = STAGES[state.stageIdx] || STAGES[0];
     const arcadeOppId = (() => {
       let oid = (STAGES[state.arcadeStep % STAGES.length] || STAGES[0]).opp;
@@ -1696,8 +1947,9 @@
     })();
     const p1Hero = heroMeta(state.p1Char);
     const p2Hero = heroMeta(state.mode === "arcade" ? arcadeOppId : state.p2Char);
-    const canPickChar = isHost || isP2;
+    const canPickChar = state.mode !== "online" || isP1 || isP2 || qIdx >= 0;
     const p2CanSwitch = isHost && (state.mode === "vs_cpu" || state.mode === "local_2p");
+    const openSeatExists = state.mode === "online" && (!state.p1User || !state.p2User);
 
     const statBars = (h) => {
       const pwr = Math.min(100, Math.round(((h.atk || 16) / 22) * 100));
@@ -1710,6 +1962,10 @@
       </div>`;
     };
 
+    const p1Badge = state.mode === "online"
+      ? `${state.p1Streak > 0 ? `<span class="ft-streak-pill">🔥 ${state.p1Streak} WIN${state.p1Streak > 1 ? "S" : ""}</span>` : ""}<span class="ft-pill ${state.p1Ready ? "ready" : "host"}">${state.p1Ready ? "READY ✓" : "SEATED"}</span>`
+      : `<span class="ft-pill host">P1</span>`;
+
     const p2Label = state.mode === "online"
       ? (state.p2User ? `P2 · ${esc(state.p2Name || displayName(state.p2User))}` : "P2 · OPEN SEAT")
       : state.mode === "arcade"
@@ -1717,10 +1973,6 @@
         : state.mode === "local_2p"
           ? "PLAYER 2"
           : "CPU OPPONENT";
-
-    const p1Badge = state.mode === "online"
-      ? `<span class="ft-pill ${state.p1Ready ? "ready" : "host"}">${state.p1Ready ? "READY ✓" : "HOST"}</span>`
-      : `<span class="ft-pill host">P1</span>`;
 
     const p2Badge = state.mode === "online"
       ? (state.p2User
@@ -1730,13 +1982,31 @@
         ? `<span class="ft-opp-nav"><button type="button" id="ft-opp-prev" title="Previous P2">◀</button><button type="button" id="ft-opp-next" title="Next P2">▶</button></span>`
         : "";
 
+    const p1CardBody = (state.mode === "online" && !state.p1User) ? `
+      <div class="ft-fighter-card" style="--accent:#475569;">
+        <div style="flex:1;">
+          <div class="ft-slot-tag">P1 · OPEN SEAT <span class="ft-pill wait">OPEN</span></div>
+          <div class="ft-cname" style="color:#94a3b8;">CHAMPION SEAT</div>
+          <div class="ft-ctitle" style="color:#64748b;">Click Join Queue to claim P1</div>
+        </div>
+      </div>` : `
+      <div class="ft-fighter-card" style="--accent:${p1Hero.color};">
+        <img class="ft-port" src="/portraits/${p1Hero.id}.png" alt="${p1Hero.name}">
+        <div style="flex:1;min-width:0;">
+          <div class="ft-slot-tag">${state.mode === "online" ? `P1 · ${esc(state.p1Name || displayName(state.p1User))}` : "PLAYER 1"} ${p1Badge}</div>
+          <div class="ft-cname">${p1Hero.name.toUpperCase()}</div>
+          <div class="ft-ctitle">${p1Hero.title || ""}</div>
+          <div class="ft-moves">${p1Hero.special} · ⚡ ${SUPER_NAMES[p1Hero.id] || ""}</div>
+          ${statBars(p1Hero)}
+        </div>
+      </div>`;
+
     const p2CardBody = (state.mode === "online" && !state.p2User) ? `
       <div class="ft-fighter-card right" style="--accent:#475569;">
         <div style="flex:1;">
           <div class="ft-slot-tag">P2 · OPEN SEAT <span class="ft-pill wait">WAITING</span></div>
           <div class="ft-cname" style="color:#94a3b8;">CHALLENGER</div>
-          <div class="ft-ctitle" style="color:#64748b;">Waiting for a player in the call...</div>
-          ${!isHost && !isP2 ? `<button type="button" class="ft-btn cyan" id="ft-claim-p2" style="margin-top:6px;">Claim P2 Seat</button>` : ""}
+          <div class="ft-ctitle" style="color:#64748b;">${state.settings.queueMode ? "Join the queue to take this seat!" : "Waiting for a player in the call..."}</div>
         </div>
       </div>` : `
       <div class="ft-fighter-card right" style="--accent:${p2Hero.color};">
@@ -1750,6 +2020,46 @@
         </div>
       </div>`;
 
+    const settingsBarHtml = state.mode !== "arcade" ? `
+      <div class="ft-settings-bar">
+        <div class="ft-set-grp">
+          <span>Rounds:</span>
+          ${[1, 2, 3].map((r) => `<button type="button" class="ft-chip-btn ${state.settings.roundsToWin === r ? "on" : ""}" data-ft-rounds="${r}" ${isHost ? "" : "disabled"}>BO${r * 2 - 1}</button>`).join("")}
+        </div>
+        <div class="ft-set-grp">
+          <span>Timer:</span>
+          ${[[60, "60s"], [99, "99s"], [0, "∞"]].map(([v, l]) => `<button type="button" class="ft-chip-btn ${state.settings.roundTime === v ? "on" : ""}" data-ft-time="${v}" ${isHost ? "" : "disabled"}>${l}</button>`).join("")}
+        </div>
+        <div class="ft-set-grp">
+          <span>Super:</span>
+          ${[[0, "0%"], [50, "50%"], [100, "MAX"]].map(([v, l]) => `<button type="button" class="ft-chip-btn ${state.settings.startSuper === v ? "on" : ""}" data-ft-super="${v}" ${isHost ? "" : "disabled"}>${l}</button>`).join("")}
+        </div>
+        ${state.mode === "online" ? `
+          <div class="ft-set-grp">
+            <button type="button" class="ft-chip-btn ${state.settings.queueMode ? "on-cyan" : ""}" id="ft-set-queue" ${isHost ? "" : "disabled"} title="Players join as spectators and click to enter the queue/seats">🎟️ Spectator Queue: ${state.settings.queueMode ? "ON" : "OFF"}</button>
+            <button type="button" class="ft-chip-btn ${state.settings.winnerStays ? "on" : ""}" id="ft-set-wso" ${isHost ? "" : "disabled"} title="Winner stays in P1; loser rotates to back of queue">👑 Winner Stays On: ${state.settings.winnerStays ? "ON" : "OFF"}</button>
+          </div>
+        ` : ""}
+      </div>` : "";
+
+    const queueBarHtml = state.mode === "online" ? `
+      <div class="ft-queue-bar">
+        <div class="ft-queue-list">
+          <span style="font-weight:900;color:#7dd3fc;letter-spacing:0.6px;text-transform:uppercase;">🎟️ Queue:</span>
+          ${state.queue.length
+            ? state.queue.map((q, i) => `<span class="ft-q-chip"><b>#${i + 1}</b> ${esc(q.name)} <span style="color:#94a3b8;">(${heroMeta(q.charId).name})</span></span>`).join("")
+            : `<span style="color:#64748b;">No challengers waiting</span>`}
+          <span style="color:#94a3b8;margin-left:6px;">👀 ${state.spectators.length} spectator${state.spectators.length === 1 ? "" : "s"}</span>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          ${(isP1 || isP2)
+            ? `<button type="button" class="ft-btn" id="ft-step-down" style="padding:4px 10px;font-size:10px;">Step Down (Spectate)</button>`
+            : qIdx >= 0
+              ? `<button type="button" class="ft-btn" id="ft-leave-queue" style="padding:4px 10px;font-size:10px;">In Queue #${qIdx + 1} · Leave</button>`
+              : `<button type="button" class="ft-btn cyan" id="ft-join-queue" style="padding:4px 12px;font-size:11px;">${openSeatExists ? "🎟️ Take Open Seat" : "🎟️ Join Queue"}</button>`}
+        </div>
+      </div>` : "";
+
     const stagesHtml = STAGES.map((st, i) => {
       const isCur = state.mode === "arcade" ? (i === state.arcadeStep) : (i === state.stageIdx);
       const canClick = isHost && state.mode !== "arcade";
@@ -1758,6 +2068,9 @@
         <span class="ft-stage-lbl">${i + 1}. ${st.name}</span>
       </button>`;
     }).join("");
+
+    const canStartOnline = !!state.p1User && !!state.p2User;
+    const bothReady = state.p1Ready && state.p2Ready;
 
     ov.innerHTML = `<div class="ft-shell">
       <div class="ft-head">
@@ -1773,59 +2086,50 @@
       <div class="ft-modes">
         <button type="button" class="ft-btn ${state.mode === "arcade" ? "active" : ""}" data-ft-mode="arcade">🏆 Season 1 Arcade</button>
         <button type="button" class="ft-btn ${state.mode === "vs_cpu" ? "active" : ""}" data-ft-mode="vs_cpu">⚔️ VS CPU</button>
-        <button type="button" class="ft-btn ${state.mode === "online" ? "active" : ""}" data-ft-mode="online">🌐 2P Online${state.p2User ? " (2/2)" : ""}</button>
+        <button type="button" class="ft-btn ${state.mode === "online" ? "active" : ""}" data-ft-mode="online">🌐 2P Online${canStartOnline ? " (2/2)" : ""}</button>
         <button type="button" class="ft-btn ${state.mode === "local_2p" ? "active" : ""}" data-ft-mode="local_2p">🎮 Local 2P</button>
       </div>` : `
-      <div style="display:flex;justify-content:center;align-items:center;gap:10px;margin:10px 0 6px;font-size:12px;color:#94a3b8;">
-        <span>🌐 Online Room · Hosted by <b style="color:#fff;">${esc(state.p1Name || displayName(state.ctx?.host))}</b></span>
-        ${state.spectators.length ? `<span>👀 ${state.spectators.length} spectator${state.spectators.length > 1 ? "s" : ""}</span>` : ""}
-        ${isP2 ? `<button type="button" class="ft-btn" id="ft-step-down" style="padding:3px 9px;font-size:10px;">Step Down</button>` : ""}
+      <div style="display:flex;justify-content:center;align-items:center;gap:10px;margin:8px 0 4px;font-size:12px;color:#94a3b8;">
+        <span>🌐 Online Cabinet · Hosted by <b style="color:#fff;">${esc(displayName(state.ctx?.host))}</b></span>
       </div>`}
 
+      ${settingsBarHtml}
+
       <div class="ft-vs-grid">
-        <div class="ft-fighter-card" style="--accent:${p1Hero.color};">
-          <img class="ft-port" src="/portraits/${p1Hero.id}.png" alt="${p1Hero.name}">
-          <div style="flex:1;min-width:0;">
-            <div class="ft-slot-tag">${state.mode === "online" ? `P1 · ${esc(state.p1Name || displayName(state.ctx?.host || state.ctx?.me))}` : "PLAYER 1"} ${p1Badge}</div>
-            <div class="ft-cname">${p1Hero.name.toUpperCase()}</div>
-            <div class="ft-ctitle">${p1Hero.title || ""}</div>
-            <div class="ft-moves">${p1Hero.special} · ⚡ ${SUPER_NAMES[p1Hero.id] || ""}</div>
-            ${statBars(p1Hero)}
-          </div>
-        </div>
+        ${p1CardBody}
         <div class="ft-vs-crest">VS</div>
         ${p2CardBody}
       </div>
 
+      ${queueBarHtml}
+
       ${canPickChar ? `
       <div class="ft-roster">
         ${roster.map((c) => {
-          const isSelP1 = state.p1Char === c.id;
+          const isSelP1 = (state.mode !== "online" || !!state.p1User) && state.p1Char === c.id;
           const isSelP2 = (state.mode !== "arcade" && state.p2Char === c.id && (state.mode !== "online" || !!state.p2User));
-          return `<button type="button" class="ft-tile ${isSelP1 ? "sel-p1" : ""} ${isSelP2 ? "sel-p2" : ""} ${owned(c.id) ? "" : "locked"}" data-ft-char="${c.id}">
+          const isMyQ = qIdx >= 0 && mySelectedChar === c.id;
+          return `<button type="button" class="ft-tile ${isSelP1 || isMyQ ? "sel-p1" : ""} ${isSelP2 ? "sel-p2" : ""} ${owned(c.id) ? "" : "locked"}" data-ft-char="${c.id}">
             ${isSelP1 ? `<span class="ft-badge">P1</span>` : ""}
             ${isSelP2 ? `<span class="ft-badge p2">P2</span>` : ""}
+            ${isMyQ && !isSelP1 && !isSelP2 ? `<span class="ft-badge">Q#${qIdx + 1}</span>` : ""}
             <img src="/portraits/${c.id}.png" alt="${c.name}">
             <div class="ft-tile-name">${c.secret ? "👑 " : ""}${c.name}${owned(c.id) ? "" : " 🔒"}</div>
           </button>`;
         }).join("")}
-      </div>` : `<p style="text-align:center;color:#94a3b8;font-size:12px;margin:8px 0;">👀 Spectating — you'll watch the match live once the Host starts.</p>`}
+      </div>` : `<p style="text-align:center;color:#94a3b8;font-size:12px;margin:8px 0;">👀 Spectating — click <b>${openSeatExists ? "Take Open Seat" : "Join Queue"}</b> above to pick your fighter and play!</p>`}
 
       <div class="ft-stages">${stagesHtml}</div>
 
       <div style="display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap;">
-        ${state.mode === "online" && isHost ? `
-          <button type="button" class="ft-btn ${state.p1Ready ? "cyan" : ""}" id="ft-ready">${state.p1Ready ? "Ready ✓" : "Ready"}</button>
-          <button type="button" class="ft-btn fight" id="ft-start" ${state.p2User ? "" : "disabled"}>
-            ${state.p2User ? (state.p2Ready ? "⚔️ FIGHT! (P2 READY)" : "⚔️ FIGHT!") : "WAITING FOR P2..."}
-          </button>
-          ${state.spectators.length ? `<span style="font-size:11px;color:#94a3b8;">👀 ${state.spectators.length}</span>` : ""}
-        ` : state.mode === "online" && isP2 ? `
-          <button type="button" class="ft-btn ${state.p2Ready ? "cyan" : "active"}" id="ft-ready" style="padding:9px 24px;font-size:13px;">${state.p2Ready ? "READY ✓ (UNREADY)" : "READY UP!"}</button>
-          <span style="font-size:12px;color:#94a3b8;">Waiting for Host to start...</span>
-        ` : state.mode !== "online" ? `
+        ${state.mode === "online" ? `
+          ${(isP1 || isP2) ? `<button type="button" class="ft-btn ${(isP1 ? state.p1Ready : state.p2Ready) ? "cyan" : ""}" id="ft-ready">${(isP1 ? state.p1Ready : state.p2Ready) ? "Ready ✓" : "Ready Up"}</button>` : ""}
+          ${isHost ? `<button type="button" class="ft-btn fight" id="ft-start" ${canStartOnline ? "" : "disabled"}>
+            ${canStartOnline ? (bothReady ? "⚔️ FIGHT! (ALL READY)" : "⚔️ FIGHT!") : "WAITING FOR 2 PLAYERS..."}
+          </button>` : `<span style="font-size:12px;color:#94a3b8;">${isP1 || isP2 ? "Waiting for Host to start..." : qIdx >= 0 ? `You are #${qIdx + 1} in the queue!` : "Spectator Mode"}</span>`}
+        ` : `
           <button type="button" class="ft-btn fight" id="ft-start">⚔️ FIGHT!</button>
-        ` : ""}
+        `}
       </div>
 
       <div class="ft-keys">
@@ -1848,9 +2152,33 @@
       b.onclick = () => {
         state.mode = b.dataset.ftMode;
         if (state.mode === "arcade") state.arcadeStep = 0;
+        if (state.mode === "online" && !state.p1User && !state.settings.queueMode) {
+          joinQueueOrSeat(myUserId(), displayName(myUserId()), state.p1Char);
+        }
         renderOverlay();
         sendLobbyState();
       };
+    });
+    ov.querySelectorAll("[data-ft-rounds]").forEach((b) => {
+      b.onclick = () => { if (!isHost) return; state.settings.roundsToWin = Number(b.dataset.ftRounds); renderOverlay(); sendLobbyState(); };
+    });
+    ov.querySelectorAll("[data-ft-time]").forEach((b) => {
+      b.onclick = () => { if (!isHost) return; state.settings.roundTime = Number(b.dataset.ftTime); renderOverlay(); sendLobbyState(); };
+    });
+    ov.querySelectorAll("[data-ft-super]").forEach((b) => {
+      b.onclick = () => { if (!isHost) return; state.settings.startSuper = Number(b.dataset.ftSuper); renderOverlay(); sendLobbyState(); };
+    });
+    ov.querySelector("#ft-set-queue")?.addEventListener("click", () => {
+      if (!isHost) return;
+      state.settings.queueMode = !state.settings.queueMode;
+      renderOverlay();
+      sendLobbyState();
+    });
+    ov.querySelector("#ft-set-wso")?.addEventListener("click", () => {
+      if (!isHost) return;
+      state.settings.winnerStays = !state.settings.winnerStays;
+      renderOverlay();
+      sendLobbyState();
     });
     ov.querySelectorAll("[data-ft-char]").forEach((b) => {
       b.onclick = () => {
@@ -1859,13 +2187,21 @@
           window.BeaconCosmetics?.openShop?.({ hero: cid, tab: "heroes" }, () => renderOverlay());
           return;
         }
-        if (!isHost && state.mode === "online") {
-          state.p2Char = cid;
-          writeSave({ fighterChar: cid, selectedHero: cid });
-          sendGuestUpdate("pick");
+        writeSave({ fighterChar: cid, selectedHero: cid });
+        if (state.mode === "online") {
+          if (isHost) {
+            if (isP1) state.p1Char = cid;
+            else if (isP2) state.p2Char = cid;
+            else if (qIdx >= 0) state.queue[qIdx].charId = cid;
+            sendLobbyState();
+          } else {
+            if (isP1) state.p1Char = cid;
+            else if (isP2) state.p2Char = cid;
+            else if (qIdx >= 0) state.queue[qIdx].charId = cid;
+            sendGuestUpdate("pick", { charId: cid });
+          }
         } else {
           state.p1Char = cid;
-          writeSave({ fighterChar: cid, selectedHero: cid });
           sendLobbyState();
         }
         renderOverlay();
@@ -1889,22 +2225,43 @@
     });
     ov.querySelector("#ft-ready")?.addEventListener("click", () => {
       if (isHost) {
-        state.p1Ready = !state.p1Ready;
+        if (isP1) state.p1Ready = !state.p1Ready;
+        else if (isP2) state.p2Ready = !state.p2Ready;
         sendLobbyState();
-      } else if (isP2) {
-        state.p2Ready = !state.p2Ready;
-        sendGuestUpdate("ready");
+      } else if (isP1 || isP2) {
+        const nextReady = !(isP1 ? state.p1Ready : state.p2Ready);
+        if (isP1) state.p1Ready = nextReady; else state.p2Ready = nextReady;
+        sendGuestUpdate("ready", { ready: nextReady });
       }
       renderOverlay();
     });
-    ov.querySelector("#ft-claim-p2")?.addEventListener("click", () => {
-      state.p2Char = state.save.fighterChar || "sakura";
-      state.p2Ready = false;
-      sendGuestUpdate("join");
+    ov.querySelector("#ft-join-queue")?.addEventListener("click", () => {
+      const myChar = state.save.fighterChar || "renji";
+      if (isHost) {
+        joinQueueOrSeat(myUserId(), displayName(myUserId()), myChar);
+        renderOverlay();
+        sendLobbyState();
+      } else {
+        sendGuestUpdate("queue_join", { charId: myChar });
+      }
+    });
+    ov.querySelector("#ft-leave-queue")?.addEventListener("click", () => {
+      if (isHost) {
+        moveToSpectators(myUserId(), displayName(myUserId()));
+        renderOverlay();
+        sendLobbyState();
+      } else {
+        sendGuestUpdate("spectate");
+      }
     });
     ov.querySelector("#ft-step-down")?.addEventListener("click", () => {
-      state.p2Ready = false;
-      sendGuestUpdate("spectate");
+      if (isHost) {
+        moveToSpectators(myUserId(), displayName(myUserId()));
+        renderOverlay();
+        sendLobbyState();
+      } else {
+        sendGuestUpdate("spectate");
+      }
     });
     ov.querySelector("#ft-shop")?.addEventListener("click", () => {
       window.BeaconCosmetics?.openShop?.({ hero: mySelectedChar }, () => renderOverlay());
@@ -1913,7 +2270,7 @@
       window.BeaconInput?.openModal?.("fighter");
     });
     ov.querySelector("#ft-start")?.addEventListener("click", () => {
-      if (state.mode === "online" && !state.p2User) return;
+      if (state.mode === "online" && !canStartOnline) return;
       if (state.mode === "arcade") state.arcadeStep = 0;
       startMatch(state.mode);
     });
@@ -1992,13 +2349,16 @@
 
   function reset() {
     unmount();
+    state.p1User = null;
+    state.p1Name = "Player 1";
+    state.p1Streak = 0;
     state.p2User = null;
     state.p2Name = "";
     state.p1Ready = false;
     state.p2Ready = false;
+    state.queue = [];
     state.spectators = [];
-    state.remoteInp = {};
-    state.remotePressed = {};
+    state.remoteInps = {};
   }
 
   function handleMessage(d, ctx) {
@@ -2007,42 +2367,62 @@
     const isHost = amIHost();
 
     if (isHost) {
-      if (d.action === "join" && d.user && d.user !== state.ctx?.me) {
-        if (!state.p2User || state.p2User === d.user) {
-          state.p2User = d.user;
-          state.p2Name = d.name || displayName(d.user);
-          if (d.charId) state.p2Char = d.charId;
-          state.p2Ready = !!d.ready;
-          state.spectators = state.spectators.filter((u) => u !== d.user);
-          if (state.phase === "lobby") state.mode = "online";
-        } else if (!state.spectators.includes(d.user)) {
-          state.spectators.push(d.user);
+      if (d.action === "join" && d.user && d.user !== myUserId()) {
+        const nm = d.name || displayName(d.user);
+        if (state.settings.queueMode) {
+          // Spectator-first: joiners land in spectators until they click Join Queue / Take Seat
+          if (state.p1User !== d.user && state.p2User !== d.user && !state.queue.some((q) => q.user === d.user)) {
+            if (!state.spectators.some((sp) => sp.user === d.user)) state.spectators.push({ user: d.user, name: nm });
+          }
+        } else {
+          joinQueueOrSeat(d.user, nm, d.charId || "sakura");
+        }
+        if (state.phase === "lobby") {
+          state.mode = "online";
+          renderOverlay();
+          sendLobbyState();
+        } else {
+          broadcastMatchState();
+        }
+      } else if (d.action === "queue_join" && d.user) {
+        joinQueueOrSeat(d.user, d.name || displayName(d.user), d.charId || "sakura");
+        if (state.phase === "lobby") {
+          state.mode = "online";
+          renderOverlay();
+          sendLobbyState();
+        } else {
+          broadcastMatchState();
+        }
+      } else if (d.action === "pick" && d.user && d.charId) {
+        if (state.p1User === d.user) state.p1Char = d.charId;
+        else if (state.p2User === d.user) state.p2Char = d.charId;
+        else {
+          const qe = state.queue.find((q) => q.user === d.user);
+          if (qe) qe.charId = d.charId;
         }
         renderOverlay();
-        if (state.phase === "lobby") sendLobbyState();
-        else broadcastMatchState();
-      } else if ((d.action === "pick" || d.action === "ready") && d.user && d.user === state.p2User) {
-        if (d.charId) state.p2Char = d.charId;
-        if (typeof d.ready === "boolean") state.p2Ready = d.ready;
+        sendLobbyState();
+      } else if (d.action === "ready" && d.user) {
+        if (state.p1User === d.user) state.p1Ready = !!d.ready;
+        else if (state.p2User === d.user) state.p2Ready = !!d.ready;
         renderOverlay();
         sendLobbyState();
-      } else if (d.action === "spectate" && d.user && d.user === state.p2User) {
-        state.p2User = null;
-        state.p2Name = "";
-        state.p2Ready = false;
-        if (!state.spectators.includes(d.user)) state.spectators.push(d.user);
+      } else if (d.action === "spectate" && d.user) {
+        moveToSpectators(d.user, d.name || displayName(d.user));
         renderOverlay();
         sendLobbyState();
       } else if (d.action === "leave" && d.user) {
         removeUser(d.user);
-      } else if (d.action === "input" && (!d.user || d.user === state.p2User)) {
+      } else if (d.action === "input" && d.user && (d.user === state.p1User || d.user === state.p2User)) {
         const inp = d.inp || {};
-        state.remoteInp = inp;
-        if (inp.jump) state.remotePressed.jump = true;
-        if (inp.light) state.remotePressed.light = true;
-        if (inp.heavy) state.remotePressed.heavy = true;
-        if (inp.special) state.remotePressed.special = true;
-        if (inp.super) state.remotePressed.super = true;
+        if (!state.remoteInps[d.user]) state.remoteInps[d.user] = { held: {}, pressed: {} };
+        const slot = state.remoteInps[d.user];
+        slot.held = inp;
+        if (inp.jump) slot.pressed.jump = true;
+        if (inp.light) slot.pressed.light = true;
+        if (inp.heavy) slot.pressed.heavy = true;
+        if (inp.special) slot.pressed.special = true;
+        if (inp.super) slot.pressed.super = true;
       }
       return;
     }
@@ -2052,14 +2432,17 @@
       state.phase = "lobby";
       state.mode = "online";
       state.stageIdx = Number(d.stageIdx || 0);
-      state.p1User = d.p1User || d.host || state.p1User;
-      state.p1Name = d.p1Name || displayName(state.p1User);
+      if (d.settings) state.settings = { ...state.settings, ...d.settings };
+      state.p1User = d.p1User || null;
+      state.p1Name = d.p1Name || (state.p1User ? displayName(state.p1User) : "");
       if (d.p1Char) state.p1Char = d.p1Char;
       state.p1Ready = !!d.p1Ready;
+      state.p1Streak = Number(d.p1Streak || 0);
       state.p2User = d.p2User || null;
       state.p2Name = d.p2Name || (state.p2User ? displayName(state.p2User) : "");
       if (d.p2Char) state.p2Char = d.p2Char;
       state.p2Ready = !!d.p2Ready;
+      state.queue = Array.isArray(d.queue) ? d.queue : [];
       state.spectators = Array.isArray(d.spectators) ? d.spectators : [];
       state.awarded = false;
       window.BeaconSfx?.stopBgm?.();
@@ -2068,6 +2451,12 @@
       const prevPhase = state.phase;
       state.phase = d.phase;
       state.mode = "online";
+      if (d.settings) state.settings = { ...state.settings, ...d.settings };
+      if ("p1User" in d) state.p1User = d.p1User;
+      if ("p2User" in d) state.p2User = d.p2User;
+      if (typeof d.p1Streak === "number") state.p1Streak = d.p1Streak;
+      if (Array.isArray(d.queue)) state.queue = d.queue;
+      if (Array.isArray(d.spectators)) state.spectators = d.spectators;
       state.round = d.round;
       state.timer = d.timer;
       state.stageIdx = d.stageIdx;
@@ -2094,8 +2483,9 @@
         window.BeaconSfx?.startBgm?.("brawl");
         renderOverlay();
       } else if (state.phase === "match_end" && prevPhase !== "match_end") {
-        const winner = state.fighters.find((f) => f.roundsWon >= 2);
-        if (amIP2()) awardMatchBeacons(winner);
+        const neededRounds = state.settings.roundsToWin || 2;
+        const winner = state.fighters.find((f) => f.roundsWon >= neededRounds);
+        if (amISeated()) awardMatchBeacons(winner);
         else renderOverlay();
       } else if (state.phase === "lobby" && prevPhase !== "lobby") {
         renderOverlay();
@@ -2106,23 +2496,33 @@
   function removeUser(u) {
     if (!u) return;
     let changed = false;
+    if (state.p1User === u) {
+      state.p1User = null; state.p1Name = ""; state.p1Ready = false; state.p1Streak = 0; changed = true;
+      if (state.phase !== "lobby" && state.fighters[0]) {
+        state.fighters[0].isBot = true;
+        state.fighters[0].name = `${heroMeta(state.fighters[0].charId).name} (CPU)`;
+        addPopup(W / 2, 160, "P1 DISCONNECTED — CPU TAKING OVER", "#fde047", true);
+      }
+    }
     if (state.p2User === u) {
-      state.p2User = null;
-      state.p2Name = "";
-      state.p2Ready = false;
-      changed = true;
+      state.p2User = null; state.p2Name = ""; state.p2Ready = false; changed = true;
       if (state.phase !== "lobby" && state.fighters[1]) {
         state.fighters[1].isBot = true;
         state.fighters[1].name = `${heroMeta(state.fighters[1].charId).name} (CPU)`;
         addPopup(W / 2, 160, "P2 DISCONNECTED — CPU TAKING OVER", "#fde047", true);
       }
     }
-    if (state.spectators.includes(u)) {
-      state.spectators = state.spectators.filter((s) => s !== u);
+    if (state.queue.some((q) => q.user === u)) {
+      state.queue = state.queue.filter((q) => q.user !== u);
+      changed = true;
+    }
+    if (state.spectators.some((sp) => sp.user === u)) {
+      state.spectators = state.spectators.filter((sp) => sp.user !== u);
       changed = true;
     }
     if (changed) {
       if (state.phase === "lobby") {
+        fillOpenSeats();
         renderOverlay();
         sendLobbyState();
       } else {
@@ -2133,10 +2533,10 @@
 
   function pruneAbsent(presentSet) {
     if (!presentSet || !amIHost()) return;
+    if (state.p1User && !presentSet.has(state.p1User)) removeUser(state.p1User);
     if (state.p2User && !presentSet.has(state.p2User)) removeUser(state.p2User);
-    for (const sp of [...state.spectators]) {
-      if (!presentSet.has(sp)) removeUser(sp);
-    }
+    for (const q of [...state.queue]) if (!presentSet.has(q.user)) removeUser(q.user);
+    for (const sp of [...state.spectators]) if (!presentSet.has(sp.user)) removeUser(sp.user);
   }
 
   window.BeaconFighter = { mount, unmount, reset, handleMessage, removeUser, pruneAbsent };
