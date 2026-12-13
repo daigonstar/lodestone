@@ -38,6 +38,12 @@
 
   // Exact enemy & boss sprite frames extracted from the 12 32-bit sprite sheets
   const ENEMY_FRAMES = {
+    s1_hollow: [
+      [[46, 22, 84, 165, 42], [208, 22, 93, 165, 46], [381, 18, 90, 169, 45], [538, 20, 129, 167, 64], [723, 28, 91, 159, 45], [892, 27, 90, 160, 45]],
+      [[88, 215, 119, 163, 59], [298, 226, 180, 152, 90], [547, 226, 194, 152, 97], [811, 226, 124, 152, 62]],
+      [[88, 215, 119, 163, 59], [298, 226, 180, 152, 90], [547, 226, 194, 152, 97], [811, 226, 124, 152, 62]],
+      [[99, 400, 118, 170, 59], [284, 414, 135, 156, 67], [473, 414, 195, 140, 97], [725, 516, 210, 55, 105]],
+    ],
     stage1_thug: [
       [[191, 3, 70, 135, 33], [309, 3, 70, 135, 33], [441, 3, 84, 133, 41], [591, 3, 78, 133, 38], [738, 3, 80, 133, 39]],
       [[276, 154, 87, 124, 43], [420, 154, 137, 124, 43], [586, 154, 130, 124, 42]],
@@ -122,6 +128,7 @@
   };
 
   const ENEMY_TYPES = {
+    s1_hollow:             { name: "Hollow",           hp: 56,  atk: 9,  spd: 108, range: 66,  scale: 1.04, score: 130, boss: false, color: "#a855f7" },
     stage1_thug:           { name: "Rooftop Thug",     hp: 58,  atk: 9,  spd: 120, range: 64,  scale: 1.02, score: 120, boss: false },
     stage1_sprinter:       { name: "Knife Sprinter",   hp: 46,  atk: 11, spd: 175, range: 68,  scale: 0.98, score: 150, boss: false },
     stage1_boss_enforcer:  { name: "THE ENFORCER",     hp: 340, atk: 20, spd: 112, range: 96,  scale: 1.32, score: 1000, boss: true, color: "#ff5722" },
@@ -144,8 +151,8 @@
       bg: "stage1_rooftop_bg", floor: "stage1_rooftop_floor", props: "stage1_rooftop_props",
       tint: "rgba(30, 16, 62, 0.12)", tintB: "rgba(8, 28, 48, 0.16)", accent: "#38bdf8", weather: "rain",
       waves: [
-        { triggerX: 520,  enemies: [["stage1_thug", 1], ["stage1_thug", 1], ["stage1_sprinter", -1]] },
-        { triggerX: 1320, enemies: [["stage1_thug", 1], ["stage1_sprinter", 1], ["stage1_thug", -1], ["stage1_sprinter", 1]] },
+        { triggerX: 520,  enemies: [["s1_hollow", 1], ["s1_hollow", 1], ["s1_hollow", -1]] },
+        { triggerX: 1320, enemies: [["s1_hollow", 1], ["s1_hollow", 1], ["s1_hollow", -1], ["s1_hollow", 1]] },
         { triggerX: 2100, enemies: [["stage1_thug", -1], ["stage1_sprinter", 1], ["stage1_thug", 1], ["stage1_sprinter", -1]] },
         { triggerX: 2520, boss: "stage1_boss_enforcer", enemies: [["stage1_thug", -1], ["stage1_sprinter", 1]] },
       ],

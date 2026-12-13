@@ -179,6 +179,7 @@ const BU_PR_3: &[u8] = include_bytes!("../ui/games/streets/assets/props/stage3_m
 const BU_PR_4: &[u8] = include_bytes!("../ui/games/streets/assets/props/stage4_lab_props.png");
 const BU_PICKUPS: &[u8] = include_bytes!("../ui/games/streets/assets/props/pickups.png");
 const BU_EN_1A: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage1_thug.png");
+const BU_EN_S1_HOLLOW: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/s1_hollow.png");
 const BU_EN_1B: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage1_sprinter.png");
 const BU_EN_1C: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage1_boss_enforcer.png");
 const BU_EN_2A: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage2_magma_trooper.png");
@@ -451,6 +452,7 @@ pub fn router(app: Shared) -> Router {
         .route("/beatemup/props/stage4_lab_props.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_PR_4) }))
         .route("/beatemup/props/pickups.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_PICKUPS) }))
         .route("/beatemup/enemies/stage1_thug.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_EN_1A) }))
+        .route("/beatemup/enemies/s1_hollow.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_EN_S1_HOLLOW) }))
         .route("/beatemup/enemies/stage1_sprinter.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_EN_1B) }))
         .route("/beatemup/enemies/stage1_boss_enforcer.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_EN_1C) }))
         .route("/beatemup/enemies/stage2_magma_trooper.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_EN_2A) }))
