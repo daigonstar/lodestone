@@ -3,9 +3,9 @@
 (function () {
   const W = 960;
   const H = 540;
-  const Z_MIN = 340;
-  const Z_MAX = 508;
-  const STAGE_LEN = 3200;
+  const Z_MIN = 368;
+  const Z_MAX = 514;
+  const STAGE_LEN = 6400;
   const SAVE_KEY = "beacon_bomber_save_v1";
 
   // Shared Beacon Heroes (3 free starters, 4 unlockable, secret boss Kaelen Voss hidden until all 7 core heroes are owned)
@@ -38,6 +38,48 @@
 
   // Exact enemy & boss sprite frames extracted from the 12 32-bit sprite sheets
   const ENEMY_FRAMES = {
+    s1_hollow: [
+      [[46, 22, 84, 165, 42], [208, 22, 93, 165, 46], [381, 18, 90, 169, 45], [538, 20, 129, 167, 64], [723, 28, 91, 159, 45], [892, 27, 90, 160, 45]],
+      [[88, 215, 119, 163, 59], [298, 226, 180, 152, 90], [547, 226, 194, 152, 97], [811, 226, 124, 152, 62]],
+      [[88, 215, 119, 163, 59], [298, 226, 180, 152, 90], [547, 226, 194, 152, 97], [811, 226, 124, 152, 62]],
+      [[99, 400, 118, 170, 59], [284, 414, 135, 156, 67], [473, 414, 195, 140, 97], [725, 516, 210, 55, 105]],
+    ],
+    s1_trooper: [
+      [[33, 21, 111, 167, 55], [202, 21, 112, 166, 56], [372, 21, 111, 168, 55], [542, 21, 111, 168, 55], [711, 21, 112, 167, 56], [880, 21, 111, 167, 55]],
+      [[93, 213, 121, 162, 60], [293, 224, 163, 151, 81], [527, 224, 195, 151, 97], [763, 222, 178, 153, 89]],
+      [[93, 213, 121, 162, 60], [293, 224, 163, 151, 81], [527, 224, 195, 151, 97], [763, 222, 178, 153, 89]],
+      [[84, 411, 143, 152, 71], [301, 401, 139, 162, 69], [508, 415, 173, 135, 86], [741, 504, 193, 59, 96]],
+    ],
+    s1_shinobi: [
+      [[44, 46, 138, 144, 69], [210, 63, 127, 127, 63], [378, 45, 109, 145, 54], [530, 44, 134, 145, 67], [688, 60, 138, 130, 69], [861, 46, 122, 144, 61]],
+      [[160, 215, 117, 155, 58], [313, 236, 175, 134, 87], [506, 227, 210, 143, 105], [728, 243, 154, 127, 77]],
+      [[160, 215, 117, 155, 58], [313, 236, 175, 134, 87], [506, 227, 210, 143, 105], [728, 243, 154, 127, 77]],
+      [[176, 399, 109, 151, 54], [340, 418, 108, 132, 54], [490, 399, 153, 123, 76], [678, 490, 179, 63, 89]],
+    ],
+    s1_choir: [
+      [[35, 31, 121, 153, 60], [191, 31, 134, 152, 67], [356, 32, 144, 152, 72], [530, 33, 141, 150, 70], [698, 33, 142, 150, 71], [881, 31, 121, 153, 60]],
+      [[80, 192, 131, 188, 65], [279, 198, 101, 182, 50], [446, 241, 267, 139, 133], [741, 244, 177, 136, 88]],
+      [[80, 192, 131, 188, 65], [279, 198, 101, 182, 50], [446, 241, 267, 139, 133], [741, 244, 177, 136, 88]],
+      [[92, 411, 146, 150, 73], [276, 407, 168, 154, 84], [474, 413, 208, 131, 104], [724, 507, 183, 59, 91]],
+    ],
+    s1_bruiser: [
+      [[16, 17, 152, 170, 76], [185, 15, 153, 173, 76], [355, 22, 150, 165, 75], [520, 20, 153, 168, 76], [692, 17, 146, 171, 73], [855, 20, 153, 168, 76]],
+      [[14, 208, 216, 170, 108], [271, 219, 213, 158, 106], [505, 220, 220, 164, 110], [754, 222, 167, 158, 83]],
+      [[14, 208, 216, 170, 108], [271, 219, 213, 158, 106], [505, 220, 220, 164, 110], [754, 222, 167, 158, 83]],
+      [[18, 398, 168, 172, 84], [216, 406, 152, 164, 76], [389, 409, 198, 155, 99], [602, 462, 219, 110, 109]],
+    ],
+    s1_boss_vex: [
+      [[21, 18, 129, 169, 64], [193, 18, 130, 169, 65], [363, 19, 131, 168, 65], [531, 16, 131, 171, 65], [703, 16, 123, 171, 61], [870, 16, 126, 171, 63]],
+      [[26, 230, 129, 148, 64], [215, 234, 154, 142, 77], [399, 212, 214, 166, 107], [623, 220, 226, 158, 113], [856, 219, 148, 159, 74]],
+      [[26, 230, 129, 148, 64], [215, 234, 154, 142, 77], [399, 212, 214, 166, 107], [623, 220, 226, 158, 113], [856, 219, 148, 159, 74]],
+      [[113, 390, 127, 179, 63], [302, 401, 134, 168, 67], [491, 452, 175, 111, 87], [684, 492, 223, 75, 111]],
+    ],
+    s1_boss_takeda: [
+      [[9, 34, 157, 154, 78], [180, 34, 157, 153, 78], [354, 29, 157, 158, 78], [528, 24, 153, 164, 76], [696, 23, 154, 163, 77], [858, 30, 157, 158, 78]],
+      [[10, 236, 177, 145, 88], [207, 206, 156, 175, 78], [395, 217, 201, 164, 100], [610, 245, 190, 136, 95], [809, 235, 156, 146, 78]],
+      [[10, 236, 177, 145, 88], [207, 206, 156, 175, 78], [395, 217, 201, 164, 100], [610, 245, 190, 136, 95], [809, 235, 156, 146, 78]],
+      [[21, 412, 133, 154, 66], [186, 412, 136, 154, 68], [353, 443, 133, 122, 66], [520, 500, 192, 71, 96]],
+    ],
     stage1_thug: [
       [[191, 3, 70, 135, 33], [309, 3, 70, 135, 33], [441, 3, 84, 133, 41], [591, 3, 78, 133, 38], [738, 3, 80, 133, 39]],
       [[276, 154, 87, 124, 43], [420, 154, 137, 124, 43], [586, 154, 130, 124, 42]],
@@ -114,6 +156,11 @@
 
   // Prop sheets (individual item bounding boxes [x, y, w, h])
   const PROP_BOXES = {
+    s1_props_cinder:   [[38, 144, 300, 293], [380, 150, 281, 296], [702, 77, 292, 382]],
+    s1_props_shrine:   [[35, 121, 313, 325], [404, 65, 223, 447], [675, 140, 305, 302]],
+    s1_props_foundry:  [[30, 97, 354, 387], [416, 101, 265, 375], [712, 77, 280, 418]],
+    s1_props_monorail: [[30, 127, 321, 316], [392, 79, 278, 418], [719, 78, 275, 413]],
+    s1_props_loom:     [[68, 86, 205, 401], [350, 115, 298, 340], [695, 151, 297, 293]],
     pickups: [[23, 25, 210, 208], [279, 25, 210, 208], [23, 279, 210, 210], [279, 279, 210, 210]],
     stage1_rooftop_props: [[13, 198, 108, 116], [137, 200, 66, 112], [220, 200, 108, 113], [345, 203, 69, 107], [429, 214, 70, 92]],
     stage2_volcano_props: [[39, 47, 199, 194], [279, 44, 194, 200], [83, 261, 128, 208], [292, 267, 173, 202]],
@@ -122,6 +169,27 @@
   };
 
   const ENEMY_TYPES = {
+    s1_hollow:             { name: "Hollow",                 hp: 54,  atk: 9,  spd: 108, range: 66,  scale: 1.04, score: 130, boss: false, color: "#a855f7" },
+    s1_hollow_feral:       { name: "Feral Hollow",           hp: 44,  atk: 11, spd: 162, range: 68,  scale: 0.98, score: 155, boss: false, color: "#f43f5e", baseSprite: "s1_hollow", tintFilter: "hue-rotate(95deg) saturate(1.45)" },
+    s1_hollow_overcharged: { name: "Overcharged Hollow",     hp: 62,  atk: 12, spd: 112, range: 210, scale: 1.06, score: 180, boss: false, ranged: true, projColor: "#38bdf8", color: "#38bdf8", baseSprite: "s1_hollow", tintFilter: "hue-rotate(-85deg) saturate(1.55) brightness(1.1)" },
+    s1_trooper:            { name: "Archon Trooper",         hp: 74,  atk: 12, spd: 122, range: 76,  scale: 1.06, score: 175, boss: false, color: "#38bdf8" },
+    s1_trooper_riot:       { name: "Archon Riot Captain",    hp: 112, atk: 15, spd: 110, range: 82,  scale: 1.12, score: 240, boss: false, color: "#f59e0b", baseSprite: "s1_trooper", tintFilter: "hue-rotate(155deg) saturate(1.4)" },
+    s1_trooper_sniper:     { name: "Archon Pulse Marksman",  hp: 66,  atk: 14, spd: 130, range: 235, scale: 1.02, score: 215, boss: false, ranged: true, projColor: "#34d399", color: "#34d399", baseSprite: "s1_trooper", tintFilter: "hue-rotate(-55deg) saturate(1.45)" },
+    s1_shinobi:            { name: "Red Circuit Shinobi",    hp: 64,  atk: 14, spd: 178, range: 78,  scale: 1.02, score: 210, boss: false, color: "#f43f5e" },
+    s1_shinobi_phantom:    { name: "Ash-Veil Phantom",       hp: 58,  atk: 16, spd: 205, range: 82,  scale: 1.00, score: 250, boss: false, color: "#c084fc", baseSprite: "s1_shinobi", tintFilter: "hue-rotate(-70deg) saturate(1.5) brightness(1.08)" },
+    s1_choir:              { name: "Glass Choir Enforcer",   hp: 78,  atk: 14, spd: 126, range: 225, scale: 1.05, score: 235, boss: false, ranged: true, projColor: "#38bdf8", color: "#818cf8" },
+    s1_choir_cantor:       { name: "Glass Choir Cantor",     hp: 96,  atk: 17, spd: 118, range: 245, scale: 1.10, score: 280, boss: false, ranged: true, projColor: "#f43f5e", color: "#fb7185", baseSprite: "s1_choir", tintFilter: "hue-rotate(140deg) saturate(1.5)" },
+    s1_bruiser:            { name: "Syndicate Exo-Bruiser",  hp: 155, atk: 19, spd: 102, range: 94,  scale: 1.24, score: 340, boss: false, color: "#f59e0b" },
+    s1_bruiser_pyro:       { name: "Foundry Pyro-Mech",      hp: 175, atk: 22, spd: 98,  range: 98,  scale: 1.28, score: 390, boss: false, color: "#ef4444", baseSprite: "s1_bruiser", tintFilter: "hue-rotate(-28deg) saturate(1.65) contrast(1.08)" },
+    s1_boss_bruiser:       { name: "TUNNEL EXO-CAPTAIN",     hp: 340, atk: 20, spd: 108, range: 104, scale: 1.36, score: 1100, boss: true, color: "#38bdf8", baseSprite: "s1_bruiser", tintFilter: "hue-rotate(175deg) saturate(1.35)" },
+    s1_boss_shinobi:       { name: "ASH-VEIL SHADOW CAPTAIN",hp: 360, atk: 20, spd: 185, range: 92,  scale: 1.24, score: 1250, boss: true, color: "#f43f5e", baseSprite: "s1_shinobi", tintFilter: "hue-rotate(-30deg) saturate(1.7) contrast(1.1)" },
+    s1_boss_choir:         { name: "GLASS CHOIR ARCH-CANTOR",hp: 400, atk: 22, spd: 124, range: 230, scale: 1.28, score: 1400, boss: true, ranged: true, projColor: "#c084fc", color: "#c084fc", baseSprite: "s1_choir", tintFilter: "hue-rotate(155deg) saturate(1.65) brightness(1.08)" },
+    s1_boss_pyro:          { name: "FOUNDRY PYRO-JUGGERNAUT",hp: 420, atk: 24, spd: 104, range: 118, scale: 1.42, score: 1500, boss: true, ranged: true, projColor: "#f97316", color: "#f97316", baseSprite: "s1_bruiser", tintFilter: "hue-rotate(-32deg) saturate(1.85) brightness(1.08)" },
+    s1_boss_vex:           { name: "ECHO-09 (VEX)",          hp: 420, atk: 22, spd: 148, range: 112, scale: 1.24, score: 1500, boss: true, color: "#f43f5e" },
+    s1_boss_takeda:        { name: "HOLLOWED MASTER TAKEDA", hp: 500, atk: 24, spd: 118, range: 124, scale: 1.28, score: 1900, boss: true, ranged: true, projColor: "#a855f7", color: "#c084fc" },
+    boss_ignis:            { name: "IGNIS — EMBER BRAWLER",  hp: 440, atk: 24, spd: 144, range: 112, scale: 1.18, score: 1650, boss: true, ranged: true, projColor: "#f97316", color: "#fbbf24", heroSprite: "ignis" },
+    boss_chrono:           { name: "CHRONO — TIME KEEPER",   hp: 520, atk: 25, spd: 156, range: 120, scale: 1.18, score: 2050, boss: true, ranged: true, projColor: "#34d399", color: "#34d399", heroSprite: "chrono" },
+    boss_voss:             { name: "KAELEN VOSS — WEAVE ARCHITECT", hp: 680, atk: 29, spd: 146, range: 132, scale: 1.24, score: 2900, boss: true, ranged: true, projColor: "#a855f7", color: "#c084fc", heroSprite: "voss" },
     stage1_thug:           { name: "Rooftop Thug",     hp: 58,  atk: 9,  spd: 120, range: 64,  scale: 1.02, score: 120, boss: false },
     stage1_sprinter:       { name: "Knife Sprinter",   hp: 46,  atk: 11, spd: 175, range: 68,  scale: 0.98, score: 150, boss: false },
     stage1_boss_enforcer:  { name: "THE ENFORCER",     hp: 340, atk: 20, spd: 112, range: 96,  scale: 1.32, score: 1000, boss: true, color: "#ff5722" },
@@ -138,47 +206,213 @@
 
   const STAGES = [
     {
-      id: 0, key: "rooftop", name: "STAGE 1: CYBER ROOFTOP", short: "Rooftop", icon: "🌃",
-      bg: "stage1_rooftop_bg", floor: "stage1_rooftop_floor", props: "stage1_rooftop_props",
-      tint: "rgba(30, 16, 62, 0.18)", accent: "#38bdf8", weather: "rain",
+      id: 0, key: "rooftop", name: "CH. 1: RAIN OVER CINDER-WARD", short: "Cinder-Ward", icon: "🌧️",
+      partA: "PART 1A · CINDER-WARD STREETS", partB: "PART 1B · SECTOR 4 TRANSIT TUNNEL",
+      sceneA: "s1_cinder_ward_25d.jpg", sceneB: "s1_transit_tunnel_25d.jpg",
+      bg: "stage1_rooftop_bg", floor: "stage1_rooftop_floor", props: "s1_props_cinder",
+      tint: "rgba(30, 16, 62, 0.08)", tintB: "rgba(8, 28, 48, 0.10)", accent: "#38bdf8", weather: "rain",
       waves: [
-        { triggerX: 520,  enemies: [["stage1_thug", 1], ["stage1_thug", 1], ["stage1_sprinter", -1]] },
-        { triggerX: 1320, enemies: [["stage1_thug", 1], ["stage1_sprinter", 1], ["stage1_thug", -1], ["stage1_sprinter", 1]] },
-        { triggerX: 2100, enemies: [["stage1_thug", -1], ["stage1_sprinter", 1], ["stage1_thug", 1], ["stage1_sprinter", -1]] },
-        { triggerX: 2520, boss: "stage1_boss_enforcer", enemies: [["stage1_thug", -1], ["stage1_sprinter", 1]] },
+        { triggerX: 600,  enemies: [["s1_hollow", 1], ["s1_hollow_feral", 1], ["s1_hollow", -1]] },
+        { triggerX: 1320, enemies: [["s1_hollow", 1], ["s1_hollow_feral", -1], ["s1_hollow_overcharged", 1], ["s1_hollow", 1]] },
+        { triggerX: 2040, enemies: [["s1_hollow_feral", 1], ["s1_hollow_overcharged", -1], ["s1_trooper", 1], ["s1_hollow", -1]] },
+        { triggerX: 2680, enemies: [["s1_trooper", 1], ["s1_hollow_overcharged", -1], ["s1_hollow_feral", 1], ["s1_trooper_sniper", 1]] },
+        { triggerX: 3600, enemies: [["s1_trooper", -1], ["s1_trooper_sniper", 1], ["s1_trooper", 1], ["s1_hollow_feral", -1]] },
+        { triggerX: 4320, enemies: [["s1_trooper_riot", 1], ["s1_trooper", -1], ["s1_trooper_sniper", 1], ["s1_hollow_overcharged", -1]] },
+        { triggerX: 5040, enemies: [["s1_trooper_riot", 1], ["s1_bruiser", -1], ["s1_trooper_sniper", 1], ["s1_trooper", -1]] },
+        { triggerX: 5720, boss: "s1_boss_bruiser", introBeat: "captain_intro", enemies: [["s1_trooper", -1], ["s1_trooper_sniper", 1]] },
       ],
     },
     {
-      id: 1, key: "volcano", name: "STAGE 2: VOLCANIC CALDERA", short: "Volcano", icon: "🌋",
-      bg: "stage2_volcano_bg", floor: "stage2_volcano_floor", props: "stage2_volcano_props",
-      tint: "rgba(95, 22, 6, 0.18)", accent: "#f97316", weather: "embers",
+      id: 1, key: "rooftop", name: "CH. 2: ROOFTOPS & UNDERGROUND TEMPLE", short: "Shrine", icon: "⛩️",
+      partA: "PART 2A · ASH-VEIL ROOFTOPS", partB: "PART 2B · UNDERGROUND TEMPLE",
+      sceneA: "s1_rooftops_25d.jpg", sceneB: "s1_temple_25d.jpg",
+      bg: "stage1_rooftop_bg", floor: "stage1_rooftop_floor", props: "s1_props_shrine",
+      tint: "rgba(48, 8, 28, 0.06)", tintB: "rgba(38, 12, 62, 0.08)", accent: "#f472b6", weather: "embers",
       waves: [
-        { triggerX: 520,  enemies: [["stage2_magma_trooper", 1], ["stage2_magma_hound", 1], ["stage2_magma_trooper", -1]] },
-        { triggerX: 1320, enemies: [["stage2_magma_hound", 1], ["stage2_magma_hound", -1], ["stage2_magma_trooper", 1], ["stage2_magma_trooper", -1]] },
-        { triggerX: 2100, enemies: [["stage2_magma_trooper", 1], ["stage2_magma_hound", 1], ["stage2_magma_trooper", -1], ["stage2_magma_hound", -1]] },
-        { triggerX: 2520, boss: "stage2_boss_golem", enemies: [["stage2_magma_hound", -1], ["stage2_magma_trooper", 1]] },
+        { triggerX: 600,  enemies: [["s1_shinobi", 1], ["s1_shinobi_phantom", -1], ["s1_trooper", 1]] },
+        { triggerX: 1320, enemies: [["s1_shinobi", 1], ["s1_shinobi", -1], ["s1_trooper_sniper", 1], ["s1_shinobi_phantom", -1]] },
+        { triggerX: 2040, enemies: [["s1_shinobi_phantom", 1], ["s1_trooper_riot", -1], ["s1_shinobi", 1], ["s1_shinobi", -1]] },
+        { triggerX: 2680, boss: "s1_boss_shinobi", introBeat: "rooftop_intro", enemies: [["s1_shinobi", -1], ["s1_shinobi_phantom", 1]] },
+        { triggerX: 3600, enemies: [["s1_choir", 1], ["s1_choir_cantor", -1], ["s1_hollow_overcharged", 1], ["s1_shinobi", -1]] },
+        { triggerX: 4320, enemies: [["s1_choir", 1], ["s1_choir", -1], ["s1_hollow_feral", 1], ["s1_choir_cantor", 1]] },
+        { triggerX: 5040, enemies: [["s1_choir_cantor", 1], ["s1_bruiser", -1], ["s1_choir", 1], ["s1_hollow_overcharged", -1]] },
+        { triggerX: 5720, boss: "s1_boss_choir", introBeat: "choir_intro", enemies: [["s1_choir", -1], ["s1_choir_cantor", 1]] },
       ],
     },
     {
-      id: 2, key: "military", name: "STAGE 3: MILITARY BASE", short: "Military Base", icon: "🪖",
-      bg: "stage3_military_bg", floor: "stage3_military_floor", props: "stage3_military_props",
-      tint: "rgba(38, 42, 24, 0.16)", accent: "#eab308", weather: "searchlight",
+      id: 2, key: "volcano", name: "CH. 3: DOCKYARD & FOUNDRY", short: "Foundry", icon: "🔥",
+      partA: "PART 3A · INDUSTRIAL DOCKYARD", partB: "PART 3B · CINDER FOUNDRY CRUCIBLE",
+      sceneA: "s1_dockyard_25d.jpg", sceneB: "s1_foundry_25d.jpg",
+      bg: "stage2_volcano_bg", floor: "stage2_volcano_floor", props: "s1_props_foundry",
+      tint: "rgba(95, 22, 6, 0.06)", tintB: "rgba(120, 32, 8, 0.10)", accent: "#f97316", weather: "embers",
       waves: [
-        { triggerX: 520,  enemies: [["stage3_riot_trooper", 1], ["stage3_commando", 1], ["stage3_riot_trooper", -1]] },
-        { triggerX: 1320, enemies: [["stage3_riot_trooper", 1], ["stage3_commando", 1], ["stage3_commando", -1], ["stage3_riot_trooper", -1]] },
-        { triggerX: 2100, enemies: [["stage3_riot_trooper", 1], ["stage3_riot_trooper", -1], ["stage3_commando", 1], ["stage3_commando", -1]] },
-        { triggerX: 2520, boss: "stage3_boss_commander", enemies: [["stage3_riot_trooper", -1], ["stage3_commando", 1]] },
+        { triggerX: 600,  enemies: [["s1_shinobi", 1], ["s1_choir", 1], ["s1_trooper", -1]] },
+        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_shinobi", -1], ["s1_trooper_sniper", 1], ["s1_choir", -1]] },
+        { triggerX: 2040, enemies: [["s1_bruiser", 1], ["s1_trooper_riot", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
+        { triggerX: 2680, boss: "boss_ignis", introBeat: "ignis_intro", enemies: [["s1_shinobi", -1], ["s1_trooper_riot", 1]] },
+        { triggerX: 3600, enemies: [["s1_bruiser_pyro", 1], ["s1_trooper_riot", 1], ["s1_shinobi_phantom", -1], ["s1_choir_cantor", -1]] },
+        { triggerX: 4320, enemies: [["s1_bruiser_pyro", 1], ["s1_trooper_sniper", -1], ["s1_shinobi", 1], ["s1_trooper_riot", -1]] },
+        { triggerX: 5040, enemies: [["s1_bruiser_pyro", 1], ["s1_bruiser", -1], ["s1_choir_cantor", 1], ["s1_shinobi_phantom", -1]] },
+        { triggerX: 5720, boss: "s1_boss_pyro", introBeat: "pyro_intro", enemies: [["s1_shinobi", -1], ["s1_trooper_riot", 1]] },
       ],
     },
     {
-      id: 3, key: "lab", name: "STAGE 4: THE SECRET LAB", short: "The Lab", icon: "🧪",
-      bg: "stage4_lab_bg", floor: "stage4_lab_floor", props: "stage4_lab_props",
-      tint: "rgba(6, 48, 62, 0.18)", accent: "#22d3ee", weather: "spores",
+      id: 3, key: "military", name: "CH. 4: MONORAIL & TIME SCAR", short: "Time Scar", icon: "⚡",
+      partA: "PART 4A · WARD-3 MONORAIL", partB: "PART 4B · THE TIME SCAR",
+      sceneA: "s1_monorail_25d.jpg", sceneB: "s1_time_scar_25d.jpg",
+      bg: "stage3_military_bg", floor: "stage3_military_floor", props: "s1_props_monorail",
+      tint: "rgba(24, 16, 48, 0.06)", tintB: "rgba(12, 48, 46, 0.10)", accent: "#34d399", weather: "rain",
       waves: [
-        { triggerX: 520,  enemies: [["stage4_hazmat", 1], ["stage4_hazmat", -1], ["stage4_mutant", 1]] },
-        { triggerX: 1320, enemies: [["stage4_hazmat", 1], ["stage4_mutant", 1], ["stage4_hazmat", -1], ["stage4_mutant", -1]] },
-        { triggerX: 2100, enemies: [["stage4_mutant", 1], ["stage4_mutant", -1], ["stage4_hazmat", 1], ["stage4_hazmat", -1]] },
-        { triggerX: 2520, boss: "stage4_boss_dr_apex", enemies: [["stage4_hazmat", -1], ["stage4_mutant", 1]] },
+        { triggerX: 600,  enemies: [["s1_shinobi", 1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
+        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_shinobi_phantom", -1], ["s1_choir", 1], ["s1_trooper_sniper", -1]] },
+        { triggerX: 2040, enemies: [["s1_bruiser", 1], ["s1_shinobi_phantom", -1], ["s1_trooper_riot", 1], ["s1_choir_cantor", -1]] },
+        { triggerX: 2680, boss: "s1_boss_vex", introBeat: "vex_intro", enemies: [["s1_shinobi_phantom", -1], ["s1_choir_cantor", 1]] },
+        { triggerX: 3600, enemies: [["s1_choir", 1], ["s1_bruiser", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
+        { triggerX: 4320, enemies: [["s1_choir_cantor", 1], ["s1_hollow_overcharged", -1], ["s1_shinobi_phantom", 1], ["s1_bruiser", -1]] },
+        { triggerX: 5040, enemies: [["s1_bruiser_pyro", 1], ["s1_choir_cantor", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_riot", -1]] },
+        { triggerX: 5720, boss: "boss_chrono", introBeat: "chrono_intro", enemies: [["s1_shinobi_phantom", -1], ["s1_choir_cantor", 1]] },
+      ],
+    },
+    {
+      id: 4, key: "lab", name: "CH. 5: VAULT & THE LOOM", short: "The Loom", icon: "👑",
+      partA: "PART 5A · THE BEACON VAULT", partB: "PART 5B · APEX OF THE LOOM",
+      sceneA: "s1_vault_25d.jpg", sceneB: "s1_loom_25d.jpg",
+      bg: "stage4_lab_bg", floor: "stage4_lab_floor", props: "s1_props_loom",
+      tint: "rgba(6, 36, 52, 0.06)", tintB: "rgba(56, 16, 88, 0.10)", accent: "#c084fc", weather: "spores",
+      waves: [
+        { triggerX: 600,  enemies: [["s1_hollow_feral", 1], ["s1_hollow_overcharged", -1], ["s1_bruiser", 1]] },
+        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_hollow_overcharged", -1], ["s1_choir_cantor", 1], ["s1_hollow_feral", -1]] },
+        { triggerX: 2040, enemies: [["s1_bruiser_pyro", 1], ["s1_trooper_riot", -1], ["s1_hollow_overcharged", 1], ["s1_shinobi_phantom", -1]] },
+        { triggerX: 2680, boss: "s1_boss_takeda", introBeat: "takeda_intro", enemies: [["s1_hollow_overcharged", -1], ["s1_trooper_riot", 1]] },
+        { triggerX: 3600, enemies: [["s1_bruiser_pyro", 1], ["s1_choir_cantor", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_riot", -1]] },
+        { triggerX: 4320, enemies: [["s1_choir_cantor", 1], ["s1_bruiser_pyro", -1], ["s1_hollow_overcharged", 1], ["s1_shinobi_phantom", -1]] },
+        { triggerX: 5040, enemies: [["s1_bruiser_pyro", 1], ["s1_bruiser", -1], ["s1_choir_cantor", 1], ["s1_trooper_riot", -1]] },
+        { triggerX: 5720, boss: "boss_voss", introBeat: "voss_intro", enemies: [["s1_hollow_overcharged", -1], ["s1_choir_cantor", 1]] },
+      ],
+    },
+  ];
+
+  // Season 1: The Shattered Grid — In-Engine Mini-Cutscenes (camera zooms into live stage + animated NPCs)
+  const STORY_SCENES = [
+    {
+      intro: [
+        { speaker: "LANTERN [ENCRYPTED COMM]", portrait: "lantern", color: "#38bdf8", focus: "player", text: "Relay courier passing through Sector 4 transit tunnel in four minutes. Archon escort with Phase-Weave shields." },
+        { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "Hollows are blocking the streets. I'll cut through them and hit the tunnel before the mag-van clears." },
+      ],
+      mid: [
+        { speaker: "LANTERN [ENCRYPTED COMM]", portrait: "lantern", color: "#38bdf8", focus: "player", text: "Streets are clear. Entering Sector 4 Transit Tunnel now — watch for Syndicate Phase-Weave troopers!" },
+        { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "Bullets shatter on Phase-Weave. Good thing my blade burns hotter than lead." },
+      ],
+      captain_intro: [
+        { speaker: "EXO-CAPTAIN [ARCHON]", portrait: "lantern", color: "#38bdf8", focus: "player", text: "Convoy lockdown engaged! Surrender the stolen beacon relay or be crushed under Archon steel!" },
+        { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "That's the escort commander. Break his guard and the Sector 4 relay is ours!" },
+      ],
+      outro: [
+        { speaker: "LANTERN [ENCRYPTED COMM]", portrait: "lantern", color: "#38bdf8", focus: "player", text: "Exo-Captain neutralized and the Sector 4 convoy relay is down—great work, Renji." },
+        { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "actor:sakura", spawnActor: { id: "sakura", charId: "sakura", dx: 128, dropFromAir: true, face: -1 }, text: "Whoa—you really ARE the guy from Lantern's briefing! That Flame Dash was insane!" },
+        { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "...Who are you? Stay out of Cinder-Ward, kid." },
+        { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "actor:sakura", text: "I'm Sakura—Kurogane House! Lantern said you're hitting Kaelen Voss's relays. I'm coming with you!" },
+      ],
+    },
+    {
+      intro: [
+        { speaker: "KURO", portrait: "kuro", color: "#f43f5e", focus: "actor:kuro", spawnActor: { id: "kuro", charId: "kuro", dx: 132, dropFromAir: true, face: -1 }, text: "Red Circuit assassins are hunting across the Ash-Veil Rooftops. They're tracking a starlight signal beneath the city." },
+        { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "player", text: "Then we cut through the rooftops and reach the Underground Temple before the Glass Choir does!" },
+      ],
+      rooftop_intro: [
+        { speaker: "ASH-VEIL CAPTAIN", portrait: "lantern", color: "#f43f5e", focus: "player", text: "No witnesses on the Veil skyline. Eliminate the Kurogane girl and the ronin!" },
+        { speaker: "KURO", portrait: "kuro", color: "#f43f5e", focus: "actor:kuro", spawnActor: { id: "kuro", charId: "kuro", dx: -92, dropFromAir: true, face: 1 }, text: "Watch their shadow dashes—time your parry and break their stance." },
+      ],
+      partAOutro: [
+        { speaker: "KURO", portrait: "kuro", color: "#f43f5e", focus: "actor:kuro", spawnActor: { id: "kuro", charId: "kuro", dx: 124, dropFromAir: false, face: -1 }, text: "Rooftops are clear. There's a service shaft ahead—it drops straight into the Underground Temple." },
+      ],
+      mid: [
+        { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 136, dropFromAir: true, face: -1 }, text: "The Glass Choir has chained the Starlight Shrine to Voss's grid! Break the Arch-Cantor's choir!" },
+      ],
+      choir_intro: [
+        { speaker: "ARCH-CANTOR [GLASS CHOIR]", portrait: "lantern", color: "#c084fc", focus: "player", text: "Heretics in the sacred vault! Your voices will be harmonized into Voss's Loom!" },
+        { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "player", text: "Not a chance! Shut that Choir down and free the shrine!" },
+      ],
+      outro: [
+        { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 132, dropFromAir: false, face: -1 }, text: "The Arch-Cantor is broken and the shrine breathes again... Thank you. My starlight is yours—the next harvested cores are moving through the Dockyard." },
+        { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "player", text: "Kuro and Astrella are with us now—let's hit the Docks!" },
+      ],
+    },
+    {
+      intro: [
+        { speaker: "KURO", portrait: "kuro", color: "#f43f5e", focus: "actor:kuro", spawnActor: { id: "kuro", charId: "kuro", dx: 132, dropFromAir: true, face: -1 }, text: "Glass Choir and Archon squads are moving harvested cores through the dockyard. Keep your guard up." },
+        { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "player", text: "Then let's smash the perimeter before they load the furnace!" },
+      ],
+      ignis_intro: [
+        { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "player", text: "Out of my way, Renji! Takeda didn't train us to take orders from Lantern—I'm burning Voss's docks myself!" },
+        { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "You're walking straight into a trap, Ignis. If I have to knock sense into you first, fine." },
+      ],
+      partAOutro: [
+        { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "actor:ignis", spawnActor: { id: "ignis", charId: "ignis", dx: 132, dropFromAir: false, face: -1 }, text: "Tch... alright, you've still got fire. If Voss is behind the Hollowing, count my gauntlets in." },
+        { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "player", text: "Ha! Welcome to the Beacon crew, big guy! Now let's hit the Foundry!" },
+      ],
+      mid: [
+        { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 136, dropFromAir: true, face: -1 }, text: "The Loom's resonance is strongest inside the Foundry Crucible. Shatter the Pyro-Juggernaut guarding the core!" },
+      ],
+      pyro_intro: [
+        { speaker: "PYRO-JUGGERNAUT [ARCHON]", portrait: "lantern", color: "#f97316", focus: "player", text: "Crucible purge authorized. Incinerating all unauthorized intruders!" },
+        { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "actor:ignis", spawnActor: { id: "ignis", charId: "ignis", dx: -92, dropFromAir: true, face: 1 }, text: "Heh, fire against fire? Watch me melt that tin can!" },
+      ],
+      outro: [
+        { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "actor:ignis", spawnActor: { id: "ignis", charId: "ignis", dx: 132, dropFromAir: false, face: -1 }, text: "Pyro-Juggernaut's down and the furnace core is scrap! Next stop—Ward-3 Monorail." },
+        { speaker: "KURO", portrait: "kuro", color: "#f43f5e", focus: "actor:kuro", spawnActor: { id: "kuro", charId: "kuro", dx: -96, dropFromAir: true, face: 1 }, text: "Volt just pinged us. Red Circuit is locking down the tracks." },
+      ],
+    },
+    {
+      intro: [
+        { speaker: "VOLT", portrait: "volt", color: "#38bdf8", focus: "actor:volt", spawnActor: { id: "volt", charId: "volt", dx: 128, dropFromAir: true, face: -1 }, text: "Ward-3 locked down in forty seconds flat! Red Circuit drop-pods incoming on the east monorail!" },
+      ],
+      vex_intro: [
+        { speaker: "ECHO-09 (VEX)", portrait: "lantern", color: "#f43f5e", focus: "player", text: "Intercept confirmed. Red Circuit hunter online—no rebel crosses Ward-3 alive." },
+        { speaker: "VOLT", portrait: "volt", color: "#38bdf8", focus: "actor:volt", spawnActor: { id: "volt", charId: "volt", dx: -96, dropFromAir: true, face: 1 }, text: "Watch his blade speed! Time your dodge or parry when the warning flashes!" },
+      ],
+      partAOutro: [
+        { speaker: "VOLT", portrait: "volt", color: "#38bdf8", focus: "actor:volt", spawnActor: { id: "volt", charId: "volt", dx: 124, dropFromAir: false, face: -1 }, text: "Echo-09 is offline! Wait—my sensors are spiking off the charts ahead. The whole highway is fractured in time!" },
+      ],
+      mid: [
+        { speaker: "CHRONO", portrait: "chrono", color: "#34d399", focus: "actor:chrono", spawnActor: { id: "chrono", charId: "chrono", dx: 138, dropFromAir: true, face: -1 }, text: "You're stepping into a fractured second, rebels. Voss already saw how this timeline ends." },
+        { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "Then watch us break the clock." },
+      ],
+      chrono_intro: [
+        { speaker: "CHRONO", portrait: "chrono", color: "#34d399", focus: "player", text: "I lost everything in the Hollowing too, Renji. Fighting Voss only drags out the pain—let me end this timeline here." },
+        { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "I carry my scars so Neo-Kurokawa gets a tomorrow. Step aside, Chrono!" },
+      ],
+      outro: [
+        { speaker: "CHRONO", portrait: "chrono", color: "#34d399", focus: "actor:chrono", spawnActor: { id: "chrono", charId: "chrono", dx: 136, dropFromAir: false, face: -1 }, text: "Tch... you actually bent a locked second. Fine—go see what Voss hid inside the Beacon Vault. If you survive it, maybe I was wrong." },
+        { speaker: "VOLT", portrait: "volt", color: "#38bdf8", focus: "actor:volt", spawnActor: { id: "volt", charId: "volt", dx: -94, dropFromAir: true, face: 1 }, text: "Vault signal decrypted! The violet beam over the Archon Spire isn't a warning—it's a countdown to The Loom." },
+      ],
+    },
+    {
+      intro: [
+        { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 130, dropFromAir: true, face: -1 }, text: "Beyond this vault lies the Apex of The Loom. Everything Voss stole from Neo-Kurokawa is trapped inside." },
+      ],
+      takeda_intro: [
+        { speaker: "TAKEDA-0 [HOLLOWED]", portrait: "lantern", color: "#c084fc", focus: "player", text: "—keep your stance low, boys—don't drop your guard—" },
+        { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "actor:ignis", spawnActor: { id: "ignis", charId: "ignis", dx: -92, dropFromAir: true, face: 1 }, text: "No... Master Takeda?! Voss wired him into the Vault—I'll tear this whole spire down!" },
+        { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "Steady, Ignis. Ten years of muscle memory—we free him together." },
+      ],
+      partAOutro: [
+        { speaker: "MASTER TAKEDA", portrait: "lantern", color: "#fde047", focus: "player", text: "…Good form, boys. Don't let the fire… eat you alive." },
+        { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "actor:ignis", spawnActor: { id: "ignis", charId: "ignis", dx: -92, dropFromAir: false, face: 1 }, text: "Rest easy, Master. Voss is next." },
+        { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "...Let's finish this. To the Loom." },
+      ],
+      mid: [
+        { speaker: "KAELEN VOSS", portrait: "voss", color: "#a855f7", focus: "actor:voss", spawnActor: { id: "voss", charId: "voss", dx: 148, dropFromAir: true, face: -1 }, text: "Three years of silence, and still you cling to steel and embers. Step into the Loom—and be unmade." },
+        { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "This ends tonight, Voss!" },
+      ],
+      voss_intro: [
+        { speaker: "KAELEN VOSS", portrait: "voss", color: "#a855f7", focus: "player", text: "Every memory, every soul in Neo-Kurokawa belongs to the Phase-Weave. Kneel—or be erased!" },
+        { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: -96, dropFromAir: true, face: 1 }, text: "Together—shatter the Loom and free everyone he took!" },
+      ],
+      outro: [
+        { speaker: "KAELEN VOSS", portrait: "voss", color: "#a855f7", focus: "actor:voss", spawnActor: { id: "voss", charId: "voss", dx: 142, dropFromAir: false, face: -1 }, text: "Impossible... the Phase-Weave... shattering... You have no idea what sleeps beyond the grid..." },
+        { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "actor:sakura", spawnActor: { id: "sakura", charId: "sakura", dx: -92, dropFromAir: true, face: 1 }, text: "We did it! The Loom is breaking—every Hollow in Neo-Kurokawa is waking up!" },
+        { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "It's over, Master... Neo-Kurokawa is free." },
       ],
     },
   ];
@@ -192,10 +426,18 @@
   for (const k of Object.keys(ENEMY_FRAMES)) {
     const im = new Image(); im.src = `/beatemup/enemies/${k}.png`; IMGS.enemies[k] = im;
   }
+  for (const [k, def] of Object.entries(ENEMY_TYPES)) {
+    if (def.baseSprite && ENEMY_FRAMES[def.baseSprite]) {
+      ENEMY_FRAMES[k] = ENEMY_FRAMES[def.baseSprite];
+      IMGS.enemies[k] = IMGS.enemies[def.baseSprite];
+    }
+  }
   for (const st of STAGES) {
     const bg = new Image(); bg.src = `/beatemup/backgrounds/${st.bg}.jpg`; IMGS.bgs[st.bg] = bg;
     const fl = new Image(); fl.src = `/beatemup/backgrounds/${st.floor}.jpg`; IMGS.bgs[st.floor] = fl;
     const pr = new Image(); pr.src = `/beatemup/props/${st.props}.png`; IMGS.props[st.props] = pr;
+    if (st.sceneA && !IMGS.bgs[st.sceneA]) { const sa = new Image(); sa.src = `/beatemup/backgrounds/${st.sceneA}`; IMGS.bgs[st.sceneA] = sa; }
+    if (st.sceneB && !IMGS.bgs[st.sceneB]) { const sb = new Image(); sb.src = `/beatemup/backgrounds/${st.sceneB}`; IMGS.bgs[st.sceneB] = sb; }
   }
   // HUD art from the UI kits (menu/kit/*.png, sliced from menu/ui_hud_kit.png and ui_menu_kit.png)
   const KIT = {};
@@ -252,15 +494,21 @@
     shopOpen: false,
     startStage: 0,
     stageIdx: 0,
+    stagePart: 0,
+    partExitReady: false,
+    partExitX: 0,
+    transition: { active: false, phase: "idle", alpha: 0, timer: 0 },
     camX: 0,
     lockX: null,
     waveIdx: 0,
     waveActive: false,
     goTimer: 0,
     banner: { text: "", sub: "", color: "#38bdf8", timer: 0 },
+    cutscene: { active: false, stageIdx: 0, beat: "", lines: [], idx: 0, typed: 0, zoom: 1, targetZoom: 1, focusX: W / 2, focusY: H / 2, letterbox: 0, actors: [], onDone: null },
     hitstop: 0,
     shake: 0,
     score: 0,
+    next1UpScore: 12000,
     maxCombo: 0,
     beaconsEarned: 0,
     stageTimer: 0,
@@ -277,7 +525,7 @@
     justPressed: new Set(),
     joinedUsers: new Map(),
     spectators: new Set(),
-    readyUsers: new Set(),
+    hostPlaying: true,
     remoteInputs: new Map(),
     lastStateSent: 0,
     lastInputSent: 0,
@@ -297,7 +545,9 @@
       hp: maxHp, maxHp, sp: 100, maxSp: 100,
       lives: 3, weaponTimer: 0,
       atkKind: 0, atkTimer: 0, atkDur: 0, atkHitSet: new Set(), comboStep: 0, comboReset: 0,
-      dashTimer: 0, dashCd: 0, hurtTimer: 0, invuln: 0, walkAnim: 0,
+      dashTimer: 0, dashCd: 0, perfectDodged: false, afterimages: [],
+      blocking: false, parryWindow: 0,
+      hurtTimer: 0, invuln: 0, walkAnim: 0,
       comboCount: 0, comboFade: 0, alive: true, respawnTimer: 0,
     };
   }
@@ -334,7 +584,7 @@
     state.props = [];
     const boxes = PROP_BOXES[st.props] || [];
     if (!boxes.length) return;
-    const spots = [410, 790, 1120, 1540, 1890, 2320, 2720];
+    const spots = [410, 780, 1140, 1520, 1900, 2280, 2660, 3360, 3740, 4120, 4520, 4920, 5320, 5640];
     spots.forEach((px, i) => {
       state.props.push({
         pid: state.nextId++,
@@ -347,33 +597,12 @@
     });
   }
 
-  function isSpectating(u = state.ctx?.me) {
-    if (!u) return false;
-    if (state.spectators.has(u)) return true;
-    return state.phase === "playing" && state.players.length > 0 && !state.players.some((p) => p.id === u);
-  }
-
-  function updateSpecBadge() {
-    const el = state.box?.querySelector("#streets-spec-badge");
-    if (!el) return;
-    const show = state.phase === "playing" && isSpectating();
-    el.classList.toggle("hidden", !show);
-  }
-
-  function broadcastLobby() {
-    if (!state.ctx?.isHost) return;
-    state.ctx.sendApp({
-      app: "streets",
-      action: "lobby-sync",
-      host: state.ctx.host,
-      joined: [...state.joinedUsers.keys()],
-      ready: [...state.readyUsers],
-      spectators: [...state.spectators],
-    });
-  }
-
   function loadStage(idx, keepPlayers) {
     state.stageIdx = idx;
+    state.stagePart = 0;
+    state.partExitReady = false;
+    state.partExitX = 0;
+    state.transition = { active: false, phase: "idle", alpha: 0, timer: 0 };
     const st = STAGES[idx];
     state.camX = 0;
     state.lockX = null;
@@ -381,6 +610,7 @@
     state.waveActive = false;
     state.goTimer = 0;
     state.stageTimer = 0;
+    state.cutscene = { active: false, stageIdx: idx, beat: "", lines: [], idx: 0, typed: 0, zoom: 1, targetZoom: 1, focusX: W / 2, focusY: H / 2, letterbox: 0, actors: [], onDone: null };
     state.enemies = [];
     state.pickups = [];
     state.projs = [];
@@ -390,15 +620,16 @@
     initWeather(st);
 
     if (!keepPlayers) {
+      state.next1UpScore = 12000;
       state.players = [];
       const users = [];
       const me = state.ctx?.me || "Player";
       const myCostume = window.BeaconCosmetics?.getEquippedCostume?.(state.save.streetsChar) || "default";
-      if (!state.spectators.has(me)) {
+      if (state.hostPlaying) {
         users.push({ id: me, name: state.ctx?.profileOf?.(me)?.name || me, charId: state.save.streetsChar, costumeId: myCostume });
       }
       for (const [uid, info] of state.joinedUsers.entries()) {
-        if (uid !== me && !state.spectators.has(uid)) {
+        if (uid !== me) {
           const cid = typeof info === "string" ? info : info.charId;
           const costId = typeof info === "string" ? "default" : (info.costumeId || "default");
           users.push({ id: uid, name: state.ctx?.profileOf?.(uid)?.name || uid, charId: cid, costumeId: costId });
@@ -412,17 +643,183 @@
         p.y = 0; p.vx = 0; p.vz = 0; p.vy = 0; p.face = 1;
         p.hp = Math.min(p.maxHp, Math.max(p.hp + 45, Math.round(p.maxHp * 0.7)));
         p.sp = Math.min(p.maxSp, p.sp + 50);
-        p.alive = true; p.lives = Math.max(p.lives, 2);
+        p.alive = true; p.lives = Math.min(5, Math.max(p.lives + 1, 2));
         p.atkKind = 0; p.atkTimer = 0; p.hurtTimer = 0; p.invuln = 1.0;
       });
     }
 
     state.phase = "playing";
     state.paused = false;
-    state.banner = { text: st.name, sub: "FIGHT THROUGH TO THE BOSS!", color: st.accent, timer: 2.6 };
+    state.banner = { text: st.name, sub: st.partA || "FIGHT THROUGH TO THE BOSS!", color: st.accent, timer: 2.6 };
     window.BeaconSfx?.play("start");
     window.BeaconSfx?.startBgm(st.key || "rooftop");
     renderOverlay();
+    if (state.ctx?.isHost !== false) {
+      startCutscene(idx, "intro", null);
+    }
+  }
+
+  function spawnCutsceneActor(spec) {
+    if (!spec) return;
+    if (state.cutscene.actors.some((a) => a.id === spec.id)) return;
+    const lead = state.players.find((p) => p.alive) || state.players[0];
+    const baseX = lead ? lead.x : state.camX + 260;
+    const baseZ = lead ? lead.z : 410;
+    const actor = {
+      id: spec.id,
+      charId: spec.charId,
+      x: clamp(baseX + (spec.dx || 128), state.camX + 70, state.camX + W - 70),
+      z: clamp(baseZ + (spec.dz || 0), Z_MIN + 14, Z_MAX - 14),
+      y: spec.dropFromAir ? 320 : 0,
+      vy: spec.dropFromAir ? -80 : 0,
+      face: spec.face || -1,
+      landed: !spec.dropFromAir,
+    };
+    state.cutscene.actors.push(actor);
+    if (spec.dropFromAir) window.BeaconSfx?.play("dash");
+  }
+
+  function startCutscene(stageIdx, beat, onDone) {
+    const lines = STORY_SCENES[stageIdx]?.[beat];
+    if (!lines || !lines.length) { onDone?.(); return; }
+    state.cutscene = {
+      active: true,
+      stageIdx,
+      beat,
+      lines,
+      idx: 0,
+      typed: 0,
+      zoom: 1,
+      targetZoom: 1.34,
+      focusX: W * 0.5,
+      focusY: H * 0.62,
+      letterbox: 0,
+      actors: [],
+      onDone: onDone || null,
+    };
+    if (lines[0]?.spawnActor) spawnCutsceneActor(lines[0].spawnActor);
+    if (state.ctx?.isHost) {
+      state.ctx.sendApp?.({ app: "streets", action: "cutscene", host: state.ctx.host, stageIdx, beat, idx: 0 });
+    }
+  }
+
+  function finishCutscene(fromNet = false) {
+    const cb = state.cutscene.onDone;
+    state.cutscene.active = false;
+    state.cutscene.targetZoom = 1;
+    state.cutscene.actors = [];
+    state.cutscene.onDone = null;
+    if (!fromNet && state.ctx?.isHost) {
+      state.ctx.sendApp?.({ app: "streets", action: "cutscene-end", host: state.ctx.host });
+    }
+    if (!fromNet) cb?.();
+  }
+
+  function advanceCutscene() {
+    const cs = state.cutscene;
+    if (!cs.active) return;
+    if (state.ctx?.isHost === false) return; // host controls co-op cutscene pacing
+    const cur = cs.lines[cs.idx];
+    if (cur && cs.typed < cur.text.length) {
+      cs.typed = cur.text.length;
+      return;
+    }
+    if (cs.idx + 1 < cs.lines.length) {
+      cs.idx += 1;
+      cs.typed = 0;
+      const nxt = cs.lines[cs.idx];
+      if (nxt?.spawnActor) spawnCutsceneActor(nxt.spawnActor);
+      window.BeaconSfx?.play("click");
+      if (state.ctx?.isHost) {
+        state.ctx.sendApp?.({ app: "streets", action: "cutscene", host: state.ctx.host, stageIdx: cs.stageIdx, beat: cs.beat, idx: cs.idx });
+      }
+    } else {
+      finishCutscene(false);
+    }
+  }
+
+  function stepCutscene(dt) {
+    const cs = state.cutscene;
+    const goalZoom = cs.active ? cs.targetZoom : 1;
+    const goalBar = cs.active ? 44 : 0;
+    cs.zoom += (goalZoom - cs.zoom) * Math.min(1, dt * 6.5);
+    cs.letterbox += (goalBar - cs.letterbox) * Math.min(1, dt * 8);
+    if (!cs.active) return;
+
+    const cur = cs.lines[cs.idx];
+    if (cur) {
+      cs.typed = Math.min(cur.text.length, cs.typed + dt * 52);
+      // Compute smooth camera focus point in screen space
+      let tx = W * 0.5, ty = H * 0.62;
+      const lead = state.players.find((p) => p.alive) || state.players[0];
+      const z = Math.max(1, cs.targetZoom || 1.34);
+      const minFx = W / (2 * z), maxFx = W - minFx;
+      const minFy = H / (2 * z), maxFy = H - minFy;
+      if (cur.focus && cur.focus.startsWith("actor:")) {
+        const aid = cur.focus.slice(6);
+        const ac = cs.actors.find((a) => a.id === aid);
+        if (ac) {
+          tx = clamp(ac.x - state.camX, minFx, maxFx);
+          ty = clamp(ac.z - 64, minFy, maxFy);
+        }
+      } else if (lead) {
+        tx = clamp(lead.x - state.camX, minFx, maxFx);
+        ty = clamp(lead.z - 64, minFy, maxFy);
+      }
+      cs.focusX += (tx - cs.focusX) * Math.min(1, dt * 6);
+      cs.focusY += (ty - cs.focusY) * Math.min(1, dt * 6);
+    }
+
+    // Animate drop-in NPCs on the live stage
+    for (const a of cs.actors) {
+      if (a.y > 0) {
+        a.vy -= 1480 * dt;
+        a.y += a.vy * dt;
+        if (a.y <= 0) {
+          a.y = 0; a.vy = 0; a.landed = true;
+          const cd = charDef(a.charId);
+          addParticles(a.x, a.z, 18, cd?.color || "#f472b6", 16, 200);
+          window.BeaconSfx?.play("pickup");
+        }
+      }
+    }
+    // Keep particles alive during cutscene
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const pt = state.particles[i];
+      pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy -= 520 * dt;
+      if (pt.y < 0) { pt.y = 0; pt.vy *= -0.3; }
+      pt.life -= dt;
+      if (pt.life <= 0) state.particles.splice(i, 1);
+    }
+  }
+
+  function dropInPlayer(uid, charId, costumeId) {
+    if (!uid || state.phase !== "playing" || state.players.length >= 4) return false;
+    if (state.players.some((p) => p.id === uid)) return false;
+    const name = state.ctx?.profileOf?.(uid)?.name || uid;
+    const p = makePlayer(uid, name, charId || "renji", state.players.length, costumeId || "default");
+    const anchor = state.players.find((o) => o.alive) || state.players[0];
+    p.x = anchor ? Math.max(80, anchor.x - 42) : Math.max(120, state.camX + 140);
+    p.z = anchor ? clamp(anchor.z + (state.players.length % 2 === 0 ? -24 : 24), Z_MIN + 14, Z_MAX - 14) : 410;
+    p.invuln = 2.2;
+    state.players.push(p);
+    addParticles(p.x, p.z, 60, p.color, 20, 220);
+    addPopup(p.x, p.z, 130, `${p.name} DROPPED IN!`, "#fde047");
+    window.BeaconSfx?.play("start");
+    if (state.ctx?.isHost) {
+      state.ctx.sendApp?.({ app: "streets", action: "state", host: state.ctx.host, snapshot: packSnapshot() });
+    }
+    syncDropInBtn();
+    return true;
+  }
+
+  function syncDropInBtn() {
+    const btn = state.box?.querySelector("#streets-dropin");
+    if (!btn) return;
+    const me = state.ctx?.me;
+    const inRun = state.players.some((p) => p.id === me);
+    const canDropIn = state.phase === "playing" && !inRun && state.players.length < 4;
+    btn.classList.toggle("hidden", !canDropIn);
   }
 
   function startRun(stageStart) {
@@ -431,7 +828,6 @@
     state.beaconsEarned = 0;
     state.awarded = false;
     state.shopOpen = false;
-    state.readyUsers.clear();
     loadStage(stageStart || 0, false);
     if (state.ctx?.isHost) {
       state.ctx.sendApp({ app: "streets", action: "start", host: state.ctx.host, snapshot: packSnapshot() });
@@ -455,13 +851,45 @@
     state.popups.push({ x, z, y: y || 85, text, color: color || "#fff", big: !!big, life: 0.75, maxLife: 0.75 });
   }
 
+  function grantExtraLife(p, reason = "★ 1-UP! +1 LIFE") {
+    if (!p) return;
+    if (!p.alive && p.lives <= 0) {
+      p.lives = 1;
+      p.alive = true;
+      p.respawnTimer = 0;
+      p.hp = p.maxHp;
+      p.sp = Math.max(p.sp, 50);
+      p.invuln = 2.0;
+      p.y = 140; p.vy = 0;
+      p.x = clamp(state.camX + 180, state.camX + 40, state.camX + W - 40);
+      p.z = (Z_MIN + Z_MAX) * 0.5;
+      addParticles(p.x, p.z, 60, "#fde047", 24, 240);
+      addPopup(p.x, p.z, 125, "★ 1-UP REVIVE!", "#fde047", true);
+      window.BeaconSfx?.play("win");
+      return;
+    }
+    if (p.lives < 5) {
+      p.lives += 1;
+      addParticles(p.x, p.z, 60, "#fde047", 22, 230);
+      addPopup(p.x, p.z, 125, reason, "#fde047", true);
+      window.BeaconSfx?.play("win");
+    } else {
+      state.score += 500;
+      addPopup(p.x, p.z, 115, "MAX LIVES +500", "#fde047", true);
+      window.BeaconSfx?.play("pickup");
+    }
+  }
+
   function spawnPickup(x, z, forceKind) {
+    const lowLives = state.players.some((p) => p.lives <= 1);
+    const has1Up = state.pickups.some((pk) => pk.kind === "extra_life");
     const r = Math.random();
-    const kind = forceKind || (r < 0.34 ? "medkit" : r < 0.62 ? "chicken" : r < 0.82 ? "energy" : "pipe");
-    const frameMap = { medkit: 0, chicken: 1, pipe: 2, energy: 3 };
+    const oneUpChance = has1Up ? 0 : (lowLives ? 0.16 : 0.05);
+    const kind = forceKind || (r < oneUpChance ? "extra_life" : r < 0.38 ? "medkit" : r < 0.66 ? "chicken" : r < 0.84 ? "energy" : "pipe");
+    const frameMap = { medkit: 0, chicken: 1, pipe: 2, energy: 3, extra_life: 0 };
     state.pickups.push({
-      id: state.nextId++, kind, frameIdx: frameMap[kind],
-      x, z, y: 24, vy: 180, life: 18,
+      id: state.nextId++, kind, frameIdx: frameMap[kind] || 0,
+      x, z, y: 24, vy: 180, life: 22,
     });
   }
 
@@ -476,6 +904,8 @@
         heavy: !!p.pressed.heavy,
         special: !!p.pressed.special,
         dash: !!p.pressed.dash,
+        block: !!p.held.block,
+        blockPressed: !!p.pressed.block,
       };
     }
     const k = state.keys;
@@ -488,6 +918,8 @@
       heavy: jp.has("KeyK") || jp.has("KeyX"),
       special: jp.has("KeyL") || jp.has("KeyC"),
       dash: jp.has("ShiftLeft") || jp.has("ShiftRight"),
+      block: k.has("KeyI") || k.has("ControlLeft"),
+      blockPressed: jp.has("KeyI") || jp.has("ControlLeft"),
     };
     if (consume) jp.clear();
     return inp;
@@ -496,9 +928,9 @@
   function playerInputFor(p) {
     if (p.id === (state.ctx?.me || "Player")) return readLocalInput();
     const ri = state.remoteInputs.get(p.id);
-    if (!ri) return { mx: 0, mz: 0, jump: false, light: false, heavy: false, special: false, dash: false };
+    if (!ri) return { mx: 0, mz: 0, jump: false, light: false, heavy: false, special: false, dash: false, block: false, blockPressed: false };
     const out = { ...ri };
-    ri.jump = ri.light = ri.heavy = ri.special = ri.dash = false;
+    ri.jump = ri.light = ri.heavy = ri.special = ri.dash = ri.blockPressed = false;
     return out;
   }
 
@@ -512,11 +944,15 @@
       state.enemies.push(makeEnemy(typeKey, sx, sz, scaleBoost));
     });
     if (wave.boss) {
-      const boss = makeEnemy(wave.boss, state.lockX + W + 90, (Z_MIN + Z_MAX) * 0.5, scaleBoost);
+      const bossSpawnX = wave.introBeat ? state.lockX + W - 125 : state.lockX + W + 90;
+      const boss = makeEnemy(wave.boss, bossSpawnX, (Z_MIN + Z_MAX) * 0.5, scaleBoost);
       state.enemies.push(boss);
       state.banner = { text: "⚠ WARNING: BOSS APPROACHING!", sub: boss.name, color: boss.color, timer: 2.5 };
       window.BeaconSfx?.play("bossWarn");
       window.BeaconSfx?.startBgm("boss");
+      if (wave.introBeat && state.ctx?.isHost !== false) {
+        startCutscene(state.stageIdx, wave.introBeat, null);
+      }
     }
   }
 
@@ -567,14 +1003,63 @@
     }
   }
 
-  function hurtPlayer(p, dmg, kbX) {
-    if (!p.alive || p.invuln > 0 || p.dashTimer > 0) return;
+  function hurtPlayer(p, dmg, kbX, attacker = null) {
+    if (!p.alive) return;
+    // Dodge roll / phase-dash i-frames -> trigger Perfect Dodge reward!
+    if (p.dashTimer > 0) {
+      if (!p.perfectDodged) {
+        p.perfectDodged = true;
+        p.sp = Math.min(p.maxSp, p.sp + 22);
+        p.dashCd = 0;
+        p.invuln = Math.max(p.invuln, 0.45);
+        state.hitstop = Math.max(state.hitstop, 0.065);
+        addParticles(p.x, p.z, 54, "#38bdf8", 16, 220);
+        addPopup(p.x, p.z, 118, "⚡ PERFECT DODGE! +SP", "#38bdf8", true);
+        window.BeaconSfx?.play("pickup");
+      }
+      return;
+    }
+    if (p.invuln > 0) return;
+
+    // Guard / Perfect Parry
+    if (p.blocking && p.y <= 4) {
+      if (p.parryWindow > 0) {
+        p.parryWindow = 0;
+        p.invuln = Math.max(p.invuln, 0.55);
+        p.sp = Math.min(p.maxSp, p.sp + 30);
+        state.hitstop = Math.max(state.hitstop, 0.09);
+        state.shake = Math.max(state.shake, 5);
+        addParticles(p.x + p.face * 20, p.z, 60, "#facc15", 22, 260);
+        addPopup(p.x, p.z, 122, "🛡️ PERFECT PARRY!", "#fde047", true);
+        window.BeaconSfx?.play("special");
+        if (attacker && !attacker.dead) {
+          attacker.hurtTimer = Math.max(attacker.hurtTimer || 0, 0.75);
+          attacker.atkTimer = 0;
+          attacker.atkKind = 0;
+          attacker.flash = 0.25;
+          attacker.vx = -Math.sign(kbX || attacker.face || 1) * 180;
+          addPopup(attacker.x, attacker.z, 125, "STAGGERED!", "#facc15", true);
+        }
+        return;
+      }
+      // Standard guard: 75% damage reduction, small chip & knockback, +SP
+      const chip = Math.max(1, Math.round(dmg * 0.25));
+      p.hp = Math.max(1, p.hp - chip);
+      p.sp = Math.min(p.maxSp, p.sp + 8);
+      p.vx = kbX * 0.45;
+      p.invuln = 0.24;
+      addParticles(p.x + p.face * 18, p.z, 54, "#93c5fd", 10, 150);
+      addPopup(p.x, p.z, 102, `BLOCK -${chip}`, "#7dd3fc", false);
+      window.BeaconSfx?.play("crate");
+      return;
+    }
+
     p.hp = Math.max(0, p.hp - dmg);
     p.hurtTimer = 0.32;
     p.invuln = 0.85;
     p.vx = kbX;
     p.vy = 160;
-    p.atkKind = 0; p.atkTimer = 0;
+    p.atkKind = 0; p.atkTimer = 0; p.blocking = false;
     p.comboCount = 0;
     state.shake = Math.max(state.shake, 6);
     addParticles(p.x, p.z, 55, "#f43f5e", 10, 170);
@@ -604,6 +1089,13 @@
       if (p.weaponTimer > 0) p.weaponTimer = Math.max(0, p.weaponTimer - dt);
       if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
       if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
+      if (p.parryWindow > 0) p.parryWindow = Math.max(0, p.parryWindow - dt);
+      if (p.afterimages?.length) {
+        for (let ai = p.afterimages.length - 1; ai >= 0; ai--) {
+          p.afterimages[ai].alpha -= dt * 3.8;
+          if (p.afterimages[ai].alpha <= 0) p.afterimages.splice(ai, 1);
+        }
+      }
       if (p.comboReset > 0) { p.comboReset -= dt; if (p.comboReset <= 0) p.comboStep = 0; }
 
       if (!p.alive) {
@@ -625,19 +1117,41 @@
 
       if (p.hurtTimer > 0) {
         p.hurtTimer -= dt;
+        p.blocking = false;
         p.vx *= 0.88;
       } else if (p.dashTimer > 0) {
         p.dashTimer -= dt;
+        p.blocking = false;
+        if (!p.afterimages) p.afterimages = [];
+        if (Math.floor(p.dashTimer * 36) !== Math.floor((p.dashTimer + dt) * 36)) {
+          p.afterimages.push({ x: p.x, z: p.z, y: p.y, face: p.face, alpha: 0.58 });
+        }
+        if (p.dashTimer <= 0) { p.vx *= 0.35; p.vz *= 0.35; }
       } else {
+        // Attack-cancelable Dodge Roll / Phase-Dash (Shift / RB)
         if (inp.dash && p.dashCd <= 0) {
-          p.dashTimer = 0.22;
-          p.dashCd = 0.75 * (p.mods?.cdMult || 1);
-          p.vx = (inp.mx !== 0 ? inp.mx : p.face) * 460 * (p.mods?.spdMult || 1);
-          p.vz = inp.mz * 170;
+          p.atkKind = 0; p.atkTimer = 0; p.blocking = false;
+          p.dashTimer = 0.34;
+          p.perfectDodged = false;
+          p.invuln = Math.max(p.invuln, 0.38);
+          p.dashCd = 0.55 * (p.mods?.cdMult || 1);
+          const dirX = inp.mx !== 0 ? inp.mx : (inp.mz !== 0 ? 0 : p.face);
+          p.vx = dirX * 490 * (p.mods?.spdMult || 1);
+          p.vz = inp.mz * 260 * (p.mods?.spdMult || 1);
           if (inp.mx !== 0) p.face = inp.mx > 0 ? 1 : -1;
-          addParticles(p.x, p.z, 22, p.color, 7, 110);
+          addParticles(p.x, p.z, 22, "#38bdf8", 9, 130);
           window.BeaconSfx?.play("dash");
+        } else if (inp.block && p.y <= 2) {
+          // Guard / Perfect Parry (KeyI / Ctrl / LT) — also cancels attacks
+          if (!p.blocking || inp.blockPressed) {
+            p.parryWindow = 0.20;
+          }
+          p.blocking = true;
+          p.atkKind = 0; p.atkTimer = 0;
+          p.vx *= 0.7; p.vz *= 0.7;
+          if (inp.mx !== 0) p.face = inp.mx > 0 ? 1 : -1;
         } else if (p.atkTimer <= 0) {
+          p.blocking = false;
           p.vx = inp.mx * spd;
           p.vz = inp.mz * (spd * 0.62);
           if (inp.mx !== 0) p.face = inp.mx > 0 ? 1 : -1;
@@ -751,8 +1265,9 @@
           else if (pk.kind === "chicken") { p.hp = Math.min(p.maxHp, p.hp + 70); addPopup(p.x, p.z, 105, "+70 HP!", "#4ade80", true); }
           else if (pk.kind === "energy") { p.sp = p.maxSp; addPopup(p.x, p.z, 105, "MAX SP!", "#38bdf8", true); }
           else if (pk.kind === "pipe") { p.weaponTimer = 14; addPopup(p.x, p.z, 105, "POWER UP!", "#facc15", true); }
+          else if (pk.kind === "extra_life") { grantExtraLife(p, "★ 1-UP! +1 LIFE"); }
           state.score += 100;
-          window.BeaconSfx?.play("pickup");
+          if (pk.kind !== "extra_life") window.BeaconSfx?.play("pickup");
           state.pickups.splice(i, 1);
         }
       }
@@ -785,7 +1300,7 @@
           e.atkDidHit = true;
           if (e.ranged && (e.atkKind === 2 || e.atkKind === 3)) {
             state.projs.push({
-              id: state.nextId++, fromPlayer: null, color: e.projColor,
+              id: state.nextId++, fromPlayer: null, charId: ENEMY_TYPES[e.type]?.heroSprite || null, color: e.projColor,
               x: e.x + e.face * 45, z: e.z, y: 52,
               vx: e.face * (e.boss ? 340 : 280), dmg: e.atk, r: e.boss ? 26 : 18, life: 1.8,
               hitSet: new Set(), pierce: false,
@@ -796,7 +1311,7 @@
             for (const p of alivePlayers) {
               const dx = (p.x - e.x) * e.face;
               if (dx >= -18 && dx <= reach && Math.abs(p.z - e.z) <= 38 && p.y < 52) {
-                hurtPlayer(p, e.atkKind === 2 ? Math.round(e.atk * 1.35) : e.atk, e.face * 210);
+                hurtPlayer(p, e.atkKind === 2 ? Math.round(e.atk * 1.35) : e.atk, e.face * 210, e);
               }
             }
           }
@@ -847,6 +1362,59 @@
 
   function stepSim(dt) {
     if (state.phase !== "playing") return;
+    stepCutscene(dt);
+    if (state.cutscene.active) return;
+
+    // Smooth Walk-Off -> Fade to Black -> Part B Fade-In Transition
+    if (state.transition?.active) {
+      const tr = state.transition;
+      const st = STAGES[state.stageIdx];
+      if (tr.phase === "out") {
+        tr.alpha = Math.min(1, tr.alpha + dt / 0.55);
+        for (const p of state.players) {
+          if (!p.alive) continue;
+          p.face = 1; p.vx = 210; p.vz = 0; p.atkKind = 0; p.atkTimer = 0; p.blocking = false;
+          p.x += 210 * dt;
+          p.walkAnim += dt * 7.5;
+        }
+        if (tr.alpha >= 1) {
+          tr.phase = "hold";
+          tr.timer = 0.24;
+          state.stagePart = 1;
+          state.lockX = null;
+          state.camX = 3080;
+          state.projs = [];
+          state.players.forEach((p, idx) => {
+            if (!p.alive) return;
+            p.x = 3130 + idx * 42;
+            p.z = 420 + (idx % 2 === 0 ? -24 : 24);
+            p.y = 0; p.vx = 0; p.vz = 0; p.vy = 0; p.face = 1;
+          });
+        }
+      } else if (tr.phase === "hold") {
+        tr.timer -= dt;
+        if (tr.timer <= 0) tr.phase = "in";
+      } else if (tr.phase === "in") {
+        tr.alpha = Math.max(0, tr.alpha - dt / 0.55);
+        for (const p of state.players) {
+          if (!p.alive) continue;
+          p.face = 1; p.vx = 135; p.vz = 0;
+          p.x += 135 * dt;
+          p.walkAnim += dt * 7.5;
+        }
+        if (tr.alpha <= 0) {
+          tr.active = false;
+          tr.phase = "idle";
+          for (const p of state.players) { p.vx = 0; p.vz = 0; }
+          startCutscene(state.stageIdx, "mid", () => {
+            state.banner = { text: st.partB || "PART 2", sub: "ADVANCE!", color: st.accent, timer: 2.4 };
+            state.goTimer = 3.2;
+          });
+        }
+      }
+      return;
+    }
+
     state.stageTimer += dt;
     if (state.banner.timer > 0) state.banner.timer = Math.max(0, state.banner.timer - dt);
     if (state.goTimer > 0) state.goTimer = Math.max(0, state.goTimer - dt);
@@ -855,6 +1423,13 @@
 
     stepPlayers(dt);
     stepEnemies(dt);
+
+    // Score Milestone 1-UP every 12,000 points
+    if (state.score >= state.next1UpScore) {
+      state.next1UpScore += 12000;
+      for (const p of state.players) grantExtraLife(p, "★ 1-UP! (12K SCORE)");
+      state.banner = { text: "★ 1-UP! EXTRA LIFE!", sub: `SCORE MILESTONE REACHED · NEXT AT ${state.next1UpScore.toLocaleString()}`, color: "#facc15", timer: 2.2 };
+    }
 
     // Projectiles
     for (let i = state.projs.length - 1; i >= 0; i--) {
@@ -930,8 +1505,16 @@
     }
 
     const st = STAGES[state.stageIdx];
+    // Part A -> Part B: trigger smooth walk-off fade once player reaches the right side of the screen
+    if (state.partExitReady && leadX >= state.partExitX) {
+      state.partExitReady = false;
+      state.goTimer = 0;
+      state.transition = { active: true, phase: "out", alpha: 0, timer: 0 };
+      window.BeaconSfx?.play("dash");
+      return;
+    }
     const nextWave = st.waves[state.waveIdx];
-    if (!state.waveActive && nextWave && leadX >= nextWave.triggerX) {
+    if (!state.waveActive && !state.partExitReady && nextWave && leadX >= nextWave.triggerX) {
       triggerWave(nextWave);
     }
     if (state.waveActive && state.enemies.length === 0) {
@@ -939,29 +1522,49 @@
       state.lockX = null;
       state.waveIdx++;
       if (state.waveIdx >= st.waves.length) {
-        // Stage Cleared!
-        const bonus = (state.stageIdx + 1) * 10;
-        state.beaconsEarned += bonus;
-        if (state.stageIdx + 1 < STAGES.length) {
-          state.phase = "stage_clear";
-          window.BeaconSfx?.play("win");
-          renderOverlay();
-          if (state.ctx?.isHost) {
-            state.ctx.sendApp({ app: "streets", action: "stage-clear", host: state.ctx.host, stageIdx: state.stageIdx, score: state.score, beaconsEarned: state.beaconsEarned });
+        // Play Stage Outro In-Engine Cutscene before Stage Clear / Victory!
+        const finishStage = () => {
+          const bonus = (state.stageIdx + 1) * 10;
+          state.beaconsEarned += bonus;
+          if (state.stageIdx + 1 < STAGES.length) {
+            state.phase = "stage_clear";
+            window.BeaconSfx?.play("win");
+            renderOverlay();
+            if (state.ctx?.isHost) {
+              state.ctx.sendApp({ app: "streets", action: "stage-clear", host: state.ctx.host, stageIdx: state.stageIdx, score: state.score, beaconsEarned: state.beaconsEarned });
+            }
+          } else {
+            state.phase = "victory";
+            awardBeacons(true);
+            window.BeaconSfx?.stopBgm();
+            window.BeaconSfx?.play("win");
+            renderOverlay();
+            if (state.ctx?.isHost) {
+              state.ctx.sendApp({ app: "streets", action: "victory", host: state.ctx.host, score: state.score, maxCombo: state.maxCombo, beaconsEarned: state.beaconsEarned });
+            }
+          }
+        };
+        startCutscene(state.stageIdx, "outro", finishStage);
+      } else {
+        if (state.waveIdx === 4 && state.stagePart === 0) {
+          // Hold camera at end of Part A & prompt player to walk to the right edge for fade transition
+          const openPartExit = () => {
+            state.partExitReady = true;
+            state.lockX = state.camX;
+            state.partExitX = state.camX + W - 72;
+            state.goTimer = 99;
+            state.banner = { text: "AREA CLEAR!", sub: `HEAD RIGHT TO ENTER ${st.partB || "PART 2"} ➔`, color: st.accent, timer: 2.8 };
+            window.BeaconSfx?.play("pickup");
+          };
+          if (STORY_SCENES[state.stageIdx]?.partAOutro && state.ctx?.isHost !== false) {
+            startCutscene(state.stageIdx, "partAOutro", openPartExit);
+          } else {
+            openPartExit();
           }
         } else {
-          state.phase = "victory";
-          awardBeacons(true);
-          window.BeaconSfx?.stopBgm();
-          window.BeaconSfx?.play("win");
-          renderOverlay();
-          if (state.ctx?.isHost) {
-            state.ctx.sendApp({ app: "streets", action: "victory", host: state.ctx.host, score: state.score, maxCombo: state.maxCombo, beaconsEarned: state.beaconsEarned });
-          }
+          state.goTimer = 3.2;
+          window.BeaconSfx?.play("pickup");
         }
-      } else {
-        state.goTimer = 3.2;
-        window.BeaconSfx?.play("pickup");
       }
     }
   }
@@ -979,7 +1582,7 @@
   }
 
   // ---- Rendering ----
-  function drawSpriteFrame(ctx, img, frame, screenX, groundY, yOff, face, targetH, flash, breathe = 1, baseH = 0, walkPhase = null) {
+  function drawSpriteFrame(ctx, img, frame, screenX, groundY, yOff, face, targetH, flash, breathe = 1, baseH = 0, walkPhase = null, tintFilter = "") {
     if (!img || !img.complete || !img.naturalWidth || !frame) return;
     const [sx, sy, sw, sh, anchorX] = frame;
     const refH = baseH > 0 ? baseH : sh;
@@ -992,6 +1595,7 @@
     ctx.translate(screenX, groundY - yOff);
     if (face < 0) ctx.scale(-1, 1);
     if (flash) ctx.filter = "brightness(2.8) saturate(0.2)";
+    else if (tintFilter) ctx.filter = tintFilter;
     if (walkPhase !== null) {
       const split = 0.64;
       const shUp = Math.round(sh * split);
@@ -1024,6 +1628,8 @@
     let frame;
     if (p.hurtTimer > 0.12 && rows[5] && rows[5].length >= 2) {
       frame = rows[5][p.hurtTimer > 0.28 && rows[5].length >= 3 ? 2 : 1];
+    } else if (p.blocking && rows[5] && rows[5].length >= 1) {
+      frame = rows[5][0];
     } else if (p.atkKind > 0) {
       const row = rows[clamp(p.atkKind, 1, 3)] || rows[1] || rows[0];
       const prog = clamp(1 - p.atkTimer / Math.max(0.01, p.atkDur), 0, 0.99);
@@ -1129,26 +1735,34 @@
     const st = STAGES[state.stageIdx] || STAGES[0];
 
     ctx.save();
+    if (state.cutscene.zoom > 1.004) {
+      ctx.translate(W / 2, H / 2);
+      ctx.scale(state.cutscene.zoom, state.cutscene.zoom);
+      ctx.translate(-state.cutscene.focusX, -state.cutscene.focusY);
+    }
     if (state.shake > 0.3) {
       ctx.translate((Math.random() - 0.5) * state.shake * 2, (Math.random() - 0.5) * state.shake * 2);
     }
 
-    // 1. Far Parallax Background (top skyline / cavern / hangar / lab)
+    // 1. Season 1 Stage Backdrop (Part A -> Part B seamless transition)
     ctx.fillStyle = "#090b14";
     ctx.fillRect(0, 0, W, H);
-    drawTiledLayer(ctx, IMGS.bgs[st.bg], state.camX * 0.28, 0, 290, 0);
-
-    // 2. Walkable Stage Floor Layer (cropped below its top sky band so it meets the skyline cleanly)
-    drawTiledLayer(ctx, IMGS.bgs[st.floor], state.camX, 248, 294, 0.36);
-
-    // Soft atmospheric horizon seam blend
-    const hGrad = ctx.createLinearGradient(0, 232, 0, 272);
-    hGrad.addColorStop(0, "rgba(8,10,20,0)");
-    hGrad.addColorStop(0.5, "rgba(8,10,20,0.42)");
-    hGrad.addColorStop(1, "rgba(8,10,20,0)");
-    ctx.fillStyle = hGrad;
-    ctx.fillRect(0, 232, W, 40);
-    ctx.fillStyle = st.tint;
+    const sceneKey = state.stagePart === 1 ? st.sceneB : st.sceneA;
+    const sceneImg = sceneKey ? IMGS.bgs[sceneKey] : null;
+    if (sceneImg && sceneImg.complete && sceneImg.naturalWidth > 0) {
+      // Lock 2.5D stage floor 1:1 to world space so props & footsteps never slide over the ground
+      drawTiledLayer(ctx, sceneImg, state.camX, 0, H, 0);
+    } else {
+      drawTiledLayer(ctx, IMGS.bgs[st.bg], state.camX * 0.28, 0, 290, 0);
+      drawTiledLayer(ctx, IMGS.bgs[st.floor], state.camX, 248, 294, 0.36);
+      const hGrad = ctx.createLinearGradient(0, 232, 0, 272);
+      hGrad.addColorStop(0, "rgba(8,10,20,0)");
+      hGrad.addColorStop(0.5, "rgba(8,10,20,0.42)");
+      hGrad.addColorStop(1, "rgba(8,10,20,0)");
+      ctx.fillStyle = hGrad;
+      ctx.fillRect(0, 232, W, 40);
+    }
+    ctx.fillStyle = (state.stagePart === 1 && st.tintB) ? st.tintB : st.tint;
     ctx.fillRect(0, 0, W, H);
 
     // 3. Z-Sorted Draw List (Props, Pickups, Players, Enemies)
@@ -1161,10 +1775,13 @@
         const boxes = PROP_BOXES[pr.sheet];
         const b = boxes?.[pr.frameIdx];
         const im = IMGS.props[pr.sheet];
-        if (!b || !im?.complete) return;
-        ctx.fillStyle = "rgba(0,0,0,0.38)";
-        ctx.beginPath(); ctx.ellipse(sx, pr.z + 2, 26, 9, 0, 0, Math.PI * 2); ctx.fill();
-        const th = 72;
+        if (!b || !im?.complete || !im.naturalWidth) {
+          drawStageProp(ctx, pr, sx, st, now);
+          return;
+        }
+        ctx.fillStyle = "rgba(0,0,0,0.42)";
+        ctx.beginPath(); ctx.ellipse(sx, pr.z + 2, 28, 10, 0, 0, Math.PI * 2); ctx.fill();
+        const th = b[3] > b[2] * 1.15 ? 86 : 68;
         const tw = th * (b[2] / b[3]);
         ctx.save();
         if (pr.flash > 0) ctx.filter = "brightness(2.5)";
@@ -1182,9 +1799,28 @@
         ctx.fillStyle = "rgba(0,0,0,0.35)";
         ctx.beginPath(); ctx.ellipse(sx, pk.z + 2, 16, 6, 0, 0, Math.PI * 2); ctx.fill();
         ctx.save();
-        ctx.shadowColor = "#38bdf8"; ctx.shadowBlur = 10;
-        if (b && PICKUP_IMG.complete) {
-          ctx.drawImage(PICKUP_IMG, b[0] + 10, b[1] + 10, b[2] - 20, b[3] - 20, sx - 20, pk.z - 40 - pk.y + bob, 40, 40);
+        if (pk.kind === "extra_life") {
+          const cy = pk.z - 22 - pk.y + bob;
+          const pulse = 1 + Math.sin(now * 0.012) * 0.1;
+          ctx.translate(sx, cy);
+          ctx.scale(pulse, pulse);
+          ctx.shadowColor = "#facc15"; ctx.shadowBlur = 16;
+          ctx.fillStyle = "#f59e0b";
+          ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.fill();
+          ctx.lineWidth = 2.5; ctx.strokeStyle = "#fef08a";
+          ctx.stroke();
+          ctx.fillStyle = "#111827";
+          ctx.font = "900 11px system-ui, sans-serif";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText("1UP", 0, 1);
+          ctx.font = "900 10px system-ui, sans-serif";
+          ctx.fillStyle = "#fef08a";
+          ctx.fillText("★", 0, -22);
+        } else {
+          ctx.shadowColor = "#38bdf8"; ctx.shadowBlur = 10;
+          if (b && PICKUP_IMG.complete) {
+            ctx.drawImage(PICKUP_IMG, b[0] + 10, b[1] + 10, b[2] - 20, b[3] - 20, sx - 20, pk.z - 40 - pk.y + bob, 40, 40);
+          }
         }
         ctx.restore();
       }});
@@ -1198,13 +1834,62 @@
         const th = Math.round(118 * e.scale);
         ctx.fillStyle = "rgba(0,0,0,0.42)";
         ctx.beginPath(); ctx.ellipse(sx, e.z + 2, e.boss ? 42 : 24, e.boss ? 12 : 8, 0, 0, Math.PI * 2); ctx.fill();
-        drawSpriteFrame(ctx, IMGS.enemies[e.type], selectEnemyFrame(e, now), sx, e.z + 4, e.y, e.face, th, e.flash > 0);
+        const def = ENEMY_TYPES[e.type];
+        if (def?.heroSprite) {
+          // Story rival / boss backed by a full 6-row Nano Banana 3 hero sprite sheet (Ignis, Chrono, Voss)
+          const cos = window.BeaconCosmetics?.getSprite?.(def.heroSprite, "default");
+          const hImg = cos?.img || IMGS.heroes[def.heroSprite];
+          const hRows = cos?.frames || HERO_FRAMES[def.heroSprite] || HERO_FRAMES.renji;
+          const hBaseH = hRows?.[0]?.[0]?.[3] || 130;
+          let hFrame = hRows[0][0];
+          if ((e.hurtTimer > 0 || e.dead) && hRows[5]?.length >= 2) {
+            hFrame = hRows[5][e.dead && hRows[5].length >= 3 ? hRows[5].length - 1 : 1];
+          } else if (e.atkKind > 0) {
+            const aRow = hRows[clamp(e.atkKind === 2 ? 3 : 2, 1, 3)] || hRows[1] || hRows[0];
+            const prog = clamp(1 - e.atkTimer / Math.max(0.01, e.atkDur), 0, 0.99);
+            hFrame = aRow[Math.floor(prog * aRow.length)];
+          } else {
+            const r0 = hRows[0];
+            const idleN = cos?.idleN || 4;
+            if (Math.abs(e.vx) > 8 || Math.abs(e.vz) > 8) {
+              const wF = r0.slice(idleN);
+              const seq = wF.length === 3 ? [0, 1, 2, 1] : wF.map((_, idx) => idx);
+              hFrame = wF[seq[Math.floor(e.walkAnim) % seq.length]] || r0[0];
+            } else {
+              hFrame = r0[Math.floor(now / 180) % Math.max(1, Math.min(idleN, r0.length))];
+            }
+          }
+          // Glowing boss ring so rival bosses stand out clearly even in mirror matches
+          ctx.save();
+          ctx.strokeStyle = e.color || "#ef4444"; ctx.lineWidth = 3; ctx.globalAlpha = 0.78;
+          ctx.beginPath(); ctx.ellipse(sx, e.z + 2, 38, 12, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+          const hoverLift = cos?.hover ? 12 + Math.sin(now / 260) * 5 : 0;
+          drawSpriteFrame(ctx, hImg, hFrame, sx, e.z + 4, e.y + hoverLift, e.face, Math.round(134 * (cos?.scale || 1)), e.flash > 0, 1, hBaseH, null, "");
+        } else {
+          const tf = def?.tintFilter || "";
+          const eBaseH = ENEMY_FRAMES[e.type]?.[0]?.[0]?.[3] || 0;
+          drawSpriteFrame(ctx, IMGS.enemies[e.type], selectEnemyFrame(e, now), sx, e.z + 4, e.y, e.face, th, e.flash > 0, 1, eBaseH, null, tf);
+        }
         if (!e.boss && !e.dead && e.hp < e.maxHp) {
           const bw = 46;
           ctx.fillStyle = "rgba(0,0,0,0.7)";
           ctx.fillRect(sx - bw / 2, e.z - th - e.y - 10, bw, 5);
           ctx.fillStyle = "#ef4444";
           ctx.fillRect(sx - bw / 2 + 1, e.z - th - e.y - 9, (bw - 2) * (e.hp / e.maxHp), 3);
+        }
+        // Boss wind-up telegraph ("!") so players can read swings & trigger Perfect Dodge / Parry
+        if (e.boss && !e.dead && e.atkTimer > e.atkDur * 0.52 && !e.atkDidHit) {
+          const pulse = 1 + Math.sin(now * 0.03) * 0.16;
+          ctx.save();
+          ctx.translate(sx, e.z - th - e.y - 22);
+          ctx.scale(pulse, pulse);
+          ctx.font = "900 24px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.strokeStyle = "#000"; ctx.lineWidth = 4;
+          ctx.fillStyle = Math.floor(now / 65) % 2 === 0 ? "#fde047" : "#ef4444";
+          ctx.strokeText("!", 0, 0); ctx.fillText("!", 0, 0);
+          ctx.restore();
         }
       }});
     }
@@ -1221,12 +1906,36 @@
           ctx.beginPath(); ctx.ellipse(sx, p.z + 2, 30, 11, 0, 0, Math.PI * 2); ctx.stroke();
         }
         const hs = selectHeroSprite(p, now);
+        // Dodge phase-dash cyan ghost afterimages
+        if (p.afterimages?.length) {
+          for (const g of p.afterimages) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, g.alpha * 0.65);
+            drawSpriteFrame(ctx, hs.img, hs.frame, g.x - state.camX, g.z + 4, g.y, g.face, Math.round(126 * (hs.scale || 1)), false, 1, hs.baseH, null, "hue-rotate(180deg) brightness(1.6) saturate(1.8)");
+            ctx.restore();
+          }
+        }
         const isWalking = p.atkKind === 0 && (Math.abs(p.vx) > 12 || Math.abs(p.vz) > 12) && p.y <= 0;
         const isIdle = p.atkKind === 0 && !isWalking && p.y <= 0;
-        const br = isIdle ? 1 + Math.sin(now / 250) * 0.028 : 1;
+        const br = 1;
         const walkPhase = null;   // real walk frames now; no hip-split swing
         const walkBob = hs.hover ? 14 + Math.sin(now / 260) * 5 : (isWalking ? Math.abs(Math.sin(p.walkAnim * 1.35)) * 3 : 0);
         drawSpriteFrame(ctx, hs.img, hs.frame, sx, p.z + 4, p.y + walkBob, p.face, Math.round(126 * (hs.scale || 1)), p.hurtTimer > 0.15, br, hs.baseH, walkPhase);
+        // Guard / Perfect Parry energy barrier arc
+        if (p.blocking) {
+          ctx.save();
+          const isParry = p.parryWindow > 0;
+          ctx.strokeStyle = isParry ? "#fde047" : "#38bdf8";
+          ctx.fillStyle = isParry ? "rgba(250, 204, 21, 0.24)" : "rgba(56, 189, 248, 0.18)";
+          ctx.lineWidth = isParry ? 4 : 2.5;
+          ctx.beginPath();
+          const arcX = sx + p.face * 22;
+          const arcY = p.z - 54 - p.y;
+          ctx.arc(arcX, arcY, 34, p.face > 0 ? -Math.PI * 0.45 : Math.PI * 0.55, p.face > 0 ? Math.PI * 0.45 : Math.PI * 1.45);
+          ctx.stroke();
+          ctx.fill();
+          ctx.restore();
+        }
         // Player indicator tag
         ctx.font = "bold 11px system-ui, sans-serif";
         ctx.textAlign = "center";
@@ -1242,6 +1951,26 @@
           ctx.fillStyle = "#ffffff"; ctx.fillText("▼ YOU", sx, p.z - 146 - p.y);
           ctx.restore();
         }
+      }});
+    }
+
+    // Cutscene Live NPC Actors on stage (Z-sorted with players & props)
+    for (const a of state.cutscene.actors) {
+      const sx = a.x - state.camX;
+      drawables.push({ z: a.z, draw: () => {
+        const cos = window.BeaconCosmetics?.getSprite?.(a.charId);
+        if (!cos || !cos.img?.complete || !cos.img.naturalWidth || !cos.frames?.[0]?.length) return;
+        const rows = cos.frames;
+        const idleN = cos.idleN || 4;
+        const frame = (a.y > 6 && rows[4]?.length >= 4)
+          ? rows[4][3]
+          : rows[0][Math.floor(now / 170) % Math.max(1, Math.min(idleN, rows[0].length))];
+        const baseH = rows[0][0][3] || 124;
+        const hoverLift = cos.hover ? 8 + Math.sin(now / 260) * 4 : 0;
+        ctx.fillStyle = "rgba(0,0,0,0.42)";
+        const shScale = Math.max(0.4, 1 - a.y / 320);
+        ctx.beginPath(); ctx.ellipse(sx, a.z + 4, 28 * shScale, 9 * shScale, 0, 0, Math.PI * 2); ctx.fill();
+        drawSpriteFrame(ctx, cos.img, frame, sx, a.z + 4, a.y + hoverLift, a.face, Math.round(126 * (cos.scale || 1)), false, 1, baseH, null);
       }});
     }
 
@@ -1287,8 +2016,225 @@
     }
     ctx.globalAlpha = 1;
 
-    // 7. Arcade HUD
-    drawHud(ctx, st, now);
+    // 7. Arcade HUD (screen-space, un-zoomed)
+    ctx.restore();
+    if (!state.cutscene.active && state.cutscene.letterbox < 4) {
+      drawHud(ctx, st, now);
+    }
+    if (state.cutscene.active || state.cutscene.letterbox > 0.5) {
+      drawCutsceneOverlay(ctx, now);
+    }
+    // 8. Smooth Cinema Fade Overlay (Part A -> Part B area transitions)
+    if (state.transition?.alpha > 0.005) {
+      const a = clamp(state.transition.alpha, 0, 1);
+      ctx.save();
+      ctx.fillStyle = `rgba(4, 6, 14, ${a})`;
+      ctx.fillRect(0, 0, W, H);
+      if (a > 0.55) {
+        ctx.globalAlpha = clamp((a - 0.55) / 0.45, 0, 1);
+        ctx.textAlign = "center";
+        ctx.font = "900 13px system-ui, sans-serif";
+        ctx.fillStyle = st.accent || "#38bdf8";
+        ctx.fillText("ENTERING NEXT SECTOR", W / 2, H / 2 - 14);
+        ctx.font = "italic 900 26px system-ui, sans-serif";
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(st.partB || st.name, W / 2, H / 2 + 18);
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawStageProp(ctx, pr, sx, st, now) {
+    const z = pr.z;
+    const kind = pr.frameIdx % 3;
+    const ch = state.stageIdx;
+    const pulse = 0.65 + 0.35 * Math.sin(now * 0.006 + pr.id);
+
+    // Ground shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+    ctx.beginPath();
+    ctx.ellipse(sx, z + 2, kind === 1 ? 22 : 28, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    if (pr.flash > 0) ctx.filter = "brightness(2.6) saturate(0.2)";
+
+    const outline = (x, y, w, h, fill, stroke = "#090c14") => {
+      ctx.fillStyle = fill; ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h);
+    };
+
+    if (ch === 0) {
+      // Chapter 1: Cinder-Ward Streets & Sector 4 Tunnel — Archon Supply Case / Cyber Street Bin / Relay Terminal
+      if (kind === 0) {
+        // Armored Archon Supply Case (matte navy + cyan lock + hazard corner)
+        outline(sx - 26, z - 44, 52, 42, "#1c2438");
+        outline(sx - 26, z - 44, 52, 11, "#27334d");
+        ctx.fillStyle = "#0e1422"; ctx.fillRect(sx - 20, z - 28, 40, 18);
+        ctx.fillStyle = "#f59e0b"; ctx.fillRect(sx - 24, z - 8, 12, 4); ctx.fillRect(sx + 12, z - 8, 12, 4);
+        ctx.fillStyle = `rgba(56, 189, 248, ${pulse})`; ctx.fillRect(sx - 8, z - 22, 16, 5);
+      } else if (kind === 1) {
+        // Neo-Kurokawa Steel Street Barrel / Hazard Drum
+        outline(sx - 18, z - 52, 36, 50, "#242a38");
+        ctx.fillStyle = "#333c4f"; ctx.fillRect(sx - 16, z - 50, 10, 46);
+        ctx.fillStyle = "#111622"; ctx.fillRect(sx - 18, z - 36, 36, 4); ctx.fillRect(sx - 18, z - 18, 36, 4);
+        ctx.fillStyle = state.stagePart === 1 ? "#f59e0b" : "#38bdf8";
+        ctx.fillRect(sx - 14, z - 31, 28, 10);
+        ctx.fillStyle = "#090c14"; ctx.fillRect(sx - 8, z - 29, 16, 6);
+        ctx.fillStyle = `rgba(56, 189, 248, ${pulse})`; ctx.fillRect(sx - 5, z - 27, 10, 2);
+      } else {
+        // Street Relay Kiosk / Conduit Box
+        outline(sx - 22, z - 60, 44, 58, "#1b2234");
+        outline(sx - 18, z - 54, 36, 22, "#091526");
+        ctx.fillStyle = `rgba(56, 189, 248, ${0.5 + 0.4 * pulse})`;
+        ctx.fillRect(sx - 14, z - 50, 24, 4); ctx.fillRect(sx - 14, z - 43, 16, 3);
+        ctx.fillStyle = "#f97316"; ctx.fillRect(sx + 10, z - 38, 4, 4);
+        ctx.fillStyle = "#0f1524"; ctx.fillRect(sx - 16, z - 26, 32, 18);
+        ctx.fillStyle = "#2d3a54"; ctx.fillRect(sx - 14, z - 23, 28, 3); ctx.fillRect(sx - 14, z - 17, 28, 3);
+      }
+    } else if (ch === 1) {
+      // Chapter 2: Dockyard & Cinder Foundry — Cargo Chest / Slag Canister / Hazard Locker
+      if (kind === 0) {
+        // Rusted Archon Cargo Chest
+        outline(sx - 28, z - 46, 56, 44, "#3b2c26");
+        outline(sx - 28, z - 46, 56, 10, "#523b31");
+        ctx.fillStyle = "#f59e0b"; ctx.fillRect(sx - 26, z - 36, 52, 4);
+        ctx.fillStyle = "#1c1614"; ctx.fillRect(sx - 20, z - 26, 40, 16);
+        ctx.fillStyle = `rgba(249, 115, 22, ${pulse})`; ctx.fillRect(sx - 6, z - 20, 12, 4);
+      } else if (kind === 1) {
+        // Pressurized Molten Slag Canister
+        outline(sx - 18, z - 56, 36, 54, "#2c2828");
+        ctx.fillStyle = "#453a36"; ctx.fillRect(sx - 16, z - 54, 9, 50);
+        outline(sx - 8, z - 42, 16, 26, "#160a06");
+        ctx.fillStyle = `rgba(249, 115, 22, ${0.7 + 0.3 * pulse})`; ctx.fillRect(sx - 6, z - 40, 12, 22);
+        ctx.fillStyle = "#fde047"; ctx.fillRect(sx - 3, z - 36, 6, 14);
+      } else {
+        // Foundry Hazard Tool Locker
+        outline(sx - 24, z - 54, 48, 52, "#292c34");
+        ctx.fillStyle = "#f59e0b";
+        for (let i = 0; i < 4; i++) ctx.fillRect(sx - 22 + i * 12, z - 52, 6, 6);
+        ctx.fillStyle = "#151820"; ctx.fillRect(sx - 18, z - 40, 36, 32);
+        ctx.fillStyle = "#fb923c"; ctx.fillRect(sx - 12, z - 32, 24, 3); ctx.fillRect(sx - 12, z - 22, 18, 3);
+      }
+    } else {
+      // Chapters 3 & 4: Monorail, Time Scar, Vault & The Loom — Phase-Weave Pylon / Server Cube / Tactical Case
+      const glow = ch === 2 ? `rgba(52, 211, 153, ${pulse})` : `rgba(192, 132, 252, ${pulse})`;
+      const accent = ch === 2 ? "#34d399" : "#c084fc";
+      if (kind === 0) {
+        // Phase-Weave Relay Pod
+        outline(sx - 18, z - 60, 36, 58, "#161828");
+        outline(sx - 12, z - 52, 24, 36, "#090b16");
+        ctx.fillStyle = glow; ctx.fillRect(sx - 6, z - 48, 12, 28);
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(sx - 2, z - 44, 4, 20);
+        ctx.fillStyle = accent; ctx.fillRect(sx - 20, z - 12, 40, 4);
+      } else if (kind === 1) {
+        // Encrypted Server Cube
+        outline(sx - 24, z - 48, 48, 46, "#181d30");
+        ctx.fillStyle = "#0b0e1a"; ctx.fillRect(sx - 18, z - 42, 36, 34);
+        ctx.fillStyle = glow;
+        ctx.fillRect(sx - 14, z - 36, 28, 4);
+        ctx.fillRect(sx - 14, z - 27, 20, 4);
+        ctx.fillRect(sx - 14, z - 18, 24, 4);
+      } else {
+        // Syndicate Tactical Munitions Case
+        outline(sx - 26, z - 40, 52, 38, "#1e2030");
+        outline(sx - 26, z - 40, 52, 9, "#2d3048");
+        ctx.fillStyle = accent; ctx.fillRect(sx - 20, z - 24, 40, 4);
+        ctx.fillStyle = "#fde047"; ctx.fillRect(sx - 6, z - 26, 12, 8);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawCutsceneOverlay(ctx, now) {
+    const cs = state.cutscene;
+    const bar = Math.round(cs.letterbox);
+    if (bar > 0) {
+      ctx.fillStyle = "#05070e";
+      ctx.fillRect(0, 0, W, bar);
+      ctx.fillRect(0, H - bar, W, bar);
+      ctx.fillStyle = "rgba(253, 224, 71, 0.55)";
+      ctx.fillRect(0, bar - 2, W, 2);
+      ctx.fillRect(0, H - bar, W, 2);
+    }
+    if (!cs.active) return;
+    const line = cs.lines[cs.idx];
+    if (!line) return;
+
+    const bx = 46, bw = W - 92, bh = 114, by = H - bh - 18;
+    const col = line.color || "#fde047";
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(bx + 14, by); ctx.lineTo(bx + bw, by);
+    ctx.lineTo(bx + bw, by + bh - 14); ctx.lineTo(bx + bw - 14, by + bh);
+    ctx.lineTo(bx, by + bh); ctx.lineTo(bx, by + 14);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(8, 11, 22, 0.94)";
+    ctx.fill();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    const px = bx + 14, py = by + 13, ps = 88;
+    ctx.fillStyle = "#0e1426";
+    ctx.fillRect(px, py, ps, ps);
+    const pim = line.portrait && line.portrait !== "lantern" ? IMGS.portraits[line.portrait] : null;
+    if (pim && pim.complete && pim.naturalWidth) {
+      ctx.drawImage(pim, px, py, ps, ps);
+    } else {
+      ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
+      ctx.fillRect(px, py, ps, ps);
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(px + ps / 2, py + 14);
+      ctx.lineTo(px + ps - 18, py + ps / 2);
+      ctx.lineTo(px + ps / 2, py + ps - 14);
+      ctx.lineTo(px + 18, py + ps / 2);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.font = "900 11px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#7dd3fc";
+      ctx.fillText("LANTERN", px + ps / 2, py + ps / 2 + 4);
+    }
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px, py, ps, ps);
+
+    const tx = px + ps + 18;
+    ctx.textAlign = "left";
+    ctx.font = "italic 900 16px system-ui, sans-serif";
+    ctx.fillStyle = col;
+    ctx.fillText(line.speaker, tx, by + 30);
+
+    const shown = line.text.slice(0, Math.floor(cs.typed));
+    ctx.font = "600 15px system-ui, sans-serif";
+    ctx.fillStyle = "#f1f5f9";
+    const maxW = bx + bw - tx - 22;
+    const words = shown.split(" ");
+    let row = "", ry = by + 56;
+    for (const w of words) {
+      const test = row ? `${row} ${w}` : w;
+      if (ctx.measureText(test).width > maxW && row) {
+        ctx.fillText(row, tx, ry);
+        row = w;
+        ry += 22;
+      } else {
+        row = test;
+      }
+    }
+    if (row) ctx.fillText(row, tx, ry);
+
+    ctx.textAlign = "right";
+    ctx.font = "800 11px system-ui, sans-serif";
+    const pulse = Math.floor(now / 360) % 2 === 0;
+    ctx.fillStyle = pulse ? "#fde047" : "#94a3b8";
+    const promptTxt = state.ctx?.isHost === false
+      ? `SCENE ${cs.idx + 1}/${cs.lines.length}`
+      : `[SPACE / CLICK] NEXT ▸   [ESC] SKIP   (${cs.idx + 1}/${cs.lines.length})`;
+    ctx.fillText(promptTxt, bx + bw - 16, by + bh - 10);
     ctx.restore();
   }
 
@@ -1331,19 +2277,19 @@
     });
 
     // Top-right Score & Stage Progress, on the kit's header bar
-    if (kitReady("header")) ctx.drawImage(KIT.header, W - 244, 6, 234, 62);
+    if (kitReady("header")) ctx.drawImage(KIT.header, W - 236, 8, 224, 52);
     else {
       ctx.fillStyle = "rgba(8, 12, 24, 0.78)"; ctx.fillRect(W - 216, 12, 202, 50);
       ctx.strokeStyle = st.accent; ctx.lineWidth = 2; ctx.strokeRect(W - 216, 12, 202, 50);
     }
     ctx.textAlign = "right";
     ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.lineWidth = 3;
-    ctx.font = "bold 9px system-ui, sans-serif";
-    const stl = `${st.icon} ${st.short.toUpperCase()} (${state.stageIdx + 1}/4)`;
-    ctx.fillStyle = st.accent; ctx.strokeText(stl, W - 26, 32); ctx.fillText(stl, W - 26, 32);
-    ctx.font = "900 13px system-ui, sans-serif";
+    ctx.font = "bold 10px system-ui, sans-serif";
+    const stl = `${st.icon} ${st.short.toUpperCase()}  (${state.stageIdx + 1}/${STAGES.length})`;
+    ctx.fillStyle = st.accent; ctx.strokeText(stl, W - 40, 29); ctx.fillText(stl, W - 40, 29);
+    ctx.font = "900 15px system-ui, sans-serif";
     const scl = `SCORE ${String(state.score).padStart(6, "0")}`;
-    ctx.fillStyle = "#fff"; ctx.strokeText(scl, W - 26, 49); ctx.fillText(scl, W - 26, 49);
+    ctx.fillStyle = "#fff"; ctx.strokeText(scl, W - 40, 47); ctx.fillText(scl, W - 40, 47);
 
     // Classic flashing "GO ->" arrow (kit art, text if it has not loaded)
     if (state.goTimer > 0 && Math.floor(now / 220) % 2 === 0) {
@@ -1406,6 +2352,7 @@
 
   // ---- Overlays (Lobby, Hero Shop, Stage Clear, Victory, Game Over) ----
   function renderOverlay() {
+    syncDropInBtn();
     const ov = state.box?.querySelector("#streets-overlay");
     if (!ov) return;
     if (state.shopOpen) {
@@ -1475,32 +2422,26 @@
     }
 
     if (state.phase === "lobby") {
-      updateSpecBadge();
-      const ctx = state.ctx || {};
+      const ctx = state.ctx;
+      const isHost = ctx?.isHost !== false;
       const cd = charDef(state.save.streetsChar);
       const eqCostume = window.BeaconCosmetics?.getEquippedCostume?.(cd.id) || "default";
       const spInfo = window.BeaconCosmetics?.getSprite?.(cd.id, eqCostume);
       const ownedTiers = (window.BeaconCosmetics?.COSTUME_TIERS || [{ id: "default" }]).filter(
         (t) => t.id === "default" || (window.BeaconCosmetics?.loadSave?.().ownedCostumes || []).includes(`${cd.id}_${t.id}`)
       );
-      const iAmSpec = state.spectators.has(ctx.me);
-      const hostPlaying = !state.spectators.has(ctx.host);
-      const remoteHumans = [...state.joinedUsers.keys()].filter((u) => u !== ctx.host && !state.spectators.has(u));
-      const allHumans = [...(hostPlaying && ctx.host ? [ctx.host] : []), ...remoteHumans];
-      const readyCount = (hostPlaying ? 1 : 0) + remoteHumans.filter((u) => state.readyUsers.has(u)).length;
-      const totalHumans = allHumans.length;
-      const allReady = totalHumans > 0 && remoteHumans.every((u) => state.readyUsers.has(u));
-      const iAmReady = state.readyUsers.has(ctx.me);
-      const fmtName = (u) => {
-        const n = ctx.esc ? ctx.esc(ctx.profileOf?.(u)?.name || u) : (ctx.profileOf?.(u)?.name || u);
-        const ok = u === ctx.host || state.readyUsers.has(u);
-        return `${n} ${ok ? "✓" : "⏳"}`;
-      };
-      const specNames = [...state.spectators].map((u) => (ctx.esc ? ctx.esc(ctx.profileOf?.(u)?.name || u) : (ctx.profileOf?.(u)?.name || u)));
+      const remoteSeated = [...state.joinedUsers.keys()].filter((u) => u !== ctx?.host);
+      const totalSeated = (state.hostPlaying ? 1 : 0) + remoteSeated.length;
+      const iAmSeated = isHost ? state.hostPlaying : state.joinedUsers.has(ctx?.me);
+      const specCount = state.spectators.size + (state.hostPlaying ? 0 : 1);
+      const seatedNames = [
+        ...(state.hostPlaying && (ctx?.host || ctx?.me) ? [ctx?.profileOf?.(ctx?.host || ctx?.me)?.name || (ctx?.host || ctx?.me)] : []),
+        ...remoteSeated.map((u) => ctx?.profileOf?.(u)?.name || u),
+      ];
       ov.innerHTML = `
         <div class="arcade-menu-card">
           <h2 class="arcade-title">🥊 BEACON STREETS</h2>
-          <p class="arcade-sub">32-BIT CO-OP BEAT 'EM UP · PLAYERS ${totalHumans}/4${specNames.length ? ` · 👁 ${specNames.length} SPECTATING` : ""}</p>
+          <p class="arcade-sub">32-BIT CO-OP BEAT 'EM UP · PLAYERS ${totalSeated}/4 · 👀 ${specCount} SPECTATOR${specCount === 1 ? "" : "S"}</p>
           <div class="brawl-roster">
             ${visibleStreetsChars().map((c) => {
               const owned = state.save.unlocked.includes(c.id);
@@ -1514,17 +2455,28 @@
           </div>
           <div class="arcade-costume-bar">
             ${window.BeaconCosmetics?.COSTUMES_ENABLED ? `<button type="button" class="ghost" id="streets-cos-prev" title="Previous owned costume">◀</button>` : ""}
-            <span><b>${cd.name}</b> · ${spInfo?.label || "Signature"} · ⚡ <b>${spInfo?.specialName || cd.special}</b></span>
+            <span><b>${cd.name}</b> · ${spInfo?.label || "Signature"} · ⚡ <b>${spInfo?.specialName || cd.special}</b>${iAmSeated ? "" : " · 👀 Spectating"}</span>
             ${window.BeaconCosmetics?.COSTUMES_ENABLED ? `<button type="button" class="ghost" id="streets-cos-next" title="Next owned costume">▶</button>` : ""}
           </div>
-          <p class="muted m-0">Players: ${allHumans.length ? allHumans.map(fmtName).join(", ") : "None"}${specNames.length ? ` · 👁 Spectators: ${specNames.join(", ")}` : ""}</p>
-          <div class="streets-row">
-            ${STAGES.map((s) => `<button type="button" class="${state.startStage === s.id ? "primary" : "ghost"}" data-stage="${s.id}">${s.icon} ${s.short}</button>`).join("")}
+          <p class="muted m-0" style="font-size:12px;">${seatedNames.length ? `Seated: ${seatedNames.map((n) => ctx?.esc ? ctx.esc(n) : n).join(", ")}` : "No players seated yet"}</p>
+          <div class="streets-season-group" style="width:100%;max-width:680px;padding:8px 12px 10px;border:1px solid rgba(250,204,21,0.35);background:rgba(10,14,28,0.68);border-radius:4px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:11px;font-weight:900;letter-spacing:0.12em;color:#facc15;text-transform:uppercase;">
+              <span>✦ SEASON 1 · THE SHATTERED GRID</span>
+              <span style="color:#94a3b8;font-weight:700;">5 CHAPTERS</span>
+            </div>
+            <div class="streets-row">
+              ${STAGES.map((s) => `<button type="button" class="${state.startStage === s.id ? "primary" : "ghost"}" data-stage="${s.id}">${s.icon} ${s.short}</button>`).join("")}
+            </div>
           </div>
           <p class="muted m-0 streets-keys">${window.BeaconInput ? window.BeaconInput.summaryHtml("streets") : "Move: WASD / Arrows · Light: J/Z · Heavy: K/X · Special: L/C · Jump: Space · Dash: Shift"}</p>
           <div class="streets-row">
-            ${ctx.isHost !== false ? `<button type="button" class="primary arcade-btn-start" id="streets-start" ${allReady ? "" : "disabled"}>${remoteHumans.length ? (allReady ? `▶ START RUN (${readyCount}/${totalHumans} Ready)` : `Waiting (${readyCount}/${totalHumans} Ready)`) : "▶ START RUN"}</button>` : (iAmSpec ? `<span class="muted">👁 Spectating — waiting for host…</span>` : `<button type="button" class="${iAmReady ? "ghost" : "primary"}" id="streets-ready">${iAmReady ? "✓ Ready (Click to unready)" : "Ready to Play"}</button>`)}
-            <button type="button" class="${iAmSpec ? "primary" : "ghost"}" id="streets-role" title="Switch between Player and Spectator">${iAmSpec ? "👁 Role: Spectator" : "🎮 Role: Player"}</button>
+            ${isHost
+              ? `<button type="button" class="primary arcade-btn-start" id="streets-start" ${totalSeated >= 1 ? "" : "disabled"}>▶ START RUN</button>
+                 <button type="button" class="ghost" id="streets-toggle-seat">${state.hostPlaying ? "👀 Spectate" : "🎟️ Join Co-Op"}</button>`
+              : (iAmSeated
+                ? `<span class="muted">Seated · Waiting for host...</span>
+                   <button type="button" class="ghost" id="streets-toggle-seat">👀 Spectate</button>`
+                : `<button type="button" class="primary" id="streets-toggle-seat" ${totalSeated >= 4 ? "disabled" : ""}>${totalSeated >= 4 ? "Full (4/4)" : "🎟️ Join Co-Op"}</button>`)}
             <button type="button" class="ghost" id="streets-open-shop">✦ ${window.BeaconCosmetics?.COSTUMES_ENABLED ? "Armory &amp; Costumes" : "Armory"}</button>
             <button type="button" class="ghost" id="streets-open-controls"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
             <button type="button" class="ghost" id="streets-open-audio"><img class="kit-ic" src="/menu/kit/icon_sound.png" alt="">Audio</button>
@@ -1554,33 +2506,32 @@
           if (!state.save.unlocked.includes(cid)) { window.BeaconCosmetics?.openShop?.({ hero: cid }, () => { state.save = loadSave(); renderOverlay(); }); return; }
           state.save.streetsChar = cid;
           persistSave(state.save);
-          if (!state.ctx?.isHost) state.ctx?.sendApp?.({ app: "streets", action: "join", user: state.ctx.me, charId: cid });
+          if (!isHost && iAmSeated) ctx?.sendApp?.({ app: "streets", action: "join", user: ctx.me, charId: cid });
           renderOverlay();
         };
       });
+      const seatBtn = ov.querySelector("#streets-toggle-seat");
+      if (seatBtn) seatBtn.onclick = () => {
+        window.BeaconSfx?.play("click");
+        if (isHost) {
+          state.hostPlaying = !state.hostPlaying;
+          broadcastLobby();
+        } else if (iAmSeated) {
+          state.joinedUsers.delete(ctx.me);
+          state.spectators.add(ctx.me);
+          ctx?.sendApp?.({ app: "streets", action: "spectate", user: ctx.me });
+        } else {
+          state.spectators.delete(ctx.me);
+          state.joinedUsers.set(ctx.me, state.save.streetsChar);
+          ctx?.sendApp?.({ app: "streets", action: "join", user: ctx.me, charId: state.save.streetsChar });
+        }
+        renderOverlay();
+      };
       ov.querySelectorAll("[data-stage]").forEach((b) => {
         b.onclick = () => { state.startStage = Number(b.dataset.stage); renderOverlay(); };
       });
       const startBtn = ov.querySelector("#streets-start");
       if (startBtn) startBtn.onclick = () => startRun(state.startStage);
-      const readyBtn = ov.querySelector("#streets-ready");
-      if (readyBtn) readyBtn.onclick = () => {
-        const next = !state.readyUsers.has(ctx.me);
-        if (next) state.readyUsers.add(ctx.me); else state.readyUsers.delete(ctx.me);
-        ctx.sendApp?.({ app: "streets", action: "ready", user: ctx.me, ready: next, charId: state.save.streetsChar });
-        window.BeaconSfx?.play("click");
-        renderOverlay();
-      };
-      const roleBtn = ov.querySelector("#streets-role");
-      if (roleBtn) roleBtn.onclick = () => {
-        const nextSpec = !state.spectators.has(ctx.me);
-        if (nextSpec) { state.spectators.add(ctx.me); state.readyUsers.delete(ctx.me); }
-        else state.spectators.delete(ctx.me);
-        if (ctx.isHost) broadcastLobby();
-        else ctx.sendApp?.({ app: "streets", action: "role", user: ctx.me, role: nextSpec ? "spectator" : "player", charId: state.save.streetsChar });
-        window.BeaconSfx?.play("click");
-        renderOverlay();
-      };
       ov.querySelector("#streets-open-controls").onclick = () => window.BeaconInput?.openModal("streets", () => renderOverlay());
       ov.querySelector("#streets-open-shop").onclick = () => {
         if (window.BeaconCosmetics) {
@@ -1699,6 +2650,11 @@
 
   function onKeyDown(e) {
     if (!state.mounted || window.BeaconInput?.isOpen?.() || window.BeaconCosmetics?.isOpen?.()) return;
+    if (state.cutscene.active) {
+      if (e.code === "Escape") { e.preventDefault(); if (state.ctx?.isHost !== false) finishCutscene(false); return; }
+      if (["Space", "Enter", "KeyJ", "KeyZ"].includes(e.code)) { e.preventDefault(); advanceCutscene(); return; }
+      return;
+    }
     if (e.code === "Escape" && state.phase === "playing") {
       e.preventDefault();
       state.paused = !state.paused;
@@ -1725,8 +2681,8 @@
     box.innerHTML = `
       <div class="app-bar">
         <b>🥊 Beacon Streets</b> <small class="muted">hosted by ${ctx.esc(ctx.profileOf?.(ctx.host)?.name || ctx.host)}</small>
-        <span id="streets-spec-badge" class="pill app-spec-badge hidden">👁 Spectating</span>
         <span class="grow"></span>
+        <button type="button" class="primary hidden" id="streets-dropin">🎟️ Drop In</button>
         <button type="button" class="ghost" id="streets-controls" title="Controls &amp; Controller"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
         <button type="button" class="ghost" id="streets-mute" title="Toggle game sound">${window.BeaconSfx?.label?.() || "🔊"}</button>
         <button type="button" class="ghost" id="streets-beacons">✦ ${state.save.beacons}</button>
@@ -1739,6 +2695,19 @@
       </div>`;
 
     state.canvas = box.querySelector("#streets-canvas");
+    state.canvas.addEventListener("click", () => { if (state.cutscene.active) advanceCutscene(); });
+    box.querySelector("#streets-dropin").onclick = () => {
+      const myCostume = window.BeaconCosmetics?.getEquippedCostume?.(state.save.streetsChar) || "default";
+      if (ctx.isHost) {
+        state.hostPlaying = true;
+        dropInPlayer(ctx.me, state.save.streetsChar, myCostume);
+      } else {
+        state.spectators.delete(ctx.me);
+        state.joinedUsers.set(ctx.me, { charId: state.save.streetsChar, costumeId: myCostume });
+        ctx.sendApp?.({ app: "streets", action: "join", user: ctx.me, charId: state.save.streetsChar, costumeId: myCostume });
+      }
+      syncDropInBtn();
+    };
     box.querySelector("#streets-controls").onclick = () => window.BeaconInput?.openModal("streets", () => renderOverlay());
     const muteBtn = box.querySelector("#streets-mute");
     if (muteBtn) muteBtn.onclick = () => {
@@ -1776,11 +2745,11 @@
         const now = Date.now();
         if (ctx.isHost !== false) {
           stepSim(1 / 60);
-          if ((state.joinedUsers.size > 0 || state.spectators.size > 0) && now - state.lastStateSent >= 33) {
+          if (state.joinedUsers.size > 0 && now - state.lastStateSent >= 33) {
             state.lastStateSent = now;
             ctx.sendApp?.({ app: "streets", action: "state", host: ctx.host, snapshot: packSnapshot() });
           }
-        } else if (!isSpectating() && now - state.lastInputSent >= 20) {
+        } else if (now - state.lastInputSent >= 20) {
           state.lastInputSent = now;
           ctx.sendApp?.({ app: "streets", action: "input", user: ctx.me, inp: readLocalInput() });
         }
@@ -1794,7 +2763,9 @@
         state.paused = !state.paused; renderOverlay();
       }
       if (ctx.isHost === false && state.phase === "playing") {
-        smoothRemote(Math.min(0.1, (now - (state.lastFrame || now)) / 1000));
+        const ldt = Math.min(0.1, (now - (state.lastFrame || now)) / 1000);
+        stepCutscene(ldt);
+        if (!state.cutscene.active) smoothRemote(ldt);
       }
       state.lastFrame = now;
       renderCanvas(now);
@@ -1802,8 +2773,23 @@
     };
     cancelAnimationFrame(state.rafId);
     state.rafId = requestAnimationFrame(loop);
-    if (!ctx.isHost) ctx.sendApp?.({ app: "streets", action: "join", user: ctx.me, charId: state.save.streetsChar });
+    if (!ctx.isHost) {
+      state.spectators.add(ctx.me);
+      ctx.sendApp?.({ app: "streets", action: "spectate", user: ctx.me });
+    }
     renderOverlay();
+  }
+
+  function broadcastLobby() {
+    if (!state.ctx?.isHost) return;
+    state.ctx.sendApp?.({
+      app: "streets",
+      action: "lobby-sync",
+      host: state.ctx.host,
+      joined: [...state.joinedUsers.keys()],
+      spectators: [...state.spectators],
+      hostPlaying: state.hostPlaying,
+    });
   }
 
   function unmount() {
@@ -1822,7 +2808,7 @@
     state.enemies = [];
     state.joinedUsers.clear();
     state.spectators.clear();
-    state.readyUsers.clear();
+    state.hostPlaying = true;
     state.remoteInputs.clear();
   }
 
@@ -1842,45 +2828,41 @@
     for (const u of [...state.joinedUsers.keys()]) {
       if (!present.has(u) && u !== state.ctx?.host) { removeUser(u); changed = true; }
     }
+    for (const u of [...state.spectators]) {
+      if (!present.has(u) && u !== state.ctx?.host) { state.spectators.delete(u); changed = true; }
+    }
     if (changed && state.ctx?.isHost) {
-      if (typeof broadcastLobby === "function") broadcastLobby();
+      broadcastLobby();
       if (state.phase === "lobby") renderOverlay();
     }
   }
 
   function handleMessage(d, ctx) {
+    if (d.action === "spectate" && d.user) {
+      state.joinedUsers.delete(d.user);
+      if (d.user !== ctx.host) state.spectators.add(d.user);
+      if (ctx.isHost) broadcastLobby();
+      if (state.phase === "lobby") renderOverlay();
+      return;
+    }
     if (d.action === "join" && d.user) {
-      state.joinedUsers.set(d.user, d.charId || "renji");
-      if (d.role === "spectator") { state.spectators.add(d.user); state.readyUsers.delete(d.user); }
-      else if (d.role === "player") state.spectators.delete(d.user);
-      if (ctx.isHost) broadcastLobby();
-      if (state.phase === "lobby") renderOverlay();
-      return;
-    }
-    if (d.action === "role" && d.user) {
-      if (d.charId) state.joinedUsers.set(d.user, d.charId);
-      if (d.role === "spectator") { state.spectators.add(d.user); state.readyUsers.delete(d.user); }
-      else state.spectators.delete(d.user);
-      if (ctx.isHost) broadcastLobby();
-      if (state.phase === "lobby") renderOverlay();
-      return;
-    }
-    if (d.action === "ready" && d.user) {
-      if (d.charId) state.joinedUsers.set(d.user, d.charId);
-      if (!state.spectators.has(d.user)) {
-        if (d.ready) state.readyUsers.add(d.user); else state.readyUsers.delete(d.user);
+      state.spectators.delete(d.user);
+      const info = d.costumeId ? { charId: d.charId || "renji", costumeId: d.costumeId } : (d.charId || "renji");
+      state.joinedUsers.set(d.user, info);
+      if (ctx.isHost) {
+        if (state.phase === "playing") dropInPlayer(d.user, d.charId || "renji", d.costumeId || "default");
+        else broadcastLobby();
       }
-      if (ctx.isHost) broadcastLobby();
       if (state.phase === "lobby") renderOverlay();
       return;
     }
     if (d.action === "lobby-sync") {
       if (Array.isArray(d.joined)) {
         for (const u of d.joined) if (!state.joinedUsers.has(u)) state.joinedUsers.set(u, "renji");
-        for (const u of [...state.joinedUsers.keys()]) if (u !== ctx.me && u !== ctx.host && !d.joined.includes(u)) state.joinedUsers.delete(u);
+        for (const u of [...state.joinedUsers.keys()]) if (u !== ctx.host && !d.joined.includes(u)) state.joinedUsers.delete(u);
       }
-      if (Array.isArray(d.ready)) state.readyUsers = new Set(d.ready);
       if (Array.isArray(d.spectators)) state.spectators = new Set(d.spectators);
+      if (typeof d.hostPlaying === "boolean") state.hostPlaying = d.hostPlaying;
       if (state.phase === "lobby") renderOverlay();
       return;
     }
@@ -1899,6 +2881,7 @@
         heavy: prev.heavy || d.inp.heavy,
         special: prev.special || d.inp.special,
         dash: prev.dash || d.inp.dash,
+        blockPressed: prev.blockPressed || d.inp.blockPressed,
       });
       return;
     }
@@ -1907,16 +2890,29 @@
       state.phase = "lobby"; state.shopOpen = false;
       window.BeaconSfx?.stopBgm(); renderOverlay();
     } else if (d.action === "start" && d.snapshot) {
-      state.awarded = false; state.shopOpen = false; state.readyUsers.clear();
+      state.awarded = false; state.shopOpen = false;
       applySnapshot(d.snapshot);
       window.BeaconSfx?.play("start"); window.BeaconSfx?.startBgm("brawl");
       renderOverlay();
-      updateSpecBadge();
     } else if (d.action === "state" && d.snapshot) {
       const wasLobby = state.phase === "lobby";
       applySnapshot(d.snapshot);
-      if (wasLobby && state.phase === "playing") renderOverlay();
-      updateSpecBadge();
+      if (wasLobby && state.phase !== "lobby") renderOverlay();
+      syncDropInBtn();
+    } else if (d.action === "cutscene") {
+      const lines = STORY_SCENES[d.stageIdx]?.[d.beat];
+      if (lines && lines.length) {
+        if (!state.cutscene.active || state.cutscene.stageIdx !== d.stageIdx || state.cutscene.beat !== d.beat) {
+          state.cutscene = { active: true, stageIdx: d.stageIdx, beat: d.beat, lines, idx: d.idx || 0, typed: 0, zoom: 1, targetZoom: 1.34, focusX: W * 0.5, focusY: H * 0.62, letterbox: 0, actors: [], onDone: null };
+        } else {
+          state.cutscene.idx = d.idx || 0;
+          state.cutscene.typed = 0;
+        }
+        const ln = lines[state.cutscene.idx];
+        if (ln?.spawnActor) spawnCutsceneActor(ln.spawnActor);
+      }
+    } else if (d.action === "cutscene-end") {
+      finishCutscene(true);
     } else if (d.action === "stage-clear") {
       state.phase = "stage_clear"; state.score = d.score || state.score; state.beaconsEarned = d.beaconsEarned || 0;
       window.BeaconSfx?.play("win"); renderOverlay();
