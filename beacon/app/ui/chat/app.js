@@ -3753,12 +3753,12 @@ let pipPos = null;
 // Several Beacon Games can run in one call at the same time. Each one is a "session" owned by
 // its host (one per host). Every game message carries `session` (the host's username), and a
 // client only plays in one session at a time; the others are listed so anyone can switch.
-const GAME_TITLES = { bomber: "Beacon Bombers", brawl: "Beacon Brawl", streets: "Beacon Streets", cards: "Beacon Cards" };
+const GAME_TITLES = { bomber: "Beacon Bombers", brawl: "Beacon Brawl", fighter: "Beacon Fighter", streets: "Beacon Streets", cards: "Beacon Cards" };
 const gameSessions = new Map(); // "kind:host" -> { kind, host }
 const sessionMembers = new Map(); // "kind:host" -> Set of usernames seen in that session
 const migratedHosts = new Map(); // "kind:oldHost" -> new host (late messages from the old host are ignored)
-const GAME_MODS = () => ({ bomber: window.BeaconBomber, brawl: window.BeaconBrawl, streets: window.BeaconStreets, cards: window.BeaconCards });
-const GAME_CTX = { bomber: (h, m) => bomberCtx(h, m), brawl: (h, m) => brawlCtx(h, m), streets: (h, m) => streetsCtx(h, m), cards: (h, m) => cardsCtx(h, m) };
+const GAME_MODS = () => ({ bomber: window.BeaconBomber, brawl: window.BeaconBrawl, fighter: window.BeaconFighter, streets: window.BeaconStreets, cards: window.BeaconCards });
+const GAME_CTX = { bomber: (h, m) => bomberCtx(h, m), brawl: (h, m) => brawlCtx(h, m), fighter: (h, m) => fighterCtx(h, m), streets: (h, m) => streetsCtx(h, m), cards: (h, m) => cardsCtx(h, m) };
 
 function noteSessionMember(kind, host, user) {
   if (!user || !host) return;
@@ -3896,6 +3896,7 @@ function resetCallApp() {
   ytTimer = null;
   window.BeaconBomber?.reset();
   window.BeaconBrawl?.reset();
+  window.BeaconFighter?.reset();
   window.BeaconStreets?.reset();
   window.BeaconCards?.reset();
   Object.assign(callApp, { kind: "", host: "", id: "", title: "", playing: false, time: 0, updatedAt: 0, joined: false, hidden: false, hideControls: false, ytQueue: [], jfItem: null, jfSubIndex: -1, jfStreamOffset: 0, emuPlayers: {}, emuMySlot: 0, emuCaptureKeys: false });
@@ -3907,6 +3908,7 @@ function callAppTitle() {
   if (callApp.kind === "emu") return callApp.title || "Play Together";
   if (callApp.kind === "bomber") return "Beacon Bombers";
   if (callApp.kind === "brawl") return "Beacon Brawl";
+  if (callApp.kind === "fighter") return "Beacon Fighter";
   if (callApp.kind === "streets") return "Beacon Streets";
   if (callApp.kind === "cards") return "Beacon Cards";
   return "App";
@@ -3961,6 +3963,7 @@ function beaconGamesDialog() {
     <div class="app-cards">
       <button type="button" class="app-card" id="app-bomber"><span class="app-card-ic">💣</span><span class="app-card-body"><b>Beacon Bombers (Deathmatch)</b><small>2D anime-stylized Bomberman arena for everyone in the call; earn Beacons by winning</small></span></button>
       <button type="button" class="app-card" id="app-brawl"><span class="app-card-ic">⚔️</span><span class="app-card-body"><b>Beacon Brawl (Platform Fighter)</b><small>32-bit Smash-style fighter across 5 gimmick stages; knock rivals out of the arena</small></span></button>
+      <button type="button" class="app-card" id="app-fighter"><span class="app-card-ic">🔥</span><span class="app-card-body"><b>Beacon Fighter (1v1 Arcade)</b><small>Classic 32-bit 1v1 fighting game: 7 Season 1 story stages, Super Arts &amp; Secret Boss Voss</small></span></button>
       <button type="button" class="app-card" id="app-streets"><span class="app-card-ic">🥊</span><span class="app-card-body"><b>Beacon Streets (Beat 'Em Up)</b><small>32-bit 4-stage scrolling co-op brawler: Rooftop, Volcano, Military Base &amp; Lab</small></span></button>
       <button type="button" class="app-card" id="app-cards"><span class="app-card-ic">🃏</span><span class="app-card-body"><b>Beacon Cards (Poker &amp; Blackjack)</b><small>Texas Hold'em or Blackjack at one table with the call; Beacon fighters take the empty seats</small></span></button>
       <button type="button" class="app-card" id="app-beacon-shop"><span class="app-card-ic">✦</span><span class="app-card-body"><b>Beacon Shop &amp; Costumes</b><small>Unlock &amp; equip heroes, bomb skins, card tables &amp; backs across all 4 Beacon games</small></span></button>
@@ -3986,6 +3989,7 @@ function beaconGamesDialog() {
   };
   $("#app-bomber").onclick = () => launchGame("bomber", "Beacon Bombers");
   $("#app-brawl").onclick = () => launchGame("brawl", "Beacon Brawl");
+  $("#app-fighter").onclick = () => launchGame("fighter", "Beacon Fighter");
   $("#app-streets").onclick = () => launchGame("streets", "Beacon Streets");
   $("#app-cards").onclick = () => launchGame("cards", "Beacon Cards");
 }
@@ -4423,6 +4427,9 @@ function mountCallAppStage() {
   } else if (callApp.kind === "brawl") {
     window.BeaconBrawl?.mount(box, brawlCtx(isHost, me));
     attachGameFullscreenBtn(box);
+  } else if (callApp.kind === "fighter") {
+    window.BeaconFighter?.mount(box, fighterCtx(isHost, me));
+    attachGameFullscreenBtn(box);
   } else if (callApp.kind === "streets") {
     window.BeaconStreets?.mount(box, streetsCtx(isHost, me));
     attachGameFullscreenBtn(box);
@@ -4515,6 +4522,18 @@ function streetsCtx(isHost, me) {
       resetCallApp();
       renderStage();
       renderVoice();
+    },
+  };
+}
+
+function fighterCtx(isHost, me) {
+  return {
+    me, isHost, host: callApp.host, sendApp: gameSend, profileOf, esc, toast,
+    onLeave: async () => { await leaveGameSession(); resetCallApp(); renderStage(); renderVoice(); },
+    onStop: async () => {
+      await sendCallApp({ app: "fighter", action: "stop", host: me, session: me });
+      gameSessions.delete("fighter:" + me);
+      resetCallApp(); renderStage(); renderVoice();
     },
   };
 }
@@ -4633,6 +4652,8 @@ function handleCallApp(d) {
     handleBomberApp(d, me);
   } else if (d.app === "brawl") {
     handleBrawlApp(d, me);
+  } else if (d.app === "fighter") {
+    handleFighterApp(d, me);
   } else if (d.app === "streets") {
     handleStreetsApp(d, me);
   } else if (d.app === "cards") {
@@ -4642,6 +4663,7 @@ function handleCallApp(d) {
 
 function handleStreetsApp(d, me) { handleGameApp("streets", window.BeaconStreets, streetsCtx, d, me); }
 function handleBrawlApp(d, me) { handleGameApp("brawl", window.BeaconBrawl, brawlCtx, d, me); }
+function handleFighterApp(d, me) { handleGameApp("fighter", window.BeaconFighter, fighterCtx, d, me); }
 function handleCardsApp(d, me) { handleGameApp("cards", window.BeaconCards, cardsCtx, d, me); }
 function handleBomberApp(d, me) { handleGameApp("bomber", window.BeaconBomber, bomberCtx, d, me); }
 
@@ -6364,6 +6386,7 @@ function renderStage() {
     if (appBox) { appBox.className = "hidden"; appBox.innerHTML = ""; }
     window.BeaconBomber?.unmount();
     window.BeaconBrawl?.unmount();
+    window.BeaconFighter?.unmount();
     window.BeaconStreets?.unmount();
     window.BeaconCards?.unmount();
     stage.dataset.appKey = "";
@@ -6404,6 +6427,7 @@ function renderStage() {
     appBox.innerHTML = "";
     window.BeaconBomber?.unmount();
     window.BeaconBrawl?.unmount();
+    window.BeaconFighter?.unmount();
     window.BeaconStreets?.unmount();
     window.BeaconCards?.unmount();
     stage.dataset.appKey = "";
