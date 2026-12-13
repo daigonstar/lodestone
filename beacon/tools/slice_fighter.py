@@ -163,6 +163,13 @@ CHARACTERS = {
         "reverse_walk": True,
         "specials": ("shuriken_fan", "Special: Shuriken Fan", "shadow_blink", "Special: Shadow Blink", "super_art", "Super: Ash-Veil Execution"),
     },
+    "volt": {
+        "display": "Volt",
+        "accent": "#38bdf8",
+        "use_walk_strip": False,
+        "reverse_walk": False,
+        "specials": ("arc_pulse", "Special: Arc Pulse", "valkyrie_rise", "Special: Valkyrie Rise", "super_art", "Super: Overclock Railbeam"),
+    },
 }
 
 
