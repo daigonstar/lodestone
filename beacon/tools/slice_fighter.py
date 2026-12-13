@@ -13,7 +13,7 @@ from pathlib import Path
 from PIL import Image
 
 
-def extract_sheet_rows(img: Image.Image, expected_rows: int = 4, petal_gap: int = 24):
+def extract_sheet_rows(img: Image.Image, expected_rows: int = 4, petal_gap: int = 24, alpha_thr: int = 64):
     """Extract all sprites on a sheet and group them into `expected_rows` left-to-right rows."""
     w, h = img.size
     px = img.load()
@@ -23,7 +23,7 @@ def extract_sheet_rows(img: Image.Image, expected_rows: int = 4, petal_gap: int 
     for y in range(h):
         off = y * w
         for x in range(w):
-            if visited[off + x] or px[x, y][3] <= 24:
+            if visited[off + x] or px[x, y][3] <= alpha_thr:
                 continue
             q = deque([(x, y)])
             visited[off + x] = 1
@@ -40,18 +40,18 @@ def extract_sheet_rows(img: Image.Image, expected_rows: int = 4, petal_gap: int 
                 for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)):
                     if 0 <= nx < w and 0 <= ny < h:
                         idx = ny * w + nx
-                        if not visited[idx] and px[nx, ny][3] > 24:
+                        if not visited[idx] and px[nx, ny][3] > alpha_thr:
                             visited[idx] = 1
                             q.append((nx, ny))
             if area >= 4:
                 boxes.append([bx0, by0, bx1, by1, area])
 
     boxes.sort(key=lambda b: b[4], reverse=True)
-    # Main fighter bodies (area >= 450); smaller pieces are petals, sparks, detached sword tips.
+    # Main fighter bodies (area >= 900); smaller pieces are petals, sparks, detached staffs/orbs.
     # Keep distinct main bodies separate even if their bounding boxes overlap slightly at a corner
     # (e.g., a tall flame aura rising near a sprite in the row above).
-    merged_mains = [b for b in boxes if b[4] >= 450]
-    smalls = [b for b in boxes if b[4] < 450]
+    merged_mains = [b for b in boxes if b[4] >= 900]
+    smalls = [b for b in boxes if b[4] < 900]
 
     # Attach floating petals/sparks/embers to their nearest main sprite
     for s in smalls:
@@ -183,6 +183,13 @@ CHARACTERS = {
         "use_walk_strip": False,
         "reverse_walk": True,
         "specials": ("time_rift", "Special: Time Rift", "phase_rewind", "Special: Phase Rewind", "super_art", "Super: Chronos Fracture"),
+    },
+    "astrella": {
+        "display": "Astrella",
+        "accent": "#c084fc",
+        "use_walk_strip": False,
+        "reverse_walk": False,
+        "specials": ("astral_comet", "Special: Astral Comet", "celestial_pillar", "Special: Celestial Pillar", "super_art", "Super: Eclipse Convergence"),
     },
 }
 
