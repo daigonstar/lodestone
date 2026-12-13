@@ -96,7 +96,7 @@ let data = null;
 const imgs = {};
 const stageImgs = {};
 let curStage = 'stage_kurogane_dojo.jpg';
-let curSkin = new URLSearchParams(location.search).get('skin') || 'streetwear';
+let curSkin = new URLSearchParams(location.search).get('skin') || 'ultimate';
 let curKey = 'walk';
 let frameIdx = 0;
 let playing = true;
@@ -267,7 +267,8 @@ function draw() {
   ctx.translate(cx, gy);
   if (flip) ctx.scale(-1, 1);
   ctx.scale(zoom, zoom);
-  ctx.drawImage(imgs[sheetKey(f.sheet)], f.x, f.y, f.w, f.h, -f.ax, -f.ay, f.w, f.h);
+  const padTop = (curSkin === 'ultimate' && curChar !== 'vfx') ? Math.min(12, f.y) : 0;
+  ctx.drawImage(imgs[sheetKey(f.sheet)], f.x, f.y - padTop, f.w, f.h + padTop, -f.ax, -(f.ay + padTop), f.w, f.h + padTop);
   ctx.restore();
 }
 
