@@ -156,6 +156,13 @@ CHARACTERS = {
         "reverse_walk": True,
         "specials": ("sakura_wave", "Special: Sakura Wave", "blossom_spiral", "Special: Blossom Spiral", "super_art", "Super: Kurogane Storm"),
     },
+    "kuro": {
+        "display": "Kuro",
+        "accent": "#f43f5e",
+        "use_walk_strip": False,
+        "reverse_walk": True,
+        "specials": ("shuriken_fan", "Special: Shuriken Fan", "shadow_blink", "Special: Shadow Blink", "super_art", "Super: Ash-Veil Execution"),
+    },
 }
 
 

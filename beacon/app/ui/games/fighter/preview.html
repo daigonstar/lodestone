@@ -56,11 +56,12 @@
 </main>
 <script>
 const ROSTER = [
-  { id: 'sakura', name: 'Sakura', accent: '#f472b6' },
   { id: 'renji',  name: 'Renji',  accent: '#ff8426' },
+  { id: 'sakura', name: 'Sakura', accent: '#f472b6' },
+  { id: 'kuro',   name: 'Kuro',   accent: '#f43f5e' },
 ];
 
-let curChar = new URLSearchParams(location.search).get('char') || 'sakura';
+let curChar = new URLSearchParams(location.search).get('char') || 'kuro';
 if (!ROSTER.some(r => r.id === curChar)) curChar = 'sakura';
 
 let data = null;
