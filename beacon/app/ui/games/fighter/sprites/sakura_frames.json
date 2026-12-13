@@ -52,39 +52,12 @@
       "loop": true,
       "frames": [
         {
-          "x": 32,
+          "x": 887,
           "y": 162,
           "w": 107,
           "h": 119,
           "ax": 44,
           "ay": 119,
-          "sheet": "sakura_move.png"
-        },
-        {
-          "x": 207,
-          "y": 160,
-          "w": 104,
-          "h": 123,
-          "ax": 42,
-          "ay": 123,
-          "sheet": "sakura_move.png"
-        },
-        {
-          "x": 375,
-          "y": 159,
-          "w": 107,
-          "h": 122,
-          "ax": 45,
-          "ay": 122,
-          "sheet": "sakura_move.png"
-        },
-        {
-          "x": 549,
-          "y": 159,
-          "w": 105,
-          "h": 122,
-          "ax": 42,
-          "ay": 122,
           "sheet": "sakura_move.png"
         },
         {
@@ -97,7 +70,34 @@
           "sheet": "sakura_move.png"
         },
         {
-          "x": 887,
+          "x": 549,
+          "y": 159,
+          "w": 105,
+          "h": 122,
+          "ax": 42,
+          "ay": 122,
+          "sheet": "sakura_move.png"
+        },
+        {
+          "x": 375,
+          "y": 159,
+          "w": 107,
+          "h": 122,
+          "ax": 45,
+          "ay": 122,
+          "sheet": "sakura_move.png"
+        },
+        {
+          "x": 207,
+          "y": 160,
+          "w": 104,
+          "h": 123,
+          "ax": 42,
+          "ay": 123,
+          "sheet": "sakura_move.png"
+        },
+        {
+          "x": 32,
           "y": 162,
           "w": 107,
           "h": 119,

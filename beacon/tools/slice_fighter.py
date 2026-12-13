@@ -145,13 +145,15 @@ CHARACTERS = {
     "renji": {
         "display": "Renji",
         "accent": "#ff8426",
-        "use_walk_strip": True,
+        "use_walk_strip": False,
+        "reverse_walk": True,
         "specials": ("flame_dash", "Special: Flame Dash", "rising_ember", "Special: Rising Ember", "super_art", "Super: Cinder-Ward"),
     },
     "sakura": {
         "display": "Sakura",
         "accent": "#f472b6",
         "use_walk_strip": False,
+        "reverse_walk": True,
         "specials": ("sakura_wave", "Special: Sakura Wave", "blossom_spiral", "Special: Blossom Spiral", "super_art", "Super: Kurogane Storm"),
     },
 }
@@ -203,7 +205,7 @@ def slice_character(char_id: str, base: Path):
             for f in walk_meta["frames"]
         ]
     else:
-        walk_frames = mv_r1
+        walk_frames = list(reversed(mv_r1)) if cfg.get("reverse_walk") else mv_r1
 
     print(
         f"[{char_id}] move: {[len(r) for r in mv_rows]} | "
