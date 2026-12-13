@@ -1,0 +1,617 @@
+{
+  "character": "chrono",
+  "display": "Chrono",
+  "accent": "#34d399",
+  "animations": {
+    "idle": {
+      "label": "Idle",
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 32,
+          "y": 18,
+          "w": 107,
+          "h": 120,
+          "ax": 51,
+          "ay": 120,
+          "sheet": "chrono_move.png"
+        },
+        {
+          "x": 202,
+          "y": 17,
+          "w": 108,
+          "h": 121,
+          "ax": 52,
+          "ay": 121,
+          "sheet": "chrono_move.png"
+        },
+        {
+          "x": 372,
+          "y": 20,
+          "w": 108,
+          "h": 118,
+          "ax": 50,
+          "ay": 118,
+          "sheet": "chrono_move.png"
+        },
+        {
+          "x": 543,
+          "y": 18,
+          "w": 108,
+          "h": 120,
+          "ax": 51,
+          "ay": 120,
+          "sheet": "chrono_move.png"
+        }
+      ]
+    },
+    "walk": {
+      "label": "Walk Cycle",
+      "fps": 10,
+      "loop": true,
+      "frames": [
+        {
+          "x": 887,
+          "y": 162,
+          "w": 107,
+          "h": 120,
+          "ax": 49,
+          "ay": 120,
+          "sheet": "chrono_move.png"
+        },
+        {
+          "x": 721,
+          "y": 160,
+          "w": 105,
+          "h": 123,
+          "ax": 46,
+          "ay": 123,
+          "sheet": "chrono_move.png"
+        },
+        {
+          "x": 549,
+          "y": 160,
+          "w": 105,
+          "h": 122,
+          "ax": 47,
+          "ay": 122,
+          "sheet": "chrono_move.png"
+        },
+        {
+          "x": 375,
+          "y": 160,
+          "w": 108,
+          "h": 122,
+          "ax": 49,
+          "ay": 122,
+          "sheet": "chrono_move.png"
+        },
+        {
+          "x": 207,
+          "y": 160,
+          "w": 104,
+          "h": 123,
+          "ax": 46,
+          "ay": 123,
+          "sheet": "chrono_move.png"
+        },
+        {
+          "x": 32,
+          "y": 162,
+          "w": 108,
+          "h": 120,
+          "ax": 49,
+          "ay": 120,
+          "sheet": "chrono_move.png"
+        }
+      ]
+    },
+    "crouch": {
+      "label": "Crouch",
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "x": 28,
+          "y": 336,
+          "w": 111,
+          "h": 90,
+          "ax": 55,
+          "ay": 90,
+          "sheet": "chrono_move.png"
+        }
+      ]
+    },
+    "crouch_block": {
+      "label": "Crouch Block",
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "x": 204,
+          "y": 311,
+          "w": 98,
+          "h": 115,
+          "ax": 56,
+          "ay": 115,
+          "sheet": "chrono_move.png"
+        }
+      ]
+    },
+    "jump": {
+      "label": "Jump Arc",
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 359,
+          "y": 297,
+          "w": 106,
+          "h": 129,
+          "ax": 67,
+          "ay": 129,
+          "sheet": "chrono_move.png"
+        },
+        {
+          "x": 528,
+          "y": 308,
+          "w": 120,
+          "h": 97,
+          "ax": 72,
+          "ay": 97,
+          "sheet": "chrono_move.png"
+        },
+        {
+          "x": 701,
+          "y": 318,
+          "w": 118,
+          "h": 110,
+          "ax": 66,
+          "ay": 110,
+          "sheet": "chrono_move.png"
+        }
+      ]
+    },
+    "block": {
+      "label": "Stand Block",
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "x": 38,
+          "y": 436,
+          "w": 89,
+          "h": 134,
+          "ax": 48,
+          "ay": 134,
+          "sheet": "chrono_move.png"
+        }
+      ]
+    },
+    "hitstun": {
+      "label": "Hitstun",
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 212,
+          "y": 454,
+          "w": 86,
+          "h": 116,
+          "ax": 36,
+          "ay": 116,
+          "sheet": "chrono_move.png"
+        },
+        {
+          "x": 381,
+          "y": 448,
+          "w": 92,
+          "h": 122,
+          "ax": 33,
+          "ay": 122,
+          "sheet": "chrono_move.png"
+        }
+      ]
+    },
+    "launched": {
+      "label": "Air Launched",
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 542,
+          "y": 458,
+          "w": 118,
+          "h": 83,
+          "ax": 59,
+          "ay": 83,
+          "sheet": "chrono_move.png"
+        }
+      ]
+    },
+    "knockdown": {
+      "label": "Knockdown",
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "x": 699,
+          "y": 525,
+          "w": 141,
+          "h": 46,
+          "ax": 70,
+          "ay": 46,
+          "sheet": "chrono_move.png"
+        }
+      ]
+    },
+    "light": {
+      "label": "Standing Light",
+      "fps": 10,
+      "loop": true,
+      "frames": [
+        {
+          "x": 32,
+          "y": 18,
+          "w": 107,
+          "h": 120,
+          "ax": 51,
+          "ay": 120,
+          "sheet": "chrono_normals.png"
+        },
+        {
+          "x": 198,
+          "y": 22,
+          "w": 160,
+          "h": 116,
+          "ax": 80,
+          "ay": 116,
+          "sheet": "chrono_normals.png"
+        },
+        {
+          "x": 374,
+          "y": 18,
+          "w": 107,
+          "h": 120,
+          "ax": 51,
+          "ay": 120,
+          "sheet": "chrono_normals.png"
+        }
+      ]
+    },
+    "heavy": {
+      "label": "Standing Heavy",
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        {
+          "x": 8,
+          "y": 168,
+          "w": 120,
+          "h": 115,
+          "ax": 60,
+          "ay": 115,
+          "sheet": "chrono_normals.png"
+        },
+        {
+          "x": 172,
+          "y": 176,
+          "w": 132,
+          "h": 107,
+          "ax": 77,
+          "ay": 107,
+          "sheet": "chrono_normals.png"
+        },
+        {
+          "x": 358,
+          "y": 153,
+          "w": 154,
+          "h": 130,
+          "ax": 84,
+          "ay": 130,
+          "sheet": "chrono_normals.png"
+        },
+        {
+          "x": 540,
+          "y": 176,
+          "w": 143,
+          "h": 107,
+          "ax": 55,
+          "ay": 107,
+          "sheet": "chrono_normals.png"
+        }
+      ]
+    },
+    "sweep": {
+      "label": "Crouching Sweep",
+      "fps": 9,
+      "loop": true,
+      "frames": [
+        {
+          "x": 28,
+          "y": 336,
+          "w": 111,
+          "h": 90,
+          "ax": 54,
+          "ay": 90,
+          "sheet": "chrono_normals.png"
+        },
+        {
+          "x": 179,
+          "y": 343,
+          "w": 158,
+          "h": 84,
+          "ax": 79,
+          "ay": 84,
+          "sheet": "chrono_normals.png"
+        },
+        {
+          "x": 360,
+          "y": 346,
+          "w": 162,
+          "h": 81,
+          "ax": 81,
+          "ay": 81,
+          "sheet": "chrono_normals.png"
+        },
+        {
+          "x": 545,
+          "y": 331,
+          "w": 89,
+          "h": 95,
+          "ax": 45,
+          "ay": 95,
+          "sheet": "chrono_normals.png"
+        }
+      ]
+    },
+    "air_slash": {
+      "label": "Air Slash",
+      "fps": 9,
+      "loop": true,
+      "frames": [
+        {
+          "x": 23,
+          "y": 439,
+          "w": 108,
+          "h": 132,
+          "ax": 63,
+          "ay": 132,
+          "sheet": "chrono_normals.png"
+        },
+        {
+          "x": 189,
+          "y": 445,
+          "w": 146,
+          "h": 124,
+          "ax": 67,
+          "ay": 124,
+          "sheet": "chrono_normals.png"
+        },
+        {
+          "x": 378,
+          "y": 453,
+          "w": 95,
+          "h": 116,
+          "ax": 46,
+          "ay": 116,
+          "sheet": "chrono_normals.png"
+        }
+      ]
+    },
+    "throw": {
+      "label": "Grab / Throw",
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 510,
+          "y": 455,
+          "w": 144,
+          "h": 118,
+          "ax": 85,
+          "ay": 118,
+          "sheet": "chrono_normals.png"
+        },
+        {
+          "x": 675,
+          "y": 451,
+          "w": 193,
+          "h": 122,
+          "ax": 96,
+          "ay": 122,
+          "sheet": "chrono_normals.png"
+        }
+      ]
+    },
+    "time_rift": {
+      "label": "Special: Time Rift",
+      "fps": 10,
+      "loop": true,
+      "frames": [
+        {
+          "x": 32,
+          "y": 18,
+          "w": 107,
+          "h": 120,
+          "ax": 53,
+          "ay": 120,
+          "sheet": "chrono_specials.png"
+        },
+        {
+          "x": 185,
+          "y": 4,
+          "w": 163,
+          "h": 134,
+          "ax": 89,
+          "ay": 134,
+          "sheet": "chrono_specials.png"
+        },
+        {
+          "x": 357,
+          "y": 23,
+          "w": 166,
+          "h": 115,
+          "ax": 83,
+          "ay": 115,
+          "sheet": "chrono_specials.png"
+        },
+        {
+          "x": 546,
+          "y": 21,
+          "w": 124,
+          "h": 117,
+          "ax": 78,
+          "ay": 117,
+          "sheet": "chrono_specials.png"
+        }
+      ]
+    },
+    "phase_rewind": {
+      "label": "Special: Phase Rewind",
+      "fps": 9,
+      "loop": true,
+      "frames": [
+        {
+          "x": 33,
+          "y": 181,
+          "w": 111,
+          "h": 102,
+          "ax": 51,
+          "ay": 102,
+          "sheet": "chrono_specials.png"
+        },
+        {
+          "x": 186,
+          "y": 177,
+          "w": 126,
+          "h": 104,
+          "ax": 72,
+          "ay": 104,
+          "sheet": "chrono_specials.png"
+        },
+        {
+          "x": 365,
+          "y": 144,
+          "w": 129,
+          "h": 139,
+          "ax": 79,
+          "ay": 139,
+          "sheet": "chrono_specials.png"
+        },
+        {
+          "x": 540,
+          "y": 201,
+          "w": 98,
+          "h": 82,
+          "ax": 52,
+          "ay": 82,
+          "sheet": "chrono_specials.png"
+        }
+      ]
+    },
+    "super_art": {
+      "label": "Super: Chronos Fracture",
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        {
+          "x": 16,
+          "y": 298,
+          "w": 118,
+          "h": 131,
+          "ax": 60,
+          "ay": 131,
+          "sheet": "chrono_specials.png"
+        },
+        {
+          "x": 177,
+          "y": 326,
+          "w": 143,
+          "h": 98,
+          "ax": 71,
+          "ay": 98,
+          "sheet": "chrono_specials.png"
+        },
+        {
+          "x": 341,
+          "y": 296,
+          "w": 167,
+          "h": 130,
+          "ax": 96,
+          "ay": 130,
+          "sheet": "chrono_specials.png"
+        },
+        {
+          "x": 524,
+          "y": 318,
+          "w": 155,
+          "h": 110,
+          "ax": 77,
+          "ay": 110,
+          "sheet": "chrono_specials.png"
+        },
+        {
+          "x": 729,
+          "y": 306,
+          "w": 70,
+          "h": 123,
+          "ax": 34,
+          "ay": 123,
+          "sheet": "chrono_specials.png"
+        }
+      ]
+    },
+    "intro": {
+      "label": "Pre-Fight Intro",
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "x": 27,
+          "y": 436,
+          "w": 104,
+          "h": 136,
+          "ax": 53,
+          "ay": 136,
+          "sheet": "chrono_specials.png"
+        },
+        {
+          "x": 210,
+          "y": 457,
+          "w": 92,
+          "h": 113,
+          "ax": 43,
+          "ay": 113,
+          "sheet": "chrono_specials.png"
+        }
+      ]
+    },
+    "victory": {
+      "label": "Victory Pose",
+      "fps": 3,
+      "loop": true,
+      "frames": [
+        {
+          "x": 348,
+          "y": 439,
+          "w": 134,
+          "h": 133,
+          "ax": 82,
+          "ay": 133,
+          "sheet": "chrono_specials.png"
+        },
+        {
+          "x": 564,
+          "y": 448,
+          "w": 64,
+          "h": 124,
+          "ax": 31,
+          "ay": 124,
+          "sheet": "chrono_specials.png"
+        }
+      ]
+    }
+  }
+}

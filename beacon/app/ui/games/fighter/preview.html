@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Beacon Fighter — Animation QA</title>
+<style>
+  :root { --bg: #0f111a; --card: #171a26; --border: #2a2f42; --accent: #f472b6; --text: #e6e8f0; --muted: #8b92a8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); display: grid; grid-template-columns: 270px 1fr; min-height: 100vh; }
+  aside { background: var(--card); border-right: 1px solid var(--border); padding: 16px; overflow-y: auto; }
+  h1 { font-size: 16px; margin: 0 0 8px; color: var(--accent); letter-spacing: 0.5px; }
+  .char-bar { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .char-btn { flex: 1; background: #23283a; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 12px; font-weight: 600; }
+  .char-btn.active { border-color: var(--accent); background: rgba(255,255,255,0.08); color: #fff; }
+  .sub { font-size: 12px; color: var(--muted); margin-bottom: 14px; }
+  .move-btn { width: 100%; text-align: left; background: transparent; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+  .move-btn:hover { border-color: var(--accent); }
+  .move-btn.active { background: rgba(255, 255, 255, 0.08); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .cnt { font-size: 11px; color: var(--muted); font-family: monospace; }
+  main { padding: 20px; display: flex; flex-direction: column; gap: 16px; align-items: center; }
+  .stage-wrap { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; max-width: 820px; }
+  canvas { background: #141722; border-radius: 8px; image-rendering: pixelated; border: 1px solid var(--border); }
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: center; font-size: 13px; }
+  button.ctrl { background: #23283a; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 13px; }
+  button.ctrl:hover { border-color: var(--accent); }
+  label.ctrl { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+  .strip { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; width: 100%; max-width: 820px; }
+  .thumb { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 6px; cursor: pointer; text-align: center; }
+  .thumb.active { border-color: var(--accent); background: rgba(255, 255, 255, 0.08); }
+  .thumb canvas { border: none; background: transparent; }
+  .thumb .idx { font-size: 11px; color: var(--muted); font-family: monospace; margin-top: 2px; }
+</style>
+</head>
+<body>
+<aside>
+  <h1 id="charHeading">BEACON FIGHTER QA</h1>
+  <div class="char-bar" id="charBar"></div>
+  <div class="sub" id="subInfo">Space = Play/Pause &middot; &larr;/&rarr; = Step</div>
+  <div id="moveList"></div>
+</aside>
+<main>
+  <div class="stage-wrap">
+    <div id="title" style="font-weight:600;font-size:15px">Loading…</div>
+    <canvas id="stage" width="768" height="432"></canvas>
+    <div class="controls">
+      <button class="ctrl" id="playBtn">Pause</button>
+      <button class="ctrl" id="prevBtn">&larr; Prev</button>
+      <button class="ctrl" id="nextBtn">Next &rarr;</button>
+      <button class="ctrl" id="flipBtn">Flip: Right</button>
+      <label class="ctrl">FPS <input id="fpsSlider" type="range" min="1" max="24" value="8"><span id="fpsVal">8</span></label>
+      <label class="ctrl">Zoom <input id="zoomSlider" type="range" min="1" max="4" step="0.5" value="2.5"><span id="zoomVal">2.5x</span></label>
+      <label class="ctrl">Skin
+        <select id="skinSelect" style="background:#23283a;color:#e6e8f0;border:1px solid #2a2f42;border-radius:6px;padding:4px 8px;font-size:12px;">
+          <option value="">Default</option>
+          <option value="streetwear">Streetwear</option>
+          <option value="beach">Beach Wear</option>
+          <option value="cyber">Cyber</option>
+          <option value="festival">Festival</option>
+          <option value="ultimate">Ultimate</option>
+        </select>
+      </label>
+      <label class="ctrl">Stage
+        <select id="stageSelect" style="background:#23283a;color:#e6e8f0;border:1px solid #2a2f42;border-radius:6px;padding:4px 8px;font-size:12px;">
+          <option value="">Dark Grid</option>
+          <option value="stage_cinder_ward.jpg">1. Cinder-Ward (Renji)</option>
+          <option value="stage_kurogane_dojo.jpg">2. Kurogane Dojo (Sakura)</option>
+          <option value="stage_ash_veil_roofs.jpg">3. Ash-Veil Skybridge (Kuro)</option>
+          <option value="stage_lantern_bunker.jpg">4. Beacon Vault (Volt)</option>
+          <option value="stage_foundry_pit.jpg">5. Cinder Foundry (Ignis)</option>
+          <option value="stage_time_scar.jpg">6. Time Scar (Chrono)</option>
+          <option value="stage_the_loom.jpg">7. Apex of The Loom (Astrella)</option>
+        </select>
+      </label>
+      <label class="ctrl"><input id="guidesChk" type="checkbox" checked> Ground &amp; Anchor</label>
+    </div>
+  </div>
+  <div class="strip" id="strip"></div>
+</main>
+<script>
+const ROSTER = [
+  { id: 'renji',    name: 'Renji',    accent: '#ff8426', stage: 'stage_cinder_ward.jpg' },
+  { id: 'sakura',   name: 'Sakura',   accent: '#f472b6', stage: 'stage_kurogane_dojo.jpg' },
+  { id: 'kuro',     name: 'Kuro',     accent: '#f43f5e', stage: 'stage_ash_veil_roofs.jpg' },
+  { id: 'volt',     name: 'Volt',     accent: '#38bdf8', stage: 'stage_lantern_bunker.jpg' },
+  { id: 'ignis',    name: 'Ignis',    accent: '#fbbf24', stage: 'stage_foundry_pit.jpg' },
+  { id: 'chrono',   name: 'Chrono',   accent: '#34d399', stage: 'stage_time_scar.jpg' },
+  { id: 'astrella', name: 'Astrella', accent: '#c084fc', stage: 'stage_the_loom.jpg' },
+  { id: 'voss',     name: 'Voss',     accent: '#a855f7', stage: 'stage_the_loom.jpg' },
+  { id: 'vfx',      name: 'VFX',      accent: '#e2e8f0', stage: 'stage_the_loom.jpg' },
+];
+
+let curChar = new URLSearchParams(location.search).get('char') || 'sakura';
+if (!ROSTER.some(r => r.id === curChar)) curChar = 'renji';
+
+let data = null;
+const imgs = {};
+const stageImgs = {};
+let curStage = 'stage_kurogane_dojo.jpg';
+let curSkin = new URLSearchParams(location.search).get('skin') || 'ultimate';
+let curKey = 'walk';
+let frameIdx = 0;
+let playing = true;
+let flip = false;
+let fps = 8;
+let zoom = 2.5;
+let lastTick = 0;
+let loopStarted = false;
+
+const stage = document.getElementById('stage');
+const ctx = stage.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+
+function renderCharBar() {
+  const bar = document.getElementById('charBar');
+  bar.innerHTML = '';
+  for (const r of ROSTER) {
+    const btn = document.createElement('button');
+    btn.className = 'char-btn' + (r.id === curChar ? ' active' : '');
+    btn.textContent = r.name;
+    btn.onclick = () => loadCharacter(r.id);
+    bar.appendChild(btn);
+  }
+}
+
+async function loadStage(name) {
+  curStage = name;
+  document.getElementById('stageSelect').value = name;
+  if (!name) { draw(); return; }
+  if (!stageImgs[name]) {
+    await new Promise(resolve => {
+      const im = new Image();
+      im.onload = () => { stageImgs[name] = im; resolve(); };
+      im.onerror = resolve;
+      im.src = 'stages/' + name;
+    });
+  }
+  draw();
+}
+
+function sheetKey(name) {
+  return (curSkin && curChar !== 'vfx') ? `skins/${curSkin}/${name}` : name;
+}
+
+async function ensureSheetsLoaded() {
+  const sheetNames = new Set();
+  for (const a of Object.values(data.animations)) {
+    for (const f of a.frames) sheetNames.add(f.sheet);
+  }
+  await Promise.all([...sheetNames].map(name => new Promise((resolve) => {
+    const sk = sheetKey(name);
+    if (imgs[sk]) return resolve();
+    const im = new Image();
+    im.onload = () => { imgs[sk] = im; resolve(); };
+    im.onerror = () => {
+      // Fallback to default skin if this character doesn't have this costume yet
+      if (sk !== name) {
+        if (imgs[name]) { imgs[sk] = imgs[name]; return resolve(); }
+        const fb = new Image();
+        fb.onload = () => { imgs[name] = fb; imgs[sk] = fb; resolve(); };
+        fb.onerror = resolve;
+        fb.src = 'sprites/' + name + '?v=' + Date.now();
+      } else resolve();
+    };
+    im.src = 'sprites/' + sk + '?v=' + Date.now();
+  })));
+}
+
+async function loadCharacter(charId) {
+  curChar = charId;
+  const meta = ROSTER.find(r => r.id === charId) || ROSTER[0];
+  document.documentElement.style.setProperty('--accent', meta.accent);
+  document.getElementById('skinSelect').value = curSkin;
+  renderCharBar();
+  if (meta.stage) loadStage(meta.stage);
+
+  const res = await fetch(`sprites/${charId}_frames.json?v=${Date.now()}`);
+  data = await res.json();
+  let totalFrames = 0;
+  for (const a of Object.values(data.animations)) totalFrames += a.frames.length;
+  await ensureSheetsLoaded();
+
+  document.getElementById('charHeading').textContent = `${meta.name.toUpperCase()} — ANIMATION QA`;
+  document.getElementById('subInfo').textContent = `${Object.keys(data.animations).length} moves · ${totalFrames} frames · Space = Play/Pause · ←/→ = Step`;
+
+  const list = document.getElementById('moveList');
+  list.innerHTML = '';
+  for (const [k, a] of Object.entries(data.animations)) {
+    const btn = document.createElement('button');
+    btn.className = 'move-btn';
+    btn.dataset.key = k;
+    btn.innerHTML = `<span>${a.label}</span><span class="cnt">${a.frames.length}f</span>`;
+    btn.onclick = () => selectMove(k);
+    list.appendChild(btn);
+  }
+  const firstKey = Object.keys(data.animations)[0];
+  selectMove(data.animations[curKey] ? curKey : (data.animations['walk'] ? 'walk' : firstKey));
+  if (!loopStarted) {
+    loopStarted = true;
+    requestAnimationFrame(loop);
+  }
+}
+
+function selectMove(key) {
+  curKey = key;
+  frameIdx = 0;
+  const a = data.animations[key];
+  fps = a.fps || 8;
+  document.getElementById('fpsSlider').value = fps;
+  document.getElementById('fpsVal').textContent = fps;
+  document.querySelectorAll('.move-btn').forEach(b => b.classList.toggle('active', b.dataset.key === key));
+  renderStrip();
+  draw();
+}
+
+function renderStrip() {
+  const strip = document.getElementById('strip');
+  strip.innerHTML = '';
+  const a = data.animations[curKey];
+  a.frames.forEach((f, i) => {
+    const div = document.createElement('div');
+    div.className = 'thumb' + (i === frameIdx ? ' active' : '');
+    const c = document.createElement('canvas');
+    const sc = Math.min(84 / f.w, 84 / f.h, 1);
+    c.width = Math.max(1, Math.round(f.w * sc));
+    c.height = Math.max(1, Math.round(f.h * sc));
+    const tctx = c.getContext('2d');
+    tctx.imageSmoothingEnabled = false;
+    tctx.drawImage(imgs[sheetKey(f.sheet)], f.x, f.y, f.w, f.h, 0, 0, c.width, c.height);
+    const lbl = document.createElement('div');
+    lbl.className = 'idx';
+    lbl.textContent = `F${i} (${f.w}x${f.h})`;
+    div.appendChild(c);
+    div.appendChild(lbl);
+    div.onclick = () => { playing = false; document.getElementById('playBtn').textContent = 'Play'; frameIdx = i; draw(); };
+    strip.appendChild(div);
+  });
+}
+
+function draw() {
+  if (!data) return;
+  const a = data.animations[curKey];
+  const f = a.frames[frameIdx % a.frames.length];
+  document.getElementById('title').textContent = `${a.label} — Frame ${frameIdx + 1} / ${a.frames.length} (${f.sheet})`;
+  document.querySelectorAll('.thumb').forEach((el, i) => el.classList.toggle('active', i === frameIdx));
+
+  ctx.clearRect(0, 0, stage.width, stage.height);
+  const cx = stage.width / 2;
+  const gy = stage.height - 52;
+
+  if (curStage && stageImgs[curStage]) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(stageImgs[curStage], 0, 0, stage.width, stage.height);
+  }
+
+  if (document.getElementById('guidesChk').checked) {
+    ctx.strokeStyle = '#363d58';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(40, gy + 0.5); ctx.lineTo(stage.width - 40, gy + 0.5); ctx.stroke();
+    ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent');
+    ctx.globalAlpha = 0.45;
+    ctx.beginPath(); ctx.moveTo(cx + 0.5, gy - 20); ctx.lineTo(cx + 0.5, gy + 20); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(cx, gy);
+  if (flip) ctx.scale(-1, 1);
+  ctx.scale(zoom, zoom);
+  const padTop = (curSkin === 'ultimate' && curChar !== 'vfx') ? Math.min(12, f.y) : 0;
+  ctx.drawImage(imgs[sheetKey(f.sheet)], f.x, f.y - padTop, f.w, f.h + padTop, -f.ax, -(f.ay + padTop), f.w, f.h + padTop);
+  ctx.restore();
+}
+
+function loop(ts) {
+  if (playing && data) {
+    const step = 1000 / Math.max(1, fps);
+    if (ts - lastTick >= step) {
+      lastTick = ts;
+      const len = data.animations[curKey].frames.length;
+      if (len > 1) frameIdx = (frameIdx + 1) % len;
+      draw();
+    }
+  }
+  requestAnimationFrame(loop);
+}
+
+document.getElementById('playBtn').onclick = () => {
+  playing = !playing;
+  document.getElementById('playBtn').textContent = playing ? 'Pause' : 'Play';
+};
+document.getElementById('prevBtn').onclick = () => {
+  playing = false; document.getElementById('playBtn').textContent = 'Play';
+  const len = data.animations[curKey].frames.length;
+  frameIdx = (frameIdx - 1 + len) % len; draw();
+};
+document.getElementById('nextBtn').onclick = () => {
+  playing = false; document.getElementById('playBtn').textContent = 'Play';
+  const len = data.animations[curKey].frames.length;
+  frameIdx = (frameIdx + 1) % len; draw();
+};
+document.getElementById('flipBtn').onclick = () => {
+  flip = !flip;
+  document.getElementById('flipBtn').textContent = flip ? 'Flip: Left' : 'Flip: Right';
+  draw();
+};
+document.getElementById('fpsSlider').oninput = e => { fps = Number(e.target.value); document.getElementById('fpsVal').textContent = fps; };
+document.getElementById('zoomSlider').oninput = e => { zoom = Number(e.target.value); document.getElementById('zoomVal').textContent = zoom + 'x'; draw(); };
+document.getElementById('skinSelect').onchange = async e => { curSkin = e.target.value; await ensureSheetsLoaded(); renderStrip(); draw(); };
+document.getElementById('stageSelect').onchange = e => loadStage(e.target.value);
+document.getElementById('guidesChk').onchange = draw;
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); document.getElementById('playBtn').click(); }
+  else if (e.code === 'ArrowLeft') document.getElementById('prevBtn').click();
+  else if (e.code === 'ArrowRight') document.getElementById('nextBtn').click();
+});
+loadCharacter(curChar);
+</script>
+</body>
+</html>

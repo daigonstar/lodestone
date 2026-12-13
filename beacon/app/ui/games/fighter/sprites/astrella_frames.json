@@ -1,0 +1,617 @@
+{
+  "character": "astrella",
+  "display": "Astrella",
+  "accent": "#c084fc",
+  "animations": {
+    "idle": {
+      "label": "Idle",
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 42,
+          "y": 15,
+          "w": 93,
+          "h": 129,
+          "ax": 43,
+          "ay": 129,
+          "sheet": "astrella_move.png"
+        },
+        {
+          "x": 211,
+          "y": 12,
+          "w": 94,
+          "h": 127,
+          "ax": 44,
+          "ay": 127,
+          "sheet": "astrella_move.png"
+        },
+        {
+          "x": 383,
+          "y": 8,
+          "w": 93,
+          "h": 128,
+          "ax": 43,
+          "ay": 128,
+          "sheet": "astrella_move.png"
+        },
+        {
+          "x": 553,
+          "y": 15,
+          "w": 94,
+          "h": 127,
+          "ax": 43,
+          "ay": 127,
+          "sheet": "astrella_move.png"
+        }
+      ]
+    },
+    "walk": {
+      "label": "Walk Cycle",
+      "fps": 10,
+      "loop": true,
+      "frames": [
+        {
+          "x": 26,
+          "y": 161,
+          "w": 122,
+          "h": 120,
+          "ax": 63,
+          "ay": 120,
+          "sheet": "astrella_move.png"
+        },
+        {
+          "x": 198,
+          "y": 156,
+          "w": 119,
+          "h": 126,
+          "ax": 61,
+          "ay": 126,
+          "sheet": "astrella_move.png"
+        },
+        {
+          "x": 357,
+          "y": 159,
+          "w": 134,
+          "h": 119,
+          "ax": 76,
+          "ay": 119,
+          "sheet": "astrella_move.png"
+        },
+        {
+          "x": 532,
+          "y": 155,
+          "w": 123,
+          "h": 123,
+          "ax": 67,
+          "ay": 123,
+          "sheet": "astrella_move.png"
+        },
+        {
+          "x": 714,
+          "y": 157,
+          "w": 115,
+          "h": 125,
+          "ax": 58,
+          "ay": 125,
+          "sheet": "astrella_move.png"
+        },
+        {
+          "x": 889,
+          "y": 159,
+          "w": 107,
+          "h": 121,
+          "ax": 52,
+          "ay": 121,
+          "sheet": "astrella_move.png"
+        }
+      ]
+    },
+    "crouch": {
+      "label": "Crouch",
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "x": 19,
+          "y": 333,
+          "w": 117,
+          "h": 93,
+          "ax": 66,
+          "ay": 93,
+          "sheet": "astrella_move.png"
+        }
+      ]
+    },
+    "crouch_block": {
+      "label": "Crouch Block",
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "x": 193,
+          "y": 333,
+          "w": 123,
+          "h": 93,
+          "ax": 77,
+          "ay": 93,
+          "sheet": "astrella_move.png"
+        }
+      ]
+    },
+    "jump": {
+      "label": "Jump Arc",
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 377,
+          "y": 293,
+          "w": 115,
+          "h": 136,
+          "ax": 59,
+          "ay": 136,
+          "sheet": "astrella_move.png"
+        },
+        {
+          "x": 547,
+          "y": 295,
+          "w": 118,
+          "h": 114,
+          "ax": 58,
+          "ay": 114,
+          "sheet": "astrella_move.png"
+        },
+        {
+          "x": 719,
+          "y": 312,
+          "w": 100,
+          "h": 114,
+          "ax": 48,
+          "ay": 114,
+          "sheet": "astrella_move.png"
+        }
+      ]
+    },
+    "block": {
+      "label": "Stand Block",
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "x": 31,
+          "y": 451,
+          "w": 107,
+          "h": 118,
+          "ax": 63,
+          "ay": 118,
+          "sheet": "astrella_move.png"
+        }
+      ]
+    },
+    "hitstun": {
+      "label": "Hitstun",
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 205,
+          "y": 449,
+          "w": 92,
+          "h": 120,
+          "ax": 45,
+          "ay": 120,
+          "sheet": "astrella_move.png"
+        },
+        {
+          "x": 378,
+          "y": 442,
+          "w": 105,
+          "h": 127,
+          "ax": 45,
+          "ay": 127,
+          "sheet": "astrella_move.png"
+        }
+      ]
+    },
+    "launched": {
+      "label": "Air Launched",
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 528,
+          "y": 459,
+          "w": 131,
+          "h": 108,
+          "ax": 62,
+          "ay": 108,
+          "sheet": "astrella_move.png"
+        }
+      ]
+    },
+    "knockdown": {
+      "label": "Knockdown",
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "x": 687,
+          "y": 525,
+          "w": 153,
+          "h": 51,
+          "ax": 76,
+          "ay": 51,
+          "sheet": "astrella_move.png"
+        }
+      ]
+    },
+    "light": {
+      "label": "Standing Light",
+      "fps": 10,
+      "loop": true,
+      "frames": [
+        {
+          "x": 42,
+          "y": 15,
+          "w": 93,
+          "h": 129,
+          "ax": 42,
+          "ay": 129,
+          "sheet": "astrella_normals.png"
+        },
+        {
+          "x": 197,
+          "y": 12,
+          "w": 140,
+          "h": 128,
+          "ax": 59,
+          "ay": 128,
+          "sheet": "astrella_normals.png"
+        },
+        {
+          "x": 383,
+          "y": 8,
+          "w": 93,
+          "h": 128,
+          "ax": 43,
+          "ay": 128,
+          "sheet": "astrella_normals.png"
+        }
+      ]
+    },
+    "heavy": {
+      "label": "Standing Heavy",
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        {
+          "x": 16,
+          "y": 150,
+          "w": 116,
+          "h": 136,
+          "ax": 65,
+          "ay": 136,
+          "sheet": "astrella_normals.png"
+        },
+        {
+          "x": 179,
+          "y": 159,
+          "w": 159,
+          "h": 123,
+          "ax": 75,
+          "ay": 123,
+          "sheet": "astrella_normals.png"
+        },
+        {
+          "x": 352,
+          "y": 157,
+          "w": 154,
+          "h": 126,
+          "ax": 84,
+          "ay": 126,
+          "sheet": "astrella_normals.png"
+        },
+        {
+          "x": 537,
+          "y": 158,
+          "w": 123,
+          "h": 123,
+          "ax": 66,
+          "ay": 123,
+          "sheet": "astrella_normals.png"
+        }
+      ]
+    },
+    "sweep": {
+      "label": "Crouching Sweep",
+      "fps": 9,
+      "loop": true,
+      "frames": [
+        {
+          "x": 19,
+          "y": 328,
+          "w": 99,
+          "h": 94,
+          "ax": 48,
+          "ay": 94,
+          "sheet": "astrella_normals.png"
+        },
+        {
+          "x": 177,
+          "y": 319,
+          "w": 158,
+          "h": 109,
+          "ax": 79,
+          "ay": 109,
+          "sheet": "astrella_normals.png"
+        },
+        {
+          "x": 368,
+          "y": 315,
+          "w": 129,
+          "h": 108,
+          "ax": 53,
+          "ay": 108,
+          "sheet": "astrella_normals.png"
+        },
+        {
+          "x": 535,
+          "y": 319,
+          "w": 99,
+          "h": 105,
+          "ax": 49,
+          "ay": 105,
+          "sheet": "astrella_normals.png"
+        }
+      ]
+    },
+    "air_slash": {
+      "label": "Air Slash",
+      "fps": 9,
+      "loop": true,
+      "frames": [
+        {
+          "x": 22,
+          "y": 433,
+          "w": 101,
+          "h": 140,
+          "ax": 56,
+          "ay": 140,
+          "sheet": "astrella_normals.png"
+        },
+        {
+          "x": 185,
+          "y": 452,
+          "w": 141,
+          "h": 117,
+          "ax": 68,
+          "ay": 117,
+          "sheet": "astrella_normals.png"
+        },
+        {
+          "x": 379,
+          "y": 444,
+          "w": 104,
+          "h": 124,
+          "ax": 47,
+          "ay": 124,
+          "sheet": "astrella_normals.png"
+        }
+      ]
+    },
+    "throw": {
+      "label": "Grab / Throw",
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 525,
+          "y": 444,
+          "w": 139,
+          "h": 125,
+          "ax": 78,
+          "ay": 125,
+          "sheet": "astrella_normals.png"
+        },
+        {
+          "x": 692,
+          "y": 445,
+          "w": 163,
+          "h": 125,
+          "ax": 89,
+          "ay": 125,
+          "sheet": "astrella_normals.png"
+        }
+      ]
+    },
+    "astral_comet": {
+      "label": "Special: Astral Comet",
+      "fps": 10,
+      "loop": true,
+      "frames": [
+        {
+          "x": 33,
+          "y": 14,
+          "w": 116,
+          "h": 128,
+          "ax": 59,
+          "ay": 128,
+          "sheet": "astrella_specials.png"
+        },
+        {
+          "x": 205,
+          "y": 13,
+          "w": 128,
+          "h": 127,
+          "ax": 68,
+          "ay": 127,
+          "sheet": "astrella_specials.png"
+        },
+        {
+          "x": 337,
+          "y": 15,
+          "w": 172,
+          "h": 121,
+          "ax": 86,
+          "ay": 121,
+          "sheet": "astrella_specials.png"
+        },
+        {
+          "x": 527,
+          "y": 14,
+          "w": 149,
+          "h": 126,
+          "ax": 75,
+          "ay": 126,
+          "sheet": "astrella_specials.png"
+        }
+      ]
+    },
+    "celestial_pillar": {
+      "label": "Special: Celestial Pillar",
+      "fps": 9,
+      "loop": true,
+      "frames": [
+        {
+          "x": 34,
+          "y": 166,
+          "w": 106,
+          "h": 119,
+          "ax": 54,
+          "ay": 119,
+          "sheet": "astrella_specials.png"
+        },
+        {
+          "x": 205,
+          "y": 143,
+          "w": 101,
+          "h": 145,
+          "ax": 49,
+          "ay": 145,
+          "sheet": "astrella_specials.png"
+        },
+        {
+          "x": 365,
+          "y": 152,
+          "w": 122,
+          "h": 128,
+          "ax": 51,
+          "ay": 128,
+          "sheet": "astrella_specials.png"
+        },
+        {
+          "x": 552,
+          "y": 158,
+          "w": 108,
+          "h": 126,
+          "ax": 36,
+          "ay": 126,
+          "sheet": "astrella_specials.png"
+        }
+      ]
+    },
+    "super_art": {
+      "label": "Super: Eclipse Convergence",
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        {
+          "x": 15,
+          "y": 288,
+          "w": 135,
+          "h": 141,
+          "ax": 69,
+          "ay": 141,
+          "sheet": "astrella_specials.png"
+        },
+        {
+          "x": 189,
+          "y": 305,
+          "w": 124,
+          "h": 122,
+          "ax": 64,
+          "ay": 122,
+          "sheet": "astrella_specials.png"
+        },
+        {
+          "x": 361,
+          "y": 300,
+          "w": 313,
+          "h": 127,
+          "ax": 156,
+          "ay": 127,
+          "sheet": "astrella_specials.png"
+        },
+        {
+          "x": 706,
+          "y": 303,
+          "w": 125,
+          "h": 124,
+          "ax": 56,
+          "ay": 124,
+          "sheet": "astrella_specials.png"
+        },
+        {
+          "x": 886,
+          "y": 299,
+          "w": 91,
+          "h": 127,
+          "ax": 40,
+          "ay": 127,
+          "sheet": "astrella_specials.png"
+        }
+      ]
+    },
+    "intro": {
+      "label": "Pre-Fight Intro",
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "x": 28,
+          "y": 438,
+          "w": 114,
+          "h": 135,
+          "ax": 56,
+          "ay": 135,
+          "sheet": "astrella_specials.png"
+        },
+        {
+          "x": 211,
+          "y": 446,
+          "w": 94,
+          "h": 126,
+          "ax": 43,
+          "ay": 126,
+          "sheet": "astrella_specials.png"
+        }
+      ]
+    },
+    "victory": {
+      "label": "Victory Pose",
+      "fps": 3,
+      "loop": true,
+      "frames": [
+        {
+          "x": 351,
+          "y": 445,
+          "w": 150,
+          "h": 124,
+          "ax": 83,
+          "ay": 124,
+          "sheet": "astrella_specials.png"
+        },
+        {
+          "x": 547,
+          "y": 440,
+          "w": 82,
+          "h": 130,
+          "ax": 35,
+          "ay": 130,
+          "sheet": "astrella_specials.png"
+        }
+      ]
+    }
+  }
+}
