@@ -82,6 +82,11 @@ Crisp dark pixel outlines, tragic boss aura, no text, no grid lines, no ground s
 32-bit CPS-2 SNK arcade beat-em-up side-scrolling background, 16:9 widescreen, horizontal perspective. Scene: Neo-Kurokawa Sector 4 underground mag-rail transit tunnel at night, wet concrete roadbed, flickering overhead sodium and cyan neon strip lights, armored Syndicate mag-van parked in the background mist, exposed steel rafters above, steam vents and puddles reflecting neon. Rich 32-bit pixel art, clear dark walkable lower third for gameplay readability, no characters, no UI, no text.
 ```
 
+### Part 2A — Neo-Kurokawa Industrial Dockyard (Renji vs Ignis, Ep. 4)
+```text
+32-bit CPS-2 SNK arcade beat-em-up side-scrolling background, 16:9 widescreen, horizontal perspective. Scene: Neo-Kurokawa industrial cargo dockyard at night under an overcast amber-and-indigo sky, towering steel shipping cranes, stacked weathered freight containers with Archon Syndicate markings, dark harbor water reflecting orange sodium floodlights and neon dock beacons, damp concrete pier along the lower walkable third with hazard stripes and bollards. Rich 32-bit pixel art, clear dark walkable lower third for gameplay readability, no characters, no UI, no text.
+```
+
 ### Part 3B — Ward-3 Rainy Monorail Track (Ashes of the Veil)
 ```text
 32-bit CPS-2 SNK arcade beat-em-up side-scrolling background, 16:9 widescreen, horizontal perspective. Scene: elevated rain-slicked steel monorail track high above Neo-Kurokawa during a storm, distant towering Archon Spire shooting a massive violet beam into storm clouds, neon billboards glowing through heavy rain, industrial guardrails along the lower walkable track. Rich 32-bit pixel art, clear walkable lower third, no characters, no UI, no text.
