@@ -5,7 +5,7 @@
   const H = 540;
   const Z_MIN = 368;
   const Z_MAX = 514;
-  const STAGE_LEN = 3200;
+  const STAGE_LEN = 6400;
   const SAVE_KEY = "beacon_bomber_save_v1";
 
   // Shared Beacon Heroes (3 free starters, 4 unlockable, secret boss Kaelen Voss hidden until all 7 core heroes are owned)
@@ -212,10 +212,14 @@
       bg: "stage1_rooftop_bg", floor: "stage1_rooftop_floor", props: "s1_props_cinder",
       tint: "rgba(30, 16, 62, 0.08)", tintB: "rgba(8, 28, 48, 0.10)", accent: "#38bdf8", weather: "rain",
       waves: [
-        { triggerX: 520,  enemies: [["s1_hollow", 1], ["s1_hollow_feral", 1], ["s1_hollow", -1]] },
-        { triggerX: 1320, enemies: [["s1_hollow", 1], ["s1_hollow_feral", 1], ["s1_hollow_overcharged", -1], ["s1_hollow", 1]] },
-        { triggerX: 2100, enemies: [["s1_trooper", -1], ["s1_trooper_sniper", 1], ["s1_trooper", 1], ["s1_hollow_feral", -1]] },
-        { triggerX: 2520, boss: "s1_boss_bruiser", enemies: [["s1_trooper", -1], ["s1_trooper_sniper", 1]] },
+        { triggerX: 600,  enemies: [["s1_hollow", 1], ["s1_hollow_feral", 1], ["s1_hollow", -1]] },
+        { triggerX: 1320, enemies: [["s1_hollow", 1], ["s1_hollow_feral", -1], ["s1_hollow_overcharged", 1], ["s1_hollow", 1]] },
+        { triggerX: 2040, enemies: [["s1_hollow_feral", 1], ["s1_hollow_overcharged", -1], ["s1_trooper", 1], ["s1_hollow", -1]] },
+        { triggerX: 2680, enemies: [["s1_trooper", 1], ["s1_hollow_overcharged", -1], ["s1_hollow_feral", 1], ["s1_trooper_sniper", 1]] },
+        { triggerX: 3600, enemies: [["s1_trooper", -1], ["s1_trooper_sniper", 1], ["s1_trooper", 1], ["s1_hollow_feral", -1]] },
+        { triggerX: 4320, enemies: [["s1_trooper_riot", 1], ["s1_trooper", -1], ["s1_trooper_sniper", 1], ["s1_hollow_overcharged", -1]] },
+        { triggerX: 5040, enemies: [["s1_trooper_riot", 1], ["s1_bruiser", -1], ["s1_trooper_sniper", 1], ["s1_trooper", -1]] },
+        { triggerX: 5720, boss: "s1_boss_bruiser", enemies: [["s1_trooper", -1], ["s1_trooper_sniper", 1]] },
       ],
     },
     {
@@ -225,10 +229,14 @@
       bg: "stage1_rooftop_bg", floor: "stage1_rooftop_floor", props: "s1_props_shrine",
       tint: "rgba(48, 8, 28, 0.06)", tintB: "rgba(38, 12, 62, 0.08)", accent: "#f472b6", weather: "embers",
       waves: [
-        { triggerX: 520,  enemies: [["s1_shinobi", 1], ["s1_shinobi_phantom", -1], ["s1_trooper", 1]] },
-        { triggerX: 1320, boss: "s1_boss_shinobi", introBeat: "rooftop_intro", enemies: [["s1_shinobi", -1], ["s1_shinobi_phantom", 1]] },
-        { triggerX: 2100, enemies: [["s1_choir", 1], ["s1_choir_cantor", -1], ["s1_hollow_overcharged", 1], ["s1_shinobi", -1]] },
-        { triggerX: 2520, boss: "s1_boss_choir", enemies: [["s1_choir", -1], ["s1_choir_cantor", 1]] },
+        { triggerX: 600,  enemies: [["s1_shinobi", 1], ["s1_shinobi_phantom", -1], ["s1_trooper", 1]] },
+        { triggerX: 1320, enemies: [["s1_shinobi", 1], ["s1_shinobi", -1], ["s1_trooper_sniper", 1], ["s1_shinobi_phantom", -1]] },
+        { triggerX: 2040, enemies: [["s1_shinobi_phantom", 1], ["s1_trooper_riot", -1], ["s1_shinobi", 1], ["s1_shinobi", -1]] },
+        { triggerX: 2680, boss: "s1_boss_shinobi", introBeat: "rooftop_intro", enemies: [["s1_shinobi", -1], ["s1_shinobi_phantom", 1]] },
+        { triggerX: 3600, enemies: [["s1_choir", 1], ["s1_choir_cantor", -1], ["s1_hollow_overcharged", 1], ["s1_shinobi", -1]] },
+        { triggerX: 4320, enemies: [["s1_choir", 1], ["s1_choir", -1], ["s1_hollow_feral", 1], ["s1_choir_cantor", 1]] },
+        { triggerX: 5040, enemies: [["s1_choir_cantor", 1], ["s1_bruiser", -1], ["s1_choir", 1], ["s1_hollow_overcharged", -1]] },
+        { triggerX: 5720, boss: "s1_boss_choir", enemies: [["s1_choir", -1], ["s1_choir_cantor", 1]] },
       ],
     },
     {
@@ -238,10 +246,14 @@
       bg: "stage2_volcano_bg", floor: "stage2_volcano_floor", props: "s1_props_foundry",
       tint: "rgba(95, 22, 6, 0.06)", tintB: "rgba(120, 32, 8, 0.10)", accent: "#f97316", weather: "embers",
       waves: [
-        { triggerX: 520,  enemies: [["s1_shinobi", 1], ["s1_choir", 1], ["s1_trooper", -1]] },
-        { triggerX: 1320, boss: "boss_ignis", introBeat: "ignis_intro", enemies: [["s1_shinobi", -1], ["s1_trooper_riot", 1]] },
-        { triggerX: 2100, enemies: [["s1_bruiser_pyro", 1], ["s1_trooper_riot", 1], ["s1_shinobi_phantom", -1], ["s1_choir_cantor", -1]] },
-        { triggerX: 2520, boss: "s1_boss_pyro", enemies: [["s1_shinobi", -1], ["s1_trooper_riot", 1]] },
+        { triggerX: 600,  enemies: [["s1_shinobi", 1], ["s1_choir", 1], ["s1_trooper", -1]] },
+        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_shinobi", -1], ["s1_trooper_sniper", 1], ["s1_choir", -1]] },
+        { triggerX: 2040, enemies: [["s1_bruiser", 1], ["s1_trooper_riot", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
+        { triggerX: 2680, boss: "boss_ignis", introBeat: "ignis_intro", enemies: [["s1_shinobi", -1], ["s1_trooper_riot", 1]] },
+        { triggerX: 3600, enemies: [["s1_bruiser_pyro", 1], ["s1_trooper_riot", 1], ["s1_shinobi_phantom", -1], ["s1_choir_cantor", -1]] },
+        { triggerX: 4320, enemies: [["s1_bruiser_pyro", 1], ["s1_trooper_sniper", -1], ["s1_shinobi", 1], ["s1_trooper_riot", -1]] },
+        { triggerX: 5040, enemies: [["s1_bruiser_pyro", 1], ["s1_bruiser", -1], ["s1_choir_cantor", 1], ["s1_shinobi_phantom", -1]] },
+        { triggerX: 5720, boss: "s1_boss_pyro", enemies: [["s1_shinobi", -1], ["s1_trooper_riot", 1]] },
       ],
     },
     {
@@ -251,10 +263,14 @@
       bg: "stage3_military_bg", floor: "stage3_military_floor", props: "s1_props_monorail",
       tint: "rgba(24, 16, 48, 0.06)", tintB: "rgba(12, 48, 46, 0.10)", accent: "#34d399", weather: "rain",
       waves: [
-        { triggerX: 520,  enemies: [["s1_shinobi", 1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
-        { triggerX: 1320, boss: "s1_boss_vex", introBeat: "vex_intro", enemies: [["s1_shinobi_phantom", -1], ["s1_choir_cantor", 1]] },
-        { triggerX: 2100, enemies: [["s1_choir", 1], ["s1_bruiser", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
-        { triggerX: 2520, boss: "boss_chrono", enemies: [["s1_shinobi_phantom", -1], ["s1_choir_cantor", 1]] },
+        { triggerX: 600,  enemies: [["s1_shinobi", 1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
+        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_shinobi_phantom", -1], ["s1_choir", 1], ["s1_trooper_sniper", -1]] },
+        { triggerX: 2040, enemies: [["s1_bruiser", 1], ["s1_shinobi_phantom", -1], ["s1_trooper_riot", 1], ["s1_choir_cantor", -1]] },
+        { triggerX: 2680, boss: "s1_boss_vex", introBeat: "vex_intro", enemies: [["s1_shinobi_phantom", -1], ["s1_choir_cantor", 1]] },
+        { triggerX: 3600, enemies: [["s1_choir", 1], ["s1_bruiser", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
+        { triggerX: 4320, enemies: [["s1_choir_cantor", 1], ["s1_hollow_overcharged", -1], ["s1_shinobi_phantom", 1], ["s1_bruiser", -1]] },
+        { triggerX: 5040, enemies: [["s1_bruiser_pyro", 1], ["s1_choir_cantor", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_riot", -1]] },
+        { triggerX: 5720, boss: "boss_chrono", enemies: [["s1_shinobi_phantom", -1], ["s1_choir_cantor", 1]] },
       ],
     },
     {
@@ -264,10 +280,14 @@
       bg: "stage4_lab_bg", floor: "stage4_lab_floor", props: "s1_props_loom",
       tint: "rgba(6, 36, 52, 0.06)", tintB: "rgba(56, 16, 88, 0.10)", accent: "#c084fc", weather: "spores",
       waves: [
-        { triggerX: 520,  enemies: [["s1_hollow_feral", 1], ["s1_hollow_overcharged", -1], ["s1_bruiser", 1]] },
-        { triggerX: 1320, boss: "s1_boss_takeda", introBeat: "takeda_intro", enemies: [["s1_hollow_overcharged", -1], ["s1_trooper_riot", 1]] },
-        { triggerX: 2100, enemies: [["s1_bruiser_pyro", 1], ["s1_choir_cantor", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_riot", -1]] },
-        { triggerX: 2520, boss: "boss_voss", enemies: [["s1_hollow_overcharged", -1], ["s1_choir_cantor", 1]] },
+        { triggerX: 600,  enemies: [["s1_hollow_feral", 1], ["s1_hollow_overcharged", -1], ["s1_bruiser", 1]] },
+        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_hollow_overcharged", -1], ["s1_choir_cantor", 1], ["s1_hollow_feral", -1]] },
+        { triggerX: 2040, enemies: [["s1_bruiser_pyro", 1], ["s1_trooper_riot", -1], ["s1_hollow_overcharged", 1], ["s1_shinobi_phantom", -1]] },
+        { triggerX: 2680, boss: "s1_boss_takeda", introBeat: "takeda_intro", enemies: [["s1_hollow_overcharged", -1], ["s1_trooper_riot", 1]] },
+        { triggerX: 3600, enemies: [["s1_bruiser_pyro", 1], ["s1_choir_cantor", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_riot", -1]] },
+        { triggerX: 4320, enemies: [["s1_choir_cantor", 1], ["s1_bruiser_pyro", -1], ["s1_hollow_overcharged", 1], ["s1_shinobi_phantom", -1]] },
+        { triggerX: 5040, enemies: [["s1_bruiser_pyro", 1], ["s1_bruiser", -1], ["s1_choir_cantor", 1], ["s1_trooper_riot", -1]] },
+        { triggerX: 5720, boss: "boss_voss", enemies: [["s1_hollow_overcharged", -1], ["s1_choir_cantor", 1]] },
       ],
     },
   ];
@@ -462,7 +482,7 @@
     hitstop: 0,
     shake: 0,
     score: 0,
-    next1UpScore: 5000,
+    next1UpScore: 12000,
     maxCombo: 0,
     beaconsEarned: 0,
     stageTimer: 0,
@@ -538,7 +558,7 @@
     state.props = [];
     const boxes = PROP_BOXES[st.props] || [];
     if (!boxes.length) return;
-    const spots = [410, 790, 1120, 1540, 1890, 2320, 2720];
+    const spots = [410, 780, 1140, 1520, 1900, 2280, 2660, 3360, 3740, 4120, 4520, 4920, 5320, 5640];
     spots.forEach((px, i) => {
       state.props.push({
         pid: state.nextId++,
@@ -574,7 +594,7 @@
     initWeather(st);
 
     if (!keepPlayers) {
-      state.next1UpScore = 5000;
+      state.next1UpScore = 12000;
       state.players = [];
       const users = [];
       const me = state.ctx?.me || "Player";
@@ -838,7 +858,7 @@
     const lowLives = state.players.some((p) => p.lives <= 1);
     const has1Up = state.pickups.some((pk) => pk.kind === "extra_life");
     const r = Math.random();
-    const oneUpChance = has1Up ? 0 : (lowLives ? 0.24 : 0.08);
+    const oneUpChance = has1Up ? 0 : (lowLives ? 0.16 : 0.05);
     const kind = forceKind || (r < oneUpChance ? "extra_life" : r < 0.38 ? "medkit" : r < 0.66 ? "chicken" : r < 0.84 ? "energy" : "pipe");
     const frameMap = { medkit: 0, chicken: 1, pipe: 2, energy: 3, extra_life: 0 };
     state.pickups.push({
@@ -1335,11 +1355,11 @@
           tr.timer = 0.24;
           state.stagePart = 1;
           state.lockX = null;
-          state.camX = 1620;
+          state.camX = 3080;
           state.projs = [];
           state.players.forEach((p, idx) => {
             if (!p.alive) return;
-            p.x = 1665 + idx * 42;
+            p.x = 3130 + idx * 42;
             p.z = 420 + (idx % 2 === 0 ? -24 : 24);
             p.y = 0; p.vx = 0; p.vz = 0; p.vy = 0; p.face = 1;
           });
@@ -1377,10 +1397,10 @@
     stepPlayers(dt);
     stepEnemies(dt);
 
-    // Score Milestone 1-UP every 5,000 points
+    // Score Milestone 1-UP every 12,000 points
     if (state.score >= state.next1UpScore) {
-      state.next1UpScore += 5000;
-      for (const p of state.players) grantExtraLife(p, "★ 1-UP! (5K SCORE)");
+      state.next1UpScore += 12000;
+      for (const p of state.players) grantExtraLife(p, "★ 1-UP! (12K SCORE)");
       state.banner = { text: "★ 1-UP! EXTRA LIFE!", sub: `SCORE MILESTONE REACHED · NEXT AT ${state.next1UpScore.toLocaleString()}`, color: "#facc15", timer: 2.2 };
     }
 
@@ -1499,7 +1519,7 @@
         };
         startCutscene(state.stageIdx, "outro", finishStage);
       } else {
-        if (state.waveIdx === 2 && state.stagePart === 0) {
+        if (state.waveIdx === 4 && state.stagePart === 0) {
           // Hold camera at end of Part A & prompt player to walk to the right edge for fade transition
           const openPartExit = () => {
             state.partExitReady = true;
