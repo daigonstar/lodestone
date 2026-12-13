@@ -170,6 +170,13 @@ CHARACTERS = {
         "reverse_walk": False,
         "specials": ("arc_pulse", "Special: Arc Pulse", "valkyrie_rise", "Special: Valkyrie Rise", "super_art", "Super: Overclock Railbeam"),
     },
+    "ignis": {
+        "display": "Ignis",
+        "accent": "#fbbf24",
+        "use_walk_strip": False,
+        "reverse_walk": True,
+        "specials": ("inferno_rush", "Special: Inferno Rush", "volcano_fist", "Special: Volcano Fist", "super_art", "Super: Cinder Cataclysm"),
+    },
 }
 
 

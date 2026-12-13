@@ -60,9 +60,10 @@ const ROSTER = [
   { id: 'sakura', name: 'Sakura', accent: '#f472b6' },
   { id: 'kuro',   name: 'Kuro',   accent: '#f43f5e' },
   { id: 'volt',   name: 'Volt',   accent: '#38bdf8' },
+  { id: 'ignis',  name: 'Ignis',  accent: '#fbbf24' },
 ];
 
-let curChar = new URLSearchParams(location.search).get('char') || 'volt';
+let curChar = new URLSearchParams(location.search).get('char') || 'ignis';
 if (!ROSTER.some(r => r.id === curChar)) curChar = 'sakura';
 
 let data = null;
