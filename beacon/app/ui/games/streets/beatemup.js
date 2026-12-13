@@ -2459,8 +2459,14 @@
             ${window.BeaconCosmetics?.COSTUMES_ENABLED ? `<button type="button" class="ghost" id="streets-cos-next" title="Next owned costume">▶</button>` : ""}
           </div>
           <p class="muted m-0" style="font-size:12px;">${seatedNames.length ? `Seated: ${seatedNames.map((n) => ctx?.esc ? ctx.esc(n) : n).join(", ")}` : "No players seated yet"}</p>
-          <div class="streets-row">
-            ${STAGES.map((s) => `<button type="button" class="${state.startStage === s.id ? "primary" : "ghost"}" data-stage="${s.id}">${s.icon} ${s.short}</button>`).join("")}
+          <div class="streets-season-group" style="width:100%;max-width:680px;padding:8px 12px 10px;border:1px solid rgba(250,204,21,0.35);background:rgba(10,14,28,0.68);border-radius:4px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:11px;font-weight:900;letter-spacing:0.12em;color:#facc15;text-transform:uppercase;">
+              <span>✦ SEASON 1 · THE SHATTERED GRID</span>
+              <span style="color:#94a3b8;font-weight:700;">5 CHAPTERS</span>
+            </div>
+            <div class="streets-row">
+              ${STAGES.map((s) => `<button type="button" class="${state.startStage === s.id ? "primary" : "ghost"}" data-stage="${s.id}">${s.icon} ${s.short}</button>`).join("")}
+            </div>
           </div>
           <p class="muted m-0 streets-keys">${window.BeaconInput ? window.BeaconInput.summaryHtml("streets") : "Move: WASD / Arrows · Light: J/Z · Heavy: K/X · Special: L/C · Jump: Space · Dash: Shift"}</p>
           <div class="streets-row">
