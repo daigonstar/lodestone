@@ -3,7 +3,7 @@
 (function () {
   const W = 960;
   const H = 540;
-  const GROUND_Y = 468;
+  const GROUND_Y = 482;
   const LEFT_WALL = 72;
   const RIGHT_WALL = W - 72;
   const GRAVITY = 1580;
@@ -612,13 +612,13 @@
   }
 
   const ATK_DATA = {
-    light:    { dur: 0.28, activeAt: 0.10, range: 118, dmg: 68,  kb: 170, stun: 0.24, hitLow: false, knock: false, meter: 10 },
-    heavy:    { dur: 0.48, activeAt: 0.20, range: 148, dmg: 128, kb: 290, stun: 0.36, hitLow: false, knock: false, meter: 16 },
-    sweep:    { dur: 0.44, activeAt: 0.16, range: 144, dmg: 96,  kb: 210, stun: 0.32, hitLow: true,  knock: true,  meter: 14 },
-    air:      { dur: 0.36, activeAt: 0.12, range: 124, dmg: 92,  kb: 200, stun: 0.28, hitLow: false, knock: false, meter: 12 },
-    special1: { dur: 0.48, activeAt: 0.18, range: 155, dmg: 118, kb: 280, stun: 0.34, hitLow: false, knock: false, meter: 14 },
-    special2: { dur: 0.54, activeAt: 0.14, range: 132, dmg: 138, kb: 260, stun: 0.40, hitLow: false, knock: true,  meter: 16 },
-    super:    { dur: 0.78, activeAt: 0.26, range: 235, dmg: 260, kb: 440, stun: 0.52, hitLow: false, knock: true,  meter: 0 },
+    light:    { dur: 0.28, activeAt: 0.10, range: 142, dmg: 68,  kb: 170, stun: 0.24, hitLow: false, knock: false, meter: 10 },
+    heavy:    { dur: 0.48, activeAt: 0.20, range: 176, dmg: 128, kb: 290, stun: 0.36, hitLow: false, knock: false, meter: 16 },
+    sweep:    { dur: 0.44, activeAt: 0.16, range: 172, dmg: 96,  kb: 210, stun: 0.32, hitLow: true,  knock: true,  meter: 14 },
+    air:      { dur: 0.36, activeAt: 0.12, range: 148, dmg: 92,  kb: 200, stun: 0.28, hitLow: false, knock: false, meter: 12 },
+    special1: { dur: 0.48, activeAt: 0.18, range: 184, dmg: 118, kb: 280, stun: 0.34, hitLow: false, knock: false, meter: 14 },
+    special2: { dur: 0.54, activeAt: 0.14, range: 158, dmg: 138, kb: 260, stun: 0.40, hitLow: false, knock: true,  meter: 16 },
+    super:    { dur: 0.78, activeAt: 0.26, range: 268, dmg: 260, kb: 440, stun: 0.52, hitLow: false, knock: true,  meter: 0 },
   };
 
   function applyDamage(attacker, defender, dmg, kb, stun, knock, hitLow, impactX, impactY) {
@@ -820,8 +820,8 @@
             state.projs.push({
               owner: f.slot,
               charId: f.charId,
-              x: f.x + f.dir * 58,
-              y: f.y + 68,
+              x: f.x + f.dir * 74,
+              y: f.y + 92,
               vx: f.dir * 560,
               dmg: 95,
               kb: 220,
@@ -831,9 +831,9 @@
             // Melee / rush / anti-air / Super Art hitbox check
             const reachX = f.x + f.dir * (ad.range * 0.55);
             const dx = Math.abs(foe.x - reachX);
-            const dy = Math.abs((foe.y + 56) - (f.y + 56));
-            if (dx < ad.range * 0.65 && dy < (f.atkKind === "special2" || f.atkKind === "super" ? 115 : 84)) {
-              applyDamage(f, foe, ad.dmg, ad.kb, ad.stun, ad.knock, ad.hitLow, (f.x + foe.x) / 2, GROUND_Y - Math.max(f.y, foe.y) - 64);
+            const dy = Math.abs((foe.y + 76) - (f.y + 76));
+            if (dx < ad.range * 0.65 && dy < (f.atkKind === "special2" || f.atkKind === "super" ? 138 : 104)) {
+              applyDamage(f, foe, ad.dmg, ad.kb, ad.stun, ad.knock, ad.hitLow, (f.x + foe.x) / 2, GROUND_Y - Math.max(f.y, foe.y) - 86);
             }
           }
         }
@@ -934,9 +934,9 @@
       stepFighter(p2, p1, inp2, dt);
 
       // Pushbox separation so fighters don't stack on top of each other
-      const minSep = 74;
+      const minSep = 94;
       const dx = p2.x - p1.x;
-      if (Math.abs(dx) < minSep && Math.abs(p1.y - p2.y) < 90) {
+      if (Math.abs(dx) < minSep && Math.abs(p1.y - p2.y) < 115) {
         const push = (minSep - Math.abs(dx)) * 0.5;
         const sgn = dx >= 0 ? 1 : -1;
         p1.x = Math.max(LEFT_WALL, Math.min(RIGHT_WALL, p1.x - sgn * push));
@@ -950,7 +950,7 @@
         pr.life -= dt;
         const target = pr.owner === 0 ? p2 : p1;
         const shooter = pr.owner === 0 ? p1 : p2;
-        if (Math.abs(pr.x - target.x) < 48 && Math.abs(pr.y - (target.y + 62)) < 68) {
+        if (Math.abs(pr.x - target.x) < 58 && Math.abs(pr.y - (target.y + 84)) < 84) {
           applyDamage(shooter, target, pr.dmg, pr.kb, 0.28, false, false, pr.x, GROUND_Y - pr.y);
           state.projs.splice(i, 1);
           continue;
@@ -1066,15 +1066,15 @@
       if (!frame) continue;
       const [sx, sy, sw, sh, ax] = frame;
       const baseH = cos.frames[0][0][3] || 124;
-      const targetH = 168 * (cos.scale || 1);
+      const targetH = 220 * (cos.scale || 1);
       const sc = targetH / baseH;
-      const hoverLift = cos.hover && f.action !== "knockdown" ? 10 + Math.sin(now / 240) * 5 : 0;
+      const hoverLift = cos.hover && f.action !== "knockdown" ? 12 + Math.sin(now / 240) * 6 : 0;
 
       // Ground shadow
       c.fillStyle = "rgba(0,0,0,0.45)";
       const shScale = Math.max(0.4, 1 - f.y / 320);
       c.beginPath();
-      c.ellipse(f.x, GROUND_Y + 4, 44 * shScale, 10 * shScale, 0, 0, Math.PI * 2);
+      c.ellipse(f.x, GROUND_Y + 4, 56 * shScale, 12 * shScale, 0, 0, Math.PI * 2);
       c.fill();
 
       c.save();
@@ -1087,7 +1087,7 @@
 
     // 3. 32-bit Projectiles
     for (const pr of state.projs) {
-      window.BeaconCosmetics?.drawProjectile?.(c, pr.charId, pr.x, GROUND_Y - pr.y, pr.vx >= 0 ? 1 : -1, 88, now);
+      window.BeaconCosmetics?.drawProjectile?.(c, pr.charId, pr.x, GROUND_Y - pr.y, pr.vx >= 0 ? 1 : -1, 110, now);
     }
 
     // 4. 32-bit Hit & Block Sparks
@@ -1381,488 +1381,7 @@
   }
 
   function injectFighterStyles() {
-    if (document.getElementById("beacon-fighter-ui-css")) return;
-    const st = document.createElement("style");
-    st.id = "beacon-fighter-ui-css";
-    st.textContent = `
-      #fighter-overlay {
-        background: radial-gradient(circle at 50% 35%, rgba(16, 22, 42, 0.72), rgba(5, 7, 15, 0.92)) !important;
-        backdrop-filter: blur(4px);
-      }
-      #fighter-overlay .ft-shell {
-        width: min(900px, 95%);
-        max-height: 94%;
-        overflow-y: auto;
-        background: linear-gradient(165deg, rgba(14, 18, 34, 0.96) 0%, rgba(8, 10, 20, 0.98) 100%);
-        border: 2px solid rgba(253, 224, 71, 0.55);
-        box-shadow: 0 0 38px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-        clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px);
-        padding: 16px 20px 14px;
-        position: relative;
-        color: #f8fafc;
-        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-      }
-      #fighter-overlay .ft-shell::before {
-        content: "";
-        position: absolute;
-        inset: 0;
-        pointer-events: none;
-        background: repeating-linear-gradient(0deg, rgba(255,255,255,0.018) 0 1px, transparent 1px 3px);
-      }
-      #fighter-overlay .ft-head {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding-bottom: 10px;
-        border-bottom: 1px solid rgba(148, 163, 184, 0.22);
-      }
-      #fighter-overlay .ft-logo {
-        font-size: 22px;
-        font-weight: 900;
-        font-style: italic;
-        letter-spacing: 1.5px;
-        background: linear-gradient(180deg, #ffffff 10%, #fde047 55%, #f97316 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        text-transform: uppercase;
-        margin-right: 4px;
-      }
-      #fighter-overlay .ft-edition {
-        font-size: 10px;
-        font-weight: 800;
-        letter-spacing: 1.6px;
-        color: #38bdf8;
-        text-transform: uppercase;
-        border: 1px solid rgba(56, 189, 248, 0.45);
-        padding: 2px 7px;
-        border-radius: 3px;
-        background: rgba(56, 189, 248, 0.1);
-      }
-      #fighter-overlay .ft-spacer { flex: 1; }
-      #fighter-overlay .ft-beacons {
-        font-weight: 900;
-        font-size: 13px;
-        color: #fde047;
-        background: rgba(253, 224, 71, 0.12);
-        border: 1px solid rgba(253, 224, 71, 0.4);
-        padding: 4px 10px;
-        clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
-      }
-      #fighter-overlay .ft-btn {
-        background: rgba(30, 41, 59, 0.9) !important;
-        background-image: none !important;
-        border: 1px solid rgba(148, 163, 184, 0.4) !important;
-        color: #e2e8f0 !important;
-        font-weight: 800;
-        font-size: 12px;
-        letter-spacing: 0.6px;
-        text-transform: uppercase;
-        padding: 6px 13px;
-        cursor: pointer;
-        clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
-        transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
-      }
-      #fighter-overlay .ft-btn:hover:not(:disabled) {
-        transform: translateY(-1px);
-        border-color: #fde047 !important;
-        background: rgba(51, 65, 85, 0.95) !important;
-        color: #fff !important;
-      }
-      #fighter-overlay .ft-btn.active {
-        background: linear-gradient(135deg, #fde047 0%, #f59e0b 100%) !important;
-        border-color: #fef08a !important;
-        color: #090b14 !important;
-        box-shadow: 0 0 16px rgba(250, 204, 21, 0.35);
-      }
-      #fighter-overlay .ft-btn.cyan {
-        background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%) !important;
-        border-color: #7dd3fc !important;
-        color: #04111d !important;
-      }
-      #fighter-overlay .ft-btn.fight {
-        background: linear-gradient(135deg, #fde047 0%, #f97316 55%, #ef4444 100%) !important;
-        border: 2px solid #fef08a !important;
-        color: #0b0d17 !important;
-        font-size: 17px;
-        font-weight: 900;
-        font-style: italic;
-        letter-spacing: 2px;
-        padding: 10px 36px;
-        box-shadow: 0 0 24px rgba(249, 115, 22, 0.45);
-      }
-      #fighter-overlay .ft-btn.fight:hover:not(:disabled) {
-        transform: scale(1.03);
-        box-shadow: 0 0 32px rgba(253, 224, 71, 0.65);
-      }
-      #fighter-overlay .ft-btn:disabled {
-        opacity: 0.45;
-        cursor: not-allowed;
-        filter: grayscale(0.5);
-      }
-      #fighter-overlay .ft-modes {
-        display: flex;
-        gap: 8px;
-        justify-content: center;
-        flex-wrap: wrap;
-        margin: 12px 0 10px;
-      }
-      #fighter-overlay .ft-vs-grid {
-        display: grid;
-        grid-template-columns: 1fr auto 1fr;
-        gap: 12px;
-        align-items: stretch;
-        margin: 8px 0 12px;
-      }
-      #fighter-overlay .ft-fighter-card {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        padding: 10px 14px;
-        background: linear-gradient(120deg, rgba(15, 23, 42, 0.92), rgba(22, 29, 52, 0.78));
-        border: 1.5px solid var(--accent, #38bdf8);
-        box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.45);
-        clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
-        position: relative;
-      }
-      #fighter-overlay .ft-fighter-card.right {
-        flex-direction: row-reverse;
-        text-align: right;
-      }
-      #fighter-overlay .ft-port {
-        width: 72px;
-        height: 72px;
-        object-fit: cover;
-        border: 2px solid var(--accent, #fde047);
-        background: #090d1a;
-        flex-shrink: 0;
-        clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
-      }
-      #fighter-overlay .ft-fighter-card.right .ft-port { transform: scaleX(-1); }
-      #fighter-overlay .ft-slot-tag {
-        font-size: 10px;
-        font-weight: 900;
-        letter-spacing: 1px;
-        text-transform: uppercase;
-        color: #94a3b8;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-      }
-      #fighter-overlay .ft-fighter-card.right .ft-slot-tag { justify-content: flex-end; }
-      #fighter-overlay .ft-pill {
-        font-size: 9px;
-        padding: 1px 6px;
-        border-radius: 2px;
-        font-weight: 900;
-        letter-spacing: 0.8px;
-      }
-      #fighter-overlay .ft-pill.ready { background: #22c55e; color: #052e16; }
-      #fighter-overlay .ft-pill.wait { background: rgba(250, 204, 21, 0.22); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.5); }
-      #fighter-overlay .ft-pill.host { background: rgba(56, 189, 248, 0.22); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.5); }
-      #fighter-overlay .ft-cname {
-        font-size: 19px;
-        font-weight: 900;
-        font-style: italic;
-        letter-spacing: 0.6px;
-        color: #ffffff;
-        line-height: 1.1;
-        margin-top: 2px;
-      }
-      #fighter-overlay .ft-ctitle {
-        font-size: 11px;
-        color: var(--accent, #fde047);
-        font-weight: 700;
-      }
-      #fighter-overlay .ft-moves {
-        font-size: 10px;
-        color: #cbd5e1;
-        margin-top: 4px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      #fighter-overlay .ft-stats {
-        display: flex;
-        gap: 8px;
-        margin-top: 5px;
-        font-size: 9px;
-        color: #94a3b8;
-        font-weight: 800;
-        letter-spacing: 0.6px;
-      }
-      #fighter-overlay .ft-fighter-card.right .ft-stats { justify-content: flex-end; }
-      #fighter-overlay .ft-bar {
-        display: inline-block;
-        width: 34px;
-        height: 5px;
-        background: rgba(148, 163, 184, 0.22);
-        vertical-align: middle;
-        margin-left: 3px;
-        overflow: hidden;
-      }
-      #fighter-overlay .ft-bar > i {
-        display: block;
-        height: 100%;
-        background: var(--accent, #fde047);
-      }
-      #fighter-overlay .ft-vs-crest {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 28px;
-        font-weight: 900;
-        font-style: italic;
-        letter-spacing: 1px;
-        background: linear-gradient(180deg, #fff 0%, #fde047 50%, #ef4444 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        filter: drop-shadow(0 0 12px rgba(249, 115, 22, 0.6));
-        padding: 0 2px;
-      }
-      #fighter-overlay .ft-roster {
-        display: flex;
-        gap: 8px;
-        justify-content: center;
-        flex-wrap: wrap;
-        margin: 8px 0 10px;
-      }
-      #fighter-overlay .ft-tile {
-        position: relative;
-        width: 72px;
-        padding: 3px;
-        background: #0d1324 !important;
-        background-image: none !important;
-        border: 2px solid #2a3454 !important;
-        clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
-        cursor: pointer;
-        transition: transform 0.1s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-      }
-      #fighter-overlay .ft-tile:hover {
-        transform: translateY(-2px);
-        border-color: #fde047 !important;
-      }
-      #fighter-overlay .ft-tile.sel-p1 {
-        border-color: #fde047 !important;
-        box-shadow: 0 0 14px rgba(253, 224, 71, 0.45);
-      }
-      #fighter-overlay .ft-tile.sel-p2 {
-        border-color: #38bdf8 !important;
-        box-shadow: 0 0 14px rgba(56, 189, 248, 0.45);
-      }
-      #fighter-overlay .ft-tile.locked img { filter: grayscale(0.85) brightness(0.45); }
-      #fighter-overlay .ft-tile img {
-        width: 100%;
-        height: 56px;
-        object-fit: cover;
-        display: block;
-      }
-      #fighter-overlay .ft-tile-name {
-        font-size: 10px;
-        font-weight: 800;
-        color: #f1f5f9;
-        text-align: center;
-        padding: 2px 0 1px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      #fighter-overlay .ft-badge {
-        position: absolute;
-        top: 2px;
-        left: 2px;
-        font-size: 9px;
-        font-weight: 900;
-        padding: 1px 4px;
-        background: #fde047;
-        color: #090b14;
-      }
-      #fighter-overlay .ft-badge.p2 { left: auto; right: 2px; background: #38bdf8; color: #04111d; }
-      #fighter-overlay .ft-stages {
-        display: grid;
-        grid-template-columns: repeat(7, 1fr);
-        gap: 6px;
-        margin: 6px 0 12px;
-      }
-      #fighter-overlay .ft-stage-card {
-        position: relative;
-        height: 54px;
-        border: 2px solid #26314d !important;
-        background: #0a0e1a !important;
-        background-image: none !important;
-        padding: 0;
-        overflow: hidden;
-        cursor: pointer;
-        clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
-        transition: transform 0.1s ease, border-color 0.15s ease;
-      }
-      #fighter-overlay .ft-stage-card:hover:not(:disabled) { transform: translateY(-2px); border-color: #94a3b8 !important; }
-      #fighter-overlay .ft-stage-card.active {
-        border-color: #fde047 !important;
-        box-shadow: 0 0 12px rgba(253, 224, 71, 0.5);
-      }
-      #fighter-overlay .ft-stage-card img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        display: block;
-        opacity: 0.72;
-      }
-      #fighter-overlay .ft-stage-card.active img { opacity: 1; }
-      #fighter-overlay .ft-stage-lbl {
-        position: absolute;
-        left: 0; right: 0; bottom: 0;
-        background: linear-gradient(transparent, rgba(5, 7, 15, 0.94));
-        padding: 8px 4px 2px;
-        font-size: 9px;
-        font-weight: 800;
-        color: #f8fafc;
-        text-align: center;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      #fighter-overlay .ft-keys {
-        display: flex;
-        justify-content: center;
-        flex-wrap: wrap;
-        gap: 8px;
-        margin-top: 10px;
-        font-size: 10px;
-        color: #94a3b8;
-      }
-      #fighter-overlay .ft-keys kbd {
-        background: rgba(30, 41, 59, 0.95);
-        border: 1px solid #475569;
-        border-bottom-width: 2px;
-        color: #fde047;
-        padding: 1px 5px;
-        border-radius: 3px;
-        font-family: inherit;
-        font-weight: 800;
-        font-size: 10px;
-      }
-      #fighter-overlay .ft-opp-nav {
-        display: inline-flex;
-        gap: 4px;
-        margin-left: 6px;
-      }
-      #fighter-overlay .ft-opp-nav button {
-        background: rgba(30, 41, 59, 0.95) !important;
-        background-image: none !important;
-        border: 1px solid #475569 !important;
-        color: #fde047 !important;
-        font-size: 10px;
-        font-weight: 900;
-        padding: 1px 6px;
-        cursor: pointer;
-        border-radius: 3px;
-      }
-      #fighter-overlay .ft-end-card {
-        width: min(480px, 92%);
-        text-align: center;
-        padding: 24px 26px;
-      }
-      #fighter-overlay .ft-end-title {
-        font-size: 30px;
-        font-weight: 900;
-        font-style: italic;
-        letter-spacing: 1.5px;
-        margin: 0 0 6px;
-        background: linear-gradient(180deg, #fff 0%, #fde047 55%, #f97316 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-      }
-      #fighter-overlay .ft-end-title.loss {
-        background: linear-gradient(180deg, #fecdd3 0%, #fb7185 55%, #be123c 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-      }
-      #fighter-overlay .ft-settings-bar {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px 14px;
-        justify-content: center;
-        align-items: center;
-        padding: 7px 12px;
-        margin: 6px 0 8px;
-        background: rgba(11, 15, 28, 0.86);
-        border: 1px solid rgba(148, 163, 184, 0.28);
-        clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
-        font-size: 11px;
-        color: #cbd5e1;
-      }
-      #fighter-overlay .ft-set-grp {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        font-weight: 800;
-        letter-spacing: 0.4px;
-        text-transform: uppercase;
-      }
-      #fighter-overlay .ft-set-grp > span { color: #94a3b8; font-size: 10px; margin-right: 2px; }
-      #fighter-overlay .ft-chip-btn {
-        background: rgba(30, 41, 59, 0.85) !important;
-        background-image: none !important;
-        border: 1px solid rgba(148, 163, 184, 0.35) !important;
-        color: #cbd5e1 !important;
-        font-size: 10px !important;
-        font-weight: 800 !important;
-        padding: 3px 8px !important;
-        clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
-        cursor: pointer;
-      }
-      #fighter-overlay .ft-chip-btn.on {
-        background: linear-gradient(135deg, #fde047 0%, #f59e0b 100%) !important;
-        border-color: #fef08a !important;
-        color: #090b14 !important;
-      }
-      #fighter-overlay .ft-chip-btn.on-cyan {
-        background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%) !important;
-        border-color: #7dd3fc !important;
-        color: #04111d !important;
-      }
-      #fighter-overlay .ft-queue-bar {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        align-items: center;
-        justify-content: space-between;
-        padding: 7px 12px;
-        margin: 0 0 8px;
-        background: rgba(10, 15, 28, 0.82);
-        border: 1px solid rgba(56, 189, 248, 0.35);
-        clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
-        font-size: 11px;
-      }
-      #fighter-overlay .ft-queue-list {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        align-items: center;
-      }
-      #fighter-overlay .ft-q-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        padding: 2px 8px;
-        background: rgba(56, 189, 248, 0.14);
-        border: 1px solid rgba(56, 189, 248, 0.4);
-        color: #e0f2fe;
-        font-weight: 800;
-        font-size: 11px;
-      }
-      #fighter-overlay .ft-q-chip b { color: #fde047; }
-      #fighter-overlay .ft-streak-pill {
-        display: inline-block;
-        font-size: 9px;
-        font-weight: 900;
-        padding: 1px 6px;
-        background: linear-gradient(135deg, #f97316, #ef4444);
-        color: #fff;
-        letter-spacing: 0.6px;
-      }
-    `;
-    document.head.appendChild(st);
+    // Fighter lobby styles live in /style.css so strict CSP (style-src 'self') allows them.
   }
 
   function syncBarQueueBtn() {
@@ -2326,8 +1845,8 @@
             ? `<button type="button" class="danger" id="ft-stop">Stop</button>`
             : `<button type="button" class="ghost" id="ft-leave">Leave</button>`}
         </div>
-        <div class="bomber-stage" style="position:relative;display:flex;align-items:center;justify-content:center;background:#07090f;overflow:hidden;">
-          <canvas id="fighter-cv" width="${W}" height="${H}" style="width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;image-rendering:pixelated;"></canvas>
+        <div class="bomber-stage">
+          <canvas id="fighter-cv" width="${W}" height="${H}"></canvas>
           <div id="fighter-overlay" class="bomber-overlay"></div>
         </div>
       </div>`;
