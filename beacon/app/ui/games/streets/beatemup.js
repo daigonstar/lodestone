@@ -138,9 +138,10 @@
 
   const STAGES = [
     {
-      id: 0, key: "rooftop", name: "STAGE 1: CYBER ROOFTOP", short: "Rooftop", icon: "🌃",
+      id: 0, key: "rooftop", name: "CH. 1: RAIN OVER CINDER-WARD", short: "Cinder-Ward", icon: "🌧️",
+      partA: "PART 1A · CINDER-WARD STREETS", partB: "PART 1B · SECTOR 4 TRANSIT TUNNEL",
       bg: "stage1_rooftop_bg", floor: "stage1_rooftop_floor", props: "stage1_rooftop_props",
-      tint: "rgba(30, 16, 62, 0.18)", accent: "#38bdf8", weather: "rain",
+      tint: "rgba(30, 16, 62, 0.22)", tintB: "rgba(8, 28, 48, 0.34)", accent: "#38bdf8", weather: "rain",
       waves: [
         { triggerX: 520,  enemies: [["stage1_thug", 1], ["stage1_thug", 1], ["stage1_sprinter", -1]] },
         { triggerX: 1320, enemies: [["stage1_thug", 1], ["stage1_sprinter", 1], ["stage1_thug", -1], ["stage1_sprinter", 1]] },
@@ -149,9 +150,10 @@
       ],
     },
     {
-      id: 1, key: "volcano", name: "STAGE 2: VOLCANIC CALDERA", short: "Volcano", icon: "🌋",
+      id: 1, key: "volcano", name: "CH. 2: DOCKYARD & FOUNDRY", short: "Foundry", icon: "🔥",
+      partA: "PART 2A · ASH-VEIL DOCKYARD", partB: "PART 2B · CINDER FOUNDRY CRUCIBLE",
       bg: "stage2_volcano_bg", floor: "stage2_volcano_floor", props: "stage2_volcano_props",
-      tint: "rgba(95, 22, 6, 0.18)", accent: "#f97316", weather: "embers",
+      tint: "rgba(95, 22, 6, 0.18)", tintB: "rgba(120, 32, 8, 0.28)", accent: "#f97316", weather: "embers",
       waves: [
         { triggerX: 520,  enemies: [["stage2_magma_trooper", 1], ["stage2_magma_hound", 1], ["stage2_magma_trooper", -1]] },
         { triggerX: 1320, enemies: [["stage2_magma_hound", 1], ["stage2_magma_hound", -1], ["stage2_magma_trooper", 1], ["stage2_magma_trooper", -1]] },
@@ -160,9 +162,10 @@
       ],
     },
     {
-      id: 2, key: "military", name: "STAGE 3: MILITARY BASE", short: "Military Base", icon: "🪖",
+      id: 2, key: "military", name: "CH. 3: MONORAIL & TIME SCAR", short: "Time Scar", icon: "⚡",
+      partA: "PART 3A · WARD-3 MONORAIL", partB: "PART 3B · THE TIME SCAR",
       bg: "stage3_military_bg", floor: "stage3_military_floor", props: "stage3_military_props",
-      tint: "rgba(38, 42, 24, 0.16)", accent: "#eab308", weather: "searchlight",
+      tint: "rgba(38, 42, 24, 0.16)", tintB: "rgba(12, 48, 46, 0.28)", accent: "#34d399", weather: "searchlight",
       waves: [
         { triggerX: 520,  enemies: [["stage3_riot_trooper", 1], ["stage3_commando", 1], ["stage3_riot_trooper", -1]] },
         { triggerX: 1320, enemies: [["stage3_riot_trooper", 1], ["stage3_commando", 1], ["stage3_commando", -1], ["stage3_riot_trooper", -1]] },
@@ -171,14 +174,72 @@
       ],
     },
     {
-      id: 3, key: "lab", name: "STAGE 4: THE SECRET LAB", short: "The Lab", icon: "🧪",
+      id: 3, key: "lab", name: "CH. 4: VAULT & THE LOOM", short: "The Loom", icon: "👑",
+      partA: "PART 4A · CINDER-WARD VAULT", partB: "PART 4B · APEX OF THE LOOM",
       bg: "stage4_lab_bg", floor: "stage4_lab_floor", props: "stage4_lab_props",
-      tint: "rgba(6, 48, 62, 0.18)", accent: "#22d3ee", weather: "spores",
+      tint: "rgba(6, 48, 62, 0.18)", tintB: "rgba(56, 16, 88, 0.30)", accent: "#c084fc", weather: "spores",
       waves: [
         { triggerX: 520,  enemies: [["stage4_hazmat", 1], ["stage4_hazmat", -1], ["stage4_mutant", 1]] },
         { triggerX: 1320, enemies: [["stage4_hazmat", 1], ["stage4_mutant", 1], ["stage4_hazmat", -1], ["stage4_mutant", -1]] },
         { triggerX: 2100, enemies: [["stage4_mutant", 1], ["stage4_mutant", -1], ["stage4_hazmat", 1], ["stage4_hazmat", -1]] },
         { triggerX: 2520, boss: "stage4_boss_dr_apex", enemies: [["stage4_hazmat", -1], ["stage4_mutant", 1]] },
+      ],
+    },
+  ];
+
+  // Season 1: The Shattered Grid — In-Engine Mini-Cutscenes (camera zooms into live stage + animated NPCs)
+  const STORY_SCENES = [
+    {
+      intro: [
+        { speaker: "LANTERN [ENCRYPTED COMM]", portrait: "lantern", color: "#38bdf8", focus: "player", text: "Relay courier passing through Sector 4 transit tunnel in four minutes. Archon escort with Phase-Weave shields." },
+        { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "Hollows are blocking the streets. I'll cut through them and hit the tunnel before the mag-van clears." },
+      ],
+      mid: [
+        { speaker: "LANTERN [ENCRYPTED COMM]", portrait: "lantern", color: "#38bdf8", focus: "player", text: "Streets are clear. Entering Sector 4 Transit Tunnel now — watch for Syndicate Phase-Weave troopers!" },
+        { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "Bullets shatter on Phase-Weave. Good thing my blade burns hotter than lead." },
+      ],
+      outro: [
+        { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "actor:sakura", spawnActor: { id: "sakura", charId: "sakura", dx: 128, dropFromAir: true, face: -1 }, text: "Whoa—you really ARE the guy from Lantern's briefing! That Flame Dash was insane!" },
+        { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "...Who are you? Stay out of Cinder-Ward, kid." },
+        { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "actor:sakura", text: "I'm Sakura—Kurogane House! Lantern said you're hitting Kaelen Voss's relays. I'm coming with you!" },
+      ],
+    },
+    {
+      intro: [
+        { speaker: "KURO", portrait: "kuro", color: "#f43f5e", focus: "actor:kuro", spawnActor: { id: "kuro", charId: "kuro", dx: 132, dropFromAir: true, face: -1 }, text: "Glass Choir and Archon squads are moving harvested cores through the dockyard. Keep your guard up." },
+        { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "player", text: "Then let's smash the perimeter before they load the furnace!" },
+      ],
+      mid: [
+        { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 136, dropFromAir: true, face: -1 }, text: "The Loom's resonance is strongest inside the Foundry Crucible. Be wary—the flame brawler ahead is no puppet." },
+      ],
+      outro: [
+        { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "actor:ignis", spawnActor: { id: "ignis", charId: "ignis", dx: 132, dropFromAir: false, face: -1 }, text: "Tch... alright, you've got fire. If Voss is behind the Hollowing, count my gauntlets in." },
+        { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "player", text: "Ha! Welcome to the Beacon crew, big guy!" },
+      ],
+    },
+    {
+      intro: [
+        { speaker: "VOLT", portrait: "volt", color: "#38bdf8", focus: "actor:volt", spawnActor: { id: "volt", charId: "volt", dx: 128, dropFromAir: true, face: -1 }, text: "Ward-3 locked down in forty seconds flat! Red Circuit drop-pods incoming on the east monorail!" },
+      ],
+      mid: [
+        { speaker: "CHRONO", portrait: "chrono", color: "#34d399", focus: "actor:chrono", spawnActor: { id: "chrono", charId: "chrono", dx: 138, dropFromAir: true, face: -1 }, text: "You're stepping into a fractured second, rebels. Voss already saw how this timeline ends." },
+        { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "Then watch us break the clock." },
+      ],
+      outro: [
+        { speaker: "VOLT", portrait: "volt", color: "#38bdf8", focus: "actor:volt", spawnActor: { id: "volt", charId: "volt", dx: 124, dropFromAir: false, face: -1 }, text: "Vault signal decrypted! The violet beam over the Archon Spire isn't a warning—it's a countdown to The Loom." },
+      ],
+    },
+    {
+      intro: [
+        { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 130, dropFromAir: true, face: -1 }, text: "Beyond this vault lies the Apex of The Loom. Everything Voss stole from Neo-Kurokawa is trapped inside." },
+      ],
+      mid: [
+        { speaker: "KAELEN VOSS", portrait: "voss", color: "#a855f7", focus: "actor:voss", spawnActor: { id: "voss", charId: "voss", dx: 148, dropFromAir: true, face: -1 }, text: "Three years of silence, and still you cling to steel and embers. Step into the Loom—and be unmade." },
+        { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "This ends tonight, Voss!" },
+      ],
+      outro: [
+        { speaker: "KAELEN VOSS", portrait: "voss", color: "#a855f7", focus: "actor:voss", spawnActor: { id: "voss", charId: "voss", dx: 142, dropFromAir: false, face: -1 }, text: "Impossible... the Phase-Weave... shattering..." },
+        { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "actor:sakura", spawnActor: { id: "sakura", charId: "sakura", dx: -92, dropFromAir: true, face: 1 }, text: "We did it! The grid is breaking—every Hollow in Neo-Kurokawa is waking up!" },
       ],
     },
   ];
@@ -252,12 +313,14 @@
     shopOpen: false,
     startStage: 0,
     stageIdx: 0,
+    stagePart: 0,
     camX: 0,
     lockX: null,
     waveIdx: 0,
     waveActive: false,
     goTimer: 0,
     banner: { text: "", sub: "", color: "#38bdf8", timer: 0 },
+    cutscene: { active: false, stageIdx: 0, beat: "", lines: [], idx: 0, typed: 0, zoom: 1, targetZoom: 1, focusX: W / 2, focusY: H / 2, letterbox: 0, actors: [], onDone: null },
     hitstop: 0,
     shake: 0,
     score: 0,
@@ -349,6 +412,7 @@
 
   function loadStage(idx, keepPlayers) {
     state.stageIdx = idx;
+    state.stagePart = 0;
     const st = STAGES[idx];
     state.camX = 0;
     state.lockX = null;
@@ -356,6 +420,7 @@
     state.waveActive = false;
     state.goTimer = 0;
     state.stageTimer = 0;
+    state.cutscene = { active: false, stageIdx: idx, beat: "", lines: [], idx: 0, typed: 0, zoom: 1, targetZoom: 1, focusX: W / 2, focusY: H / 2, letterbox: 0, actors: [], onDone: null };
     state.enemies = [];
     state.pickups = [];
     state.projs = [];
@@ -394,10 +459,144 @@
 
     state.phase = "playing";
     state.paused = false;
-    state.banner = { text: st.name, sub: "FIGHT THROUGH TO THE BOSS!", color: st.accent, timer: 2.6 };
+    state.banner = { text: st.name, sub: st.partA || "FIGHT THROUGH TO THE BOSS!", color: st.accent, timer: 2.6 };
     window.BeaconSfx?.play("start");
     window.BeaconSfx?.startBgm(st.key || "rooftop");
     renderOverlay();
+    if (state.ctx?.isHost !== false) {
+      startCutscene(idx, "intro", null);
+    }
+  }
+
+  function spawnCutsceneActor(spec) {
+    if (!spec) return;
+    if (state.cutscene.actors.some((a) => a.id === spec.id)) return;
+    const lead = state.players.find((p) => p.alive) || state.players[0];
+    const baseX = lead ? lead.x : state.camX + 260;
+    const baseZ = lead ? lead.z : 410;
+    const actor = {
+      id: spec.id,
+      charId: spec.charId,
+      x: clamp(baseX + (spec.dx || 128), state.camX + 70, state.camX + W - 70),
+      z: clamp(baseZ + (spec.dz || 0), Z_MIN + 14, Z_MAX - 14),
+      y: spec.dropFromAir ? 320 : 0,
+      vy: spec.dropFromAir ? -80 : 0,
+      face: spec.face || -1,
+      landed: !spec.dropFromAir,
+    };
+    state.cutscene.actors.push(actor);
+    if (spec.dropFromAir) window.BeaconSfx?.play("dash");
+  }
+
+  function startCutscene(stageIdx, beat, onDone) {
+    const lines = STORY_SCENES[stageIdx]?.[beat];
+    if (!lines || !lines.length) { onDone?.(); return; }
+    state.cutscene = {
+      active: true,
+      stageIdx,
+      beat,
+      lines,
+      idx: 0,
+      typed: 0,
+      zoom: 1,
+      targetZoom: 1.34,
+      focusX: W * 0.5,
+      focusY: H * 0.62,
+      letterbox: 0,
+      actors: [],
+      onDone: onDone || null,
+    };
+    if (lines[0]?.spawnActor) spawnCutsceneActor(lines[0].spawnActor);
+    if (state.ctx?.isHost) {
+      state.ctx.sendApp?.({ app: "streets", action: "cutscene", host: state.ctx.host, stageIdx, beat, idx: 0 });
+    }
+  }
+
+  function finishCutscene(fromNet = false) {
+    const cb = state.cutscene.onDone;
+    state.cutscene.active = false;
+    state.cutscene.targetZoom = 1;
+    state.cutscene.actors = [];
+    state.cutscene.onDone = null;
+    if (!fromNet && state.ctx?.isHost) {
+      state.ctx.sendApp?.({ app: "streets", action: "cutscene-end", host: state.ctx.host });
+    }
+    if (!fromNet) cb?.();
+  }
+
+  function advanceCutscene() {
+    const cs = state.cutscene;
+    if (!cs.active) return;
+    if (state.ctx?.isHost === false) return; // host controls co-op cutscene pacing
+    const cur = cs.lines[cs.idx];
+    if (cur && cs.typed < cur.text.length) {
+      cs.typed = cur.text.length;
+      return;
+    }
+    if (cs.idx + 1 < cs.lines.length) {
+      cs.idx += 1;
+      cs.typed = 0;
+      const nxt = cs.lines[cs.idx];
+      if (nxt?.spawnActor) spawnCutsceneActor(nxt.spawnActor);
+      window.BeaconSfx?.play("click");
+      if (state.ctx?.isHost) {
+        state.ctx.sendApp?.({ app: "streets", action: "cutscene", host: state.ctx.host, stageIdx: cs.stageIdx, beat: cs.beat, idx: cs.idx });
+      }
+    } else {
+      finishCutscene(false);
+    }
+  }
+
+  function stepCutscene(dt) {
+    const cs = state.cutscene;
+    const goalZoom = cs.active ? cs.targetZoom : 1;
+    const goalBar = cs.active ? 44 : 0;
+    cs.zoom += (goalZoom - cs.zoom) * Math.min(1, dt * 6.5);
+    cs.letterbox += (goalBar - cs.letterbox) * Math.min(1, dt * 8);
+    if (!cs.active) return;
+
+    const cur = cs.lines[cs.idx];
+    if (cur) {
+      cs.typed = Math.min(cur.text.length, cs.typed + dt * 52);
+      // Compute smooth camera focus point in screen space
+      let tx = W * 0.5, ty = H * 0.62;
+      const lead = state.players.find((p) => p.alive) || state.players[0];
+      if (cur.focus && cur.focus.startsWith("actor:")) {
+        const aid = cur.focus.slice(6);
+        const ac = cs.actors.find((a) => a.id === aid);
+        if (ac) {
+          tx = clamp(ac.x - state.camX, 170, W - 170);
+          ty = clamp(ac.z - 64, 210, H - 110);
+        }
+      } else if (lead) {
+        tx = clamp(lead.x - state.camX, 170, W - 170);
+        ty = clamp(lead.z - 64, 210, H - 110);
+      }
+      cs.focusX += (tx - cs.focusX) * Math.min(1, dt * 6);
+      cs.focusY += (ty - cs.focusY) * Math.min(1, dt * 6);
+    }
+
+    // Animate drop-in NPCs on the live stage
+    for (const a of cs.actors) {
+      if (a.y > 0) {
+        a.vy -= 1480 * dt;
+        a.y += a.vy * dt;
+        if (a.y <= 0) {
+          a.y = 0; a.vy = 0; a.landed = true;
+          const cd = charDef(a.charId);
+          addParticles(a.x, a.z, 18, cd?.color || "#f472b6", 16, 200);
+          window.BeaconSfx?.play("pickup");
+        }
+      }
+    }
+    // Keep particles alive during cutscene
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const pt = state.particles[i];
+      pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy -= 520 * dt;
+      if (pt.y < 0) { pt.y = 0; pt.vy *= -0.3; }
+      pt.life -= dt;
+      if (pt.life <= 0) state.particles.splice(i, 1);
+    }
   }
 
   function dropInPlayer(uid, charId, costumeId) {
@@ -850,6 +1049,8 @@
 
   function stepSim(dt) {
     if (state.phase !== "playing") return;
+    stepCutscene(dt);
+    if (state.cutscene.active) return;
     state.stageTimer += dt;
     if (state.banner.timer > 0) state.banner.timer = Math.max(0, state.banner.timer - dt);
     if (state.goTimer > 0) state.goTimer = Math.max(0, state.goTimer - dt);
@@ -942,29 +1143,41 @@
       state.lockX = null;
       state.waveIdx++;
       if (state.waveIdx >= st.waves.length) {
-        // Stage Cleared!
-        const bonus = (state.stageIdx + 1) * 10;
-        state.beaconsEarned += bonus;
-        if (state.stageIdx + 1 < STAGES.length) {
-          state.phase = "stage_clear";
-          window.BeaconSfx?.play("win");
-          renderOverlay();
-          if (state.ctx?.isHost) {
-            state.ctx.sendApp({ app: "streets", action: "stage-clear", host: state.ctx.host, stageIdx: state.stageIdx, score: state.score, beaconsEarned: state.beaconsEarned });
+        // Play Stage Outro In-Engine Cutscene before Stage Clear / Victory!
+        const finishStage = () => {
+          const bonus = (state.stageIdx + 1) * 10;
+          state.beaconsEarned += bonus;
+          if (state.stageIdx + 1 < STAGES.length) {
+            state.phase = "stage_clear";
+            window.BeaconSfx?.play("win");
+            renderOverlay();
+            if (state.ctx?.isHost) {
+              state.ctx.sendApp({ app: "streets", action: "stage-clear", host: state.ctx.host, stageIdx: state.stageIdx, score: state.score, beaconsEarned: state.beaconsEarned });
+            }
+          } else {
+            state.phase = "victory";
+            awardBeacons(true);
+            window.BeaconSfx?.stopBgm();
+            window.BeaconSfx?.play("win");
+            renderOverlay();
+            if (state.ctx?.isHost) {
+              state.ctx.sendApp({ app: "streets", action: "victory", host: state.ctx.host, score: state.score, maxCombo: state.maxCombo, beaconsEarned: state.beaconsEarned });
+            }
           }
-        } else {
-          state.phase = "victory";
-          awardBeacons(true);
-          window.BeaconSfx?.stopBgm();
-          window.BeaconSfx?.play("win");
-          renderOverlay();
-          if (state.ctx?.isHost) {
-            state.ctx.sendApp({ app: "streets", action: "victory", host: state.ctx.host, score: state.score, maxCombo: state.maxCombo, beaconsEarned: state.beaconsEarned });
-          }
-        }
+        };
+        startCutscene(state.stageIdx, "outro", finishStage);
       } else {
-        state.goTimer = 3.2;
-        window.BeaconSfx?.play("pickup");
+        if (state.waveIdx === 2 && state.stagePart === 0) {
+          // Part A -> Part B Mid-Stage Transition Cutscene!
+          state.stagePart = 1;
+          startCutscene(state.stageIdx, "mid", () => {
+            state.banner = { text: st.partB || "PART 2", sub: "ADVANCE!", color: st.accent, timer: 2.4 };
+            state.goTimer = 3.2;
+          });
+        } else {
+          state.goTimer = 3.2;
+          window.BeaconSfx?.play("pickup");
+        }
       }
     }
   }
@@ -1132,6 +1345,11 @@
     const st = STAGES[state.stageIdx] || STAGES[0];
 
     ctx.save();
+    if (state.cutscene.zoom > 1.004) {
+      ctx.translate(W / 2, H / 2);
+      ctx.scale(state.cutscene.zoom, state.cutscene.zoom);
+      ctx.translate(-state.cutscene.focusX, -state.cutscene.focusY);
+    }
     if (state.shake > 0.3) {
       ctx.translate((Math.random() - 0.5) * state.shake * 2, (Math.random() - 0.5) * state.shake * 2);
     }
@@ -1151,7 +1369,7 @@
     hGrad.addColorStop(1, "rgba(8,10,20,0)");
     ctx.fillStyle = hGrad;
     ctx.fillRect(0, 232, W, 40);
-    ctx.fillStyle = st.tint;
+    ctx.fillStyle = (state.stagePart === 1 && st.tintB) ? st.tintB : st.tint;
     ctx.fillRect(0, 0, W, H);
 
     // 3. Z-Sorted Draw List (Props, Pickups, Players, Enemies)
@@ -1248,6 +1466,26 @@
       }});
     }
 
+    // Cutscene Live NPC Actors on stage (Z-sorted with players & props)
+    for (const a of state.cutscene.actors) {
+      const sx = a.x - state.camX;
+      drawables.push({ z: a.z, draw: () => {
+        const cos = window.BeaconCosmetics?.getSprite?.(a.charId);
+        if (!cos || !cos.img?.complete || !cos.img.naturalWidth || !cos.frames?.[0]?.length) return;
+        const rows = cos.frames;
+        const idleN = cos.idleN || 4;
+        const frame = (a.y > 6 && rows[4]?.length >= 4)
+          ? rows[4][3]
+          : rows[0][Math.floor(now / 170) % Math.max(1, Math.min(idleN, rows[0].length))];
+        const baseH = rows[0][0][3] || 124;
+        const hoverLift = cos.hover ? 8 + Math.sin(now / 260) * 4 : 0;
+        ctx.fillStyle = "rgba(0,0,0,0.42)";
+        const shScale = Math.max(0.4, 1 - a.y / 320);
+        ctx.beginPath(); ctx.ellipse(sx, a.z + 4, 28 * shScale, 9 * shScale, 0, 0, Math.PI * 2); ctx.fill();
+        drawSpriteFrame(ctx, cos.img, frame, sx, a.z + 4, a.y + hoverLift, a.face, Math.round(126 * (cos.scale || 1)), false, 1, baseH, null);
+      }});
+    }
+
     drawables.sort((a, b) => a.z - b.z);
     for (const d of drawables) d.draw();
 
@@ -1290,8 +1528,105 @@
     }
     ctx.globalAlpha = 1;
 
-    // 7. Arcade HUD
-    drawHud(ctx, st, now);
+    // 7. Arcade HUD (screen-space, un-zoomed)
+    ctx.restore();
+    if (!state.cutscene.active && state.cutscene.letterbox < 4) {
+      drawHud(ctx, st, now);
+    }
+    if (state.cutscene.active || state.cutscene.letterbox > 0.5) {
+      drawCutsceneOverlay(ctx, now);
+    }
+  }
+
+  function drawCutsceneOverlay(ctx, now) {
+    const cs = state.cutscene;
+    const bar = Math.round(cs.letterbox);
+    if (bar > 0) {
+      ctx.fillStyle = "#05070e";
+      ctx.fillRect(0, 0, W, bar);
+      ctx.fillRect(0, H - bar, W, bar);
+      ctx.fillStyle = "rgba(253, 224, 71, 0.55)";
+      ctx.fillRect(0, bar - 2, W, 2);
+      ctx.fillRect(0, H - bar, W, 2);
+    }
+    if (!cs.active) return;
+    const line = cs.lines[cs.idx];
+    if (!line) return;
+
+    const bx = 46, bw = W - 92, bh = 114, by = H - bh - 18;
+    const col = line.color || "#fde047";
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(bx + 14, by); ctx.lineTo(bx + bw, by);
+    ctx.lineTo(bx + bw, by + bh - 14); ctx.lineTo(bx + bw - 14, by + bh);
+    ctx.lineTo(bx, by + bh); ctx.lineTo(bx, by + 14);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(8, 11, 22, 0.94)";
+    ctx.fill();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    const px = bx + 14, py = by + 13, ps = 88;
+    ctx.fillStyle = "#0e1426";
+    ctx.fillRect(px, py, ps, ps);
+    const pim = line.portrait && line.portrait !== "lantern" ? IMGS.portraits[line.portrait] : null;
+    if (pim && pim.complete && pim.naturalWidth) {
+      ctx.drawImage(pim, px, py, ps, ps);
+    } else {
+      ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
+      ctx.fillRect(px, py, ps, ps);
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(px + ps / 2, py + 14);
+      ctx.lineTo(px + ps - 18, py + ps / 2);
+      ctx.lineTo(px + ps / 2, py + ps - 14);
+      ctx.lineTo(px + 18, py + ps / 2);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.font = "900 11px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#7dd3fc";
+      ctx.fillText("LANTERN", px + ps / 2, py + ps / 2 + 4);
+    }
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px, py, ps, ps);
+
+    const tx = px + ps + 18;
+    ctx.textAlign = "left";
+    ctx.font = "italic 900 16px system-ui, sans-serif";
+    ctx.fillStyle = col;
+    ctx.fillText(line.speaker, tx, by + 30);
+
+    const shown = line.text.slice(0, Math.floor(cs.typed));
+    ctx.font = "600 15px system-ui, sans-serif";
+    ctx.fillStyle = "#f1f5f9";
+    const maxW = bx + bw - tx - 22;
+    const words = shown.split(" ");
+    let row = "", ry = by + 56;
+    for (const w of words) {
+      const test = row ? `${row} ${w}` : w;
+      if (ctx.measureText(test).width > maxW && row) {
+        ctx.fillText(row, tx, ry);
+        row = w;
+        ry += 22;
+      } else {
+        row = test;
+      }
+    }
+    if (row) ctx.fillText(row, tx, ry);
+
+    ctx.textAlign = "right";
+    ctx.font = "800 11px system-ui, sans-serif";
+    const pulse = Math.floor(now / 360) % 2 === 0;
+    ctx.fillStyle = pulse ? "#fde047" : "#94a3b8";
+    const promptTxt = state.ctx?.isHost === false
+      ? `SCENE ${cs.idx + 1}/${cs.lines.length}`
+      : `[SPACE / CLICK] NEXT ▸   [ESC] SKIP   (${cs.idx + 1}/${cs.lines.length})`;
+    ctx.fillText(promptTxt, bx + bw - 16, by + bh - 10);
     ctx.restore();
   }
 
@@ -1701,6 +2036,11 @@
 
   function onKeyDown(e) {
     if (!state.mounted || window.BeaconInput?.isOpen?.() || window.BeaconCosmetics?.isOpen?.()) return;
+    if (state.cutscene.active) {
+      if (e.code === "Escape") { e.preventDefault(); if (state.ctx?.isHost !== false) finishCutscene(false); return; }
+      if (["Space", "Enter", "KeyJ", "KeyZ"].includes(e.code)) { e.preventDefault(); advanceCutscene(); return; }
+      return;
+    }
     if (e.code === "Escape" && state.phase === "playing") {
       e.preventDefault();
       state.paused = !state.paused;
@@ -1741,6 +2081,7 @@
       </div>`;
 
     state.canvas = box.querySelector("#streets-canvas");
+    state.canvas.addEventListener("click", () => { if (state.cutscene.active) advanceCutscene(); });
     box.querySelector("#streets-dropin").onclick = () => {
       const myCostume = window.BeaconCosmetics?.getEquippedCostume?.(state.save.streetsChar) || "default";
       if (ctx.isHost) {
@@ -1808,7 +2149,9 @@
         state.paused = !state.paused; renderOverlay();
       }
       if (ctx.isHost === false && state.phase === "playing") {
-        smoothRemote(Math.min(0.1, (now - (state.lastFrame || now)) / 1000));
+        const ldt = Math.min(0.1, (now - (state.lastFrame || now)) / 1000);
+        stepCutscene(ldt);
+        if (!state.cutscene.active) smoothRemote(ldt);
       }
       state.lastFrame = now;
       renderCanvas(now);
@@ -1941,6 +2284,20 @@
       applySnapshot(d.snapshot);
       if (wasLobby && state.phase !== "lobby") renderOverlay();
       syncDropInBtn();
+    } else if (d.action === "cutscene") {
+      const lines = STORY_SCENES[d.stageIdx]?.[d.beat];
+      if (lines && lines.length) {
+        if (!state.cutscene.active || state.cutscene.stageIdx !== d.stageIdx || state.cutscene.beat !== d.beat) {
+          state.cutscene = { active: true, stageIdx: d.stageIdx, beat: d.beat, lines, idx: d.idx || 0, typed: 0, zoom: 1, targetZoom: 1.34, focusX: W * 0.5, focusY: H * 0.62, letterbox: 0, actors: [], onDone: null };
+        } else {
+          state.cutscene.idx = d.idx || 0;
+          state.cutscene.typed = 0;
+        }
+        const ln = lines[state.cutscene.idx];
+        if (ln?.spawnActor) spawnCutsceneActor(ln.spawnActor);
+      }
+    } else if (d.action === "cutscene-end") {
+      finishCutscene(true);
     } else if (d.action === "stage-clear") {
       state.phase = "stage_clear"; state.score = d.score || state.score; state.beaconsEarned = d.beaconsEarned || 0;
       window.BeaconSfx?.play("win"); renderOverlay();
