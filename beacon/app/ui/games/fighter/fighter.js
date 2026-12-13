@@ -969,93 +969,255 @@
       drawArcadeHud(c, now);
     }
 
-    // 7. Center Round / K.O. Banner
+    // 7. Dramatic Slanted Arcade Round / K.O. Banner
     if (state.bannerTimer > 0 && state.bannerText) {
       c.save();
+      const midY = H * 0.44;
+      // Diagonal ink slash behind text
+      c.fillStyle = "rgba(6, 9, 18, 0.84)";
+      c.beginPath();
+      c.moveTo(0, midY - 46);
+      c.lineTo(W, midY - 58);
+      c.lineTo(W, midY + 52);
+      c.lineTo(0, midY + 40);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = "#fde047";
+      c.lineWidth = 3;
+      c.beginPath();
+      c.moveTo(0, midY - 46); c.lineTo(W, midY - 58);
+      c.moveTo(0, midY + 40); c.lineTo(W, midY + 52);
+      c.stroke();
+
       c.textAlign = "center";
-      c.font = "900 54px sans-serif";
-      c.lineWidth = 8;
+      c.font = "italic 900 58px sans-serif";
+      c.lineWidth = 9;
       c.strokeStyle = "#090b14";
-      c.strokeText(state.bannerText, W / 2, H * 0.44);
-      c.fillStyle = "#fde047";
-      c.fillText(state.bannerText, W / 2, H * 0.44);
+      c.strokeText(state.bannerText, W / 2, midY + 6);
+      const tg = c.createLinearGradient(0, midY - 40, 0, midY + 12);
+      tg.addColorStop(0, "#ffffff");
+      tg.addColorStop(0.45, "#fde047");
+      tg.addColorStop(1, "#f97316");
+      c.fillStyle = tg;
+      c.fillText(state.bannerText, W / 2, midY + 6);
       if (state.bannerSub) {
-        c.font = "800 18px sans-serif";
+        c.font = "italic 800 17px sans-serif";
         c.lineWidth = 5;
-        c.strokeText(state.bannerSub, W / 2, H * 0.44 + 34);
-        c.fillStyle = "#ffffff";
-        c.fillText(state.bannerSub, W / 2, H * 0.44 + 34);
+        c.strokeStyle = "#090b14";
+        c.strokeText(state.bannerSub, W / 2, midY + 34);
+        c.fillStyle = "#e2e8f0";
+        c.fillText(state.bannerSub, W / 2, midY + 34);
       }
       c.restore();
     }
+  }
+
+  function drawSlantedRect(c, x, y, w, h, skew) {
+    c.beginPath();
+    c.moveTo(x + skew, y);
+    c.lineTo(x + w + skew, y);
+    c.lineTo(x + w, y + h);
+    c.lineTo(x, y + h);
+    c.closePath();
   }
 
   function drawArcadeHud(c, now) {
     const [p1, p2] = state.fighters;
     const h1 = heroMeta(p1.charId);
     const h2 = heroMeta(p2.charId);
-    const barW = 350, barH = 22, barY = 24;
+    const barW = 344, barH = 22, barY = 22, skew = 11;
 
-    // Portraits
-    const drawPort = (charId, x, y, color) => {
-      c.fillStyle = "#0f1322";
-      c.fillRect(x, y, 52, 52);
+    // Subtle top gradient vignette so HUD pops on every stage
+    const topGrad = c.createLinearGradient(0, 0, 0, 96);
+    topGrad.addColorStop(0, "rgba(6, 9, 18, 0.72)");
+    topGrad.addColorStop(1, "rgba(6, 9, 18, 0)");
+    c.fillStyle = topGrad;
+    c.fillRect(0, 0, W, 96);
+
+    // Chamfered Fighter Portraits with Hero Aura
+    const drawPort = (charId, x, y, color, flip) => {
+      c.save();
+      const s = 56;
+      c.beginPath();
+      c.moveTo(x + 8, y); c.lineTo(x + s, y); c.lineTo(x + s, y + s - 8);
+      c.lineTo(x + s - 8, y + s); c.lineTo(x, y + s); c.lineTo(x, y + 8);
+      c.closePath();
+      c.fillStyle = "#0b0f1e";
+      c.fill();
+      c.save();
+      c.clip();
       const pim = window.BeaconCosmetics?.getPortrait?.(charId);
-      if (pim && pim.complete && pim.naturalWidth) c.drawImage(pim, x, y, 52, 52);
-      c.strokeStyle = color; c.lineWidth = 2.5;
-      c.strokeRect(x, y, 52, 52);
+      if (pim && pim.complete && pim.naturalWidth) {
+        if (flip) {
+          c.translate(x + s, y); c.scale(-1, 1);
+          c.drawImage(pim, 0, 0, s, s);
+        } else {
+          c.drawImage(pim, x, y, s, s);
+        }
+      }
+      c.restore();
+      c.strokeStyle = color;
+      c.lineWidth = 2.8;
+      c.stroke();
+      c.restore();
     };
-    drawPort(p1.charId, 16, 14, h1.color);
-    drawPort(p2.charId, W - 68, 14, h2.color);
+    drawPort(p1.charId, 16, 14, h1.color, false);
+    drawPort(p2.charId, W - 72, 14, h2.color, true);
 
-    // P1 Health Bar (drains left-to-right toward center)
-    const p1x = 76;
-    c.fillStyle = "rgba(10,12,22,0.85)"; c.fillRect(p1x, barY, barW, barH);
-    const t1 = Math.max(0, p1.trailHp / p1.maxHp) * barW;
-    const v1 = Math.max(0, p1.hp / p1.maxHp) * barW;
-    c.fillStyle = "#ef4444"; c.fillRect(p1x + (barW - t1), barY, t1, barH);
-    c.fillStyle = "#22c55e"; c.fillRect(p1x + (barW - v1), barY, v1, barH);
-    c.strokeStyle = "#e2e8f0"; c.lineWidth = 2; c.strokeRect(p1x, barY, barW, barH);
+    const drawHpBar = (f, x, dirRight) => {
+      const pct = Math.max(0, f.hp / f.maxHp);
+      const tPct = Math.max(0, f.trailHp / f.maxHp);
+      const sk = dirRight ? skew : -skew;
 
-    // P2 Health Bar (drains right-to-left toward center)
-    const p2x = W - 76 - barW;
-    c.fillStyle = "rgba(10,12,22,0.85)"; c.fillRect(p2x, barY, barW, barH);
-    const t2 = Math.max(0, p2.trailHp / p2.maxHp) * barW;
-    const v2 = Math.max(0, p2.hp / p2.maxHp) * barW;
-    c.fillStyle = "#ef4444"; c.fillRect(p2x, barY, t2, barH);
-    c.fillStyle = "#22c55e"; c.fillRect(p2x, barY, v2, barH);
-    c.strokeStyle = "#e2e8f0"; c.lineWidth = 2; c.strokeRect(p2x, barY, barW, barH);
+      c.save();
+      drawSlantedRect(c, x, barY, barW, barH, sk);
+      c.fillStyle = "rgba(8, 11, 22, 0.9)";
+      c.fill();
+      c.clip();
 
-    // Timer Box
-    c.fillStyle = "rgba(10,12,22,0.92)";
-    c.beginPath(); c.roundRect(W / 2 - 32, 14, 64, 44, 8); c.fill();
-    c.strokeStyle = "#fde047"; c.lineWidth = 2; c.stroke();
-    c.font = "900 26px sans-serif"; c.textAlign = "center"; c.fillStyle = "#fde047";
-    c.fillText(String(Math.ceil(state.timer)).padStart(2, "0"), W / 2, 45);
+      // Trailing damage bar
+      const tw = tPct * barW;
+      c.fillStyle = "#dc2626";
+      c.fillRect(dirRight ? x + (barW - tw) - 14 : x - 14, barY, tw + 28, barH);
 
-    // Names & Round Win Pips
-    c.font = "800 13px sans-serif";
-    c.textAlign = "left"; c.fillStyle = "#fff";
-    c.fillText(`${p1.name}  ${"★".repeat(p1.roundsWon)}${"☆".repeat(Math.max(0, 2 - p1.roundsWon))}`, p1x, barY + barH + 17);
+      // Active HP gradient (emerald -> amber -> pulsing crimson)
+      const vw = pct * barW;
+      const lowPulse = pct < 0.25 && Math.floor(now / 140) % 2 === 0;
+      const g = c.createLinearGradient(x, barY, x, barY + barH);
+      if (pct < 0.25) {
+        g.addColorStop(0, lowPulse ? "#fef08a" : "#fb7185");
+        g.addColorStop(1, lowPulse ? "#ef4444" : "#b91c1c");
+      } else if (pct < 0.55) {
+        g.addColorStop(0, "#fef08a");
+        g.addColorStop(1, "#f59e0b");
+      } else {
+        g.addColorStop(0, "#86efac");
+        g.addColorStop(0.5, "#22c55e");
+        g.addColorStop(1, "#15803d");
+      }
+      c.fillStyle = g;
+      if (dirRight) c.fillRect(x + (barW - vw), barY, vw + 16, barH);
+      else c.fillRect(x - 16, barY, vw + 16, barH);
+
+      // Glossy top specular strip
+      c.fillStyle = "rgba(255,255,255,0.22)";
+      c.fillRect(x - 16, barY, barW + 32, 6);
+      c.restore();
+
+      // Metallic outer bevel
+      c.save();
+      drawSlantedRect(c, x, barY, barW, barH, sk);
+      c.strokeStyle = "#fde047";
+      c.lineWidth = 2;
+      c.stroke();
+      c.restore();
+    };
+
+    const p1x = 80;
+    const p2x = W - 80 - barW;
+    drawHpBar(p1, p1x, true);
+    drawHpBar(p2, p2x, false);
+
+    // Octagonal Arcade Timer
+    const lowTime = state.timer <= 15 && state.phase === "fighting";
+    c.save();
+    const tx = W / 2, ty = 36;
+    c.beginPath();
+    c.moveTo(tx - 26, ty - 24); c.lineTo(tx + 26, ty - 24);
+    c.lineTo(tx + 36, ty - 12); c.lineTo(tx + 36, ty + 12);
+    c.lineTo(tx + 26, ty + 24); c.lineTo(tx - 26, ty + 24);
+    c.lineTo(tx - 36, ty + 12); c.lineTo(tx - 36, ty - 12);
+    c.closePath();
+    c.fillStyle = "rgba(8, 11, 22, 0.95)";
+    c.fill();
+    c.strokeStyle = lowTime ? "#ef4444" : "#fde047";
+    c.lineWidth = 2.6;
+    c.stroke();
+    c.font = "italic 900 28px sans-serif";
+    c.textAlign = "center";
+    c.fillStyle = lowTime && Math.floor(now / 200) % 2 === 0 ? "#ff4f6d" : "#fde047";
+    c.fillText(String(Math.ceil(state.timer)).padStart(2, "0"), tx, ty + 10);
+    c.restore();
+
+    // Italic Nameplates & Glowing Win Orbs
+    c.save();
+    c.font = "italic 900 14px sans-serif";
+    c.lineWidth = 3.5;
+    c.strokeStyle = "#080a12";
+    c.textAlign = "left";
+    c.strokeText(p1.name.toUpperCase(), p1x + 4, barY + barH + 18);
+    c.fillStyle = "#ffffff";
+    c.fillText(p1.name.toUpperCase(), p1x + 4, barY + barH + 18);
+
     c.textAlign = "right";
-    c.fillText(`${"☆".repeat(Math.max(0, 2 - p2.roundsWon))}${"★".repeat(p2.roundsWon)}  ${p2.name}`, p2x + barW, barY + barH + 17);
+    c.strokeText(p2.name.toUpperCase(), p2x + barW - 4, barY + barH + 18);
+    c.fillStyle = "#ffffff";
+    c.fillText(p2.name.toUpperCase(), p2x + barW - 4, barY + barH + 18);
 
-    // Bottom Super Art Gauges
+    const drawOrbs = (wins, startX, stepX) => {
+      for (let i = 0; i < 2; i++) {
+        const ox = startX + i * stepX;
+        const oy = barY + barH + 13;
+        c.beginPath();
+        c.moveTo(ox, oy - 6); c.lineTo(ox + 6, oy); c.lineTo(ox, oy + 6); c.lineTo(ox - 6, oy);
+        c.closePath();
+        c.fillStyle = i < wins ? "#fde047" : "rgba(15, 23, 42, 0.85)";
+        c.fill();
+        c.strokeStyle = i < wins ? "#ffffff" : "#64748b";
+        c.lineWidth = 1.6;
+        c.stroke();
+      }
+    };
+    drawOrbs(p1.roundsWon, p1x + barW - 28, 16);
+    drawOrbs(p2.roundsWon, p2x + 28, -16);
+    c.restore();
+
+    // Bottom Slanted Super Art Gauges
     const drawSuper = (f, h, x, alignRight) => {
-      const sw = 240, sh = 12, sy = H - 28;
-      c.fillStyle = "rgba(10,12,22,0.85)"; c.fillRect(x, sy, sw, sh);
+      const sw = 248, sh = 14, sy = H - 28;
+      const sk = alignRight ? -8 : 8;
       const fill = (Math.min(100, f.superMeter) / 100) * sw;
       const ready = f.superMeter >= 100;
-      c.fillStyle = ready ? (Math.floor(now / 150) % 2 === 0 ? "#fde047" : "#ffffff") : h.color;
-      c.fillRect(alignRight ? x + (sw - fill) : x, sy, fill, sh);
-      c.strokeStyle = ready ? "#fde047" : "#475569"; c.lineWidth = 1.5; c.strokeRect(x, sy, sw, sh);
-      c.font = "800 11px sans-serif";
+
+      c.save();
+      drawSlantedRect(c, x, sy, sw, sh, sk);
+      c.fillStyle = "rgba(8, 11, 22, 0.88)";
+      c.fill();
+      c.clip();
+      const sg = c.createLinearGradient(x, sy, x + sw, sy);
+      if (ready) {
+        const flash = Math.floor(now / 130) % 2 === 0;
+        sg.addColorStop(0, flash ? "#fde047" : "#ffffff");
+        sg.addColorStop(1, flash ? "#f97316" : "#fde047");
+      } else {
+        sg.addColorStop(0, h.color);
+        sg.addColorStop(1, "#38bdf8");
+      }
+      c.fillStyle = sg;
+      c.fillRect(alignRight ? x + (sw - fill) - 10 : x - 10, sy, fill + 20, sh);
+      // 4 segment tick marks
+      c.fillStyle = "rgba(8, 11, 22, 0.55)";
+      for (let t = 1; t < 4; t++) c.fillRect(x + (sw / 4) * t, sy, 2, sh);
+      c.restore();
+
+      c.save();
+      drawSlantedRect(c, x, sy, sw, sh, sk);
+      c.strokeStyle = ready ? "#fde047" : "#64748b";
+      c.lineWidth = ready ? 2 : 1.5;
+      c.stroke();
+      c.font = "italic 900 12px sans-serif";
+      c.lineWidth = 3;
+      c.strokeStyle = "#080a12";
       c.textAlign = alignRight ? "right" : "left";
-      c.fillStyle = ready ? "#fde047" : "#cbd5e1";
-      c.fillText(ready ? "⚡ SUPER MAX [F]" : `SUPER ${Math.floor(f.superMeter)}%`, alignRight ? x + sw : x, sy - 5);
+      const lbl = ready ? `⚡ MAX SUPER [${state.mode === "local_2p" && alignRight ? "NUM0" : "U"}]` : `SUPER ART  ${Math.floor(f.superMeter)}%`;
+      const lx = alignRight ? x + sw - 4 : x + 8;
+      c.strokeText(lbl, lx, sy - 6);
+      c.fillStyle = ready ? "#fde047" : "#e2e8f0";
+      c.fillText(lbl, lx, sy - 6);
+      c.restore();
     };
     drawSuper(p1, h1, 20, false);
-    drawSuper(p2, h2, W - 260, true);
+    drawSuper(p2, h2, W - 268, true);
   }
 
   function loop(ts) {
@@ -1067,7 +1229,409 @@
     state.raf = requestAnimationFrame(loop);
   }
 
+  function injectFighterStyles() {
+    if (document.getElementById("beacon-fighter-ui-css")) return;
+    const st = document.createElement("style");
+    st.id = "beacon-fighter-ui-css";
+    st.textContent = `
+      #fighter-overlay {
+        background: radial-gradient(circle at 50% 35%, rgba(16, 22, 42, 0.72), rgba(5, 7, 15, 0.92)) !important;
+        backdrop-filter: blur(4px);
+      }
+      #fighter-overlay .ft-shell {
+        width: min(900px, 95%);
+        max-height: 94%;
+        overflow-y: auto;
+        background: linear-gradient(165deg, rgba(14, 18, 34, 0.96) 0%, rgba(8, 10, 20, 0.98) 100%);
+        border: 2px solid rgba(253, 224, 71, 0.55);
+        box-shadow: 0 0 38px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+        clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px);
+        padding: 16px 20px 14px;
+        position: relative;
+        color: #f8fafc;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      #fighter-overlay .ft-shell::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: repeating-linear-gradient(0deg, rgba(255,255,255,0.018) 0 1px, transparent 1px 3px);
+      }
+      #fighter-overlay .ft-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+      }
+      #fighter-overlay .ft-logo {
+        font-size: 22px;
+        font-weight: 900;
+        font-style: italic;
+        letter-spacing: 1.5px;
+        background: linear-gradient(180deg, #ffffff 10%, #fde047 55%, #f97316 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        text-transform: uppercase;
+        margin-right: 4px;
+      }
+      #fighter-overlay .ft-edition {
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 1.6px;
+        color: #38bdf8;
+        text-transform: uppercase;
+        border: 1px solid rgba(56, 189, 248, 0.45);
+        padding: 2px 7px;
+        border-radius: 3px;
+        background: rgba(56, 189, 248, 0.1);
+      }
+      #fighter-overlay .ft-spacer { flex: 1; }
+      #fighter-overlay .ft-beacons {
+        font-weight: 900;
+        font-size: 13px;
+        color: #fde047;
+        background: rgba(253, 224, 71, 0.12);
+        border: 1px solid rgba(253, 224, 71, 0.4);
+        padding: 4px 10px;
+        clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+      }
+      #fighter-overlay .ft-btn {
+        background: rgba(30, 41, 59, 0.9) !important;
+        background-image: none !important;
+        border: 1px solid rgba(148, 163, 184, 0.4) !important;
+        color: #e2e8f0 !important;
+        font-weight: 800;
+        font-size: 12px;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        padding: 6px 13px;
+        cursor: pointer;
+        clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+        transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+      }
+      #fighter-overlay .ft-btn:hover:not(:disabled) {
+        transform: translateY(-1px);
+        border-color: #fde047 !important;
+        background: rgba(51, 65, 85, 0.95) !important;
+        color: #fff !important;
+      }
+      #fighter-overlay .ft-btn.active {
+        background: linear-gradient(135deg, #fde047 0%, #f59e0b 100%) !important;
+        border-color: #fef08a !important;
+        color: #090b14 !important;
+        box-shadow: 0 0 16px rgba(250, 204, 21, 0.35);
+      }
+      #fighter-overlay .ft-btn.cyan {
+        background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%) !important;
+        border-color: #7dd3fc !important;
+        color: #04111d !important;
+      }
+      #fighter-overlay .ft-btn.fight {
+        background: linear-gradient(135deg, #fde047 0%, #f97316 55%, #ef4444 100%) !important;
+        border: 2px solid #fef08a !important;
+        color: #0b0d17 !important;
+        font-size: 17px;
+        font-weight: 900;
+        font-style: italic;
+        letter-spacing: 2px;
+        padding: 10px 36px;
+        box-shadow: 0 0 24px rgba(249, 115, 22, 0.45);
+      }
+      #fighter-overlay .ft-btn.fight:hover:not(:disabled) {
+        transform: scale(1.03);
+        box-shadow: 0 0 32px rgba(253, 224, 71, 0.65);
+      }
+      #fighter-overlay .ft-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+        filter: grayscale(0.5);
+      }
+      #fighter-overlay .ft-modes {
+        display: flex;
+        gap: 8px;
+        justify-content: center;
+        flex-wrap: wrap;
+        margin: 12px 0 10px;
+      }
+      #fighter-overlay .ft-vs-grid {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        gap: 12px;
+        align-items: stretch;
+        margin: 8px 0 12px;
+      }
+      #fighter-overlay .ft-fighter-card {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 14px;
+        background: linear-gradient(120deg, rgba(15, 23, 42, 0.92), rgba(22, 29, 52, 0.78));
+        border: 1.5px solid var(--accent, #38bdf8);
+        box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.45);
+        clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+        position: relative;
+      }
+      #fighter-overlay .ft-fighter-card.right {
+        flex-direction: row-reverse;
+        text-align: right;
+      }
+      #fighter-overlay .ft-port {
+        width: 72px;
+        height: 72px;
+        object-fit: cover;
+        border: 2px solid var(--accent, #fde047);
+        background: #090d1a;
+        flex-shrink: 0;
+        clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+      }
+      #fighter-overlay .ft-fighter-card.right .ft-port { transform: scaleX(-1); }
+      #fighter-overlay .ft-slot-tag {
+        font-size: 10px;
+        font-weight: 900;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        color: #94a3b8;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      #fighter-overlay .ft-fighter-card.right .ft-slot-tag { justify-content: flex-end; }
+      #fighter-overlay .ft-pill {
+        font-size: 9px;
+        padding: 1px 6px;
+        border-radius: 2px;
+        font-weight: 900;
+        letter-spacing: 0.8px;
+      }
+      #fighter-overlay .ft-pill.ready { background: #22c55e; color: #052e16; }
+      #fighter-overlay .ft-pill.wait { background: rgba(250, 204, 21, 0.22); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.5); }
+      #fighter-overlay .ft-pill.host { background: rgba(56, 189, 248, 0.22); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.5); }
+      #fighter-overlay .ft-cname {
+        font-size: 19px;
+        font-weight: 900;
+        font-style: italic;
+        letter-spacing: 0.6px;
+        color: #ffffff;
+        line-height: 1.1;
+        margin-top: 2px;
+      }
+      #fighter-overlay .ft-ctitle {
+        font-size: 11px;
+        color: var(--accent, #fde047);
+        font-weight: 700;
+      }
+      #fighter-overlay .ft-moves {
+        font-size: 10px;
+        color: #cbd5e1;
+        margin-top: 4px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #fighter-overlay .ft-stats {
+        display: flex;
+        gap: 8px;
+        margin-top: 5px;
+        font-size: 9px;
+        color: #94a3b8;
+        font-weight: 800;
+        letter-spacing: 0.6px;
+      }
+      #fighter-overlay .ft-fighter-card.right .ft-stats { justify-content: flex-end; }
+      #fighter-overlay .ft-bar {
+        display: inline-block;
+        width: 34px;
+        height: 5px;
+        background: rgba(148, 163, 184, 0.22);
+        vertical-align: middle;
+        margin-left: 3px;
+        overflow: hidden;
+      }
+      #fighter-overlay .ft-bar > i {
+        display: block;
+        height: 100%;
+        background: var(--accent, #fde047);
+      }
+      #fighter-overlay .ft-vs-crest {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 28px;
+        font-weight: 900;
+        font-style: italic;
+        letter-spacing: 1px;
+        background: linear-gradient(180deg, #fff 0%, #fde047 50%, #ef4444 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        filter: drop-shadow(0 0 12px rgba(249, 115, 22, 0.6));
+        padding: 0 2px;
+      }
+      #fighter-overlay .ft-roster {
+        display: flex;
+        gap: 8px;
+        justify-content: center;
+        flex-wrap: wrap;
+        margin: 8px 0 10px;
+      }
+      #fighter-overlay .ft-tile {
+        position: relative;
+        width: 72px;
+        padding: 3px;
+        background: #0d1324 !important;
+        background-image: none !important;
+        border: 2px solid #2a3454 !important;
+        clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+        cursor: pointer;
+        transition: transform 0.1s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+      }
+      #fighter-overlay .ft-tile:hover {
+        transform: translateY(-2px);
+        border-color: #fde047 !important;
+      }
+      #fighter-overlay .ft-tile.sel-p1 {
+        border-color: #fde047 !important;
+        box-shadow: 0 0 14px rgba(253, 224, 71, 0.45);
+      }
+      #fighter-overlay .ft-tile.sel-p2 {
+        border-color: #38bdf8 !important;
+        box-shadow: 0 0 14px rgba(56, 189, 248, 0.45);
+      }
+      #fighter-overlay .ft-tile.locked img { filter: grayscale(0.85) brightness(0.45); }
+      #fighter-overlay .ft-tile img {
+        width: 100%;
+        height: 56px;
+        object-fit: cover;
+        display: block;
+      }
+      #fighter-overlay .ft-tile-name {
+        font-size: 10px;
+        font-weight: 800;
+        color: #f1f5f9;
+        text-align: center;
+        padding: 2px 0 1px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #fighter-overlay .ft-badge {
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        font-size: 9px;
+        font-weight: 900;
+        padding: 1px 4px;
+        background: #fde047;
+        color: #090b14;
+      }
+      #fighter-overlay .ft-badge.p2 { left: auto; right: 2px; background: #38bdf8; color: #04111d; }
+      #fighter-overlay .ft-stages {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 6px;
+        margin: 6px 0 12px;
+      }
+      #fighter-overlay .ft-stage-card {
+        position: relative;
+        height: 54px;
+        border: 2px solid #26314d !important;
+        background: #0a0e1a !important;
+        background-image: none !important;
+        padding: 0;
+        overflow: hidden;
+        cursor: pointer;
+        clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+        transition: transform 0.1s ease, border-color 0.15s ease;
+      }
+      #fighter-overlay .ft-stage-card:hover:not(:disabled) { transform: translateY(-2px); border-color: #94a3b8 !important; }
+      #fighter-overlay .ft-stage-card.active {
+        border-color: #fde047 !important;
+        box-shadow: 0 0 12px rgba(253, 224, 71, 0.5);
+      }
+      #fighter-overlay .ft-stage-card img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        opacity: 0.72;
+      }
+      #fighter-overlay .ft-stage-card.active img { opacity: 1; }
+      #fighter-overlay .ft-stage-lbl {
+        position: absolute;
+        left: 0; right: 0; bottom: 0;
+        background: linear-gradient(transparent, rgba(5, 7, 15, 0.94));
+        padding: 8px 4px 2px;
+        font-size: 9px;
+        font-weight: 800;
+        color: #f8fafc;
+        text-align: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #fighter-overlay .ft-keys {
+        display: flex;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 10px;
+        font-size: 10px;
+        color: #94a3b8;
+      }
+      #fighter-overlay .ft-keys kbd {
+        background: rgba(30, 41, 59, 0.95);
+        border: 1px solid #475569;
+        border-bottom-width: 2px;
+        color: #fde047;
+        padding: 1px 5px;
+        border-radius: 3px;
+        font-family: inherit;
+        font-weight: 800;
+        font-size: 10px;
+      }
+      #fighter-overlay .ft-opp-nav {
+        display: inline-flex;
+        gap: 4px;
+        margin-left: 6px;
+      }
+      #fighter-overlay .ft-opp-nav button {
+        background: rgba(30, 41, 59, 0.95) !important;
+        background-image: none !important;
+        border: 1px solid #475569 !important;
+        color: #fde047 !important;
+        font-size: 10px;
+        font-weight: 900;
+        padding: 1px 6px;
+        cursor: pointer;
+        border-radius: 3px;
+      }
+      #fighter-overlay .ft-end-card {
+        width: min(480px, 92%);
+        text-align: center;
+        padding: 24px 26px;
+      }
+      #fighter-overlay .ft-end-title {
+        font-size: 30px;
+        font-weight: 900;
+        font-style: italic;
+        letter-spacing: 1.5px;
+        margin: 0 0 6px;
+        background: linear-gradient(180deg, #fff 0%, #fde047 55%, #f97316 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+      #fighter-overlay .ft-end-title.loss {
+        background: linear-gradient(180deg, #fecdd3 0%, #fb7185 55%, #be123c 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
   function renderOverlay() {
+    injectFighterStyles();
     const ov = state.box?.querySelector("#fighter-overlay");
     if (!ov) return;
     if (state.phase === "fighting" || state.phase === "intro" || state.phase === "round_end") {
@@ -1091,21 +1655,23 @@
       const canNextArcade = state.mode === "arcade" && p1Won && state.arcadeStep < STAGES.length - 1;
       const clearedArcade = state.mode === "arcade" && p1Won && state.arcadeStep === STAGES.length - 1;
       const title = clearedArcade
-        ? "👑 SEASON 1 ARCADE CLEARED!"
+        ? "👑 SEASON 1 CLEARED!"
         : state.mode === "local_2p"
           ? `🏆 ${esc(winner?.name || "PLAYER")} WINS!`
           : iWon
             ? "🏆 VICTORY!"
             : "💀 DEFEATED";
-      ov.innerHTML = `<div class="bomber-card">
-        <h3>${title}</h3>
-        <p class="muted">${esc(p1?.name)} (${p1?.roundsWon}) vs ${esc(p2?.name)} (${p2?.roundsWon})</p>
+      ov.innerHTML = `<div class="ft-shell ft-end-card">
+        <h3 class="ft-end-title ${iWon || state.mode === "local_2p" ? "" : "loss"}">${title}</h3>
+        <p style="color:#cbd5e1;font-weight:700;margin:4px 0 14px;">
+          ${esc(p1?.name)} <span style="color:#fde047;">${p1?.roundsWon}</span> — <span style="color:#38bdf8;">${p2?.roundsWon}</span> ${esc(p2?.name)}
+        </p>
         ${state.mode === "online" && !isHost
-          ? `<p class="muted" style="margin-top:12px;">Waiting for Host (${esc(state.p1Name)}) to Rematch or return to Select...</p>`
-          : `<div style="display:flex;gap:10px;justify-content:center;margin-top:14px;flex-wrap:wrap;">
-              ${canNextArcade ? `<button type="button" class="primary" id="ft-next">Next Stage (${STAGES[state.arcadeStep + 1].name}) →</button>` : ""}
-              <button type="button" class="${canNextArcade ? "ghost" : "primary"}" id="ft-rematch">Rematch</button>
-              <button type="button" class="ghost" id="ft-lobby">Character Select</button>
+          ? `<p style="color:#94a3b8;font-size:13px;">Waiting for Host (<b>${esc(state.p1Name)}</b>) to Rematch or return to Select...</p>`
+          : `<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+              ${canNextArcade ? `<button type="button" class="ft-btn fight" id="ft-next" style="font-size:14px;padding:8px 20px;">Next: ${STAGES[state.arcadeStep + 1].name} →</button>` : ""}
+              <button type="button" class="ft-btn ${canNextArcade ? "" : "active"}" id="ft-rematch">Rematch</button>
+              <button type="button" class="ft-btn" id="ft-lobby">Character Select</button>
             </div>`}
       </div>`;
       ov.querySelector("#ft-next")?.addEventListener("click", () => { state.arcadeStep += 1; startMatch("arcade"); });
@@ -1120,112 +1686,162 @@
       return;
     }
 
-    // Lobby / Character & Stage Select
+    // Lobby / Arcade Character & Stage Select
     const mySelectedChar = (!isHost && state.mode === "online") ? state.p2Char : state.p1Char;
-    const myHero = heroMeta(mySelectedChar);
-    const p1Hero = heroMeta(state.p1Char);
-    const p2Hero = heroMeta(state.p2Char);
     const curStage = STAGES[state.stageIdx] || STAGES[0];
+    const arcadeOppId = (() => {
+      let oid = (STAGES[state.arcadeStep % STAGES.length] || STAGES[0]).opp;
+      if (oid === state.p1Char && state.arcadeStep < STAGES.length - 1) oid = "astrella";
+      return oid;
+    })();
+    const p1Hero = heroMeta(state.p1Char);
+    const p2Hero = heroMeta(state.mode === "arcade" ? arcadeOppId : state.p2Char);
     const canPickChar = isHost || isP2;
+    const p2CanSwitch = isHost && (state.mode === "vs_cpu" || state.mode === "local_2p");
 
-    const onlinePanel = state.mode === "online" ? `
-      <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;margin:10px 0;background:rgba(12,16,28,0.8);border:1px solid #2a334e;border-radius:10px;padding:10px 12px;">
-        <div style="display:flex;align-items:center;gap:10px;">
-          <img src="/portraits/${p1Hero.id}.png" alt="${p1Hero.name}" style="width:48px;height:48px;border-radius:8px;border:2px solid ${p1Hero.color};">
-          <div style="text-align:left;min-width:0;">
-            <div style="font-weight:800;font-size:13px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">P1 · ${esc(state.p1Name || displayName(state.ctx?.host || state.ctx?.me))}</div>
-            <div style="font-size:12px;color:${p1Hero.color};">${p1Hero.name}</div>
-            <span style="display:inline-block;margin-top:2px;font-size:10px;padding:1px 6px;border-radius:99px;background:${state.p1Ready ? "rgba(34,197,94,0.2)" : "rgba(148,163,184,0.18)"};color:${state.p1Ready ? "#4ade80" : "#cbd5e1"};">${state.p1Ready ? "READY ✓" : "HOST"}</span>
+    const statBars = (h) => {
+      const pwr = Math.min(100, Math.round(((h.atk || 16) / 22) * 100));
+      const spd = Math.min(100, Math.round(((h.speed || 255) / 310) * 100));
+      const vit = Math.min(100, Math.round(((h.hp || 130) / 160) * 100));
+      return `<div class="ft-stats">
+        <span>PWR<span class="ft-bar"><i style="width:${pwr}%"></i></span></span>
+        <span>SPD<span class="ft-bar"><i style="width:${spd}%"></i></span></span>
+        <span>VIT<span class="ft-bar"><i style="width:${vit}%"></i></span></span>
+      </div>`;
+    };
+
+    const p2Label = state.mode === "online"
+      ? (state.p2User ? `P2 · ${esc(state.p2Name || displayName(state.p2User))}` : "P2 · OPEN SEAT")
+      : state.mode === "arcade"
+        ? (state.arcadeStep === STAGES.length - 1 ? "FINAL BOSS" : `STAGE ${state.arcadeStep + 1} RIVAL`)
+        : state.mode === "local_2p"
+          ? "PLAYER 2"
+          : "CPU OPPONENT";
+
+    const p1Badge = state.mode === "online"
+      ? `<span class="ft-pill ${state.p1Ready ? "ready" : "host"}">${state.p1Ready ? "READY ✓" : "HOST"}</span>`
+      : `<span class="ft-pill host">P1</span>`;
+
+    const p2Badge = state.mode === "online"
+      ? (state.p2User
+          ? `<span class="ft-pill ${state.p2Ready ? "ready" : "wait"}">${state.p2Ready ? "READY ✓" : "PICKING"}</span>`
+          : `<span class="ft-pill wait">OPEN</span>`)
+      : p2CanSwitch
+        ? `<span class="ft-opp-nav"><button type="button" id="ft-opp-prev" title="Previous P2">◀</button><button type="button" id="ft-opp-next" title="Next P2">▶</button></span>`
+        : "";
+
+    const p2CardBody = (state.mode === "online" && !state.p2User) ? `
+      <div class="ft-fighter-card right" style="--accent:#475569;">
+        <div style="flex:1;">
+          <div class="ft-slot-tag">P2 · OPEN SEAT <span class="ft-pill wait">WAITING</span></div>
+          <div class="ft-cname" style="color:#94a3b8;">CHALLENGER</div>
+          <div class="ft-ctitle" style="color:#64748b;">Waiting for a player in the call...</div>
+          ${!isHost && !isP2 ? `<button type="button" class="ft-btn cyan" id="ft-claim-p2" style="margin-top:6px;">Claim P2 Seat</button>` : ""}
+        </div>
+      </div>` : `
+      <div class="ft-fighter-card right" style="--accent:${p2Hero.color};">
+        <img class="ft-port" src="/portraits/${p2Hero.id}.png" alt="${p2Hero.name}">
+        <div style="flex:1;min-width:0;">
+          <div class="ft-slot-tag">${p2Badge} ${p2Label}</div>
+          <div class="ft-cname">${p2Hero.name.toUpperCase()}</div>
+          <div class="ft-ctitle">${p2Hero.title || ""}</div>
+          <div class="ft-moves">${p2Hero.special} · ⚡ ${SUPER_NAMES[p2Hero.id] || ""}</div>
+          ${statBars(p2Hero)}
+        </div>
+      </div>`;
+
+    const stagesHtml = STAGES.map((st, i) => {
+      const isCur = state.mode === "arcade" ? (i === state.arcadeStep) : (i === state.stageIdx);
+      const canClick = isHost && state.mode !== "arcade";
+      return `<button type="button" class="ft-stage-card ${isCur ? "active" : ""}" data-ft-stage="${i}" ${canClick ? "" : "disabled"} title="${st.name} — ${st.sub}">
+        <img src="/fighter/stages/${st.file}" alt="${st.name}">
+        <span class="ft-stage-lbl">${i + 1}. ${st.name}</span>
+      </button>`;
+    }).join("");
+
+    ov.innerHTML = `<div class="ft-shell">
+      <div class="ft-head">
+        <span class="ft-logo">BEACON FIGHTER</span>
+        <span class="ft-edition">NEO-KUROKAWA</span>
+        <span class="ft-spacer"></span>
+        <span class="ft-beacons" id="fighter-beacons">✦ ${s.beacons}</span>
+        <button type="button" class="ft-btn" id="ft-shop">Shop</button>
+        <button type="button" class="ft-btn" id="ft-controls">Controls</button>
+      </div>
+
+      ${isHost ? `
+      <div class="ft-modes">
+        <button type="button" class="ft-btn ${state.mode === "arcade" ? "active" : ""}" data-ft-mode="arcade">🏆 Season 1 Arcade</button>
+        <button type="button" class="ft-btn ${state.mode === "vs_cpu" ? "active" : ""}" data-ft-mode="vs_cpu">⚔️ VS CPU</button>
+        <button type="button" class="ft-btn ${state.mode === "online" ? "active" : ""}" data-ft-mode="online">🌐 2P Online${state.p2User ? " (2/2)" : ""}</button>
+        <button type="button" class="ft-btn ${state.mode === "local_2p" ? "active" : ""}" data-ft-mode="local_2p">🎮 Local 2P</button>
+      </div>` : `
+      <div style="display:flex;justify-content:center;align-items:center;gap:10px;margin:10px 0 6px;font-size:12px;color:#94a3b8;">
+        <span>🌐 Online Room · Hosted by <b style="color:#fff;">${esc(state.p1Name || displayName(state.ctx?.host))}</b></span>
+        ${state.spectators.length ? `<span>👀 ${state.spectators.length} spectator${state.spectators.length > 1 ? "s" : ""}</span>` : ""}
+        ${isP2 ? `<button type="button" class="ft-btn" id="ft-step-down" style="padding:3px 9px;font-size:10px;">Step Down</button>` : ""}
+      </div>`}
+
+      <div class="ft-vs-grid">
+        <div class="ft-fighter-card" style="--accent:${p1Hero.color};">
+          <img class="ft-port" src="/portraits/${p1Hero.id}.png" alt="${p1Hero.name}">
+          <div style="flex:1;min-width:0;">
+            <div class="ft-slot-tag">${state.mode === "online" ? `P1 · ${esc(state.p1Name || displayName(state.ctx?.host || state.ctx?.me))}` : "PLAYER 1"} ${p1Badge}</div>
+            <div class="ft-cname">${p1Hero.name.toUpperCase()}</div>
+            <div class="ft-ctitle">${p1Hero.title || ""}</div>
+            <div class="ft-moves">${p1Hero.special} · ⚡ ${SUPER_NAMES[p1Hero.id] || ""}</div>
+            ${statBars(p1Hero)}
           </div>
         </div>
-        <div style="font-weight:900;font-size:18px;color:#fde047;letter-spacing:1px;">VS</div>
-        <div style="display:flex;align-items:center;justify-content:flex-end;gap:10px;">
-          ${state.p2User ? `
-            <div style="text-align:right;min-width:0;">
-              <div style="font-weight:800;font-size:13px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">P2 · ${esc(state.p2Name || displayName(state.p2User))}</div>
-              <div style="font-size:12px;color:${p2Hero.color};">${p2Hero.name}</div>
-              <span style="display:inline-block;margin-top:2px;font-size:10px;padding:1px 6px;border-radius:99px;background:${state.p2Ready ? "rgba(34,197,94,0.2)" : "rgba(250,204,21,0.18)"};color:${state.p2Ready ? "#4ade80" : "#fde047"};">${state.p2Ready ? "READY ✓" : "PICKING..."}</span>
-            </div>
-            <img src="/portraits/${p2Hero.id}.png" alt="${p2Hero.name}" style="width:48px;height:48px;border-radius:8px;border:2px solid ${p2Hero.color};">
-          ` : `
-            <div style="text-align:right;">
-              <div style="font-weight:700;font-size:13px;color:#94a3b8;">P2 · Open Seat</div>
-              <div style="font-size:11px;color:#64748b;">Waiting for challenger in call...</div>
-            </div>
-          `}
-        </div>
+        <div class="ft-vs-crest">VS</div>
+        ${p2CardBody}
       </div>
-      <div style="display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
-        <label class="muted">Stage:
-          ${isHost
-            ? `<select id="ft-stage" style="background:#181c2c;color:#fff;border:1px solid #2e3650;border-radius:6px;padding:4px 8px;">
-                ${STAGES.map((st, i) => `<option value="${i}" ${state.stageIdx === i ? "selected" : ""}>${i + 1}. ${st.name}</option>`).join("")}
-              </select>`
-            : `<b style="color:#fff;">${curStage.name}</b>`}
-        </label>
-        ${state.spectators.length ? `<span class="muted" style="font-size:12px;">👀 ${state.spectators.length} spectator${state.spectators.length > 1 ? "s" : ""}</span>` : ""}
-        ${!isHost && !isP2 && !state.p2User ? `<button type="button" class="primary" id="ft-claim-p2">Claim P2 Seat</button>` : ""}
-        ${isP2 ? `<button type="button" class="ghost" id="ft-step-down" style="font-size:12px;">Step Down</button>` : ""}
-      </div>
-    ` : "";
 
-    ov.innerHTML = `<div class="bomber-card wide" style="max-width:800px;">
-      <div class="bomber-card-head">
-        <b>🥊 Beacon Fighter</b>
-        <span class="bomber-beacons" id="fighter-beacons">✦ ${s.beacons}</span>
-        <button type="button" class="ghost" id="ft-shop">Shop</button>
-        <button type="button" class="ghost" id="ft-controls">Controls</button>
-      </div>
-      ${isHost ? `
-      <div style="display:flex;gap:8px;justify-content:center;margin:8px 0;flex-wrap:wrap;">
-        <button type="button" class="${state.mode === "arcade" ? "primary" : "ghost"}" data-ft-mode="arcade">🏆 Season 1 Arcade</button>
-        <button type="button" class="${state.mode === "vs_cpu" ? "primary" : "ghost"}" data-ft-mode="vs_cpu">⚔️ VS CPU</button>
-        <button type="button" class="${state.mode === "online" ? "primary" : "ghost"}" data-ft-mode="online">🌐 2P Online${state.p2User ? " (2/2)" : ""}</button>
-        <button type="button" class="${state.mode === "local_2p" ? "primary" : "ghost"}" data-ft-mode="local_2p">🎮 Local 2P</button>
-      </div>` : `<p class="muted" style="text-align:center;margin:6px 0;">🌐 Online Room · Hosted by <b>${esc(state.p1Name || displayName(state.ctx?.host))}</b></p>`}
-      ${onlinePanel}
       ${canPickChar ? `
-      <div class="brawl-char-strip" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0;">
-        ${roster.map((c) => `<button type="button" class="brawl-char ${mySelectedChar === c.id ? "sel" : ""} ${owned(c.id) ? "" : "locked"}" data-ft-char="${c.id}">
-          <img src="/portraits/${c.id}.png" alt="${c.name}" style="width:52px;height:52px;border-radius:6px;display:block;">
-          <small>${c.secret ? "👑 " : ""}${c.name}${owned(c.id) ? "" : ` 🔒`}</small>
-        </button>`).join("")}
-      </div>
-      <p class="muted" style="text-align:center;margin:4px 0 10px;">
-        <b style="color:${myHero.color}">${myHero.name}</b> — ${myHero.special} · ${SPECIAL2_NAMES[myHero.id] || ""} · ⚡ ${SUPER_NAMES[myHero.id] || ""}
-      </p>` : `<p class="muted" style="text-align:center;margin:8px 0;">👀 Spectating — you'll watch the match live once the Host starts.</p>`}
-      ${(state.mode === "vs_cpu" || state.mode === "local_2p") ? `
-        <div style="display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
-          <label class="muted">${state.mode === "local_2p" ? "Player 2:" : "Opponent:"}
-            <select id="ft-opp" style="background:#181c2c;color:#fff;border:1px solid #2e3650;border-radius:6px;padding:4px 8px;">
-              ${getRoster().map((c) => `<option value="${c.id}" ${state.p2Char === c.id ? "selected" : ""}>${c.name}</option>`).join("")}
-            </select>
-          </label>
-          <label class="muted">Stage:
-            <select id="ft-stage" style="background:#181c2c;color:#fff;border:1px solid #2e3650;border-radius:6px;padding:4px 8px;">
-              ${STAGES.map((st, i) => `<option value="${i}" ${state.stageIdx === i ? "selected" : ""}>${i + 1}. ${st.name}</option>`).join("")}
-            </select>
-          </label>
-        </div>
-      ` : state.mode === "arcade" ? `<p class="muted" style="text-align:center;margin:0 0 10px;">Next Stage: <b>${curStage.name}</b> (${curStage.sub})</p>` : ""}
-      <div style="display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;">
+      <div class="ft-roster">
+        ${roster.map((c) => {
+          const isSelP1 = state.p1Char === c.id;
+          const isSelP2 = (state.mode !== "arcade" && state.p2Char === c.id && (state.mode !== "online" || !!state.p2User));
+          return `<button type="button" class="ft-tile ${isSelP1 ? "sel-p1" : ""} ${isSelP2 ? "sel-p2" : ""} ${owned(c.id) ? "" : "locked"}" data-ft-char="${c.id}">
+            ${isSelP1 ? `<span class="ft-badge">P1</span>` : ""}
+            ${isSelP2 ? `<span class="ft-badge p2">P2</span>` : ""}
+            <img src="/portraits/${c.id}.png" alt="${c.name}">
+            <div class="ft-tile-name">${c.secret ? "👑 " : ""}${c.name}${owned(c.id) ? "" : " 🔒"}</div>
+          </button>`;
+        }).join("")}
+      </div>` : `<p style="text-align:center;color:#94a3b8;font-size:12px;margin:8px 0;">👀 Spectating — you'll watch the match live once the Host starts.</p>`}
+
+      <div class="ft-stages">${stagesHtml}</div>
+
+      <div style="display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap;">
         ${state.mode === "online" && isHost ? `
-          <button type="button" class="${state.p1Ready ? "primary" : "ghost"}" id="ft-ready">${state.p1Ready ? "Ready ✓" : "Ready"}</button>
-          <button type="button" class="primary" id="ft-start" style="padding:10px 28px;font-size:15px;" ${state.p2User ? "" : "disabled"}>
-            ${state.p2User ? (state.p2Ready ? "FIGHT! (P2 Ready)" : "FIGHT!") : "Waiting for P2..."}
+          <button type="button" class="ft-btn ${state.p1Ready ? "cyan" : ""}" id="ft-ready">${state.p1Ready ? "Ready ✓" : "Ready"}</button>
+          <button type="button" class="ft-btn fight" id="ft-start" ${state.p2User ? "" : "disabled"}>
+            ${state.p2User ? (state.p2Ready ? "⚔️ FIGHT! (P2 READY)" : "⚔️ FIGHT!") : "WAITING FOR P2..."}
           </button>
+          ${state.spectators.length ? `<span style="font-size:11px;color:#94a3b8;">👀 ${state.spectators.length}</span>` : ""}
         ` : state.mode === "online" && isP2 ? `
-          <button type="button" class="${state.p2Ready ? "primary" : "ghost"}" id="ft-ready" style="padding:10px 24px;font-size:14px;">${state.p2Ready ? "Ready ✓ (Click to Unready)" : "Ready Up!"}</button>
-          <span class="muted" style="font-size:12px;">Waiting for Host to start...</span>
+          <button type="button" class="ft-btn ${state.p2Ready ? "cyan" : "active"}" id="ft-ready" style="padding:9px 24px;font-size:13px;">${state.p2Ready ? "READY ✓ (UNREADY)" : "READY UP!"}</button>
+          <span style="font-size:12px;color:#94a3b8;">Waiting for Host to start...</span>
         ` : state.mode !== "online" ? `
-          <button type="button" class="primary" id="ft-start" style="padding:10px 28px;font-size:15px;">FIGHT!</button>
+          <button type="button" class="ft-btn fight" id="ft-start">⚔️ FIGHT!</button>
         ` : ""}
       </div>
-      <p class="muted" style="text-align:center;font-size:11px;margin-top:8px;">
+
+      <div class="ft-keys">
         ${state.mode === "local_2p"
-          ? "P1: WASD + J (Light) / K (Heavy) / L (Special) / U (Super) / L-Shift (Block) · P2: Arrows + Num1/, (Light) / Num2/. (Heavy) / Num3// (Special) / Num0/; (Super) / R-Shift (Block)"
-          : "Move: A/D or ←/→ · Jump: W/↑/Space · Crouch: S/↓ · Block: Shift or Hold Back · Light: J/E · Heavy: K/Q · Special: L/C (Up+Special = Anti-Air) · Super: U/F/R"}
-      </p>
+          ? `<span><b>P1:</b> <kbd>WASD</kbd> Move · <kbd>J</kbd> Light · <kbd>K</kbd> Heavy · <kbd>L</kbd> Spec · <kbd>U</kbd> Super · <kbd>L-Shift</kbd> Block</span>
+             <span><b>P2:</b> <kbd>Arrows</kbd> Move · <kbd>Num1</kbd>/<kbd>,</kbd> Light · <kbd>Num2</kbd>/<kbd>.</kbd> Heavy · <kbd>Num3</kbd>/<kbd>/</kbd> Spec · <kbd>Num0</kbd>/<kbd>;</kbd> Super</span>`
+          : `<span><kbd>A</kbd><kbd>D</kbd> Move</span>
+             <span><kbd>W</kbd> Jump</span>
+             <span><kbd>S</kbd> Crouch</span>
+             <span><kbd>J</kbd> Light</span>
+             <span><kbd>K</kbd> Heavy</span>
+             <span><kbd>L</kbd> Special</span>
+             <span><kbd>W</kbd>+<kbd>L</kbd> Anti-Air</span>
+             <span><kbd>U</kbd> Super Art</span>
+             <span><kbd>Shift</kbd> / Back Block</span>`}
+      </div>
     </div>`;
 
     ov.querySelectorAll("[data-ft-mode]").forEach((b) => {
@@ -1255,10 +1871,21 @@
         renderOverlay();
       };
     });
-    ov.querySelector("#ft-opp")?.addEventListener("change", (e) => { state.p2Char = e.target.value; });
-    ov.querySelector("#ft-stage")?.addEventListener("change", (e) => {
-      state.stageIdx = Number(e.target.value);
-      sendLobbyState();
+    const cycleP2 = (delta) => {
+      const all = getRoster();
+      const idx = Math.max(0, all.findIndex((c) => c.id === state.p2Char));
+      state.p2Char = all[(idx + delta + all.length) % all.length].id;
+      renderOverlay();
+    };
+    ov.querySelector("#ft-opp-prev")?.addEventListener("click", () => cycleP2(-1));
+    ov.querySelector("#ft-opp-next")?.addEventListener("click", () => cycleP2(1));
+    ov.querySelectorAll("[data-ft-stage]").forEach((b) => {
+      b.onclick = () => {
+        if (!isHost || state.mode === "arcade") return;
+        state.stageIdx = Number(b.dataset.ftStage);
+        renderOverlay();
+        sendLobbyState();
+      };
     });
     ov.querySelector("#ft-ready")?.addEventListener("click", () => {
       if (isHost) {
