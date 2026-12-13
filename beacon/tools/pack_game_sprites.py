@@ -68,6 +68,7 @@ def pack_hero(hero_id: str, fighter_dir: Path, out_dir: Path):
         grab("sweep"),                                                     # Row 7: 4 low sweep
         grab(sp2),                                                         # Row 8: 4 up-special anti-air
         grab("super_art"),                                                 # Row 9: 5 super art
+        grab("victory"),                                                   # Row 10: victory pose
     ]
 
     pad = 4

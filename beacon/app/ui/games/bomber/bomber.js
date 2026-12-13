@@ -323,6 +323,8 @@
         cloakTimer: 0,
         overchargeTimer: 0,
         petalTimer: 0,
+        placeTimer: 0,
+        koTimer: 0,
         kos: 0,
         passBombs: [],
         anim: 0,
@@ -408,6 +410,7 @@
     };
     state.bombs.push(b);
     p.passBombs.push(b.id);
+    p.placeTimer = 0.26;
     if (!p.isBot) window.BeaconSfx?.play("bomb");
     return true;
   }
@@ -501,6 +504,7 @@
       return;
     }
     p.alive = false;
+    p.koTimer = 1.25;
     addCallout(p.x * TILE, (p.y - 0.6) * TILE, "KO!", "#ff4f6d");
     addBurst(p.x * TILE, p.y * TILE, "#ff4f6d", 24);
     if (killerId && killerId !== p.id) {
@@ -582,6 +586,7 @@
     if (p.cloakTimer > 0) p.cloakTimer = Math.max(0, p.cloakTimer - dt);
     if (p.overchargeTimer > 0) p.overchargeTimer = Math.max(0, p.overchargeTimer - dt);
     if (p.petalTimer > 0) p.petalTimer = Math.max(0, p.petalTimer - dt);
+    if (p.placeTimer > 0) p.placeTimer = Math.max(0, p.placeTimer - dt);
     if (p.chillTimer > 0) p.chillTimer = Math.max(0, p.chillTimer - dt);
     if (p.magmaTimer > 0) {
       p.magmaTimer = Math.max(0, p.magmaTimer - dt);
@@ -1270,15 +1275,27 @@
       c.setLineDash([]);
     }
 
-    // 32-bit Shared Hero & Full Costume Sprite Sheet Renderer (unified with Brawl & Streets)
+    // 32-bit Shared Hero & Full Costume Sprite Sheet Renderer (Bomber: Idle, Walk, Crouch-place, Knockdown KO, Victory — no attacks)
     const cos = window.BeaconCosmetics?.getSprite?.(cid, p.cosmetics?.skin || (p.id === state.ctx?.me ? window.BeaconCosmetics?.getEquippedCostume?.(cid) : "default"));
     if (cos && cos.img?.complete && cos.img.naturalWidth > 0 && cos.frames?.[0]?.length) {
       const r0 = cos.frames[0];
-      const useSpecial = (p.petalTimer > 0 || p.overchargeTimer > 0) && cos.frames[3]?.length;
-      const row = useSpecial ? cos.frames[3] : r0;
+      const isWinner = state.phase === "round_end" && state.winner && state.winner.id === p.id;
       let f;
-      if (useSpecial) {
-        f = row[Math.floor(now / 120) % row.length];
+      if (!p.alive) {
+        // Blown up: airborne launch (Row 5[3]) transitioning to knockdown flat on back (Row 5[4])
+        const hurtRow = cos.frames[5];
+        if (hurtRow && hurtRow.length >= 5) {
+          f = (p.koTimer || 0) > 0.85 ? hurtRow[3] : hurtRow[4];
+        } else {
+          f = r0[0];
+        }
+      } else if (isWinner && cos.frames[10]?.length) {
+        // Victory pose on win (Row 10)
+        const vRow = cos.frames[10];
+        f = vRow[Math.floor(now / 320) % vRow.length];
+      } else if ((p.placeTimer || 0) > 0 && cos.frames[4]?.length) {
+        // Crouch briefly when placing a bomb (Row 4[0])
+        f = cos.frames[4][0];
       } else if (p.moving && r0.length > 2) {
         const wFrames = cos.idleN && r0.length - cos.idleN >= 2 ? r0.slice(cos.idleN) : (r0.length >= 4 ? r0.slice(Math.max(1, r0.length - 3)) : r0);
         const seq = wFrames.length === 3 ? [0, 1, 2, 1] : wFrames.map((_, i) => i);
@@ -1290,7 +1307,7 @@
         const [sx, sy, sw, sh, ax] = f;
         const baseH = r0[0][3] || sh;
         const th = Math.round(50 * (cos.scale || 1));
-        const br = (!p.moving && !useSpecial) ? 1 + Math.sin(now / 260) * 0.028 : 1;
+        const br = (p.alive && !p.moving && !(p.placeTimer > 0) && !isWinner) ? 1 + Math.sin(now / 260) * 0.028 : 1;
         const sc = th / baseH;
         const dw = sw * sc * (2 - br);
         const dh = sh * sc * br;
@@ -1828,8 +1845,16 @@
       c.restore();
     }
 
+    const koDt = Math.min(0.05, Math.max(0.001, (now - (renderCanvas._koLast || now)) / 1000));
+    renderCanvas._koLast = now;
     for (const p of state.players) {
-      if (!p.alive) continue;
+      if (!p.alive) {
+        if ((p.koTimer || 0) > 0) {
+          p.koTimer = Math.max(0, p.koTimer - koDt);
+          drawAnimeFighter(c, p, now, Math.min(1, p.koTimer * 1.3));
+        }
+        continue;
+      }
       if (p.invuln > 0 && Math.floor(now / 90) % 2 === 0) continue;
       drawAnimeFighter(c, p, now);
     }
