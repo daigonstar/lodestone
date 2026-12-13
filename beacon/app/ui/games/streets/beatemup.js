@@ -164,13 +164,21 @@
   };
 
   const ENEMY_TYPES = {
-    s1_hollow:             { name: "Hollow",                 hp: 56,  atk: 9,  spd: 108, range: 66,  scale: 1.04, score: 130, boss: false, color: "#a855f7" },
+    s1_hollow:             { name: "Hollow",                 hp: 54,  atk: 9,  spd: 108, range: 66,  scale: 1.04, score: 130, boss: false, color: "#a855f7" },
+    s1_hollow_feral:       { name: "Feral Hollow",           hp: 44,  atk: 11, spd: 162, range: 68,  scale: 0.98, score: 155, boss: false, color: "#f43f5e", baseSprite: "s1_hollow", tintFilter: "hue-rotate(95deg) saturate(1.45)" },
+    s1_hollow_overcharged: { name: "Overcharged Hollow",     hp: 62,  atk: 12, spd: 112, range: 210, scale: 1.06, score: 180, boss: false, ranged: true, projColor: "#38bdf8", color: "#38bdf8", baseSprite: "s1_hollow", tintFilter: "hue-rotate(-85deg) saturate(1.55) brightness(1.1)" },
     s1_trooper:            { name: "Archon Trooper",         hp: 74,  atk: 12, spd: 122, range: 76,  scale: 1.06, score: 175, boss: false, color: "#38bdf8" },
+    s1_trooper_riot:       { name: "Archon Riot Captain",    hp: 112, atk: 15, spd: 110, range: 82,  scale: 1.12, score: 240, boss: false, color: "#f59e0b", baseSprite: "s1_trooper", tintFilter: "hue-rotate(155deg) saturate(1.4)" },
+    s1_trooper_sniper:     { name: "Archon Pulse Marksman",  hp: 66,  atk: 14, spd: 130, range: 235, scale: 1.02, score: 215, boss: false, ranged: true, projColor: "#34d399", color: "#34d399", baseSprite: "s1_trooper", tintFilter: "hue-rotate(-55deg) saturate(1.45)" },
     s1_shinobi:            { name: "Red Circuit Shinobi",    hp: 64,  atk: 14, spd: 178, range: 78,  scale: 1.02, score: 210, boss: false, color: "#f43f5e" },
+    s1_shinobi_phantom:    { name: "Ash-Veil Phantom",       hp: 58,  atk: 16, spd: 205, range: 82,  scale: 1.00, score: 250, boss: false, color: "#c084fc", baseSprite: "s1_shinobi", tintFilter: "hue-rotate(-70deg) saturate(1.5) brightness(1.08)" },
     s1_choir:              { name: "Glass Choir Enforcer",   hp: 78,  atk: 14, spd: 126, range: 225, scale: 1.05, score: 235, boss: false, ranged: true, projColor: "#38bdf8", color: "#818cf8" },
+    s1_choir_cantor:       { name: "Glass Choir Cantor",     hp: 96,  atk: 17, spd: 118, range: 245, scale: 1.10, score: 280, boss: false, ranged: true, projColor: "#f43f5e", color: "#fb7185", baseSprite: "s1_choir", tintFilter: "hue-rotate(140deg) saturate(1.5)" },
     s1_bruiser:            { name: "Syndicate Exo-Bruiser",  hp: 155, atk: 19, spd: 102, range: 94,  scale: 1.24, score: 340, boss: false, color: "#f59e0b" },
-    s1_boss_bruiser:       { name: "TUNNEL EXO-CAPTAIN",     hp: 340, atk: 20, spd: 108, range: 104, scale: 1.36, score: 1100, boss: true, color: "#f59e0b" },
-    s1_boss_vex:           { name: "ECHO-09 (VEX)",          hp: 460, atk: 24, spd: 148, range: 114, scale: 1.24, score: 1650, boss: true, color: "#f43f5e" },
+    s1_bruiser_pyro:       { name: "Foundry Pyro-Mech",      hp: 175, atk: 22, spd: 98,  range: 98,  scale: 1.28, score: 390, boss: false, color: "#ef4444", baseSprite: "s1_bruiser", tintFilter: "hue-rotate(-28deg) saturate(1.65) contrast(1.08)" },
+    s1_boss_bruiser:       { name: "TUNNEL EXO-CAPTAIN",     hp: 340, atk: 20, spd: 108, range: 104, scale: 1.36, score: 1100, boss: true, color: "#38bdf8", baseSprite: "s1_bruiser", tintFilter: "hue-rotate(175deg) saturate(1.35)" },
+    s1_boss_pyro:          { name: "FOUNDRY PYRO-JUGGERNAUT",hp: 420, atk: 24, spd: 104, range: 118, scale: 1.42, score: 1500, boss: true, ranged: true, projColor: "#f97316", color: "#f97316", baseSprite: "s1_bruiser", tintFilter: "hue-rotate(-32deg) saturate(1.85) brightness(1.08)" },
+    s1_boss_vex:           { name: "ECHO-09 (VEX)",          hp: 480, atk: 25, spd: 152, range: 116, scale: 1.26, score: 1850, boss: true, color: "#f43f5e" },
     s1_boss_takeda:        { name: "HOLLOWED MASTER TAKEDA", hp: 640, atk: 28, spd: 118, range: 128, scale: 1.32, score: 2600, boss: true, ranged: true, projColor: "#a855f7", color: "#c084fc" },
     stage1_thug:           { name: "Rooftop Thug",     hp: 58,  atk: 9,  spd: 120, range: 64,  scale: 1.02, score: 120, boss: false },
     stage1_sprinter:       { name: "Knife Sprinter",   hp: 46,  atk: 11, spd: 175, range: 68,  scale: 0.98, score: 150, boss: false },
@@ -194,10 +202,10 @@
       bg: "stage1_rooftop_bg", floor: "stage1_rooftop_floor", props: "stage1_rooftop_props",
       tint: "rgba(30, 16, 62, 0.12)", tintB: "rgba(8, 28, 48, 0.16)", accent: "#38bdf8", weather: "rain",
       waves: [
-        { triggerX: 520,  enemies: [["s1_hollow", 1], ["s1_hollow", 1], ["s1_hollow", -1]] },
-        { triggerX: 1320, enemies: [["s1_hollow", 1], ["s1_hollow", 1], ["s1_hollow", -1], ["s1_hollow", 1]] },
-        { triggerX: 2100, enemies: [["s1_trooper", -1], ["s1_trooper", 1], ["s1_trooper", 1], ["s1_hollow", -1]] },
-        { triggerX: 2520, boss: "s1_boss_bruiser", enemies: [["s1_trooper", -1], ["s1_trooper", 1]] },
+        { triggerX: 520,  enemies: [["s1_hollow", 1], ["s1_hollow_feral", 1], ["s1_hollow", -1]] },
+        { triggerX: 1320, enemies: [["s1_hollow", 1], ["s1_hollow_feral", 1], ["s1_hollow_overcharged", -1], ["s1_hollow", 1]] },
+        { triggerX: 2100, enemies: [["s1_trooper", -1], ["s1_trooper_sniper", 1], ["s1_trooper", 1], ["s1_hollow_feral", -1]] },
+        { triggerX: 2520, boss: "s1_boss_bruiser", enemies: [["s1_trooper", -1], ["s1_trooper_sniper", 1]] },
       ],
     },
     {
@@ -208,9 +216,9 @@
       tint: "rgba(95, 22, 6, 0.10)", tintB: "rgba(120, 32, 8, 0.14)", accent: "#f97316", weather: "embers",
       waves: [
         { triggerX: 520,  enemies: [["s1_shinobi", 1], ["s1_choir", 1], ["s1_trooper", -1]] },
-        { triggerX: 1320, enemies: [["s1_shinobi", 1], ["s1_shinobi", -1], ["s1_choir", 1], ["s1_trooper", -1]] },
-        { triggerX: 2100, enemies: [["s1_bruiser", 1], ["s1_trooper", 1], ["s1_shinobi", -1], ["s1_choir", -1]] },
-        { triggerX: 2520, boss: "s1_boss_vex", enemies: [["s1_shinobi", -1], ["s1_trooper", 1]] },
+        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_shinobi", -1], ["s1_choir", 1], ["s1_trooper_sniper", -1]] },
+        { triggerX: 2100, enemies: [["s1_bruiser_pyro", 1], ["s1_trooper_riot", 1], ["s1_shinobi_phantom", -1], ["s1_choir_cantor", -1]] },
+        { triggerX: 2520, boss: "s1_boss_pyro", enemies: [["s1_shinobi", -1], ["s1_trooper_riot", 1]] },
       ],
     },
     {
@@ -220,10 +228,10 @@
       bg: "stage3_military_bg", floor: "stage3_military_floor", props: "stage3_military_props",
       tint: "rgba(24, 16, 48, 0.10)", tintB: "rgba(12, 48, 46, 0.16)", accent: "#34d399", weather: "rain",
       waves: [
-        { triggerX: 520,  enemies: [["s1_shinobi", 1], ["s1_trooper", 1], ["s1_shinobi", -1]] },
-        { triggerX: 1320, enemies: [["s1_trooper", 1], ["s1_choir", 1], ["s1_shinobi", -1], ["s1_bruiser", -1]] },
-        { triggerX: 2100, enemies: [["s1_choir", 1], ["s1_bruiser", -1], ["s1_shinobi", 1], ["s1_trooper", -1]] },
-        { triggerX: 2520, boss: "s1_boss_vex", enemies: [["s1_choir", -1], ["s1_shinobi", 1]] },
+        { triggerX: 520,  enemies: [["s1_shinobi", 1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
+        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_choir_cantor", 1], ["s1_shinobi_phantom", -1], ["s1_bruiser", -1]] },
+        { triggerX: 2100, enemies: [["s1_choir", 1], ["s1_bruiser", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
+        { triggerX: 2520, boss: "s1_boss_vex", enemies: [["s1_shinobi_phantom", -1], ["s1_choir_cantor", 1]] },
       ],
     },
     {
@@ -233,10 +241,10 @@
       bg: "stage4_lab_bg", floor: "stage4_lab_floor", props: "stage4_lab_props",
       tint: "rgba(6, 36, 52, 0.10)", tintB: "rgba(56, 16, 88, 0.16)", accent: "#c084fc", weather: "spores",
       waves: [
-        { triggerX: 520,  enemies: [["s1_hollow", 1], ["s1_choir", -1], ["s1_bruiser", 1]] },
-        { triggerX: 1320, enemies: [["s1_trooper", 1], ["s1_bruiser", 1], ["s1_shinobi", -1], ["s1_choir", -1]] },
-        { triggerX: 2100, enemies: [["s1_bruiser", 1], ["s1_choir", -1], ["s1_shinobi", 1], ["s1_trooper", -1]] },
-        { triggerX: 2520, boss: "s1_boss_takeda", enemies: [["s1_hollow", -1], ["s1_trooper", 1]] },
+        { triggerX: 520,  enemies: [["s1_hollow_feral", 1], ["s1_hollow_overcharged", -1], ["s1_bruiser", 1]] },
+        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_bruiser_pyro", 1], ["s1_shinobi_phantom", -1], ["s1_choir_cantor", -1]] },
+        { triggerX: 2100, enemies: [["s1_bruiser_pyro", 1], ["s1_choir_cantor", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_riot", -1]] },
+        { triggerX: 2520, boss: "s1_boss_takeda", enemies: [["s1_hollow_overcharged", -1], ["s1_trooper_riot", 1]] },
       ],
     },
   ];
@@ -307,8 +315,12 @@
   for (const k of Object.keys(ENEMY_FRAMES)) {
     const im = new Image(); im.src = `/beatemup/enemies/${k}.png`; IMGS.enemies[k] = im;
   }
-  ENEMY_FRAMES.s1_boss_bruiser = ENEMY_FRAMES.s1_bruiser;
-  IMGS.enemies.s1_boss_bruiser = IMGS.enemies.s1_bruiser;
+  for (const [k, def] of Object.entries(ENEMY_TYPES)) {
+    if (def.baseSprite && ENEMY_FRAMES[def.baseSprite]) {
+      ENEMY_FRAMES[k] = ENEMY_FRAMES[def.baseSprite];
+      IMGS.enemies[k] = IMGS.enemies[def.baseSprite];
+    }
+  }
   for (const st of STAGES) {
     const bg = new Image(); bg.src = `/beatemup/backgrounds/${st.bg}.jpg`; IMGS.bgs[st.bg] = bg;
     const fl = new Image(); fl.src = `/beatemup/backgrounds/${st.floor}.jpg`; IMGS.bgs[st.floor] = fl;
@@ -1253,7 +1265,7 @@
   }
 
   // ---- Rendering ----
-  function drawSpriteFrame(ctx, img, frame, screenX, groundY, yOff, face, targetH, flash, breathe = 1, baseH = 0, walkPhase = null) {
+  function drawSpriteFrame(ctx, img, frame, screenX, groundY, yOff, face, targetH, flash, breathe = 1, baseH = 0, walkPhase = null, tintFilter = "") {
     if (!img || !img.complete || !img.naturalWidth || !frame) return;
     const [sx, sy, sw, sh, anchorX] = frame;
     const refH = baseH > 0 ? baseH : sh;
@@ -1266,6 +1278,7 @@
     ctx.translate(screenX, groundY - yOff);
     if (face < 0) ctx.scale(-1, 1);
     if (flash) ctx.filter = "brightness(2.8) saturate(0.2)";
+    else if (tintFilter) ctx.filter = tintFilter;
     if (walkPhase !== null) {
       const split = 0.64;
       const shUp = Math.round(sh * split);
@@ -1479,7 +1492,8 @@
         const th = Math.round(118 * e.scale);
         ctx.fillStyle = "rgba(0,0,0,0.42)";
         ctx.beginPath(); ctx.ellipse(sx, e.z + 2, e.boss ? 42 : 24, e.boss ? 12 : 8, 0, 0, Math.PI * 2); ctx.fill();
-        drawSpriteFrame(ctx, IMGS.enemies[e.type], selectEnemyFrame(e, now), sx, e.z + 4, e.y, e.face, th, e.flash > 0);
+        const tf = ENEMY_TYPES[e.type]?.tintFilter || "";
+        drawSpriteFrame(ctx, IMGS.enemies[e.type], selectEnemyFrame(e, now), sx, e.z + 4, e.y, e.face, th, e.flash > 0, 1, 0, null, tf);
         if (!e.boss && !e.dead && e.hp < e.maxHp) {
           const bw = 46;
           ctx.fillStyle = "rgba(0,0,0,0.7)";
