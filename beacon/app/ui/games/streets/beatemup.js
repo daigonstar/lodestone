@@ -223,9 +223,9 @@
       tint: "rgba(95, 22, 6, 0.06)", tintB: "rgba(120, 32, 8, 0.10)", accent: "#f97316", weather: "embers",
       waves: [
         { triggerX: 520,  enemies: [["s1_shinobi", 1], ["s1_choir", 1], ["s1_trooper", -1]] },
-        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_shinobi", -1], ["s1_choir", 1], ["s1_trooper_sniper", -1]] },
+        { triggerX: 1320, boss: "boss_ignis", introBeat: "ignis_intro", enemies: [["s1_shinobi", -1], ["s1_trooper_riot", 1]] },
         { triggerX: 2100, enemies: [["s1_bruiser_pyro", 1], ["s1_trooper_riot", 1], ["s1_shinobi_phantom", -1], ["s1_choir_cantor", -1]] },
-        { triggerX: 2520, boss: "boss_ignis", enemies: [["s1_shinobi", -1], ["s1_trooper_riot", 1]] },
+        { triggerX: 2520, boss: "s1_boss_pyro", enemies: [["s1_shinobi", -1], ["s1_trooper_riot", 1]] },
       ],
     },
     {
@@ -278,12 +278,20 @@
         { speaker: "KURO", portrait: "kuro", color: "#f43f5e", focus: "actor:kuro", spawnActor: { id: "kuro", charId: "kuro", dx: 132, dropFromAir: true, face: -1 }, text: "Glass Choir and Archon squads are moving harvested cores through the dockyard. Keep your guard up." },
         { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "player", text: "Then let's smash the perimeter before they load the furnace!" },
       ],
+      ignis_intro: [
+        { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "player", text: "Out of my way, Renji! Takeda didn't train us to take orders from Lantern—I'm burning Voss's docks myself!" },
+        { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "You're walking straight into a trap, Ignis. If I have to knock sense into you first, fine." },
+      ],
+      partAOutro: [
+        { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "actor:ignis", spawnActor: { id: "ignis", charId: "ignis", dx: 132, dropFromAir: false, face: -1 }, text: "Tch... alright, you've still got fire. If Voss is behind the Hollowing, count my gauntlets in." },
+        { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "player", text: "Ha! Welcome to the Beacon crew, big guy! Now let's hit the Foundry!" },
+      ],
       mid: [
-        { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 136, dropFromAir: true, face: -1 }, text: "The Loom's resonance is strongest inside the Foundry Crucible. Be wary—the flame brawler ahead is no puppet." },
+        { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 136, dropFromAir: true, face: -1 }, text: "The Loom's resonance is strongest inside the Foundry Crucible. Shatter the Pyro-Juggernaut guarding the core!" },
       ],
       outro: [
-        { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "actor:ignis", spawnActor: { id: "ignis", charId: "ignis", dx: 132, dropFromAir: false, face: -1 }, text: "Tch... alright, you've got fire. If Voss is behind the Hollowing, count my gauntlets in." },
-        { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "player", text: "Ha! Welcome to the Beacon crew, big guy!" },
+        { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "actor:ignis", spawnActor: { id: "ignis", charId: "ignis", dx: 132, dropFromAir: false, face: -1 }, text: "Furnace core is scrap! Next stop—Ward-3 Monorail." },
+        { speaker: "KURO", portrait: "kuro", color: "#f43f5e", focus: "actor:kuro", spawnActor: { id: "kuro", charId: "kuro", dx: -96, dropFromAir: true, face: 1 }, text: "Volt just pinged us. Red Circuit is locking down the tracks." },
       ],
     },
     {
