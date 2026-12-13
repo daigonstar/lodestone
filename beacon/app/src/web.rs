@@ -180,6 +180,12 @@ const BU_PR_4: &[u8] = include_bytes!("../ui/games/streets/assets/props/stage4_l
 const BU_PICKUPS: &[u8] = include_bytes!("../ui/games/streets/assets/props/pickups.png");
 const BU_EN_1A: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage1_thug.png");
 const BU_EN_S1_HOLLOW: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/s1_hollow.png");
+const BU_EN_S1_TROOPER: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/s1_trooper.png");
+const BU_EN_S1_SHINOBI: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/s1_shinobi.png");
+const BU_EN_S1_CHOIR: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/s1_choir.png");
+const BU_EN_S1_BRUISER: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/s1_bruiser.png");
+const BU_EN_S1_VEX: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/s1_boss_vex.png");
+const BU_EN_S1_TAKEDA: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/s1_boss_takeda.png");
 const BU_EN_1B: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage1_sprinter.png");
 const BU_EN_1C: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage1_boss_enforcer.png");
 const BU_EN_2A: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage2_magma_trooper.png");
@@ -453,6 +459,12 @@ pub fn router(app: Shared) -> Router {
         .route("/beatemup/props/pickups.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_PICKUPS) }))
         .route("/beatemup/enemies/stage1_thug.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_EN_1A) }))
         .route("/beatemup/enemies/s1_hollow.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_EN_S1_HOLLOW) }))
+        .route("/beatemup/enemies/s1_trooper.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_EN_S1_TROOPER) }))
+        .route("/beatemup/enemies/s1_shinobi.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_EN_S1_SHINOBI) }))
+        .route("/beatemup/enemies/s1_choir.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_EN_S1_CHOIR) }))
+        .route("/beatemup/enemies/s1_bruiser.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_EN_S1_BRUISER) }))
+        .route("/beatemup/enemies/s1_boss_vex.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_EN_S1_VEX) }))
+        .route("/beatemup/enemies/s1_boss_takeda.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_EN_S1_TAKEDA) }))
         .route("/beatemup/enemies/stage1_sprinter.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_EN_1B) }))
         .route("/beatemup/enemies/stage1_boss_enforcer.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_EN_1C) }))
         .route("/beatemup/enemies/stage2_magma_trooper.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_EN_2A) }))

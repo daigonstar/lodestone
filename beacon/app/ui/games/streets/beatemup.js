@@ -44,6 +44,42 @@
       [[88, 215, 119, 163, 59], [298, 226, 180, 152, 90], [547, 226, 194, 152, 97], [811, 226, 124, 152, 62]],
       [[99, 400, 118, 170, 59], [284, 414, 135, 156, 67], [473, 414, 195, 140, 97], [725, 516, 210, 55, 105]],
     ],
+    s1_trooper: [
+      [[33, 21, 111, 167, 55], [202, 21, 112, 166, 56], [372, 21, 111, 168, 55], [542, 21, 111, 168, 55], [711, 21, 112, 167, 56], [880, 21, 111, 167, 55]],
+      [[93, 213, 121, 162, 60], [293, 224, 163, 151, 81], [527, 224, 195, 151, 97], [763, 222, 178, 153, 89]],
+      [[93, 213, 121, 162, 60], [293, 224, 163, 151, 81], [527, 224, 195, 151, 97], [763, 222, 178, 153, 89]],
+      [[84, 411, 143, 152, 71], [301, 401, 139, 162, 69], [508, 415, 173, 135, 86], [741, 504, 193, 59, 96]],
+    ],
+    s1_shinobi: [
+      [[44, 46, 138, 144, 69], [210, 63, 127, 127, 63], [378, 45, 109, 145, 54], [530, 44, 134, 145, 67], [688, 60, 138, 130, 69], [861, 46, 122, 144, 61]],
+      [[160, 215, 117, 155, 58], [313, 236, 175, 134, 87], [506, 227, 210, 143, 105], [728, 243, 154, 127, 77]],
+      [[160, 215, 117, 155, 58], [313, 236, 175, 134, 87], [506, 227, 210, 143, 105], [728, 243, 154, 127, 77]],
+      [[176, 399, 109, 151, 54], [340, 418, 108, 132, 54], [490, 399, 153, 123, 76], [678, 490, 179, 63, 89]],
+    ],
+    s1_choir: [
+      [[35, 31, 121, 153, 60], [191, 31, 134, 152, 67], [356, 32, 144, 152, 72], [530, 33, 141, 150, 70], [698, 33, 142, 150, 71], [881, 31, 121, 153, 60]],
+      [[80, 192, 131, 188, 65], [279, 198, 101, 182, 50], [446, 241, 267, 139, 133], [741, 244, 177, 136, 88]],
+      [[80, 192, 131, 188, 65], [279, 198, 101, 182, 50], [446, 241, 267, 139, 133], [741, 244, 177, 136, 88]],
+      [[92, 411, 146, 150, 73], [276, 407, 168, 154, 84], [474, 413, 208, 131, 104], [724, 507, 183, 59, 91]],
+    ],
+    s1_bruiser: [
+      [[16, 17, 152, 170, 76], [185, 15, 153, 173, 76], [355, 22, 150, 165, 75], [520, 20, 153, 168, 76], [692, 17, 146, 171, 73], [855, 20, 153, 168, 76]],
+      [[14, 208, 216, 170, 108], [271, 219, 213, 158, 106], [505, 220, 220, 164, 110], [754, 222, 167, 158, 83]],
+      [[14, 208, 216, 170, 108], [271, 219, 213, 158, 106], [505, 220, 220, 164, 110], [754, 222, 167, 158, 83]],
+      [[18, 398, 168, 172, 84], [216, 406, 152, 164, 76], [389, 409, 198, 155, 99], [602, 462, 219, 110, 109]],
+    ],
+    s1_boss_vex: [
+      [[21, 18, 129, 169, 64], [193, 18, 130, 169, 65], [363, 19, 131, 168, 65], [531, 16, 131, 171, 65], [703, 16, 123, 171, 61], [870, 16, 126, 171, 63]],
+      [[26, 230, 129, 148, 64], [215, 234, 154, 142, 77], [399, 212, 214, 166, 107], [623, 220, 226, 158, 113], [856, 219, 148, 159, 74]],
+      [[26, 230, 129, 148, 64], [215, 234, 154, 142, 77], [399, 212, 214, 166, 107], [623, 220, 226, 158, 113], [856, 219, 148, 159, 74]],
+      [[113, 390, 127, 179, 63], [302, 401, 134, 168, 67], [491, 452, 175, 111, 87], [684, 492, 223, 75, 111]],
+    ],
+    s1_boss_takeda: [
+      [[9, 34, 157, 154, 78], [180, 34, 157, 153, 78], [354, 29, 157, 158, 78], [528, 24, 153, 164, 76], [696, 23, 154, 163, 77], [858, 30, 157, 158, 78]],
+      [[10, 236, 177, 145, 88], [207, 206, 156, 175, 78], [395, 217, 201, 164, 100], [610, 245, 190, 136, 95], [809, 235, 156, 146, 78]],
+      [[10, 236, 177, 145, 88], [207, 206, 156, 175, 78], [395, 217, 201, 164, 100], [610, 245, 190, 136, 95], [809, 235, 156, 146, 78]],
+      [[21, 412, 133, 154, 66], [186, 412, 136, 154, 68], [353, 443, 133, 122, 66], [520, 500, 192, 71, 96]],
+    ],
     stage1_thug: [
       [[191, 3, 70, 135, 33], [309, 3, 70, 135, 33], [441, 3, 84, 133, 41], [591, 3, 78, 133, 38], [738, 3, 80, 133, 39]],
       [[276, 154, 87, 124, 43], [420, 154, 137, 124, 43], [586, 154, 130, 124, 42]],
@@ -128,7 +164,14 @@
   };
 
   const ENEMY_TYPES = {
-    s1_hollow:             { name: "Hollow",           hp: 56,  atk: 9,  spd: 108, range: 66,  scale: 1.04, score: 130, boss: false, color: "#a855f7" },
+    s1_hollow:             { name: "Hollow",                 hp: 56,  atk: 9,  spd: 108, range: 66,  scale: 1.04, score: 130, boss: false, color: "#a855f7" },
+    s1_trooper:            { name: "Archon Trooper",         hp: 74,  atk: 12, spd: 122, range: 76,  scale: 1.06, score: 175, boss: false, color: "#38bdf8" },
+    s1_shinobi:            { name: "Red Circuit Shinobi",    hp: 64,  atk: 14, spd: 178, range: 78,  scale: 1.02, score: 210, boss: false, color: "#f43f5e" },
+    s1_choir:              { name: "Glass Choir Enforcer",   hp: 78,  atk: 14, spd: 126, range: 225, scale: 1.05, score: 235, boss: false, ranged: true, projColor: "#38bdf8", color: "#818cf8" },
+    s1_bruiser:            { name: "Syndicate Exo-Bruiser",  hp: 155, atk: 19, spd: 102, range: 94,  scale: 1.24, score: 340, boss: false, color: "#f59e0b" },
+    s1_boss_bruiser:       { name: "TUNNEL EXO-CAPTAIN",     hp: 340, atk: 20, spd: 108, range: 104, scale: 1.36, score: 1100, boss: true, color: "#f59e0b" },
+    s1_boss_vex:           { name: "ECHO-09 (VEX)",          hp: 460, atk: 24, spd: 148, range: 114, scale: 1.24, score: 1650, boss: true, color: "#f43f5e" },
+    s1_boss_takeda:        { name: "HOLLOWED MASTER TAKEDA", hp: 640, atk: 28, spd: 118, range: 128, scale: 1.32, score: 2600, boss: true, ranged: true, projColor: "#a855f7", color: "#c084fc" },
     stage1_thug:           { name: "Rooftop Thug",     hp: 58,  atk: 9,  spd: 120, range: 64,  scale: 1.02, score: 120, boss: false },
     stage1_sprinter:       { name: "Knife Sprinter",   hp: 46,  atk: 11, spd: 175, range: 68,  scale: 0.98, score: 150, boss: false },
     stage1_boss_enforcer:  { name: "THE ENFORCER",     hp: 340, atk: 20, spd: 112, range: 96,  scale: 1.32, score: 1000, boss: true, color: "#ff5722" },
@@ -153,8 +196,8 @@
       waves: [
         { triggerX: 520,  enemies: [["s1_hollow", 1], ["s1_hollow", 1], ["s1_hollow", -1]] },
         { triggerX: 1320, enemies: [["s1_hollow", 1], ["s1_hollow", 1], ["s1_hollow", -1], ["s1_hollow", 1]] },
-        { triggerX: 2100, enemies: [["stage1_thug", -1], ["stage1_sprinter", 1], ["stage1_thug", 1], ["stage1_sprinter", -1]] },
-        { triggerX: 2520, boss: "stage1_boss_enforcer", enemies: [["stage1_thug", -1], ["stage1_sprinter", 1]] },
+        { triggerX: 2100, enemies: [["s1_trooper", -1], ["s1_trooper", 1], ["s1_trooper", 1], ["s1_hollow", -1]] },
+        { triggerX: 2520, boss: "s1_boss_bruiser", enemies: [["s1_trooper", -1], ["s1_trooper", 1]] },
       ],
     },
     {
@@ -164,10 +207,10 @@
       bg: "stage2_volcano_bg", floor: "stage2_volcano_floor", props: "stage2_volcano_props",
       tint: "rgba(95, 22, 6, 0.10)", tintB: "rgba(120, 32, 8, 0.14)", accent: "#f97316", weather: "embers",
       waves: [
-        { triggerX: 520,  enemies: [["stage2_magma_trooper", 1], ["stage2_magma_hound", 1], ["stage2_magma_trooper", -1]] },
-        { triggerX: 1320, enemies: [["stage2_magma_hound", 1], ["stage2_magma_hound", -1], ["stage2_magma_trooper", 1], ["stage2_magma_trooper", -1]] },
-        { triggerX: 2100, enemies: [["stage2_magma_trooper", 1], ["stage2_magma_hound", 1], ["stage2_magma_trooper", -1], ["stage2_magma_hound", -1]] },
-        { triggerX: 2520, boss: "stage2_boss_golem", enemies: [["stage2_magma_hound", -1], ["stage2_magma_trooper", 1]] },
+        { triggerX: 520,  enemies: [["s1_shinobi", 1], ["s1_choir", 1], ["s1_trooper", -1]] },
+        { triggerX: 1320, enemies: [["s1_shinobi", 1], ["s1_shinobi", -1], ["s1_choir", 1], ["s1_trooper", -1]] },
+        { triggerX: 2100, enemies: [["s1_bruiser", 1], ["s1_trooper", 1], ["s1_shinobi", -1], ["s1_choir", -1]] },
+        { triggerX: 2520, boss: "s1_boss_vex", enemies: [["s1_shinobi", -1], ["s1_trooper", 1]] },
       ],
     },
     {
@@ -177,10 +220,10 @@
       bg: "stage3_military_bg", floor: "stage3_military_floor", props: "stage3_military_props",
       tint: "rgba(24, 16, 48, 0.10)", tintB: "rgba(12, 48, 46, 0.16)", accent: "#34d399", weather: "rain",
       waves: [
-        { triggerX: 520,  enemies: [["stage3_riot_trooper", 1], ["stage3_commando", 1], ["stage3_riot_trooper", -1]] },
-        { triggerX: 1320, enemies: [["stage3_riot_trooper", 1], ["stage3_commando", 1], ["stage3_commando", -1], ["stage3_riot_trooper", -1]] },
-        { triggerX: 2100, enemies: [["stage3_riot_trooper", 1], ["stage3_riot_trooper", -1], ["stage3_commando", 1], ["stage3_commando", -1]] },
-        { triggerX: 2520, boss: "stage3_boss_commander", enemies: [["stage3_riot_trooper", -1], ["stage3_commando", 1]] },
+        { triggerX: 520,  enemies: [["s1_shinobi", 1], ["s1_trooper", 1], ["s1_shinobi", -1]] },
+        { triggerX: 1320, enemies: [["s1_trooper", 1], ["s1_choir", 1], ["s1_shinobi", -1], ["s1_bruiser", -1]] },
+        { triggerX: 2100, enemies: [["s1_choir", 1], ["s1_bruiser", -1], ["s1_shinobi", 1], ["s1_trooper", -1]] },
+        { triggerX: 2520, boss: "s1_boss_vex", enemies: [["s1_choir", -1], ["s1_shinobi", 1]] },
       ],
     },
     {
@@ -190,10 +233,10 @@
       bg: "stage4_lab_bg", floor: "stage4_lab_floor", props: "stage4_lab_props",
       tint: "rgba(6, 36, 52, 0.10)", tintB: "rgba(56, 16, 88, 0.16)", accent: "#c084fc", weather: "spores",
       waves: [
-        { triggerX: 520,  enemies: [["stage4_hazmat", 1], ["stage4_hazmat", -1], ["stage4_mutant", 1]] },
-        { triggerX: 1320, enemies: [["stage4_hazmat", 1], ["stage4_mutant", 1], ["stage4_hazmat", -1], ["stage4_mutant", -1]] },
-        { triggerX: 2100, enemies: [["stage4_mutant", 1], ["stage4_mutant", -1], ["stage4_hazmat", 1], ["stage4_hazmat", -1]] },
-        { triggerX: 2520, boss: "stage4_boss_dr_apex", enemies: [["stage4_hazmat", -1], ["stage4_mutant", 1]] },
+        { triggerX: 520,  enemies: [["s1_hollow", 1], ["s1_choir", -1], ["s1_bruiser", 1]] },
+        { triggerX: 1320, enemies: [["s1_trooper", 1], ["s1_bruiser", 1], ["s1_shinobi", -1], ["s1_choir", -1]] },
+        { triggerX: 2100, enemies: [["s1_bruiser", 1], ["s1_choir", -1], ["s1_shinobi", 1], ["s1_trooper", -1]] },
+        { triggerX: 2520, boss: "s1_boss_takeda", enemies: [["s1_hollow", -1], ["s1_trooper", 1]] },
       ],
     },
   ];
@@ -264,6 +307,8 @@
   for (const k of Object.keys(ENEMY_FRAMES)) {
     const im = new Image(); im.src = `/beatemup/enemies/${k}.png`; IMGS.enemies[k] = im;
   }
+  ENEMY_FRAMES.s1_boss_bruiser = ENEMY_FRAMES.s1_bruiser;
+  IMGS.enemies.s1_boss_bruiser = IMGS.enemies.s1_bruiser;
   for (const st of STAGES) {
     const bg = new Image(); bg.src = `/beatemup/backgrounds/${st.bg}.jpg`; IMGS.bgs[st.bg] = bg;
     const fl = new Image(); fl.src = `/beatemup/backgrounds/${st.floor}.jpg`; IMGS.bgs[st.floor] = fl;
