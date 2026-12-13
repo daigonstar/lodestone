@@ -818,15 +818,42 @@ body.dragging-nav { user-select: none; cursor: grabbing; }
 .cards-stage-wrap canvas.pointing { cursor: pointer; }
 .stage.pip .cards-stage-wrap { height: 100%; border: 0; border-radius: 0; }
 
-/* Beacon Bombers & Beacon Brawl */
-.bomber-stage-wrap, .brawl-stage-wrap {
+/* Beacon Games — Unified Neo-Kurokawa 32-Bit Arcade Shell */
+.bomber-wrap {
+  display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0;
+  background: #07090f; color: #f8fafc;
+}
+.bomber-bar {
+  display: flex; align-items: center; gap: 8px; padding: 6px 12px; flex-shrink: 0;
+  background: linear-gradient(90deg, rgba(12, 16, 30, 0.98) 0%, rgba(18, 22, 38, 0.96) 100%);
+  border-bottom: 1.5px solid rgba(253, 224, 71, 0.35);
+}
+.bomber-bar b {
+  font-size: 14px; font-weight: 900; font-style: italic; letter-spacing: 0.9px; text-transform: uppercase;
+  background: linear-gradient(180deg, #ffffff 10%, #fde047 60%, #f97316 100%);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+.bomber-bar .grow { flex: 1; }
+.bomber-bar button {
+  background: rgba(26, 36, 56, 0.92); border: 1px solid rgba(148, 163, 184, 0.38); border-radius: 0;
+  color: #e2e8f0; font-size: 11px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase;
+  padding: 4px 11px; cursor: pointer;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  transition: border-color 0.15s ease, transform 0.1s ease;
+}
+.bomber-bar button:hover { border-color: #fde047; color: #fff; transform: translateY(-1px); }
+.bomber-bar button.danger {
+  background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
+  border-color: #fca5a5; color: #fff;
+}
+.bomber-stage, .bomber-stage-wrap, .brawl-stage-wrap {
   position: relative; flex: 1; min-height: 0; width: 100%; max-width: 100%; max-height: 100%;
-  margin: 0 auto; background: #0e111d; border-radius: 10px;
-  overflow: hidden; border: 1px solid var(--line);
+  margin: 0 auto; background: #07090f; border-radius: 0;
+  overflow: hidden; border: 0;
   display: flex; align-items: center; justify-content: center;
 }
 .brawl-stage-wrap { background: #09081a; }
-.bomber-stage-wrap canvas, .brawl-stage-wrap canvas {
+.bomber-stage canvas, .bomber-stage-wrap canvas, .brawl-stage-wrap canvas {
   max-width: 100%; max-height: 100%; width: 100%; height: 100%; object-fit: contain; display: block;
 }
 .stage.hide-controls .bomber-stage-wrap,
@@ -840,19 +867,38 @@ body.dragging-nav { user-select: none; cursor: grabbing; }
 .stage.pip .bomber-overlay { display: none; }
 .bomber-overlay {
   position: absolute; inset: 0; z-index: 3; display: grid; place-items: center;
-  background: rgba(10, 12, 22, .72); backdrop-filter: blur(4px); padding: 16px;
-  overflow-y: auto;
+  background: radial-gradient(circle at 50% 35%, rgba(16, 22, 42, 0.72), rgba(5, 7, 15, 0.92));
+  backdrop-filter: blur(4px); padding: 16px; overflow-y: auto;
 }
 .bomber-card {
-  width: min(100%, 480px); max-height: 100%; overflow-y: auto; background: var(--bg-2); border: 1px solid var(--line);
-  border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, .55);
+  width: min(100%, 540px); max-height: 100%; overflow-y: auto; position: relative;
+  background: linear-gradient(165deg, rgba(14, 18, 34, 0.96) 0%, rgba(8, 10, 20, 0.98) 100%);
+  border: 2px solid rgba(253, 224, 71, 0.55);
+  clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+  padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; color: #f8fafc;
+  box-shadow: 0 0 38px rgba(0, 0, 0, .82), inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
-.bomber-card h3 { margin: 0; font-size: 18px; }
-.bomber-card-head { display: flex; align-items: center; gap: 10px; }
-.bomber-card-head b { font-size: 16px; }
-.bomber-beacons { margin-left: auto; font-size: 13px; font-weight: 700; color: var(--spark); }
-.bomber-keys { font-size: 12px; color: var(--muted); line-height: 1.5; margin: 0; }
+.bomber-card::before, .arcade-menu-card::before, .bc-showcase::before, .bi-dialog::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 3px);
+}
+.bomber-card h3, .bomber-card-head b, .bi-head h3 {
+  margin: 0; font-size: 20px; font-weight: 900; font-style: italic; letter-spacing: 1px; text-transform: uppercase;
+  background: linear-gradient(180deg, #ffffff 10%, #fde047 55%, #f97316 100%);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+.bomber-card-head { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(148, 163, 184, 0.22); }
+.bomber-beacons {
+  margin-left: auto; font-size: 13px; font-weight: 900; color: #fde047;
+  background: rgba(253, 224, 71, 0.12); border: 1px solid rgba(253, 224, 71, 0.42);
+  padding: 4px 11px; clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+.bomber-keys { font-size: 12px; color: #94a3b8; line-height: 1.5; margin: 0; }
+.bomber-overlay select, .bi-backdrop select {
+  background: #0f1629; color: #f8fafc; border: 1px solid rgba(148, 163, 184, 0.4);
+  border-radius: 4px; padding: 5px 10px; font-weight: 700;
+}
+.bomber-overlay select:focus, .bi-backdrop select:focus { outline: none; border-color: #fde047; }
 .bomber-shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; max-height: 300px; padding-bottom: 4px; overflow-y: auto; }
 .lightbox-close { position: fixed; top: 16px; right: 20px; width: 38px; height: 38px; border-radius: 50%; background: rgba(12, 14, 20, .85); color: #fff; border: 1px solid rgba(255, 255, 255, .25); font-size: 22px; line-height: 1; display: grid; place-items: center; cursor: pointer; z-index: 2; }
 .lightbox-close:hover { background: var(--accent); border-color: #fff; }
@@ -921,36 +967,37 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 
 
 /* BeaconInput — Controller & Key Rebinding Modal + Streets helpers */
-.bi-backdrop { position: fixed; inset: 0; z-index: 9999; background: rgba(5, 8, 18, 0.78); display: flex; align-items: center; justify-content: center; padding: 16px; }
-.bi-dialog { width: min(520px, 100%); max-height: 90vh; overflow: auto; background: var(--bg-1, #131722); border: 1px solid var(--border, #2a3145); border-radius: 12px; padding: 16px 18px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55); display: flex; flex-direction: column; gap: 10px; }
-.bi-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.bi-head h3 { margin: 0; font-size: 16px; }
-.bi-status { font-size: 12px; padding: 6px 10px; border-radius: 8px; background: var(--bg-2, #1b2131); }
-.bi-pad-on { color: #4ade80; font-weight: 600; }
-.bi-hint { font-size: 12px; }
+.bi-backdrop { position: fixed; inset: 0; z-index: 9999; background: radial-gradient(circle at 50% 35%, rgba(16, 22, 42, 0.78), rgba(4, 6, 14, 0.94)); backdrop-filter: blur(5px); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.bi-dialog { position: relative; width: min(560px, 100%); max-height: 90vh; overflow: auto; background: linear-gradient(165deg, rgba(14, 18, 34, 0.97) 0%, rgba(8, 10, 20, 0.99) 100%); border: 2px solid rgba(253, 224, 71, 0.55); clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px); padding: 18px 20px; box-shadow: 0 0 42px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.14); display: flex; flex-direction: column; gap: 10px; color: #f8fafc; }
+.bi-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid rgba(148, 163, 184, 0.22); }
+.bi-status { font-size: 12px; padding: 6px 10px; border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(15, 23, 42, 0.85); clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
+.bi-pad-on { color: #4ade80; font-weight: 800; }
+.bi-hint { font-size: 12px; color: #94a3b8; }
 .bi-table { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
 .bi-row { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 8px; align-items: center; }
-.bi-th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.7; padding: 0 4px; }
-.bi-act { font-size: 13px; font-weight: 600; padding-left: 4px; }
-.bi-bind { background: var(--bg-2, #1b2131); border: 1px solid var(--border, #2a3145); color: var(--text, #eef2ff); border-radius: 7px; padding: 6px 8px; font-size: 12px; font-weight: 600; cursor: pointer; text-align: center; }
-.bi-bind:hover { border-color: var(--accent, #38bdf8); }
-.bi-wait { border-color: #facc15; background: rgba(250, 204, 21, 0.16); color: #fde047; }
+.bi-th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #94a3b8; font-weight: 800; padding: 0 4px; }
+.bi-act { font-size: 13px; font-weight: 700; padding-left: 4px; color: #f1f5f9; }
+.bi-bind { background: rgba(20, 28, 48, 0.92); border: 1px solid rgba(148, 163, 184, 0.35); color: #fde047; padding: 6px 8px; font-size: 12px; font-weight: 800; cursor: pointer; text-align: center; clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
+.bi-bind:hover { border-color: #fde047; }
+.bi-wait { border-color: #fde047; background: rgba(250, 204, 21, 0.2); color: #fff; }
 .bi-foot { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .streets-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .streets-keys { font-size: 12px; }
 .brawl-roster { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; width: 100%; margin: 8px 0; }
-.brawl-char { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px; border-radius: 8px; border: 1px solid var(--border, #2a3145); background: var(--bg-2, #1b2131); color: var(--text, #eef2ff); cursor: pointer; text-align: center; }
-.brawl-char img { width: 52px; height: 52px; object-fit: cover; border-radius: 6px; display: block; }
-.brawl-char b { font-size: 11px; line-height: 1.1; }
-.brawl-char small { font-size: 10px; opacity: 0.75; line-height: 1.1; }
-.brawl-char.sel { border-color: var(--accent, #38bdf8); background: rgba(56, 189, 248, 0.16); box-shadow: 0 0 0 1px var(--accent, #38bdf8); }
+.brawl-char { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 4px; border: 2px solid #2a3454; background: #0d1324; color: #f1f5f9; cursor: pointer; text-align: center; clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px); transition: transform 0.1s ease, border-color 0.15s ease, box-shadow 0.15s ease; }
+.brawl-char:hover { transform: translateY(-2px); border-color: #fde047; }
+.brawl-char img { width: 52px; height: 52px; object-fit: cover; display: block; }
+.brawl-char b { font-size: 11px; line-height: 1.1; font-weight: 800; }
+.brawl-char small { font-size: 10px; opacity: 0.8; line-height: 1.1; }
+.brawl-char.sel { border-color: #fde047; background: rgba(253, 224, 71, 0.14); box-shadow: 0 0 14px rgba(253, 224, 71, 0.42); }
 .brawl-char.locked { opacity: 0.65; }
+.brawl-char.locked img { filter: grayscale(0.85) brightness(0.5); }
 
 
-/* BeaconCosmetics — 32-Bit Arcade Showcase Shop */
-.bc-showcase { width: min(880px, 96vw); max-height: 92vh; gap: 12px; background: linear-gradient(180deg, #151a2b 0%, #0d111d 100%); border: 1px solid #2e3854; }
+/* BeaconCosmetics — Neo-Kurokawa 32-Bit Arcade Showcase Shop */
+.bc-showcase { width: min(900px, 96vw); max-height: 92vh; gap: 12px; background: linear-gradient(165deg, rgba(14, 18, 34, 0.97) 0%, rgba(8, 10, 20, 0.99) 100%); border: 2px solid rgba(253, 224, 71, 0.55); clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px); }
 .bc-title-wrap { display: flex; align-items: center; gap: 10px; }
-.bc-wallet { font-size: 13px; font-weight: 800; padding: 4px 11px; border-radius: 99px; background: rgba(250, 204, 21, 0.14); border: 1px solid rgba(250, 204, 21, 0.45); color: #fde047; }
+.bc-wallet { font-size: 13px; font-weight: 900; padding: 4px 12px; background: rgba(253, 224, 71, 0.14); border: 1px solid rgba(253, 224, 71, 0.48); color: #fde047; clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
 .bc-tabs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .bc-body { display: grid; grid-template-columns: 270px 1fr; gap: 14px; align-items: start; }
 @media (max-width: 720px) { .bc-body { grid-template-columns: 1fr; } }
@@ -1018,28 +1065,53 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .menu-bg-streets { background: linear-gradient(180deg, rgba(8, 10, 22, 0.32), rgba(8, 10, 22, 0.72)), url("/menu/menu_streets_bg.jpg") center/cover no-repeat !important; }
 .menu-bg-brawl { background: linear-gradient(180deg, rgba(8, 10, 22, 0.32), rgba(8, 10, 22, 0.72)), url("/menu/menu_brawl_bg.jpg") center/cover no-repeat !important; }
 .menu-bg-bomber { background: linear-gradient(180deg, rgba(8, 10, 22, 0.32), rgba(8, 10, 22, 0.72)), url("/menu/menu_bomber_bg.jpg") center/cover no-repeat !important; }
-.arcade-menu-card { width: min(760px, 94%); background: linear-gradient(180deg, rgba(16, 22, 38, 0.84) 0%, rgba(10, 14, 26, 0.92) 100%); backdrop-filter: blur(8px); border: 2px solid rgba(56, 189, 248, 0.45); border-radius: 14px; padding: 16px 20px; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.14); display: flex; flex-direction: column; gap: 10px; align-items: center; text-align: center; }
-.arcade-menu-card { max-height: 100%; overflow-y: auto; }
-.arcade-title { margin: 0; font-size: 26px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; background: linear-gradient(90deg, #38bdf8, #facc15, #fb7185); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 8px rgba(56, 189, 248, 0.35)); }
-.arcade-sub { font-size: 12px; color: #cbd5e1; margin: 0; letter-spacing: 0.03em; }
-.arcade-costume-bar { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 99px; background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(56, 189, 248, 0.35); font-size: 12px; }
-.arcade-costume-bar button { padding: 2px 8px; font-size: 11px; border-radius: 99px; }
-.arcade-btn-start { padding: 10px 24px !important; font-size: 14px !important; font-weight: 900 !important; letter-spacing: 0.05em; text-transform: uppercase; background: linear-gradient(180deg, #06b6d4 0%, #2563eb 100%) !important; border: 1px solid #7dd3fc !important; box-shadow: 0 0 18px rgba(56, 189, 248, 0.45); }
-.arcade-btn-start:hover { filter: brightness(1.12); }
-.menu-bg-brawl .bomber-card, .menu-bg-bomber .bomber-card { background: linear-gradient(180deg, rgba(16, 22, 38, 0.84) 0%, rgba(10, 14, 26, 0.92) 100%); backdrop-filter: blur(8px); border: 2px solid rgba(56, 189, 248, 0.45); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65); }
+.arcade-menu-card { position: relative; width: min(820px, 95%); max-height: 100%; overflow-y: auto; background: linear-gradient(165deg, rgba(14, 18, 34, 0.96) 0%, rgba(8, 10, 20, 0.98) 100%); backdrop-filter: blur(6px); border: 2px solid rgba(253, 224, 71, 0.55); clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px); padding: 18px 22px; box-shadow: 0 0 42px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.14); display: flex; flex-direction: column; gap: 11px; align-items: center; text-align: center; color: #f8fafc; }
+.arcade-title { margin: 0; font-size: 28px; font-weight: 900; font-style: italic; letter-spacing: 1.6px; text-transform: uppercase; background: linear-gradient(180deg, #ffffff 10%, #fde047 55%, #f97316 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 2px 10px rgba(249, 115, 22, 0.4)); }
+.arcade-sub { font-size: 12px; color: #94a3b8; margin: 0; letter-spacing: 0.04em; }
+.arcade-costume-bar { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; background: rgba(15, 23, 42, 0.88); border: 1px solid rgba(253, 224, 71, 0.38); clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); font-size: 12px; }
+.arcade-costume-bar button { padding: 3px 10px !important; font-size: 11px !important; }
+.arcade-btn-start { padding: 10px 32px !important; font-size: 16px !important; font-weight: 900 !important; font-style: italic !important; letter-spacing: 1.8px !important; text-transform: uppercase !important; background: linear-gradient(135deg, #fde047 0%, #f97316 55%, #ef4444 100%) !important; border: 2px solid #fef08a !important; color: #090b14 !important; text-shadow: none !important; box-shadow: 0 0 24px rgba(249, 115, 22, 0.45); }
+.arcade-btn-start:hover { transform: scale(1.03); box-shadow: 0 0 32px rgba(253, 224, 71, 0.65); }
+.menu-bg-brawl .bomber-card, .menu-bg-bomber .bomber-card { background: linear-gradient(165deg, rgba(14, 18, 34, 0.95) 0%, rgba(8, 10, 20, 0.98) 100%); backdrop-filter: blur(6px); border: 2px solid rgba(253, 224, 71, 0.55); box-shadow: 0 0 40px rgba(0, 0, 0, 0.85); }
 
-/* ---- Beacon games: menu art from the UI kits (menu/kit/*.png, sliced from menu/ui_menu_kit.png and ui_selectors_kit.png) ---- */
+/* ---- Beacon games: Neo-Kurokawa 32-Bit Slanted Arcade Buttons ---- */
 .stage .kit-ic, .kit-ic { height: 1.3em; width: auto; flex: 0 0 auto; background: transparent; cursor: inherit; vertical-align: -0.35em; margin-right: .4em; image-rendering: pixelated; }
-.bomber-overlay button, .bi-backdrop button { border: 0; border-radius: 0; background: none; color: #fff; text-shadow: 0 1px 2px #000; padding: 4px 10px; border-style: solid; border-width: 12px; white-space: nowrap; line-height: 1.2; font-weight: 600; }
+.bomber-overlay button, .bi-backdrop button {
+  background: rgba(30, 41, 59, 0.92); background-image: none;
+  border: 1px solid rgba(148, 163, 184, 0.42); border-radius: 0;
+  color: #e2e8f0; text-shadow: none; padding: 6px 14px; white-space: nowrap; line-height: 1.2;
+  font-weight: 800; font-size: 12px; letter-spacing: 0.6px; text-transform: uppercase;
+  clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+  cursor: pointer; transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
 .bomber-overlay .row, .bi-backdrop .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-.bomber-overlay button.primary, .bi-backdrop button.primary { border-image: url("/menu/kit/btn_cyan.png") 24 fill / 12px stretch; }
-.bomber-overlay button.ghost, .bi-backdrop button.ghost, .bomber-overlay button:not(.primary):not(.danger), .bi-backdrop button:not(.primary):not(.danger) { border-image: url("/menu/kit/btn_grey.png") 24 fill / 12px stretch; }
-.bomber-overlay button.danger, .bi-backdrop button.danger { border-image: url("/menu/kit/btn_red.png") 24 fill / 12px stretch; }
-.bomber-overlay button.brawl-char { border-image: none; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-3); padding: 8px; text-shadow: none; }
-.bomber-overlay button:hover, .bi-backdrop button:hover { filter: brightness(1.2); }
-/* controller / keyboard focus: the kit's cyan corner frame */
-.pad-focus, .bomber-overlay button:focus-visible, .bi-backdrop button:focus-visible { position: relative; outline: none; }
-.pad-focus::after, .bomber-overlay button:focus-visible::after, .bi-backdrop button:focus-visible::after { content: ""; position: absolute; inset: -9px; pointer-events: none; border: 18px solid transparent; border-image: url("/menu/kit/sel_cyan.png") 44 / 18px; }
+.bomber-overlay button.primary, .bi-backdrop button.primary {
+  background: linear-gradient(135deg, #fde047 0%, #f59e0b 100%);
+  border-color: #fef08a; color: #090b14;
+  box-shadow: 0 0 16px rgba(250, 204, 21, 0.32);
+}
+.bomber-overlay button.ghost, .bi-backdrop button.ghost,
+.bomber-overlay button:not(.primary):not(.danger):not(.brawl-char):not(.bc-hero-btn):not(.bc-card):not(.ft-tile):not(.ft-stage-card),
+.bi-backdrop button:not(.primary):not(.danger):not(.bc-hero-btn):not(.bc-card) {
+  background: rgba(26, 36, 56, 0.92); border-color: rgba(148, 163, 184, 0.4); color: #e2e8f0;
+}
+.bomber-overlay button.danger, .bi-backdrop button.danger {
+  background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
+  border-color: #fca5a5; color: #fff;
+}
+.bomber-overlay button.brawl-char, .bi-backdrop button.bc-hero-btn, .bi-backdrop button.bc-card {
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  border: 2px solid #2a3454; background: #0d1324; padding: 6px 5px; text-transform: none; letter-spacing: 0;
+}
+.bomber-overlay button.brawl-char.sel, .bi-backdrop button.bc-hero-btn.sel, .bi-backdrop button.bc-card.sel {
+  border-color: #fde047; background: rgba(253, 224, 71, 0.14); box-shadow: 0 0 14px rgba(253, 224, 71, 0.42);
+}
+.bomber-overlay button:hover:not(:disabled), .bi-backdrop button:hover:not(:disabled) {
+  transform: translateY(-1px); border-color: #fde047; filter: brightness(1.08);
+}
+.bomber-overlay button:disabled, .bi-backdrop button:disabled { opacity: 0.45; cursor: not-allowed; filter: grayscale(0.5); }
+/* controller / keyboard focus: glowing gold arcade highlight */
+.pad-focus, .bomber-overlay button:focus-visible, .bi-backdrop button:focus-visible { position: relative; outline: none; border-color: #fde047 !important; box-shadow: 0 0 0 2px rgba(253, 224, 71, 0.55), 0 0 16px rgba(253, 224, 71, 0.45) !important; }
 
 /* Direct messages: unread badge on a person, and pop-out windows */
 .dm-badge { background: var(--danger); color: #fff; border-radius: 999px; font-size: 11px; font-weight: 700; padding: 0 6px; margin-left: 6px; line-height: 16px; flex: none; }
