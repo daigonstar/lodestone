@@ -458,11 +458,11 @@
           "sheet": "chrono_specials.png"
         },
         {
-          "x": 510,
+          "x": 546,
           "y": 21,
           "w": 124,
           "h": 117,
-          "ax": 77,
+          "ax": 78,
           "ay": 117,
           "sheet": "chrono_specials.png"
         }
