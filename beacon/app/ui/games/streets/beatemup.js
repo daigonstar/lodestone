@@ -182,8 +182,11 @@
     s1_bruiser_pyro:       { name: "Foundry Pyro-Mech",      hp: 175, atk: 22, spd: 98,  range: 98,  scale: 1.28, score: 390, boss: false, color: "#ef4444", baseSprite: "s1_bruiser", tintFilter: "hue-rotate(-28deg) saturate(1.65) contrast(1.08)" },
     s1_boss_bruiser:       { name: "TUNNEL EXO-CAPTAIN",     hp: 340, atk: 20, spd: 108, range: 104, scale: 1.36, score: 1100, boss: true, color: "#38bdf8", baseSprite: "s1_bruiser", tintFilter: "hue-rotate(175deg) saturate(1.35)" },
     s1_boss_pyro:          { name: "FOUNDRY PYRO-JUGGERNAUT",hp: 420, atk: 24, spd: 104, range: 118, scale: 1.42, score: 1500, boss: true, ranged: true, projColor: "#f97316", color: "#f97316", baseSprite: "s1_bruiser", tintFilter: "hue-rotate(-32deg) saturate(1.85) brightness(1.08)" },
-    s1_boss_vex:           { name: "ECHO-09 (VEX)",          hp: 480, atk: 25, spd: 152, range: 116, scale: 1.26, score: 1850, boss: true, color: "#f43f5e" },
-    s1_boss_takeda:        { name: "HOLLOWED MASTER TAKEDA", hp: 640, atk: 28, spd: 118, range: 128, scale: 1.32, score: 2600, boss: true, ranged: true, projColor: "#a855f7", color: "#c084fc" },
+    s1_boss_vex:           { name: "ECHO-09 (VEX)",          hp: 420, atk: 22, spd: 148, range: 112, scale: 1.24, score: 1500, boss: true, color: "#f43f5e" },
+    s1_boss_takeda:        { name: "HOLLOWED MASTER TAKEDA", hp: 500, atk: 24, spd: 118, range: 124, scale: 1.28, score: 1900, boss: true, ranged: true, projColor: "#a855f7", color: "#c084fc" },
+    boss_ignis:            { name: "IGNIS — EMBER BRAWLER",  hp: 440, atk: 24, spd: 144, range: 112, scale: 1.18, score: 1650, boss: true, ranged: true, projColor: "#f97316", color: "#fbbf24", heroSprite: "ignis" },
+    boss_chrono:           { name: "CHRONO — TIME KEEPER",   hp: 520, atk: 25, spd: 156, range: 120, scale: 1.18, score: 2050, boss: true, ranged: true, projColor: "#34d399", color: "#34d399", heroSprite: "chrono" },
+    boss_voss:             { name: "KAELEN VOSS — WEAVE ARCHITECT", hp: 680, atk: 29, spd: 146, range: 132, scale: 1.24, score: 2900, boss: true, ranged: true, projColor: "#a855f7", color: "#c084fc", heroSprite: "voss" },
     stage1_thug:           { name: "Rooftop Thug",     hp: 58,  atk: 9,  spd: 120, range: 64,  scale: 1.02, score: 120, boss: false },
     stage1_sprinter:       { name: "Knife Sprinter",   hp: 46,  atk: 11, spd: 175, range: 68,  scale: 0.98, score: 150, boss: false },
     stage1_boss_enforcer:  { name: "THE ENFORCER",     hp: 340, atk: 20, spd: 112, range: 96,  scale: 1.32, score: 1000, boss: true, color: "#ff5722" },
@@ -222,7 +225,7 @@
         { triggerX: 520,  enemies: [["s1_shinobi", 1], ["s1_choir", 1], ["s1_trooper", -1]] },
         { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_shinobi", -1], ["s1_choir", 1], ["s1_trooper_sniper", -1]] },
         { triggerX: 2100, enemies: [["s1_bruiser_pyro", 1], ["s1_trooper_riot", 1], ["s1_shinobi_phantom", -1], ["s1_choir_cantor", -1]] },
-        { triggerX: 2520, boss: "s1_boss_pyro", enemies: [["s1_shinobi", -1], ["s1_trooper_riot", 1]] },
+        { triggerX: 2520, boss: "boss_ignis", enemies: [["s1_shinobi", -1], ["s1_trooper_riot", 1]] },
       ],
     },
     {
@@ -233,9 +236,9 @@
       tint: "rgba(24, 16, 48, 0.06)", tintB: "rgba(12, 48, 46, 0.10)", accent: "#34d399", weather: "rain",
       waves: [
         { triggerX: 520,  enemies: [["s1_shinobi", 1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
-        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_choir_cantor", 1], ["s1_shinobi_phantom", -1], ["s1_bruiser", -1]] },
+        { triggerX: 1320, boss: "s1_boss_vex", enemies: [["s1_shinobi_phantom", -1], ["s1_choir_cantor", 1]] },
         { triggerX: 2100, enemies: [["s1_choir", 1], ["s1_bruiser", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
-        { triggerX: 2520, boss: "s1_boss_vex", enemies: [["s1_shinobi_phantom", -1], ["s1_choir_cantor", 1]] },
+        { triggerX: 2520, boss: "boss_chrono", enemies: [["s1_shinobi_phantom", -1], ["s1_choir_cantor", 1]] },
       ],
     },
     {
@@ -246,9 +249,9 @@
       tint: "rgba(6, 36, 52, 0.06)", tintB: "rgba(56, 16, 88, 0.10)", accent: "#c084fc", weather: "spores",
       waves: [
         { triggerX: 520,  enemies: [["s1_hollow_feral", 1], ["s1_hollow_overcharged", -1], ["s1_bruiser", 1]] },
-        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_bruiser_pyro", 1], ["s1_shinobi_phantom", -1], ["s1_choir_cantor", -1]] },
+        { triggerX: 1320, boss: "s1_boss_takeda", enemies: [["s1_hollow_overcharged", -1], ["s1_trooper_riot", 1]] },
         { triggerX: 2100, enemies: [["s1_bruiser_pyro", 1], ["s1_choir_cantor", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_riot", -1]] },
-        { triggerX: 2520, boss: "s1_boss_takeda", enemies: [["s1_hollow_overcharged", -1], ["s1_trooper_riot", 1]] },
+        { triggerX: 2520, boss: "boss_voss", enemies: [["s1_hollow_overcharged", -1], ["s1_choir_cantor", 1]] },
       ],
     },
   ];
@@ -388,6 +391,9 @@
     startStage: 0,
     stageIdx: 0,
     stagePart: 0,
+    partExitReady: false,
+    partExitX: 0,
+    transition: { active: false, phase: "idle", alpha: 0, timer: 0 },
     camX: 0,
     lockX: null,
     waveIdx: 0,
@@ -490,6 +496,9 @@
   function loadStage(idx, keepPlayers) {
     state.stageIdx = idx;
     state.stagePart = 0;
+    state.partExitReady = false;
+    state.partExitX = 0;
+    state.transition = { active: false, phase: "idle", alpha: 0, timer: 0 };
     const st = STAGES[idx];
     state.camX = 0;
     state.lockX = null;
@@ -1183,7 +1192,7 @@
           e.atkDidHit = true;
           if (e.ranged && (e.atkKind === 2 || e.atkKind === 3)) {
             state.projs.push({
-              id: state.nextId++, fromPlayer: null, color: e.projColor,
+              id: state.nextId++, fromPlayer: null, charId: ENEMY_TYPES[e.type]?.heroSprite || null, color: e.projColor,
               x: e.x + e.face * 45, z: e.z, y: 52,
               vx: e.face * (e.boss ? 340 : 280), dmg: e.atk, r: e.boss ? 26 : 18, life: 1.8,
               hitSet: new Set(), pierce: false,
@@ -1247,6 +1256,57 @@
     if (state.phase !== "playing") return;
     stepCutscene(dt);
     if (state.cutscene.active) return;
+
+    // Smooth Walk-Off -> Fade to Black -> Part B Fade-In Transition
+    if (state.transition?.active) {
+      const tr = state.transition;
+      const st = STAGES[state.stageIdx];
+      if (tr.phase === "out") {
+        tr.alpha = Math.min(1, tr.alpha + dt / 0.55);
+        for (const p of state.players) {
+          if (!p.alive) continue;
+          p.face = 1; p.vx = 210; p.vz = 0; p.atkKind = 0; p.atkTimer = 0; p.blocking = false;
+          p.x += 210 * dt;
+          p.walkAnim += dt * 7.5;
+        }
+        if (tr.alpha >= 1) {
+          tr.phase = "hold";
+          tr.timer = 0.24;
+          state.stagePart = 1;
+          state.lockX = null;
+          state.camX = 1620;
+          state.projs = [];
+          state.players.forEach((p, idx) => {
+            if (!p.alive) return;
+            p.x = 1665 + idx * 42;
+            p.z = 420 + (idx % 2 === 0 ? -24 : 24);
+            p.y = 0; p.vx = 0; p.vz = 0; p.vy = 0; p.face = 1;
+          });
+        }
+      } else if (tr.phase === "hold") {
+        tr.timer -= dt;
+        if (tr.timer <= 0) tr.phase = "in";
+      } else if (tr.phase === "in") {
+        tr.alpha = Math.max(0, tr.alpha - dt / 0.55);
+        for (const p of state.players) {
+          if (!p.alive) continue;
+          p.face = 1; p.vx = 135; p.vz = 0;
+          p.x += 135 * dt;
+          p.walkAnim += dt * 7.5;
+        }
+        if (tr.alpha <= 0) {
+          tr.active = false;
+          tr.phase = "idle";
+          for (const p of state.players) { p.vx = 0; p.vz = 0; }
+          startCutscene(state.stageIdx, "mid", () => {
+            state.banner = { text: st.partB || "PART 2", sub: "ADVANCE!", color: st.accent, timer: 2.4 };
+            state.goTimer = 3.2;
+          });
+        }
+      }
+      return;
+    }
+
     state.stageTimer += dt;
     if (state.banner.timer > 0) state.banner.timer = Math.max(0, state.banner.timer - dt);
     if (state.goTimer > 0) state.goTimer = Math.max(0, state.goTimer - dt);
@@ -1337,8 +1397,16 @@
     }
 
     const st = STAGES[state.stageIdx];
+    // Part A -> Part B: trigger smooth walk-off fade once player reaches the right side of the screen
+    if (state.partExitReady && leadX >= state.partExitX) {
+      state.partExitReady = false;
+      state.goTimer = 0;
+      state.transition = { active: true, phase: "out", alpha: 0, timer: 0 };
+      window.BeaconSfx?.play("dash");
+      return;
+    }
     const nextWave = st.waves[state.waveIdx];
-    if (!state.waveActive && nextWave && leadX >= nextWave.triggerX) {
+    if (!state.waveActive && !state.partExitReady && nextWave && leadX >= nextWave.triggerX) {
       triggerWave(nextWave);
     }
     if (state.waveActive && state.enemies.length === 0) {
@@ -1371,12 +1439,13 @@
         startCutscene(state.stageIdx, "outro", finishStage);
       } else {
         if (state.waveIdx === 2 && state.stagePart === 0) {
-          // Part A -> Part B Mid-Stage Transition Cutscene!
-          state.stagePart = 1;
-          startCutscene(state.stageIdx, "mid", () => {
-            state.banner = { text: st.partB || "PART 2", sub: "ADVANCE!", color: st.accent, timer: 2.4 };
-            state.goTimer = 3.2;
-          });
+          // Hold camera at end of Part A & prompt player to walk to the right edge for fade transition
+          state.partExitReady = true;
+          state.lockX = state.camX;
+          state.partExitX = state.camX + W - 72;
+          state.goTimer = 99;
+          state.banner = { text: "AREA CLEAR!", sub: `HEAD RIGHT TO ENTER ${st.partB || "PART 2"} ➔`, color: st.accent, timer: 2.8 };
+          window.BeaconSfx?.play("pickup");
         } else {
           state.goTimer = 3.2;
           window.BeaconSfx?.play("pickup");
@@ -1650,9 +1719,43 @@
         const th = Math.round(118 * e.scale);
         ctx.fillStyle = "rgba(0,0,0,0.42)";
         ctx.beginPath(); ctx.ellipse(sx, e.z + 2, e.boss ? 42 : 24, e.boss ? 12 : 8, 0, 0, Math.PI * 2); ctx.fill();
-        const tf = ENEMY_TYPES[e.type]?.tintFilter || "";
-        const eBaseH = ENEMY_FRAMES[e.type]?.[0]?.[0]?.[3] || 0;
-        drawSpriteFrame(ctx, IMGS.enemies[e.type], selectEnemyFrame(e, now), sx, e.z + 4, e.y, e.face, th, e.flash > 0, 1, eBaseH, null, tf);
+        const def = ENEMY_TYPES[e.type];
+        if (def?.heroSprite) {
+          // Story rival / boss backed by a full 6-row Nano Banana 3 hero sprite sheet (Ignis, Chrono, Voss)
+          const cos = window.BeaconCosmetics?.getSprite?.(def.heroSprite, "default");
+          const hImg = cos?.img || IMGS.heroes[def.heroSprite];
+          const hRows = cos?.frames || HERO_FRAMES[def.heroSprite] || HERO_FRAMES.renji;
+          const hBaseH = hRows?.[0]?.[0]?.[3] || 130;
+          let hFrame = hRows[0][0];
+          if ((e.hurtTimer > 0 || e.dead) && hRows[5]?.length >= 2) {
+            hFrame = hRows[5][e.dead && hRows[5].length >= 3 ? hRows[5].length - 1 : 1];
+          } else if (e.atkKind > 0) {
+            const aRow = hRows[clamp(e.atkKind === 2 ? 3 : 2, 1, 3)] || hRows[1] || hRows[0];
+            const prog = clamp(1 - e.atkTimer / Math.max(0.01, e.atkDur), 0, 0.99);
+            hFrame = aRow[Math.floor(prog * aRow.length)];
+          } else {
+            const r0 = hRows[0];
+            const idleN = cos?.idleN || 4;
+            if (Math.abs(e.vx) > 8 || Math.abs(e.vz) > 8) {
+              const wF = r0.slice(idleN);
+              const seq = wF.length === 3 ? [0, 1, 2, 1] : wF.map((_, idx) => idx);
+              hFrame = wF[seq[Math.floor(e.walkAnim) % seq.length]] || r0[0];
+            } else {
+              hFrame = r0[Math.floor(now / 180) % Math.max(1, Math.min(idleN, r0.length))];
+            }
+          }
+          // Glowing boss ring so rival bosses stand out clearly even in mirror matches
+          ctx.save();
+          ctx.strokeStyle = e.color || "#ef4444"; ctx.lineWidth = 3; ctx.globalAlpha = 0.78;
+          ctx.beginPath(); ctx.ellipse(sx, e.z + 2, 38, 12, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+          const hoverLift = cos?.hover ? 12 + Math.sin(now / 260) * 5 : 0;
+          drawSpriteFrame(ctx, hImg, hFrame, sx, e.z + 4, e.y + hoverLift, e.face, Math.round(134 * (cos?.scale || 1)), e.flash > 0, 1, hBaseH, null, "");
+        } else {
+          const tf = def?.tintFilter || "";
+          const eBaseH = ENEMY_FRAMES[e.type]?.[0]?.[0]?.[3] || 0;
+          drawSpriteFrame(ctx, IMGS.enemies[e.type], selectEnemyFrame(e, now), sx, e.z + 4, e.y, e.face, th, e.flash > 0, 1, eBaseH, null, tf);
+        }
         if (!e.boss && !e.dead && e.hp < e.maxHp) {
           const bw = 46;
           ctx.fillStyle = "rgba(0,0,0,0.7)";
@@ -1805,6 +1908,24 @@
     }
     if (state.cutscene.active || state.cutscene.letterbox > 0.5) {
       drawCutsceneOverlay(ctx, now);
+    }
+    // 8. Smooth Cinema Fade Overlay (Part A -> Part B area transitions)
+    if (state.transition?.alpha > 0.005) {
+      const a = clamp(state.transition.alpha, 0, 1);
+      ctx.save();
+      ctx.fillStyle = `rgba(4, 6, 14, ${a})`;
+      ctx.fillRect(0, 0, W, H);
+      if (a > 0.55) {
+        ctx.globalAlpha = clamp((a - 0.55) / 0.45, 0, 1);
+        ctx.textAlign = "center";
+        ctx.font = "900 13px system-ui, sans-serif";
+        ctx.fillStyle = st.accent || "#38bdf8";
+        ctx.fillText("ENTERING NEXT SECTOR", W / 2, H / 2 - 14);
+        ctx.font = "italic 900 26px system-ui, sans-serif";
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(st.partB || st.name, W / 2, H / 2 + 18);
+      }
+      ctx.restore();
     }
   }
 
