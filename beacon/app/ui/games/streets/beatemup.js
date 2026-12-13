@@ -236,7 +236,7 @@
       tint: "rgba(24, 16, 48, 0.06)", tintB: "rgba(12, 48, 46, 0.10)", accent: "#34d399", weather: "rain",
       waves: [
         { triggerX: 520,  enemies: [["s1_shinobi", 1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
-        { triggerX: 1320, boss: "s1_boss_vex", enemies: [["s1_shinobi_phantom", -1], ["s1_choir_cantor", 1]] },
+        { triggerX: 1320, boss: "s1_boss_vex", introBeat: "vex_intro", enemies: [["s1_shinobi_phantom", -1], ["s1_choir_cantor", 1]] },
         { triggerX: 2100, enemies: [["s1_choir", 1], ["s1_bruiser", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
         { triggerX: 2520, boss: "boss_chrono", enemies: [["s1_shinobi_phantom", -1], ["s1_choir_cantor", 1]] },
       ],
@@ -249,7 +249,7 @@
       tint: "rgba(6, 36, 52, 0.06)", tintB: "rgba(56, 16, 88, 0.10)", accent: "#c084fc", weather: "spores",
       waves: [
         { triggerX: 520,  enemies: [["s1_hollow_feral", 1], ["s1_hollow_overcharged", -1], ["s1_bruiser", 1]] },
-        { triggerX: 1320, boss: "s1_boss_takeda", enemies: [["s1_hollow_overcharged", -1], ["s1_trooper_riot", 1]] },
+        { triggerX: 1320, boss: "s1_boss_takeda", introBeat: "takeda_intro", enemies: [["s1_hollow_overcharged", -1], ["s1_trooper_riot", 1]] },
         { triggerX: 2100, enemies: [["s1_bruiser_pyro", 1], ["s1_choir_cantor", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_riot", -1]] },
         { triggerX: 2520, boss: "boss_voss", enemies: [["s1_hollow_overcharged", -1], ["s1_choir_cantor", 1]] },
       ],
@@ -290,6 +290,10 @@
       intro: [
         { speaker: "VOLT", portrait: "volt", color: "#38bdf8", focus: "actor:volt", spawnActor: { id: "volt", charId: "volt", dx: 128, dropFromAir: true, face: -1 }, text: "Ward-3 locked down in forty seconds flat! Red Circuit drop-pods incoming on the east monorail!" },
       ],
+      vex_intro: [
+        { speaker: "ECHO-09 (VEX)", portrait: "lantern", color: "#f43f5e", focus: "player", text: "Intercept confirmed. Red Circuit hunter online—no rebel crosses Ward-3 alive." },
+        { speaker: "VOLT", portrait: "volt", color: "#38bdf8", focus: "actor:volt", spawnActor: { id: "volt", charId: "volt", dx: -96, dropFromAir: true, face: 1 }, text: "Watch his blade speed! Time your dodge or parry when the warning flashes!" },
+      ],
       mid: [
         { speaker: "CHRONO", portrait: "chrono", color: "#34d399", focus: "actor:chrono", spawnActor: { id: "chrono", charId: "chrono", dx: 138, dropFromAir: true, face: -1 }, text: "You're stepping into a fractured second, rebels. Voss already saw how this timeline ends." },
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "Then watch us break the clock." },
@@ -301,6 +305,16 @@
     {
       intro: [
         { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 130, dropFromAir: true, face: -1 }, text: "Beyond this vault lies the Apex of The Loom. Everything Voss stole from Neo-Kurokawa is trapped inside." },
+      ],
+      takeda_intro: [
+        { speaker: "TAKEDA-0 [HOLLOWED]", portrait: "lantern", color: "#c084fc", focus: "player", text: "—keep your stance low, boys—don't drop your guard—" },
+        { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "actor:ignis", spawnActor: { id: "ignis", charId: "ignis", dx: -92, dropFromAir: true, face: 1 }, text: "No... Master Takeda?! Voss wired him into the Vault—I'll tear this whole spire down!" },
+        { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "Steady, Ignis. Ten years of muscle memory—we free him together." },
+      ],
+      partAOutro: [
+        { speaker: "MASTER TAKEDA", portrait: "lantern", color: "#fde047", focus: "player", text: "…Good form, boys. Don't let the fire… eat you alive." },
+        { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "actor:ignis", spawnActor: { id: "ignis", charId: "ignis", dx: -92, dropFromAir: false, face: 1 }, text: "Rest easy, Master. Voss is next." },
+        { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "...Let's finish this. To the Loom." },
       ],
       mid: [
         { speaker: "KAELEN VOSS", portrait: "voss", color: "#a855f7", focus: "actor:voss", spawnActor: { id: "voss", charId: "voss", dx: 148, dropFromAir: true, face: -1 }, text: "Three years of silence, and still you cling to steel and embers. Step into the Loom—and be unmade." },
@@ -845,6 +859,9 @@
       state.banner = { text: "⚠ WARNING: BOSS APPROACHING!", sub: boss.name, color: boss.color, timer: 2.5 };
       window.BeaconSfx?.play("bossWarn");
       window.BeaconSfx?.startBgm("boss");
+      if (wave.introBeat && state.ctx?.isHost !== false) {
+        startCutscene(state.stageIdx, wave.introBeat, null);
+      }
     }
   }
 
@@ -1440,12 +1457,19 @@
       } else {
         if (state.waveIdx === 2 && state.stagePart === 0) {
           // Hold camera at end of Part A & prompt player to walk to the right edge for fade transition
-          state.partExitReady = true;
-          state.lockX = state.camX;
-          state.partExitX = state.camX + W - 72;
-          state.goTimer = 99;
-          state.banner = { text: "AREA CLEAR!", sub: `HEAD RIGHT TO ENTER ${st.partB || "PART 2"} ➔`, color: st.accent, timer: 2.8 };
-          window.BeaconSfx?.play("pickup");
+          const openPartExit = () => {
+            state.partExitReady = true;
+            state.lockX = state.camX;
+            state.partExitX = state.camX + W - 72;
+            state.goTimer = 99;
+            state.banner = { text: "AREA CLEAR!", sub: `HEAD RIGHT TO ENTER ${st.partB || "PART 2"} ➔`, color: st.accent, timer: 2.8 };
+            window.BeaconSfx?.play("pickup");
+          };
+          if (STORY_SCENES[state.stageIdx]?.partAOutro && state.ctx?.isHost !== false) {
+            startCutscene(state.stageIdx, "partAOutro", openPartExit);
+          } else {
+            openPartExit();
+          }
         } else {
           state.goTimer = 3.2;
           window.BeaconSfx?.play("pickup");
