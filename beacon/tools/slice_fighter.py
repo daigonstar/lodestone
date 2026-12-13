@@ -295,15 +295,104 @@ def slice_character(char_id: str, base: Path):
     print(f"[{char_id}] Generated {len(animations)} preview GIFs in {pdir}")
 
 
+def slice_projectiles(base: Path):
+    """Slice `projectiles_core.png` into `vfx_frames.json` and looping preview GIFs."""
+    sdir = base / "sprites"
+    pdir = base / "previews"
+    pdir.mkdir(parents=True, exist_ok=True)
+
+    sheet_name = "projectiles_core.png"
+    im = Image.open(sdir / sheet_name).convert("RGBA")
+    w, h = im.size
+    px = im.load()
+
+    # Exact 4 horizontal bands + per-row merge gaps (ignoring <20px stray tips from adjacent rows)
+    bands = [(0, 150, 18), (150, 290, 14), (290, 436, 14), (436, h, 14)]
+    rows = []
+    for y0, y1, gap in bands:
+        cols = []
+        in_c = False
+        for x in range(w):
+            has = any(px[x, y][3] > 30 for y in range(y0, y1))
+            if has and not in_c:
+                x0 = x
+                in_c = True
+            elif not has and in_c:
+                if cols and x0 - cols[-1][1] <= gap:
+                    cols[-1] = (cols[-1][0], x)
+                else:
+                    cols.append((x0, x))
+                in_c = False
+        if in_c:
+            if cols and x0 - cols[-1][1] <= gap:
+                cols[-1] = (cols[-1][0], w)
+            else:
+                cols.append((x0, w))
+        sprites = []
+        for x0, x1 in cols:
+            if x1 - x0 < 20:
+                continue
+            # Tight vertical trim within [y0, y1)
+            ys = [y for y in range(y0, y1) if any(px[x, y][3] > 30 for x in range(x0, x1))]
+            if not ys:
+                continue
+            ty0, ty1 = ys[0], ys[-1] + 1
+            sw, sh = x1 - x0, ty1 - ty0
+            sprites.append({
+                "sheet": sheet_name,
+                "x": x0, "y": ty0, "w": sw, "h": sh,
+                "ax": sw // 2, "ay": sh // 2 + 45,
+            })
+        rows.append(sprites)
+
+    r0, r1, r2, r3 = rows
+    print(f"[vfx] projectiles_core rows: {[len(r) for r in rows]}")
+
+    animations = {
+        "sakura_wave_travel":   {"label": "Sakura Wave (Travel)",   "fps": 10, "loop": True, "frames": r0[0:3]},
+        "sakura_wave_impact":   {"label": "Sakura Wave (Impact)",   "fps": 8,  "loop": True, "frames": r0[3:5]},
+        "kuro_shuriken_travel": {"label": "Kuro Shuriken (Spin)",   "fps": 14, "loop": True, "frames": r1[0:2]},
+        "kuro_shuriken_impact": {"label": "Kuro Shuriken (Impact)", "fps": 8,  "loop": True, "frames": r1[2:3]},
+        "volt_arc_travel":      {"label": "Volt Arc Pulse (Travel)","fps": 12, "loop": True, "frames": r1[3:5]},
+        "volt_arc_impact":      {"label": "Volt Arc Pulse (Impact)","fps": 8,  "loop": True, "frames": r1[5:6]},
+        "chrono_rift_travel":   {"label": "Chrono Time Rift (Travel)","fps": 10,"loop": True, "frames": r2[0:3]},
+        "chrono_rift_impact":   {"label": "Chrono Time Rift (Impact)","fps": 8, "loop": True, "frames": r2[3:5]},
+        "astrella_comet_travel":{"label": "Astrella Comet (Travel)","fps": 10, "loop": True, "frames": r3[0:2]},
+        "astrella_comet_impact":{"label": "Astrella Comet (Impact)","fps": 8,  "loop": True, "frames": r3[2:4]},
+        "hit_spark":            {"label": "Universal Hit Spark",    "fps": 6,  "loop": True, "frames": r3[4:5]},
+        "block_spark":          {"label": "Universal Block Spark",  "fps": 6,  "loop": True, "frames": r3[5:6]},
+    }
+
+    out_json = sdir / "vfx_frames.json"
+    out_json.write_text(json.dumps({
+        "character": "vfx",
+        "display": "Projectiles & VFX",
+        "accent": "#e2e8f0",
+        "animations": animations,
+    }, indent=2))
+    print(f"[vfx] Wrote {out_json}")
+
+    sheets = {sheet_name: im}
+    for key, anim in animations.items():
+        if anim["frames"]:
+            make_preview_gif(sheets, anim, pdir / f"vfx_{key}.gif", scale=2)
+    print(f"[vfx] Generated {len(animations)} preview GIFs in {pdir}")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Slice Beacon Fighter sprite sheets.")
-    parser.add_argument("--character", default="all", choices=["all", *CHARACTERS.keys()])
+    parser.add_argument("--character", default="all", choices=["all", "vfx", *CHARACTERS.keys()])
     args = parser.parse_args()
 
     base = Path("beacon/app/ui/games/fighter")
+    if args.character == "vfx":
+        slice_projectiles(base)
+        return
     targets = list(CHARACTERS.keys()) if args.character == "all" else [args.character]
     for cid in targets:
         slice_character(cid, base)
+    if args.character == "all" and (base / "sprites" / "projectiles_core.png").exists():
+        slice_projectiles(base)
 
 
 if __name__ == "__main__":

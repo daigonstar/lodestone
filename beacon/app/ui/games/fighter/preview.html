@@ -63,9 +63,10 @@ const ROSTER = [
   { id: 'ignis',    name: 'Ignis',    accent: '#fbbf24' },
   { id: 'chrono',   name: 'Chrono',   accent: '#34d399' },
   { id: 'astrella', name: 'Astrella', accent: '#c084fc' },
+  { id: 'vfx',      name: 'VFX',      accent: '#e2e8f0' },
 ];
 
-let curChar = new URLSearchParams(location.search).get('char') || 'astrella';
+let curChar = new URLSearchParams(location.search).get('char') || 'vfx';
 if (!ROSTER.some(r => r.id === curChar)) curChar = 'sakura';
 
 let data = null;
@@ -130,7 +131,8 @@ async function loadCharacter(charId) {
     btn.onclick = () => selectMove(k);
     list.appendChild(btn);
   }
-  selectMove(data.animations[curKey] ? curKey : 'walk');
+  const firstKey = Object.keys(data.animations)[0];
+  selectMove(data.animations[curKey] ? curKey : (data.animations['walk'] ? 'walk' : firstKey));
   if (!loopStarted) {
     loopStarted = true;
     requestAnimationFrame(loop);
