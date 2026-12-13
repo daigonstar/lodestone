@@ -4074,12 +4074,55 @@ function mountCallAppStage() {
     mountEmuStage(box, isHost, me);
   } else if (callApp.kind === "bomber") {
     window.BeaconBomber?.mount(box, bomberCtx(isHost, me));
+    attachGameFullscreenBtn(box);
   } else if (callApp.kind === "brawl") {
     window.BeaconBrawl?.mount(box, brawlCtx(isHost, me));
+    attachGameFullscreenBtn(box);
   } else if (callApp.kind === "streets") {
     window.BeaconStreets?.mount(box, streetsCtx(isHost, me));
+    attachGameFullscreenBtn(box);
   } else if (callApp.kind === "cards") {
     window.BeaconCards?.mount(box, cardsCtx(isHost, me));
+    attachGameFullscreenBtn(box);
+  }
+}
+
+function attachGameFullscreenBtn(box) {
+  if (!box || box.querySelector("[data-game-fullscreen]")) return;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "ghost game-fs-btn";
+  btn.dataset.gameFullscreen = "1";
+  btn.title = "Toggle Fullscreen (Esc to exit)";
+  const syncLabel = () => {
+    const isFs = document.fullscreenElement === box || box.classList.contains("game-fullscreen");
+    btn.innerHTML = isFs ? `${ic("close")} Exit Full` : `${ic("expand")} Fullscreen`;
+  };
+  syncLabel();
+  btn.addEventListener("click", () => {
+    if (document.fullscreenElement === box) {
+      document.exitFullscreen?.().catch(() => {});
+      box.classList.remove("game-fullscreen");
+    } else if (box.classList.contains("game-fullscreen")) {
+      box.classList.remove("game-fullscreen");
+    } else if (box.requestFullscreen) {
+      box.requestFullscreen().catch(() => { box.classList.add("game-fullscreen"); syncLabel(); });
+    } else {
+      box.classList.add("game-fullscreen");
+    }
+    syncLabel();
+  });
+  const onFsChange = () => {
+    if (!btn.isConnected) { document.removeEventListener("fullscreenchange", onFsChange); return; }
+    syncLabel();
+  };
+  document.addEventListener("fullscreenchange", onFsChange);
+  const bar = box.querySelector(".bomber-bar, .app-bar");
+  if (bar) {
+    bar.appendChild(btn);
+  } else {
+    btn.classList.add("floating");
+    box.appendChild(btn);
   }
 }
 
@@ -6066,6 +6109,16 @@ function minimizeStage() {
   voice.pipStream = !!voice.call?.watching?.length;
   renderStage();
 }
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    const fsBox = document.querySelector("#call-app-stage.game-fullscreen");
+    if (fsBox) {
+      fsBox.classList.remove("game-fullscreen");
+      const btn = fsBox.querySelector("[data-game-fullscreen]");
+      if (btn) btn.innerHTML = `${ic("expand")} Fullscreen`;
+    }
+  }
+});
 document.addEventListener("click", (e) => {
   if (e.target.closest('[data-stage="close"]')) minimizeStage();
 });
