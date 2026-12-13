@@ -46,14 +46,19 @@
   };
 
   const CHARACTERS = [
-    { id: "renji",    name: "Renji",    title: "Beacon Striker",   cost: 0,   cd: 6,  ability: "Dash Step",       desc: "Dash 2.5 tiles forward through danger.",            color: "#5fd4ff", hair: "#1e1b4b", outfit: "#4f46e5" },
-    { id: "sakura",   name: "Sakura",   title: "Blossom Ronin",    cost: 120, cd: 14, ability: "Petal Barrier",   desc: "3s blossom shield that blocks 1 explosion.",        color: "#ff7eb6", hair: "#831843", outfit: "#ec4899" },
-    { id: "kuro",     name: "Kuro",     title: "Shadow Shinobi",   cost: 220, cd: 12, ability: "Shadow Cloak",    desc: "Turn semi-invisible with +40% speed for 3s.",       color: "#94a3b8", hair: "#0f172a", outfit: "#334155" },
-    { id: "volt",     name: "Volt",     title: "Cyber Valkyrie",   cost: 340, cd: 13, ability: "Overcharge",      desc: "Next bomb gets +3 blast range & pierces crates.",   color: "#fde047", hair: "#e2e8f0", outfit: "#0284c7" },
-    { id: "astrella", name: "Astrella", title: "Astral Mage",      cost: 480, cd: 11, ability: "Star Detonation", desc: "Detonate your bombs & push nearby bombs away.",     color: "#c084fc", hair: "#fef08a", outfit: "#6d28d9" },
-    { id: "ignis",    name: "Ignis",    title: "Inferno Brawler",  cost: 620, cd: 13, ability: "Magma Surge",     desc: "Leave a blazing 3s fire wake & +25% speed.",        color: "#ff5500", hair: "#7c2d12", outfit: "#dc2626" },
-    { id: "chrono",   name: "Chrono",   title: "Time Phantom",     cost: 950, cd: 15, ability: "Phase Blink",     desc: "Blink 3 tiles forward through walls & crates!",     color: "#34d399", hair: "#064e3b", outfit: "#059669" },
+    { id: "renji",    name: "Renji",       title: "Beacon Striker",       cost: 0,     cd: 6,  ability: "Dash Step",       desc: "Dash 2.5 tiles forward through danger.",            color: "#ff8426", hair: "#1e1b4b", outfit: "#4f46e5" },
+    { id: "sakura",   name: "Sakura",      title: "Blossom Ronin",        cost: 0,     cd: 14, ability: "Petal Barrier",   desc: "3s blossom shield that blocks 1 explosion.",        color: "#f472b6", hair: "#831843", outfit: "#ec4899" },
+    { id: "kuro",     name: "Kuro",        title: "Shadow Shinobi",       cost: 0,     cd: 12, ability: "Shadow Cloak",    desc: "Turn semi-invisible with +40% speed for 3s.",       color: "#f43f5e", hair: "#0f172a", outfit: "#334155" },
+    { id: "volt",     name: "Volt",        title: "Cyber Valkyrie",       cost: 250,   cd: 13, ability: "Overcharge",      desc: "Next bomb gets +3 blast range & pierces crates.",   color: "#38bdf8", hair: "#e2e8f0", outfit: "#0284c7" },
+    { id: "ignis",    name: "Ignis",       title: "Inferno Brawler",      cost: 450,   cd: 13, ability: "Magma Surge",     desc: "Leave a blazing 3s fire wake & +25% speed.",        color: "#fbbf24", hair: "#7c2d12", outfit: "#dc2626" },
+    { id: "chrono",   name: "Chrono",      title: "Time Phantom",         cost: 1200,  cd: 15, ability: "Phase Blink",     desc: "Blink 3 tiles forward through walls & crates!",     color: "#34d399", hair: "#064e3b", outfit: "#059669" },
+    { id: "astrella", name: "Astrella",    title: "Astral Mage",          cost: 2500,  cd: 11, ability: "Star Detonation", desc: "Detonate your bombs & push nearby bombs away.",     color: "#c084fc", hair: "#fef08a", outfit: "#6d28d9" },
+    { id: "voss",     name: "Kaelen Voss", title: "The Hollow Architect", cost: 10000, cd: 13, ability: "Phase Aegis",     desc: "Secret Boss. Phase-Weave shield + overcharged bomb.", color: "#a855f7", hair: "#cbd5e1", outfit: "#1e1b2e", secret: true },
   ];
+  function visibleBomberChars() {
+    const unlocked = state?.save?.unlockedChars || state?.save?.unlocked || [];
+    return CHARACTERS.filter((c) => !c.secret || unlocked.includes(c.id) || (window.BeaconCosmetics?.isHeroVisible?.(c.id, unlocked) ?? false));
+  }
 
   const SKINS = [
     { id: "default", name: "Signature Outfit",  cost: 0,   desc: "Character's original battle gear." },
@@ -324,6 +329,8 @@
         cloakTimer: 0,
         overchargeTimer: 0,
         petalTimer: 0,
+        placeTimer: 0,
+        koTimer: 0,
         kos: 0,
         passBombs: [],
         anim: 0,
@@ -409,6 +416,7 @@
     };
     state.bombs.push(b);
     p.passBombs.push(b.id);
+    p.placeTimer = 0.26;
     if (!p.isBot) window.BeaconSfx?.play("bomb");
     return true;
   }
@@ -502,6 +510,7 @@
       return;
     }
     p.alive = false;
+    p.koTimer = 1.25;
     addCallout(p.x * TILE, (p.y - 0.6) * TILE, "KO!", "#ff4f6d");
     addBurst(p.x * TILE, p.y * TILE, "#ff4f6d", 24);
     if (killerId && killerId !== p.id) {
@@ -561,6 +570,10 @@
         }
       }
       addBurst(p.x * TILE, p.y * TILE, "#38bdf8", 22);
+    } else if (ch.id === "voss") {
+      p.shield = true;
+      p.overchargeTimer = 4.5;
+      addBurst(p.x * TILE, p.y * TILE, "#a855f7", 20);
     } else if (ch.id === "chrono") {
       const dvec = [[0, -1], [1, 0], [0, 1], [-1, 0]][p.dir];
       for (let dist = 3; dist >= 1; dist--) {
@@ -583,6 +596,7 @@
     if (p.cloakTimer > 0) p.cloakTimer = Math.max(0, p.cloakTimer - dt);
     if (p.overchargeTimer > 0) p.overchargeTimer = Math.max(0, p.overchargeTimer - dt);
     if (p.petalTimer > 0) p.petalTimer = Math.max(0, p.petalTimer - dt);
+    if (p.placeTimer > 0) p.placeTimer = Math.max(0, p.placeTimer - dt);
     if (p.chillTimer > 0) p.chillTimer = Math.max(0, p.chillTimer - dt);
     if (p.magmaTimer > 0) {
       p.magmaTimer = Math.max(0, p.magmaTimer - dt);
@@ -1271,27 +1285,39 @@
       c.setLineDash([]);
     }
 
-    // 32-bit Shared Hero & Full Costume Sprite Sheet Renderer (unified with Brawl & Streets)
+    // 32-bit Shared Hero & Full Costume Sprite Sheet Renderer (Bomber: Idle, Walk, Crouch-place, Knockdown KO, Victory — no attacks)
     const cos = window.BeaconCosmetics?.getSprite?.(cid, p.cosmetics?.skin || (p.id === state.ctx?.me ? window.BeaconCosmetics?.getEquippedCostume?.(cid) : "default"));
     if (cos && cos.img?.complete && cos.img.naturalWidth > 0 && cos.frames?.[0]?.length) {
       const r0 = cos.frames[0];
-      const useSpecial = (p.petalTimer > 0 || p.overchargeTimer > 0) && cos.frames[3]?.length;
-      const row = useSpecial ? cos.frames[3] : r0;
+      const isWinner = state.phase === "round_end" && state.winner && state.winner.id === p.id;
       let f;
-      if (useSpecial) {
-        f = row[Math.floor(now / 120) % row.length];
+      if (!p.alive) {
+        // Blown up: airborne launch (Row 5[3]) transitioning to knockdown flat on back (Row 5[4])
+        const hurtRow = cos.frames[5];
+        if (hurtRow && hurtRow.length >= 5) {
+          f = (p.koTimer || 0) > 0.85 ? hurtRow[3] : hurtRow[4];
+        } else {
+          f = r0[0];
+        }
+      } else if (isWinner && cos.frames[10]?.length) {
+        // Victory pose on win (Row 10)
+        const vRow = cos.frames[10];
+        f = vRow[Math.floor(now / 320) % vRow.length];
+      } else if ((p.placeTimer || 0) > 0 && cos.frames[4]?.length) {
+        // Crouch briefly when placing a bomb (Row 4[0])
+        f = cos.frames[4][0];
       } else if (p.moving && r0.length > 2) {
         const wFrames = cos.idleN && r0.length - cos.idleN >= 2 ? r0.slice(cos.idleN) : (r0.length >= 4 ? r0.slice(Math.max(1, r0.length - 3)) : r0);
         const seq = wFrames.length === 3 ? [0, 1, 2, 1] : wFrames.map((_, i) => i);
         f = wFrames[seq[Math.floor(p.anim * 1.3) % seq.length]] || r0[0];
       } else {
-        f = r0[0];
+        f = r0[Math.floor(now / 180) % Math.max(1, Math.min(cos.idleN || 4, r0.length))];
       }
       if (f) {
         const [sx, sy, sw, sh, ax] = f;
         const baseH = r0[0][3] || sh;
-        const th = Math.round(50 * (cos.scale || (cid === "kuro" ? 0.78 : 1)));
-        const br = (!p.moving && !useSpecial) ? 1 + Math.sin(now / 260) * 0.028 : 1;
+        const th = Math.round(50 * (cos.scale || 1));
+        const br = (p.alive && !p.moving && !(p.placeTimer > 0) && !isWinner) ? 1 + Math.sin(now / 260) * 0.028 : 1;
         const sc = th / baseH;
         const dw = sw * sc * (2 - br);
         const dh = sh * sc * br;
@@ -1829,8 +1855,16 @@
       c.restore();
     }
 
+    const koDt = Math.min(0.05, Math.max(0.001, (now - (renderCanvas._koLast || now)) / 1000));
+    renderCanvas._koLast = now;
     for (const p of state.players) {
-      if (!p.alive) continue;
+      if (!p.alive) {
+        if ((p.koTimer || 0) > 0) {
+          p.koTimer = Math.max(0, p.koTimer - koDt);
+          drawAnimeFighter(c, p, now, Math.min(1, p.koTimer * 1.3));
+        }
+        continue;
+      }
       if (p.invuln > 0 && Math.floor(now / 90) % 2 === 0) continue;
       drawAnimeFighter(c, p, now);
     }
@@ -2259,7 +2293,7 @@
         <h2 class="arcade-title">💣 BEACON BOMBERS</h2>
         <p class="arcade-sub">DEATHMATCH · PLAYERS ${roster.length}/8${specNames.length ? ` · 👁 ${specNames.length} SPECTATING` : ""}</p>
         <div class="brawl-roster">
-          ${CHARACTERS.map((c) => `<button type="button" class="brawl-char ${state.save.charId === c.id ? "sel" : ""} ${ownedBm(c.id) ? "" : "locked"}" data-char="${c.id}">
+          ${visibleBomberChars().map((c) => `<button type="button" class="brawl-char ${state.save.charId === c.id ? "sel" : ""} ${ownedBm(c.id) ? "" : "locked"}" data-char="${c.id}">
             <img src="/portraits/${c.id}.png" alt="${c.name}">
             <b>${c.name}</b>
             <small>${ownedBm(c.id) ? c.title : `🔒 ✦${c.cost}`}</small>

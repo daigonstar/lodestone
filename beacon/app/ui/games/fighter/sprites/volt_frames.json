@@ -1,0 +1,617 @@
+{
+  "character": "volt",
+  "display": "Volt",
+  "accent": "#38bdf8",
+  "animations": {
+    "idle": {
+      "label": "Idle",
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 46,
+          "y": 17,
+          "w": 68,
+          "h": 134,
+          "ax": 32,
+          "ay": 134,
+          "sheet": "volt_move.png"
+        },
+        {
+          "x": 219,
+          "y": 16,
+          "w": 71,
+          "h": 131,
+          "ax": 31,
+          "ay": 131,
+          "sheet": "volt_move.png"
+        },
+        {
+          "x": 387,
+          "y": 11,
+          "w": 70,
+          "h": 138,
+          "ax": 33,
+          "ay": 138,
+          "sheet": "volt_move.png"
+        },
+        {
+          "x": 557,
+          "y": 17,
+          "w": 70,
+          "h": 127,
+          "ax": 32,
+          "ay": 127,
+          "sheet": "volt_move.png"
+        }
+      ]
+    },
+    "walk": {
+      "label": "Walk Cycle",
+      "fps": 10,
+      "loop": true,
+      "frames": [
+        {
+          "x": 22,
+          "y": 164,
+          "w": 95,
+          "h": 117,
+          "ax": 60,
+          "ay": 117,
+          "sheet": "volt_move.png"
+        },
+        {
+          "x": 213,
+          "y": 159,
+          "w": 77,
+          "h": 124,
+          "ax": 40,
+          "ay": 124,
+          "sheet": "volt_move.png"
+        },
+        {
+          "x": 380,
+          "y": 162,
+          "w": 89,
+          "h": 117,
+          "ax": 47,
+          "ay": 117,
+          "sheet": "volt_move.png"
+        },
+        {
+          "x": 553,
+          "y": 158,
+          "w": 77,
+          "h": 129,
+          "ax": 38,
+          "ay": 129,
+          "sheet": "volt_move.png"
+        },
+        {
+          "x": 728,
+          "y": 160,
+          "w": 75,
+          "h": 123,
+          "ax": 37,
+          "ay": 123,
+          "sheet": "volt_move.png"
+        },
+        {
+          "x": 877,
+          "y": 162,
+          "w": 95,
+          "h": 119,
+          "ax": 56,
+          "ay": 119,
+          "sheet": "volt_move.png"
+        }
+      ]
+    },
+    "crouch": {
+      "label": "Crouch",
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "x": 35,
+          "y": 336,
+          "w": 95,
+          "h": 90,
+          "ax": 40,
+          "ay": 90,
+          "sheet": "volt_move.png"
+        }
+      ]
+    },
+    "crouch_block": {
+      "label": "Crouch Block",
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "x": 212,
+          "y": 339,
+          "w": 90,
+          "h": 87,
+          "ax": 46,
+          "ay": 87,
+          "sheet": "volt_move.png"
+        }
+      ]
+    },
+    "jump": {
+      "label": "Jump Arc",
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 375,
+          "y": 296,
+          "w": 95,
+          "h": 148,
+          "ax": 54,
+          "ay": 148,
+          "sheet": "volt_move.png"
+        },
+        {
+          "x": 552,
+          "y": 305,
+          "w": 95,
+          "h": 106,
+          "ax": 55,
+          "ay": 106,
+          "sheet": "volt_move.png"
+        },
+        {
+          "x": 719,
+          "y": 313,
+          "w": 100,
+          "h": 114,
+          "ax": 55,
+          "ay": 114,
+          "sheet": "volt_move.png"
+        }
+      ]
+    },
+    "block": {
+      "label": "Stand Block",
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "x": 43,
+          "y": 456,
+          "w": 84,
+          "h": 114,
+          "ax": 42,
+          "ay": 114,
+          "sheet": "volt_move.png"
+        }
+      ]
+    },
+    "hitstun": {
+      "label": "Hitstun",
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 217,
+          "y": 453,
+          "w": 81,
+          "h": 117,
+          "ax": 30,
+          "ay": 117,
+          "sheet": "volt_move.png"
+        },
+        {
+          "x": 376,
+          "y": 448,
+          "w": 97,
+          "h": 122,
+          "ax": 34,
+          "ay": 122,
+          "sheet": "volt_move.png"
+        }
+      ]
+    },
+    "launched": {
+      "label": "Air Launched",
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 535,
+          "y": 458,
+          "w": 124,
+          "h": 76,
+          "ax": 62,
+          "ay": 76,
+          "sheet": "volt_move.png"
+        }
+      ]
+    },
+    "knockdown": {
+      "label": "Knockdown",
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "x": 698,
+          "y": 525,
+          "w": 142,
+          "h": 46,
+          "ax": 71,
+          "ay": 46,
+          "sheet": "volt_move.png"
+        }
+      ]
+    },
+    "light": {
+      "label": "Standing Light",
+      "fps": 10,
+      "loop": true,
+      "frames": [
+        {
+          "x": 46,
+          "y": 17,
+          "w": 74,
+          "h": 133,
+          "ax": 35,
+          "ay": 133,
+          "sheet": "volt_normals.png"
+        },
+        {
+          "x": 201,
+          "y": 17,
+          "w": 135,
+          "h": 131,
+          "ax": 62,
+          "ay": 131,
+          "sheet": "volt_normals.png"
+        },
+        {
+          "x": 392,
+          "y": 11,
+          "w": 65,
+          "h": 138,
+          "ax": 30,
+          "ay": 138,
+          "sheet": "volt_normals.png"
+        }
+      ]
+    },
+    "heavy": {
+      "label": "Standing Heavy",
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        {
+          "x": 22,
+          "y": 164,
+          "w": 99,
+          "h": 117,
+          "ax": 64,
+          "ay": 117,
+          "sheet": "volt_normals.png"
+        },
+        {
+          "x": 194,
+          "y": 168,
+          "w": 114,
+          "h": 118,
+          "ax": 67,
+          "ay": 118,
+          "sheet": "volt_normals.png"
+        },
+        {
+          "x": 370,
+          "y": 159,
+          "w": 122,
+          "h": 123,
+          "ax": 62,
+          "ay": 123,
+          "sheet": "volt_normals.png"
+        },
+        {
+          "x": 553,
+          "y": 158,
+          "w": 77,
+          "h": 124,
+          "ax": 38,
+          "ay": 124,
+          "sheet": "volt_normals.png"
+        }
+      ]
+    },
+    "sweep": {
+      "label": "Crouching Sweep",
+      "fps": 9,
+      "loop": true,
+      "frames": [
+        {
+          "x": 34,
+          "y": 336,
+          "w": 96,
+          "h": 90,
+          "ax": 41,
+          "ay": 90,
+          "sheet": "volt_normals.png"
+        },
+        {
+          "x": 181,
+          "y": 339,
+          "w": 146,
+          "h": 87,
+          "ax": 73,
+          "ay": 87,
+          "sheet": "volt_normals.png"
+        },
+        {
+          "x": 360,
+          "y": 325,
+          "w": 129,
+          "h": 99,
+          "ax": 53,
+          "ay": 99,
+          "sheet": "volt_normals.png"
+        },
+        {
+          "x": 552,
+          "y": 323,
+          "w": 75,
+          "h": 105,
+          "ax": 40,
+          "ay": 105,
+          "sheet": "volt_normals.png"
+        }
+      ]
+    },
+    "air_slash": {
+      "label": "Air Slash",
+      "fps": 9,
+      "loop": true,
+      "frames": [
+        {
+          "x": 42,
+          "y": 456,
+          "w": 72,
+          "h": 113,
+          "ax": 38,
+          "ay": 113,
+          "sheet": "volt_normals.png"
+        },
+        {
+          "x": 193,
+          "y": 452,
+          "w": 125,
+          "h": 116,
+          "ax": 55,
+          "ay": 116,
+          "sheet": "volt_normals.png"
+        },
+        {
+          "x": 387,
+          "y": 448,
+          "w": 74,
+          "h": 126,
+          "ax": 35,
+          "ay": 126,
+          "sheet": "volt_normals.png"
+        }
+      ]
+    },
+    "throw": {
+      "label": "Grab / Throw",
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 531,
+          "y": 454,
+          "w": 126,
+          "h": 112,
+          "ax": 75,
+          "ay": 112,
+          "sheet": "volt_normals.png"
+        },
+        {
+          "x": 711,
+          "y": 451,
+          "w": 144,
+          "h": 118,
+          "ax": 73,
+          "ay": 118,
+          "sheet": "volt_normals.png"
+        }
+      ]
+    },
+    "arc_pulse": {
+      "label": "Special: Arc Pulse",
+      "fps": 10,
+      "loop": true,
+      "frames": [
+        {
+          "x": 49,
+          "y": 18,
+          "w": 77,
+          "h": 121,
+          "ax": 39,
+          "ay": 121,
+          "sheet": "volt_specials.png"
+        },
+        {
+          "x": 190,
+          "y": 14,
+          "w": 155,
+          "h": 122,
+          "ax": 90,
+          "ay": 122,
+          "sheet": "volt_specials.png"
+        },
+        {
+          "x": 358,
+          "y": 19,
+          "w": 152,
+          "h": 117,
+          "ax": 81,
+          "ay": 117,
+          "sheet": "volt_specials.png"
+        },
+        {
+          "x": 561,
+          "y": 17,
+          "w": 66,
+          "h": 122,
+          "ax": 30,
+          "ay": 122,
+          "sheet": "volt_specials.png"
+        }
+      ]
+    },
+    "valkyrie_rise": {
+      "label": "Special: Valkyrie Rise",
+      "fps": 9,
+      "loop": true,
+      "frames": [
+        {
+          "x": 36,
+          "y": 187,
+          "w": 83,
+          "h": 96,
+          "ax": 46,
+          "ay": 96,
+          "sheet": "volt_specials.png"
+        },
+        {
+          "x": 215,
+          "y": 148,
+          "w": 81,
+          "h": 153,
+          "ax": 47,
+          "ay": 153,
+          "sheet": "volt_specials.png"
+        },
+        {
+          "x": 379,
+          "y": 153,
+          "w": 91,
+          "h": 140,
+          "ax": 49,
+          "ay": 140,
+          "sheet": "volt_specials.png"
+        },
+        {
+          "x": 559,
+          "y": 162,
+          "w": 70,
+          "h": 121,
+          "ax": 34,
+          "ay": 121,
+          "sheet": "volt_specials.png"
+        }
+      ]
+    },
+    "super_art": {
+      "label": "Super: Overclock Railbeam",
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        {
+          "x": 48,
+          "y": 300,
+          "w": 75,
+          "h": 130,
+          "ax": 36,
+          "ay": 130,
+          "sheet": "volt_specials.png"
+        },
+        {
+          "x": 214,
+          "y": 314,
+          "w": 94,
+          "h": 114,
+          "ax": 50,
+          "ay": 114,
+          "sheet": "volt_specials.png"
+        },
+        {
+          "x": 342,
+          "y": 301,
+          "w": 170,
+          "h": 127,
+          "ax": 95,
+          "ay": 127,
+          "sheet": "volt_specials.png"
+        },
+        {
+          "x": 548,
+          "y": 312,
+          "w": 107,
+          "h": 114,
+          "ax": 46,
+          "ay": 114,
+          "sheet": "volt_specials.png"
+        },
+        {
+          "x": 727,
+          "y": 300,
+          "w": 77,
+          "h": 130,
+          "ax": 39,
+          "ay": 130,
+          "sheet": "volt_specials.png"
+        }
+      ]
+    },
+    "intro": {
+      "label": "Pre-Fight Intro",
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "x": 58,
+          "y": 442,
+          "w": 67,
+          "h": 134,
+          "ax": 29,
+          "ay": 134,
+          "sheet": "volt_specials.png"
+        },
+        {
+          "x": 223,
+          "y": 451,
+          "w": 70,
+          "h": 120,
+          "ax": 31,
+          "ay": 120,
+          "sheet": "volt_specials.png"
+        }
+      ]
+    },
+    "victory": {
+      "label": "Victory Pose",
+      "fps": 3,
+      "loop": true,
+      "frames": [
+        {
+          "x": 388,
+          "y": 444,
+          "w": 83,
+          "h": 132,
+          "ax": 37,
+          "ay": 132,
+          "sheet": "volt_specials.png"
+        },
+        {
+          "x": 567,
+          "y": 442,
+          "w": 62,
+          "h": 130,
+          "ax": 29,
+          "ay": 130,
+          "sheet": "volt_specials.png"
+        }
+      ]
+    }
+  }
+}

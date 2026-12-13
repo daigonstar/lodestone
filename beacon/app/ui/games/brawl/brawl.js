@@ -7,7 +7,7 @@
   const BRAWL_ATLAS = new Image();
   BRAWL_ATLAS.src = "/brawl-atlas.png";
 
-  const CHAR_ROW = { renji: 0, sakura: 1, kuro: 2, volt: 3, astrella: 4, ignis: 5, chrono: 6 };
+  const CHAR_ROW = { renji: 0, sakura: 1, kuro: 2, volt: 3, ignis: 4, chrono: 5, astrella: 6, voss: 7 };
   const PORTRAITS = {};
   const SPRITE_SHEETS = {};
   const STAGE_BGS = {};
@@ -28,25 +28,31 @@
   // Exact [x, y, w, h, footAnchorX] frames:
   // Row 0 = Idle (0..1) & Walk (2..end), Row 1 = Light Attack, Row 2 = Heavy Attack, Row 3 = Special Attack
   const SPRITE_FRAMES = {
-    renji: [[[15, 14, 154, 127, 94], [180, 15, 137, 126, 82], [331, 15, 167, 126, 108], [528, 14, 118, 126, 52], [647, 14, 121, 126, 55], [769, 14, 114, 126, 50]], [[67, 171, 106, 110, 61], [208, 171, 232, 110, 76], [487, 152, 198, 129, 131], [707, 171, 128, 110, 82]], [[243, 294, 123, 131, 73], [444, 281, 106, 144, 47], [617, 319, 162, 107, 92]], [[196, 468, 147, 89, 60], [417, 444, 210, 114, 113], [655, 463, 145, 95, 71]]],
-    sakura: [[[28, 17, 105, 121, 55], [183, 17, 145, 121, 56], [329, 17, 169, 121, 65], [526, 18, 123, 118, 56], [695, 18, 118, 118, 57], [858, 18, 111, 118, 57]], [[94, 163, 104, 111, 57], [252, 163, 192, 111, 49], [488, 151, 226, 124, 104], [747, 163, 162, 112, 55]], [[223, 300, 111, 109, 62], [405, 289, 192, 120, 71], [627, 328, 144, 81, 65]], [[228, 437, 161, 106, 51], [413, 422, 385, 121, 221]]],
-    kuro: [[[28, 34, 104, 95, 65], [187, 33, 110, 96, 66], [356, 29, 104, 100, 68], [520, 44, 121, 85, 75], [705, 18, 123, 111, 68], [875, 21, 122, 108, 66]], [[61, 167, 134, 98, 69], [294, 162, 164, 102, 53], [521, 148, 233, 118, 107], [820, 162, 105, 102, 56]], [[159, 274, 90, 141, 33], [273, 274, 91, 136, 21], [432, 280, 164, 120, 81], [638, 303, 168, 105, 78]], [[96, 439, 282, 101, 123], [417, 425, 302, 114, 151], [779, 434, 131, 105, 53]]],
-    volt: [[[30, 22, 86, 142, 47], [193, 16, 142, 148, 54], [378, 22, 148, 142, 52], [596, 24, 98, 139, 49], [740, 24, 102, 139, 54], [893, 24, 101, 139, 53]], [[16, 204, 185, 128, 46], [275, 204, 188, 128, 46], [511, 200, 255, 132, 46]], [[17, 345, 141, 168, 52], [278, 354, 157, 159, 88], [547, 349, 180, 164, 49]], [[19, 542, 281, 134, 47], [348, 537, 363, 139, 46], [733, 542, 211, 134, 55]]],
-    astrella: [[[34, 13, 78, 131, 45], [197, 13, 115, 131, 51], [369, 13, 115, 131, 51], [534, 29, 125, 123, 61], [704, 29, 127, 123, 62], [876, 29, 125, 123, 61]], [[56, 156, 205, 163, 45], [296, 156, 162, 163, 44], [566, 225, 27, 59, 15], [604, 211, 116, 86, 66], [803, 194, 149, 125, 44]], [[228, 338, 138, 166, 69], [432, 348, 155, 156, 65], [637, 378, 173, 126, 85]], [[73, 540, 168, 128, 45], [351, 528, 315, 140, 159], [769, 540, 195, 128, 101]]],
-    ignis: [[[12, 7, 94, 129, 47], [128, 7, 91, 129, 45], [237, 7, 103, 129, 50], [366, 22, 112, 112, 70], [503, 23, 112, 111, 70], [637, 23, 112, 111, 69]], [[12, 148, 203, 123, 71], [227, 148, 408, 122, 156]], [[15, 316, 166, 93, 59], [257, 272, 153, 141, 75], [478, 276, 101, 138, 45]], [[55, 415, 110, 134, 50], [232, 452, 248, 99, 134], [521, 428, 483, 122, 254]]],
-    chrono: [[[11, 19, 123, 145, 79], [184, 19, 123, 145, 78], [356, 19, 122, 145, 78], [548, 19, 107, 145, 51], [713, 19, 107, 145, 51], [878, 19, 107, 145, 51]], [[223, 197, 121, 138, 42], [392, 188, 173, 147, 47], [593, 198, 159, 137, 48]], [[219, 357, 99, 130, 11], [412, 353, 191, 155, 94], [635, 402, 195, 109, 98]], [[196, 541, 127, 128, 80], [385, 550, 179, 122, 109], [662, 551, 145, 119, 81]]],
+    renji: [[[4,7,107,123,48],[115,6,107,124,49],[226,9,108,121,50],[338,7,107,123,48],[449,8,107,122,49],[560,4,105,126,44],[669,5,104,125,44],[777,5,108,125,47],[889,4,104,126,46],[997,8,108,122,49]],[[4,134,135,123,43],[143,136,132,121,57],[279,136,108,121,50]],[[4,261,101,127,45],[109,273,145,115,56],[258,262,153,126,78],[415,277,136,111,51]],[[4,401,105,97,48],[113,400,146,98,73],[263,394,159,104,79],[426,392,128,106,70]],[[4,542,111,92,55],[119,502,106,132,67],[229,534,120,100,72],[353,518,118,116,66],[475,542,111,92,55]],[[4,638,88,134,45],[96,653,86,119,36],[186,650,92,122,32],[282,689,121,83,60],[407,726,142,46,71]],[[4,776,104,130,59],[112,783,134,123,66],[250,789,113,117,71]],[[4,930,122,92,47],[130,935,152,87,76],[286,941,148,81,74],[438,910,114,112,52]],[[4,1060,105,103,47],[113,1026,108,137,57],[225,1033,121,130,63],[350,1058,93,105,45]],[[4,1167,131,141,65],[139,1211,154,97,77],[297,1181,152,127,89],[453,1179,149,129,76],[606,1195,110,113,62]],[[4,1312,118,126,37],[126,1312,94,126,45]]],
+    sakura: [[[4,8,108,120,46],[116,8,108,120,46],[228,8,106,120,45],[338,9,106,119,44],[448,9,107,119,44],[559,4,105,124,42],[668,6,105,122,42],[777,6,107,122,45],[888,5,104,123,42],[996,9,107,119,44]],[[4,132,94,125,45],[102,135,192,122,96],[298,134,103,123,47]],[[4,261,95,134,37],[103,282,150,113,68],[257,266,187,129,93],[448,282,155,113,77]],[[4,418,144,105,72],[152,399,185,124,92],[341,414,202,109,101],[547,408,101,115,51]],[[4,566,111,90,50],[119,527,106,129,64],[229,548,122,108,73],[355,533,118,123,66],[477,566,111,90,50]],[[4,660,88,133,41],[96,673,87,120,33],[187,671,107,122,43],[298,712,124,81,62],[426,744,145,49,72]],[[4,797,111,136,64],[119,806,142,127,65],[265,811,112,122,56]],[[4,943,107,90,44],[115,939,163,94,81],[282,937,194,96,97],[480,939,111,94,43]],[[4,1090,115,87,78],[123,1037,102,140,60],[229,1046,118,131,60],[351,1078,132,99,78]],[[4,1181,117,156,61],[125,1236,168,101,84],[297,1216,181,121,90],[482,1231,172,106,86],[658,1213,126,124,69]],[[4,1341,125,125,82],[133,1342,126,124,69],[263,1341,88,125,46]]],
+    kuro: [[[4,8,112,118,50],[120,8,112,118,51],[236,11,112,115,48],[352,9,114,117,52],[470,8,101,118,43],[575,4,108,122,44],[687,6,105,120,43],[796,6,108,120,45],[908,5,115,121,51],[1027,8,102,118,43]],[[4,130,112,118,50],[120,136,162,112,81],[286,131,114,117,52]],[[4,256,104,113,52],[112,252,127,117,77],[243,254,168,115,84],[415,257,138,112,44]],[[4,373,103,118,45],[111,376,145,115,67],[260,378,119,113,55],[383,374,114,117,52]],[[4,535,90,88,33],[98,495,106,128,65],[208,518,120,105,72],[332,503,118,120,65],[454,535,90,88,33]],[[4,627,84,134,41],[92,646,96,115,48],[192,639,92,122,33],[288,684,119,77,59],[411,715,140,46,70]],[[4,765,108,128,61],[116,776,141,117,70],[261,779,107,114,58]],[[4,899,89,89,44],[97,897,159,91,79],[260,900,161,88,80],[425,904,73,84,40]],[[4,1017,127,110,61],[135,1014,109,113,55],[248,992,150,135,90],[402,1043,107,84,56]],[[4,1131,124,137,63],[132,1161,164,107,82],[300,1148,159,120,82],[463,1167,157,101,78],[624,1142,96,126,47]],[[4,1274,105,125,52],[113,1272,82,127,49]]],
+    volt: [[[4,8,68,134,32],[76,11,71,131,31],[151,4,70,138,33],[225,15,70,127,32],[299,25,95,117,60],[398,18,77,124,40],[479,25,89,117,47],[572,13,77,129,38],[653,19,75,123,37],[732,23,95,119,56]],[[4,151,74,133,35],[82,153,135,131,62],[221,146,65,138,30]],[[4,295,99,117,64],[107,294,114,118,67],[225,289,122,123,62],[351,288,77,124,38]],[[4,417,77,121,39],[85,416,155,122,90],[244,421,152,117,81],[400,416,66,122,30]],[[4,600,95,90,40],[103,542,95,148,54],[202,584,95,106,55],[301,576,100,114,55],[405,600,95,90,40]],[[4,702,84,114,42],[92,699,81,117,30],[177,694,97,122,34],[278,740,124,76,62],[406,770,142,46,71]],[[4,833,72,113,38],[80,830,125,116,55],[209,820,74,126,35]],[[4,965,96,90,41],[104,968,146,87,73],[254,956,129,99,53],[387,950,75,105,40]],[[4,1116,83,96,46],[91,1059,81,153,47],[176,1072,91,140,49],[271,1091,70,121,34]],[[4,1216,75,130,36],[83,1232,94,114,50],[181,1219,170,127,95],[355,1232,107,114,46],[466,1216,77,130,39]],[[4,1350,83,132,37],[91,1352,62,130,29]]],
+    astrella: [[[4,4,93,129,43],[101,6,94,127,44],[199,5,93,128,43],[296,6,94,127,43],[394,13,122,120,63],[520,7,119,126,61],[643,14,134,119,76],[781,10,123,123,67],[908,8,115,125,58],[1027,12,107,121,52]],[[4,137,93,129,42],[101,138,140,128,59],[245,138,93,128,43]],[[4,270,116,136,65],[124,283,159,123,75],[287,280,154,126,84],[445,283,123,123,66]],[[4,410,116,128,59],[124,411,128,127,68],[256,417,172,121,86],[432,412,149,126,75]],[[4,585,117,93,66],[125,542,115,136,59],[244,564,118,114,58],[366,564,100,114,48],[470,585,117,93,66]],[[4,691,107,118,63],[115,689,92,120,45],[211,682,105,127,45],[320,701,131,108,62],[455,758,153,51,76]],[[4,813,101,140,56],[109,836,141,117,68],[254,829,104,124,47]],[[4,972,99,94,48],[107,957,158,109,79],[269,958,129,108,53],[402,961,99,105,49]],[[4,1096,106,119,54],[114,1070,101,145,49],[219,1087,122,128,51],[345,1089,108,126,36]],[[4,1219,135,141,69],[143,1238,124,122,64],[271,1233,313,127,156],[588,1236,125,124,56],[717,1233,91,127,40]],[[4,1370,150,124,83],[158,1364,82,130,35]]],
+    ignis: [[[4,7,91,123,42],[99,5,91,125,42],[194,11,91,119,40],[289,7,91,123,41],[384,7,80,123,42],[468,4,64,126,28],[536,5,73,125,35],[613,5,77,125,39],[694,4,66,126,28],[764,7,85,123,41]],[[4,134,91,123,42],[99,135,111,122,49],[214,134,90,123,41]],[[4,263,101,120,46],[109,269,90,114,56],[203,262,113,121,63],[320,261,109,122,57]],[[4,397,112,100,63],[120,397,161,100,80],[285,387,125,110,67],[414,391,112,106,53]],[[4,541,83,92,26],[91,501,84,132,47],[179,533,93,100,52],[276,519,97,114,51],[377,541,83,92,26]],[[4,643,85,116,39],[93,640,82,119,31],[179,637,94,122,30],[277,680,121,79,60],[402,712,144,47,72]],[[4,763,75,131,34],[83,782,87,112,44],[174,784,74,110,37]],[[4,912,83,84,34],[91,910,139,86,69],[234,913,130,83,65],[368,898,81,98,35]],[[4,1056,76,81,44],[84,1004,79,133,45],[167,1000,84,137,47],[255,1059,106,78,53]],[[4,1141,96,135,46],[104,1175,152,101,76],[260,1155,120,121,63],[384,1141,160,135,96],[548,1155,78,121,35]],[[4,1280,80,136,34],[88,1293,55,123,27]]],
+    chrono: [[[4,7,107,120,51],[115,6,108,121,52],[227,9,108,118,50],[339,7,108,120,51],[451,7,107,120,49],[562,4,105,123,46],[671,5,105,122,47],[780,5,108,122,49],[892,4,104,123,46],[1000,7,108,120,49]],[[4,131,107,120,51],[115,135,160,116,80],[279,131,107,120,51]],[[4,270,120,115,60],[128,278,132,107,77],[264,255,154,130,84],[422,278,143,107,55]],[[4,403,107,120,53],[115,389,163,134,89],[282,408,166,115,83],[452,406,124,117,78]],[[4,566,111,90,55],[119,527,106,129,67],[229,559,120,97,72],[353,546,118,110,66],[475,566,111,90,55]],[[4,660,89,134,48],[97,678,86,116,36],[187,672,92,122,33],[283,711,118,83,59],[405,748,141,46,70]],[[4,798,108,132,63],[116,806,146,124,67],[266,814,95,116,46]],[[4,939,111,90,54],[119,945,158,84,79],[281,948,162,81,81],[447,934,89,95,45]],[[4,1070,111,102,51],[119,1068,126,104,72],[249,1033,129,139,79],[382,1090,98,82,52]],[[4,1176,118,131,60],[126,1209,143,98,71],[273,1177,167,130,96],[444,1197,155,110,77],[603,1184,70,123,34]],[[4,1311,134,133,82],[142,1320,64,124,31]]],
+    voss: [[[4,6,69,119,33],[77,6,78,119,38],[159,5,67,120,33],[230,6,69,119,33],[303,8,72,117,35],[379,4,58,121,34],[441,5,68,120,37],[513,5,66,120,35],[583,4,62,121,34],[649,7,76,118,35]],[[4,129,69,119,32],[77,129,133,119,46],[214,129,70,119,31]],[[4,255,75,118,38],[83,252,69,121,36],[156,254,146,119,79],[306,253,81,120,39]],[[4,377,134,119,52],[142,377,167,119,83],[313,377,114,119,42],[431,377,68,119,31]],[[4,539,102,88,47],[110,500,81,127,43],[195,532,96,95,51],[295,520,99,107,49],[398,539,102,88,47]],[[4,633,96,120,60],[104,640,85,113,35],[193,631,92,122,33],[289,670,116,83,58],[409,707,139,46,69]],[[4,762,73,121,41],[81,766,116,117,53],[201,757,75,126,35]],[[4,887,102,88,47],[110,891,148,84,74],[262,891,137,84,68],[403,888,101,87,49]],[[4,1010,111,110,57],[119,979,129,141,75],[252,981,111,139,54],[367,1004,78,116,38]],[[4,1142,90,119,46],[98,1124,170,137,81],[272,1130,313,131,156],[589,1138,135,123,67],[728,1142,61,119,31]],[[4,1265,80,122,38],[88,1265,54,122,28]]],
   };
 
-  // 3 unlocked initially (renji, sakura, kuro); 4 unlockable with Beacons
+  // 3 free starters (renji, sakura, kuro); 4 unlockable; secret boss Kaelen Voss hidden until all 7 core heroes are owned
   const CHARACTERS = [
-    { id: "renji",    name: "Renji",    title: "Beacon Striker",  cost: 0,   color: "#ff8426", special: "Flame Dash",   desc: "Lunging blazing sword dash.",        speed: 330, weight: 1.0,  jump: 540 },
-    { id: "sakura",   name: "Sakura",   title: "Blossom Ronin",   cost: 0,   color: "#f472b6", special: "Sakura Wave",  desc: "Fires a fast petal blade wave.",     speed: 350, weight: 0.92, jump: 560 },
-    { id: "kuro",     name: "Kuro",     title: "Shadow Shinobi",  cost: 0,   color: "#f43f5e", special: "Shadow Wolf",  desc: "Unleashes crimson shadow fang.",     speed: 380, weight: 0.88, jump: 575 },
-    { id: "volt",     name: "Volt",     title: "Cyber Valkyrie",  cost: 150, color: "#38bdf8", special: "Plasma Beam",  desc: "High-speed electric energy blast.",  speed: 345, weight: 0.98, jump: 550 },
-    { id: "astrella", name: "Astrella", title: "Astral Mage",     cost: 280, color: "#c084fc", special: "Starburst",    desc: "Launches celestial astral stars.",   speed: 320, weight: 0.90, jump: 565 },
-    { id: "ignis",    name: "Ignis",    title: "Inferno Brawler", cost: 420, color: "#fbbf24", special: "Magma Surge",  desc: "Explosive roaring inferno wave.",    speed: 315, weight: 1.15, jump: 530 },
-    { id: "chrono",   name: "Chrono",   title: "Time Phantom",    cost: 750, color: "#34d399", special: "Time Surge",   desc: "Teleports forward & shocks foes.",   speed: 340, weight: 0.96, jump: 555 },
+    { id: "renji",    name: "Renji",       title: "Beacon Striker",       cost: 0,     color: "#ff8426", special: "Flame Dash",   desc: "Lunging blazing sword dash.",          speed: 330, weight: 1.00, jump: 540 },
+    { id: "sakura",   name: "Sakura",      title: "Blossom Ronin",        cost: 0,     color: "#f472b6", special: "Sakura Wave",  desc: "Fires a fast petal blade wave.",       speed: 350, weight: 0.92, jump: 560 },
+    { id: "kuro",     name: "Kuro",        title: "Shadow Shinobi",       cost: 0,     color: "#f43f5e", special: "Shuriken Fan", desc: "Crimson shadow shuriken & blink.",     speed: 380, weight: 0.88, jump: 575 },
+    { id: "volt",     name: "Volt",        title: "Cyber Valkyrie",       cost: 250,   color: "#38bdf8", special: "Arc Pulse",    desc: "High-speed electric plasma orb.",      speed: 345, weight: 0.98, jump: 550 },
+    { id: "ignis",    name: "Ignis",       title: "Inferno Brawler",      cost: 450,   color: "#fbbf24", special: "Inferno Rush", desc: "Explosive roaring inferno charge.",    speed: 315, weight: 1.15, jump: 530 },
+    { id: "chrono",   name: "Chrono",      title: "Time Phantom",         cost: 1200,  color: "#34d399", special: "Time Rift",    desc: "Teleports forward & slices a rift.",   speed: 340, weight: 0.96, jump: 555 },
+    { id: "astrella", name: "Astrella",    title: "Astral Mage",          cost: 2500,  color: "#c084fc", special: "Astral Comet", desc: "Sovereign cosmic comet & starlight.",  speed: 330, weight: 0.90, jump: 570 },
+    { id: "voss",     name: "Kaelen Voss", title: "The Hollow Architect", cost: 10000, color: "#a855f7", special: "Phase Lance",  desc: "Secret Boss. Commands the Phase-Weave.", speed: 350, weight: 1.04, jump: 560, secret: true },
   ];
+  function visibleBrawlChars() {
+    const unlocked = state?.save?.unlockedBrawl || [];
+    return CHARACTERS.filter((c) => !c.secret || unlocked.includes(c.id) || (window.BeaconCosmetics?.isHeroVisible?.(c.id, unlocked) ?? false));
+  }
 
   const STAGES = [
     {
@@ -221,6 +227,7 @@
       invuln: 1.0,
       shield: false,
       specCd: 0,
+      superMeter: 0,
       pose: "idle",
       aiTimer: 0,
       aiMove: 0,
@@ -239,17 +246,28 @@
     state.callouts.push({ x, y, text, col: col || "#fff", life: 0.9, max: 0.9 });
   }
 
+  function addSpark(x, y, key) {
+    if (!state.sparks) state.sparks = [];
+    state.sparks.push({ x, y, key, life: 0.2, max: 0.2 });
+  }
+
   function applyHit(target, attacker, dmg, baseKB, angleRad) {
     if (target.invuln > 0 || target.stocks <= 0) return;
     if (target.shield) {
       dmg *= 0.25;
       baseKB *= 0.25;
+      addSpark(target.x, target.y - 34, "block_spark");
       addCallout(target.x, target.y - 40, "GUARD!", "#60a5fa");
       window.BeaconSfx?.play("shield");
     } else {
+      addSpark(target.x, target.y - 34, "hit_spark");
       window.BeaconSfx?.play("hit", dmg >= 14);
     }
     target.dmg = Math.min(999, Math.round(target.dmg + dmg));
+    target.superMeter = Math.min(100, (target.superMeter || 0) + Math.round(dmg * 0.9));
+    if (attacker && attacker !== target) {
+      attacker.superMeter = Math.min(100, (attacker.superMeter || 0) + Math.round(dmg * 1.25));
+    }
     const ch = CHARACTERS.find((c) => c.id === target.charId) || CHARACTERS[0];
     const kb = (baseKB + target.dmg * 2.9) / ch.weight;
     target.vx = Math.cos(angleRad) * kb;
@@ -296,9 +314,54 @@
         p.grounded = false;
       }
 
-      // Attacks
+      // Attacks (Light, Heavy, Low Sweep, Air Slash, Neutral Special, Up-Special Anti-Air, Super Art)
       if (p.atkTimer <= 0) {
-        if (inp.light) {
+        if (inp.super && (p.superMeter || 0) >= 100) {
+          p.superMeter = 0;
+          p.atkTimer = 0.72;
+          p.atkKind = "super";
+          p.invuln = Math.max(p.invuln, 0.55);
+          p.vx = p.dir * 260;
+          window.BeaconSfx?.play("special");
+          addBurst(p.x, p.y - 32, ch.color, 26);
+          addCallout(p.x, p.y - 84, "⚡ SUPER ART!", "#fde047");
+          for (const o of state.players) {
+            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 72)) < 96 && Math.abs(o.y - p.y) < 72) {
+              applyHit(o, p, 28, 490, p.dir > 0 ? -0.65 : Math.PI + 0.65);
+            }
+          }
+          for (const cr of state.crates) {
+            if (Math.abs(cr.x - (p.x + p.dir * 72)) < 96 && Math.abs(cr.y - p.y) < 72) { cr.hp -= 4; window.BeaconSfx?.play("crate"); }
+          }
+        } else if (!p.grounded && (inp.light || inp.heavy)) {
+          // Aerial Slash (Row 6)
+          p.atkTimer = 0.38;
+          p.atkKind = "air";
+          p.vy = Math.min(p.vy, 120);
+          if (!p.isBot) window.BeaconSfx?.play("light");
+          for (const o of state.players) {
+            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 38)) < 44 && Math.abs(o.y - (p.y + 8)) < 46) {
+              applyHit(o, p, 13, 275, p.dir > 0 ? 0.35 : Math.PI - 0.35);
+            }
+          }
+          for (const cr of state.crates) {
+            if (Math.abs(cr.x - (p.x + p.dir * 38)) < 44 && Math.abs(cr.y - p.y) < 44) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
+          }
+        } else if (p.grounded && inp.down && (inp.light || inp.heavy)) {
+          // Crouching Low Sweep (Row 7 — pops opponent upward for aerial follow-ups!)
+          p.atkTimer = 0.44;
+          p.atkKind = "sweep";
+          p.vx = p.dir * 160;
+          if (!p.isBot) window.BeaconSfx?.play("heavy");
+          for (const o of state.players) {
+            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 42)) < 48 && Math.abs(o.y - p.y) < 36) {
+              applyHit(o, p, 12, 260, p.dir > 0 ? -1.25 : Math.PI + 1.25);
+            }
+          }
+          for (const cr of state.crates) {
+            if (Math.abs(cr.x - (p.x + p.dir * 42)) < 48 && Math.abs(cr.y - p.y) < 36) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
+          }
+        } else if (inp.light) {
           p.atkTimer = 0.36;
           p.atkKind = "light";
           if (!p.isBot) window.BeaconSfx?.play("light");
@@ -322,6 +385,21 @@
           for (const cr of state.crates) {
             if (Math.abs(cr.x - (p.x + p.dir * 40)) < 44 && Math.abs(cr.y - p.y) < 44) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
           }
+        } else if (inp.special && p.specCd <= 0 && (inp.up || !p.grounded)) {
+          // Up-Special Anti-Air / Recovery (Row 8)
+          p.atkTimer = 0.52;
+          p.atkKind = "special2";
+          p.specCd = 2.8;
+          p.vy = -540;
+          p.vx = p.dir * 175;
+          p.grounded = false;
+          window.BeaconSfx?.play("special");
+          addBurst(p.x, p.y - 24, ch.color, 18);
+          for (const o of state.players) {
+            if (o !== p && o.stocks > 0 && Math.hypot(o.x - p.x, o.y - (p.y - 28)) < 68) {
+              applyHit(o, p, 17, 365, p.dir > 0 ? -1.15 : Math.PI + 1.15);
+            }
+          }
         } else if (inp.special && p.specCd <= 0) {
           p.atkTimer = 0.5;
           p.atkKind = "special";
@@ -329,7 +407,7 @@
           window.BeaconSfx?.play("special");
           if (p.charId === "renji" || p.charId === "ignis") {
             p.vx = p.dir * 520;
-            if (p.charId === "ignis") p.vy = -380;
+            if (p.charId === "ignis") p.vy = -220;
             for (const o of state.players) {
               if (o !== p && o.stocks > 0 && Math.hypot(o.x - p.x, o.y - p.y) < 58) {
                 applyHit(o, p, 16, 330, p.dir > 0 ? -0.7 : Math.PI + 0.7);
@@ -338,6 +416,10 @@
           } else if (p.charId === "chrono") {
             p.x += p.dir * 120;
             addBurst(p.x, p.y - 16, "#34d399", 16);
+            state.projs.push({
+              owner: p.id, charId: p.charId, x: p.x + p.dir * 26, y: p.y - 24,
+              vx: p.dir * 460, vy: 0, col: ch.color, dmg: 12, kb: 260, life: 1.2,
+            });
             for (const o of state.players) {
               if (o !== p && o.stocks > 0 && Math.hypot(o.x - p.x, o.y - p.y) < 62) {
                 applyHit(o, p, 14, 300, p.dir > 0 ? -0.55 : Math.PI + 0.55);
@@ -345,7 +427,7 @@
             }
           } else {
             state.projs.push({
-              owner: p.id, x: p.x + p.dir * 26, y: p.y - 18,
+              owner: p.id, charId: p.charId, x: p.x + p.dir * 26, y: p.y - 24,
               vx: p.dir * 480, vy: 0, col: ch.color, dmg: 13, kb: 275, life: 1.4,
             });
           }
@@ -614,14 +696,18 @@
   function readLocalInput(consume = true) {
     if (window.BeaconInput) {
       const p = window.BeaconInput.poll("brawl", state.keys, consume);
+      const superPressed = state.keys.has("KeyF") || state.keys.has("KeyR") || (p.pressed.heavy && p.held.special) || (p.pressed.special && p.held.heavy);
+      if (consume) { state.keys.delete("KeyF"); state.keys.delete("KeyR"); }
       return {
         dx: (p.held.right ? 1 : 0) - (p.held.left ? 1 : 0),
+        up: !!p.held.up || state.keys.has("ArrowUp") || state.keys.has("KeyW"),
         down: !!p.held.down,
         shield: !!p.held.shield,
         jump: !!p.pressed.jump,
         light: !!p.pressed.light,
         heavy: !!p.pressed.heavy,
         special: !!p.pressed.special,
+        super: !!superPressed,
       };
     }
     const k = state.keys;
@@ -630,16 +716,19 @@
     if (k.has("ArrowRight") || k.has("KeyD")) dx += 1;
     const inp = {
       dx,
+      up: k.has("ArrowUp") || k.has("KeyW"),
       down: k.has("ArrowDown") || k.has("KeyS"),
       shield: k.has("ShiftLeft") || k.has("ShiftRight"),
       jump: k.has("Space") || k.has("ArrowUp") || k.has("KeyW"),
       light: k.has("KeyE"),
       heavy: k.has("KeyQ"),
       special: k.has("KeyC"),
+      super: k.has("KeyF") || k.has("KeyR"),
     };
     if (consume) {
       k.delete("Space"); k.delete("ArrowUp"); k.delete("KeyW");
       k.delete("KeyE"); k.delete("KeyQ"); k.delete("KeyC");
+      k.delete("KeyF"); k.delete("KeyR");
     }
     return inp;
   }
@@ -970,10 +1059,13 @@
     const st = activeStage();
     renderStageBg(c, st, now);
 
-    // Projectiles
+    // Projectiles (32-bit VFX sprites with glowing-orb fallback)
     for (const pr of state.projs) {
-      c.fillStyle = pr.col; c.beginPath(); c.arc(pr.x, pr.y, 9, 0, Math.PI * 2); c.fill();
-      c.fillStyle = "#fff"; c.beginPath(); c.arc(pr.x, pr.y, 4, 0, Math.PI * 2); c.fill();
+      const drawn = pr.charId && window.BeaconCosmetics?.drawProjectile?.(c, pr.charId, pr.x, pr.y, pr.vx >= 0 ? 1 : -1, 56, now);
+      if (!drawn) {
+        c.fillStyle = pr.col; c.beginPath(); c.arc(pr.x, pr.y, 9, 0, Math.PI * 2); c.fill();
+        c.fillStyle = "#fff"; c.beginPath(); c.arc(pr.x, pr.y, 4, 0, Math.PI * 2); c.fill();
+      }
     }
 
     // Fighters (4-row 32-bit sprite sheets: Row 0 Idle/Walk, Row 1 Light, Row 2 Heavy, Row 3 Special)
@@ -985,27 +1077,42 @@
       const sheet = cos?.img || SPRITE_SHEETS[cid];
       const frames = cos?.frames || SPRITE_FRAMES[cid];
       const baseH = frames[0][0][3];
-      const scale = (88 * (cos?.scale || (cid === "kuro" ? 0.78 : 1))) / baseH;
+      const scale = (88 * (cos?.scale || 1)) / baseH;
       let rowIdx = 0;
       let frameIdx = 0;
-      if (p.pose === "run") {
-        rowIdx = 0;
-        const wStart = Math.min(cos?.idleN || Math.max(1, frames[0].length - 3), frames[0].length - 1);
-        const wLen = Math.max(1, frames[0].length - wStart);
-        const seq = wLen === 3 ? [0, 1, 2, 1] : Array.from({ length: wLen }, (_, i) => i);
-        frameIdx = wStart + (seq[Math.floor(now / 170) % seq.length] % wLen);
-      } else if (p.pose === "jump") {
-        rowIdx = 0;
-        frameIdx = frames[0].length - 1;
+      const idleN = cos?.idleN || 4;
+      if (p.shield && frames[5]?.length) {
+        rowIdx = 5;
+        frameIdx = 0;
+      } else if (p.pose === "hurt") {
+        if (frames[5]?.length >= 3) { rowIdx = 5; frameIdx = p.vy < -180 ? 3 : 1; }
+        else { rowIdx = 0; frameIdx = 1; }
       } else if (p.pose === "attack" || p.pose === "special") {
-        rowIdx = p.atkKind === "special" || p.pose === "special" ? 3 : p.atkKind === "heavy" ? 2 : 1;
-        const dur = p.atkKind === "heavy" ? 0.6 : p.atkKind === "special" ? 0.5 : 0.36;
+        const kindRow = { light: 1, heavy: 2, special: 3, air: 6, sweep: 7, special2: 8, super: 9 };
+        const kindDur = { light: 0.36, heavy: 0.6, special: 0.5, air: 0.38, sweep: 0.44, special2: 0.52, super: 0.72 };
+        const wanted = kindRow[p.atkKind] ?? (p.pose === "special" ? 3 : 1);
+        rowIdx = frames[wanted]?.length ? wanted : (p.pose === "special" ? 3 : 1);
+        const dur = kindDur[p.atkKind] || 0.45;
         const frac = 1 - Math.max(0, p.atkTimer) / dur;
         const rowLen = frames[rowIdx].length;
         frameIdx = Math.min(rowLen - 1, Math.max(0, Math.floor(frac * rowLen)));
-      } else if (p.pose === "hurt") {
+      } else if (p.pose === "jump") {
+        if (frames[4]?.length >= 4) {
+          rowIdx = 4;
+          frameIdx = p.vy < -120 ? 1 : p.vy > 120 ? 3 : 2;
+        } else {
+          rowIdx = 0;
+          frameIdx = frames[0].length - 1;
+        }
+      } else if (p.pose === "run") {
         rowIdx = 0;
-        frameIdx = 1;
+        const wStart = Math.min(idleN, frames[0].length - 1);
+        const wLen = Math.max(1, frames[0].length - wStart);
+        const seq = wLen === 3 ? [0, 1, 2, 1] : Array.from({ length: wLen }, (_, i) => i);
+        frameIdx = wStart + (seq[Math.floor(now / 110) % seq.length] % wLen);
+      } else {
+        rowIdx = 0;
+        frameIdx = Math.floor(now / 180) % Math.max(1, Math.min(idleN, frames[0].length));
       }
       const [sx, sy, sw, sh, ax] = frames[rowIdx][frameIdx];
       c.save();
@@ -1037,6 +1144,17 @@
       c.save(); c.globalAlpha = Math.max(0, pt.life / pt.max);
       c.fillStyle = pt.col; c.beginPath(); c.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); c.fill(); c.restore();
     }
+    if (state.sparks) {
+      for (let i = state.sparks.length - 1; i >= 0; i--) {
+        const spk = state.sparks[i];
+        spk.life -= dt;
+        if (spk.life <= 0) { state.sparks.splice(i, 1); continue; }
+        c.save();
+        c.globalAlpha = Math.min(1, spk.life / spk.max * 1.4);
+        window.BeaconCosmetics?.drawVfx?.(c, spk.key, spk.x, spk.y, 1, 64, now);
+        c.restore();
+      }
+    }
     for (const co of state.callouts) {
       c.save(); c.globalAlpha = Math.max(0, co.life / co.max);
       c.font = "900 16px sans-serif"; c.textAlign = "center"; c.lineWidth = 4; c.strokeStyle = "#0b0d17";
@@ -1059,6 +1177,16 @@
         c.font = "900 22px sans-serif"; c.textAlign = "right";
         c.fillStyle = p.dmg >= 120 ? "#ff4f6d" : p.dmg >= 60 ? "#fbbf24" : "#fff";
         c.fillText(`${p.dmg}%`, x + cw - 10, y + 32);
+        // Super Art Meter bar
+        const sm = Math.min(100, p.superMeter || 0);
+        c.fillStyle = "rgba(255,255,255,0.12)";
+        c.fillRect(x + 8, y + 41, cw - 16, 4);
+        c.fillStyle = sm >= 100 ? (Math.floor(now / 160) % 2 === 0 ? "#fde047" : "#fff") : ch.color;
+        c.fillRect(x + 8, y + 41, ((cw - 16) * sm) / 100, 4);
+        if (sm >= 100) {
+          c.font = "bold 9px sans-serif"; c.textAlign = "center"; c.fillStyle = "#fde047";
+          c.fillText("⚡ SUPER [F]", x + cw / 2, y - 4);
+        }
       });
 
       if (state.introTimer > 0) {
@@ -1118,7 +1246,7 @@
     if (ctx.host && ctx.host !== ctx.me) add(ctx.host, SPRITE_SHEETS[state.joinedUsers.get(ctx.host)] ? state.joinedUsers.get(ctx.host) : "renji", false);
     add(ctx.me, myId, false);
     for (const [u, cid] of state.joinedUsers.entries()) add(u, SPRITE_SHEETS[cid] ? cid : "sakura", false);
-    const botPool = CHARACTERS.map((c) => c.id).filter((id) => id !== myId);
+    const botPool = visibleBrawlChars().map((c) => c.id).filter((id) => id !== myId);
     for (let i = 1; i <= state.bots && list.length < 8; i++) add(`Bot-${i}`, botPool[(i - 1) % botPool.length], true);
     return list;
   }
@@ -1250,14 +1378,14 @@
       ov.classList.remove("hidden");
       const sel = CHARACTERS.find((c) => c.id === (state.previewChar || state.save.brawlChar)) || CHARACTERS[0];
       ov.innerHTML = `<div class="bomber-card wide">
-        <div class="bomber-card-head"><b>⚔️ Fighters (${state.save.unlockedBrawl.length}/${CHARACTERS.length})</b><span class="bomber-beacons">✦ ${state.save.beacons} Beacons</span><button type="button" class="ghost" id="brawl-shop-close">Back</button></div>
+        <div class="bomber-card-head"><b>⚔️ Fighters (${state.save.unlockedBrawl.length}/${visibleBrawlChars().length})</b><span class="bomber-beacons">✦ ${state.save.beacons} Beacons</span><button type="button" class="ghost" id="brawl-shop-close">Back</button></div>
         <div class="bomber-shop-split">
           <div class="bomber-preview-box">
             <canvas id="brawl-preview" width="160" height="150"></canvas>
             <b id="brawl-prev-name">${ctx.esc(sel.name)}</b>
             <small id="brawl-prev-desc" class="muted">${ctx.esc(sel.special)}: ${ctx.esc(sel.desc)}</small>
           </div>
-          <div class="bomber-shop-grid">${CHARACTERS.map((ch) => {
+          <div class="bomber-shop-grid">${visibleBrawlChars().map((ch) => {
             const own = state.save.unlockedBrawl.includes(ch.id);
             const eq = state.save.brawlChar === ch.id;
             return `<button type="button" class="bomber-cos ${eq ? "on" : ""}" data-brawlchar="${ch.id}">
@@ -1355,7 +1483,7 @@
         <h2 class="arcade-title">⚔️ BEACON BRAWL</h2>
         <p class="arcade-sub">SMASH ARENA · PLAYERS ${roster.length}/8${specNames.length ? ` · 👁 ${specNames.length} SPECTATING` : ""}</p>
         <div class="brawl-roster">
-          ${CHARACTERS.map((c) => `<button type="button" class="brawl-char ${state.save.brawlChar === c.id ? "sel" : ""} ${ownedB(c.id) ? "" : "locked"}" data-char="${c.id}">
+          ${visibleBrawlChars().map((c) => `<button type="button" class="brawl-char ${state.save.brawlChar === c.id ? "sel" : ""} ${ownedB(c.id) ? "" : "locked"}" data-char="${c.id}">
             <img src="/portraits/${c.id}.png" alt="${c.name}">
             <b>${c.name}</b>
             <small>${ownedB(c.id) ? c.title : `🔒 ✦${c.cost}`}</small>
