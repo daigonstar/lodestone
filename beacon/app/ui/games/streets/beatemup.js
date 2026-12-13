@@ -219,7 +219,7 @@
         { triggerX: 3600, enemies: [["s1_trooper", -1], ["s1_trooper_sniper", 1], ["s1_trooper", 1], ["s1_hollow_feral", -1]] },
         { triggerX: 4320, enemies: [["s1_trooper_riot", 1], ["s1_trooper", -1], ["s1_trooper_sniper", 1], ["s1_hollow_overcharged", -1]] },
         { triggerX: 5040, enemies: [["s1_trooper_riot", 1], ["s1_bruiser", -1], ["s1_trooper_sniper", 1], ["s1_trooper", -1]] },
-        { triggerX: 5720, boss: "s1_boss_bruiser", enemies: [["s1_trooper", -1], ["s1_trooper_sniper", 1]] },
+        { triggerX: 5720, boss: "s1_boss_bruiser", introBeat: "captain_intro", enemies: [["s1_trooper", -1], ["s1_trooper_sniper", 1]] },
       ],
     },
     {
@@ -236,7 +236,7 @@
         { triggerX: 3600, enemies: [["s1_choir", 1], ["s1_choir_cantor", -1], ["s1_hollow_overcharged", 1], ["s1_shinobi", -1]] },
         { triggerX: 4320, enemies: [["s1_choir", 1], ["s1_choir", -1], ["s1_hollow_feral", 1], ["s1_choir_cantor", 1]] },
         { triggerX: 5040, enemies: [["s1_choir_cantor", 1], ["s1_bruiser", -1], ["s1_choir", 1], ["s1_hollow_overcharged", -1]] },
-        { triggerX: 5720, boss: "s1_boss_choir", enemies: [["s1_choir", -1], ["s1_choir_cantor", 1]] },
+        { triggerX: 5720, boss: "s1_boss_choir", introBeat: "choir_intro", enemies: [["s1_choir", -1], ["s1_choir_cantor", 1]] },
       ],
     },
     {
@@ -253,7 +253,7 @@
         { triggerX: 3600, enemies: [["s1_bruiser_pyro", 1], ["s1_trooper_riot", 1], ["s1_shinobi_phantom", -1], ["s1_choir_cantor", -1]] },
         { triggerX: 4320, enemies: [["s1_bruiser_pyro", 1], ["s1_trooper_sniper", -1], ["s1_shinobi", 1], ["s1_trooper_riot", -1]] },
         { triggerX: 5040, enemies: [["s1_bruiser_pyro", 1], ["s1_bruiser", -1], ["s1_choir_cantor", 1], ["s1_shinobi_phantom", -1]] },
-        { triggerX: 5720, boss: "s1_boss_pyro", enemies: [["s1_shinobi", -1], ["s1_trooper_riot", 1]] },
+        { triggerX: 5720, boss: "s1_boss_pyro", introBeat: "pyro_intro", enemies: [["s1_shinobi", -1], ["s1_trooper_riot", 1]] },
       ],
     },
     {
@@ -270,7 +270,7 @@
         { triggerX: 3600, enemies: [["s1_choir", 1], ["s1_bruiser", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
         { triggerX: 4320, enemies: [["s1_choir_cantor", 1], ["s1_hollow_overcharged", -1], ["s1_shinobi_phantom", 1], ["s1_bruiser", -1]] },
         { triggerX: 5040, enemies: [["s1_bruiser_pyro", 1], ["s1_choir_cantor", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_riot", -1]] },
-        { triggerX: 5720, boss: "boss_chrono", enemies: [["s1_shinobi_phantom", -1], ["s1_choir_cantor", 1]] },
+        { triggerX: 5720, boss: "boss_chrono", introBeat: "chrono_intro", enemies: [["s1_shinobi_phantom", -1], ["s1_choir_cantor", 1]] },
       ],
     },
     {
@@ -287,7 +287,7 @@
         { triggerX: 3600, enemies: [["s1_bruiser_pyro", 1], ["s1_choir_cantor", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_riot", -1]] },
         { triggerX: 4320, enemies: [["s1_choir_cantor", 1], ["s1_bruiser_pyro", -1], ["s1_hollow_overcharged", 1], ["s1_shinobi_phantom", -1]] },
         { triggerX: 5040, enemies: [["s1_bruiser_pyro", 1], ["s1_bruiser", -1], ["s1_choir_cantor", 1], ["s1_trooper_riot", -1]] },
-        { triggerX: 5720, boss: "boss_voss", enemies: [["s1_hollow_overcharged", -1], ["s1_choir_cantor", 1]] },
+        { triggerX: 5720, boss: "boss_voss", introBeat: "voss_intro", enemies: [["s1_hollow_overcharged", -1], ["s1_choir_cantor", 1]] },
       ],
     },
   ];
@@ -303,7 +303,12 @@
         { speaker: "LANTERN [ENCRYPTED COMM]", portrait: "lantern", color: "#38bdf8", focus: "player", text: "Streets are clear. Entering Sector 4 Transit Tunnel now — watch for Syndicate Phase-Weave troopers!" },
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "Bullets shatter on Phase-Weave. Good thing my blade burns hotter than lead." },
       ],
+      captain_intro: [
+        { speaker: "EXO-CAPTAIN [ARCHON]", portrait: "lantern", color: "#38bdf8", focus: "player", text: "Convoy lockdown engaged! Surrender the stolen beacon relay or be crushed under Archon steel!" },
+        { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "That's the escort commander. Break his guard and the Sector 4 relay is ours!" },
+      ],
       outro: [
+        { speaker: "LANTERN [ENCRYPTED COMM]", portrait: "lantern", color: "#38bdf8", focus: "player", text: "Exo-Captain neutralized and the Sector 4 convoy relay is down—great work, Renji." },
         { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "actor:sakura", spawnActor: { id: "sakura", charId: "sakura", dx: 128, dropFromAir: true, face: -1 }, text: "Whoa—you really ARE the guy from Lantern's briefing! That Flame Dash was insane!" },
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "...Who are you? Stay out of Cinder-Ward, kid." },
         { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "actor:sakura", text: "I'm Sakura—Kurogane House! Lantern said you're hitting Kaelen Voss's relays. I'm coming with you!" },
@@ -324,8 +329,12 @@
       mid: [
         { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 136, dropFromAir: true, face: -1 }, text: "The Glass Choir has chained the Starlight Shrine to Voss's grid! Break the Arch-Cantor's choir!" },
       ],
+      choir_intro: [
+        { speaker: "ARCH-CANTOR [GLASS CHOIR]", portrait: "lantern", color: "#c084fc", focus: "player", text: "Heretics in the sacred vault! Your voices will be harmonized into Voss's Loom!" },
+        { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "player", text: "Not a chance! Shut that Choir down and free the shrine!" },
+      ],
       outro: [
-        { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 132, dropFromAir: false, face: -1 }, text: "The shrine breathes again... Thank you. My starlight is yours—the next harvested cores are moving through the Dockyard." },
+        { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 132, dropFromAir: false, face: -1 }, text: "The Arch-Cantor is broken and the shrine breathes again... Thank you. My starlight is yours—the next harvested cores are moving through the Dockyard." },
         { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "player", text: "Kuro and Astrella are with us now—let's hit the Docks!" },
       ],
     },
@@ -345,8 +354,12 @@
       mid: [
         { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 136, dropFromAir: true, face: -1 }, text: "The Loom's resonance is strongest inside the Foundry Crucible. Shatter the Pyro-Juggernaut guarding the core!" },
       ],
+      pyro_intro: [
+        { speaker: "PYRO-JUGGERNAUT [ARCHON]", portrait: "lantern", color: "#f97316", focus: "player", text: "Crucible purge authorized. Incinerating all unauthorized intruders!" },
+        { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "actor:ignis", spawnActor: { id: "ignis", charId: "ignis", dx: -92, dropFromAir: true, face: 1 }, text: "Heh, fire against fire? Watch me melt that tin can!" },
+      ],
       outro: [
-        { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "actor:ignis", spawnActor: { id: "ignis", charId: "ignis", dx: 132, dropFromAir: false, face: -1 }, text: "Furnace core is scrap! Next stop—Ward-3 Monorail." },
+        { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "actor:ignis", spawnActor: { id: "ignis", charId: "ignis", dx: 132, dropFromAir: false, face: -1 }, text: "Pyro-Juggernaut's down and the furnace core is scrap! Next stop—Ward-3 Monorail." },
         { speaker: "KURO", portrait: "kuro", color: "#f43f5e", focus: "actor:kuro", spawnActor: { id: "kuro", charId: "kuro", dx: -96, dropFromAir: true, face: 1 }, text: "Volt just pinged us. Red Circuit is locking down the tracks." },
       ],
     },
@@ -358,12 +371,20 @@
         { speaker: "ECHO-09 (VEX)", portrait: "lantern", color: "#f43f5e", focus: "player", text: "Intercept confirmed. Red Circuit hunter online—no rebel crosses Ward-3 alive." },
         { speaker: "VOLT", portrait: "volt", color: "#38bdf8", focus: "actor:volt", spawnActor: { id: "volt", charId: "volt", dx: -96, dropFromAir: true, face: 1 }, text: "Watch his blade speed! Time your dodge or parry when the warning flashes!" },
       ],
+      partAOutro: [
+        { speaker: "VOLT", portrait: "volt", color: "#38bdf8", focus: "actor:volt", spawnActor: { id: "volt", charId: "volt", dx: 124, dropFromAir: false, face: -1 }, text: "Echo-09 is offline! Wait—my sensors are spiking off the charts ahead. The whole highway is fractured in time!" },
+      ],
       mid: [
         { speaker: "CHRONO", portrait: "chrono", color: "#34d399", focus: "actor:chrono", spawnActor: { id: "chrono", charId: "chrono", dx: 138, dropFromAir: true, face: -1 }, text: "You're stepping into a fractured second, rebels. Voss already saw how this timeline ends." },
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "Then watch us break the clock." },
       ],
+      chrono_intro: [
+        { speaker: "CHRONO", portrait: "chrono", color: "#34d399", focus: "player", text: "I lost everything in the Hollowing too, Renji. Fighting Voss only drags out the pain—let me end this timeline here." },
+        { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "I carry my scars so Neo-Kurokawa gets a tomorrow. Step aside, Chrono!" },
+      ],
       outro: [
-        { speaker: "VOLT", portrait: "volt", color: "#38bdf8", focus: "actor:volt", spawnActor: { id: "volt", charId: "volt", dx: 124, dropFromAir: false, face: -1 }, text: "Vault signal decrypted! The violet beam over the Archon Spire isn't a warning—it's a countdown to The Loom." },
+        { speaker: "CHRONO", portrait: "chrono", color: "#34d399", focus: "actor:chrono", spawnActor: { id: "chrono", charId: "chrono", dx: 136, dropFromAir: false, face: -1 }, text: "Tch... you actually bent a locked second. Fine—go see what Voss hid inside the Beacon Vault. If you survive it, maybe I was wrong." },
+        { speaker: "VOLT", portrait: "volt", color: "#38bdf8", focus: "actor:volt", spawnActor: { id: "volt", charId: "volt", dx: -94, dropFromAir: true, face: 1 }, text: "Vault signal decrypted! The violet beam over the Archon Spire isn't a warning—it's a countdown to The Loom." },
       ],
     },
     {
@@ -384,9 +405,14 @@
         { speaker: "KAELEN VOSS", portrait: "voss", color: "#a855f7", focus: "actor:voss", spawnActor: { id: "voss", charId: "voss", dx: 148, dropFromAir: true, face: -1 }, text: "Three years of silence, and still you cling to steel and embers. Step into the Loom—and be unmade." },
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "This ends tonight, Voss!" },
       ],
+      voss_intro: [
+        { speaker: "KAELEN VOSS", portrait: "voss", color: "#a855f7", focus: "player", text: "Every memory, every soul in Neo-Kurokawa belongs to the Phase-Weave. Kneel—or be erased!" },
+        { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: -96, dropFromAir: true, face: 1 }, text: "Together—shatter the Loom and free everyone he took!" },
+      ],
       outro: [
-        { speaker: "KAELEN VOSS", portrait: "voss", color: "#a855f7", focus: "actor:voss", spawnActor: { id: "voss", charId: "voss", dx: 142, dropFromAir: false, face: -1 }, text: "Impossible... the Phase-Weave... shattering..." },
-        { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "actor:sakura", spawnActor: { id: "sakura", charId: "sakura", dx: -92, dropFromAir: true, face: 1 }, text: "We did it! The grid is breaking—every Hollow in Neo-Kurokawa is waking up!" },
+        { speaker: "KAELEN VOSS", portrait: "voss", color: "#a855f7", focus: "actor:voss", spawnActor: { id: "voss", charId: "voss", dx: 142, dropFromAir: false, face: -1 }, text: "Impossible... the Phase-Weave... shattering... You have no idea what sleeps beyond the grid..." },
+        { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "actor:sakura", spawnActor: { id: "sakura", charId: "sakura", dx: -92, dropFromAir: true, face: 1 }, text: "We did it! The Loom is breaking—every Hollow in Neo-Kurokawa is waking up!" },
+        { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "It's over, Master... Neo-Kurokawa is free." },
       ],
     },
   ];
@@ -918,7 +944,8 @@
       state.enemies.push(makeEnemy(typeKey, sx, sz, scaleBoost));
     });
     if (wave.boss) {
-      const boss = makeEnemy(wave.boss, state.lockX + W + 90, (Z_MIN + Z_MAX) * 0.5, scaleBoost);
+      const bossSpawnX = wave.introBeat ? state.lockX + W - 125 : state.lockX + W + 90;
+      const boss = makeEnemy(wave.boss, bossSpawnX, (Z_MIN + Z_MAX) * 0.5, scaleBoost);
       state.enemies.push(boss);
       state.banner = { text: "⚠ WARNING: BOSS APPROACHING!", sub: boss.name, color: boss.color, timer: 2.5 };
       window.BeaconSfx?.play("bossWarn");
