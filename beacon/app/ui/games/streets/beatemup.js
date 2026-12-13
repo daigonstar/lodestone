@@ -1452,20 +1452,7 @@
       if (pr.broken) continue;
       const sx = pr.x - state.camX;
       if (sx < -120 || sx > W + 120) continue;
-      drawables.push({ z: pr.z, draw: () => {
-        const boxes = PROP_BOXES[pr.sheet];
-        const b = boxes?.[pr.frameIdx];
-        const im = IMGS.props[pr.sheet];
-        if (!b || !im?.complete) return;
-        ctx.fillStyle = "rgba(0,0,0,0.38)";
-        ctx.beginPath(); ctx.ellipse(sx, pr.z + 2, 26, 9, 0, 0, Math.PI * 2); ctx.fill();
-        const th = 72;
-        const tw = th * (b[2] / b[3]);
-        ctx.save();
-        if (pr.flash > 0) ctx.filter = "brightness(2.5)";
-        ctx.drawImage(im, b[0], b[1], b[2], b[3], sx - tw / 2, pr.z - th + 6, tw, th);
-        ctx.restore();
-      }});
+      drawables.push({ z: pr.z, draw: () => drawStageProp(ctx, pr, sx, st, now) });
     }
 
     for (const pk of state.pickups) {
@@ -1494,7 +1481,8 @@
         ctx.fillStyle = "rgba(0,0,0,0.42)";
         ctx.beginPath(); ctx.ellipse(sx, e.z + 2, e.boss ? 42 : 24, e.boss ? 12 : 8, 0, 0, Math.PI * 2); ctx.fill();
         const tf = ENEMY_TYPES[e.type]?.tintFilter || "";
-        drawSpriteFrame(ctx, IMGS.enemies[e.type], selectEnemyFrame(e, now), sx, e.z + 4, e.y, e.face, th, e.flash > 0, 1, 0, null, tf);
+        const eBaseH = ENEMY_FRAMES[e.type]?.[0]?.[0]?.[3] || 0;
+        drawSpriteFrame(ctx, IMGS.enemies[e.type], selectEnemyFrame(e, now), sx, e.z + 4, e.y, e.face, th, e.flash > 0, 1, eBaseH, null, tf);
         if (!e.boss && !e.dead && e.hp < e.maxHp) {
           const bw = 46;
           ctx.fillStyle = "rgba(0,0,0,0.7)";
@@ -1611,6 +1599,108 @@
     if (state.cutscene.active || state.cutscene.letterbox > 0.5) {
       drawCutsceneOverlay(ctx, now);
     }
+  }
+
+  function drawStageProp(ctx, pr, sx, st, now) {
+    const z = pr.z;
+    const kind = pr.frameIdx % 3;
+    const ch = state.stageIdx;
+    const pulse = 0.65 + 0.35 * Math.sin(now * 0.006 + pr.id);
+
+    // Ground shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+    ctx.beginPath();
+    ctx.ellipse(sx, z + 2, kind === 1 ? 22 : 28, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    if (pr.flash > 0) ctx.filter = "brightness(2.6) saturate(0.2)";
+
+    const outline = (x, y, w, h, fill, stroke = "#090c14") => {
+      ctx.fillStyle = fill; ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h);
+    };
+
+    if (ch === 0) {
+      // Chapter 1: Cinder-Ward Streets & Sector 4 Tunnel — Archon Supply Case / Cyber Street Bin / Relay Terminal
+      if (kind === 0) {
+        // Armored Archon Supply Case (matte navy + cyan lock + hazard corner)
+        outline(sx - 26, z - 44, 52, 42, "#1c2438");
+        outline(sx - 26, z - 44, 52, 11, "#27334d");
+        ctx.fillStyle = "#0e1422"; ctx.fillRect(sx - 20, z - 28, 40, 18);
+        ctx.fillStyle = "#f59e0b"; ctx.fillRect(sx - 24, z - 8, 12, 4); ctx.fillRect(sx + 12, z - 8, 12, 4);
+        ctx.fillStyle = `rgba(56, 189, 248, ${pulse})`; ctx.fillRect(sx - 8, z - 22, 16, 5);
+      } else if (kind === 1) {
+        // Neo-Kurokawa Steel Street Barrel / Hazard Drum
+        outline(sx - 18, z - 52, 36, 50, "#242a38");
+        ctx.fillStyle = "#333c4f"; ctx.fillRect(sx - 16, z - 50, 10, 46);
+        ctx.fillStyle = "#111622"; ctx.fillRect(sx - 18, z - 36, 36, 4); ctx.fillRect(sx - 18, z - 18, 36, 4);
+        ctx.fillStyle = state.stagePart === 1 ? "#f59e0b" : "#38bdf8";
+        ctx.fillRect(sx - 14, z - 31, 28, 10);
+        ctx.fillStyle = "#090c14"; ctx.fillRect(sx - 8, z - 29, 16, 6);
+        ctx.fillStyle = `rgba(56, 189, 248, ${pulse})`; ctx.fillRect(sx - 5, z - 27, 10, 2);
+      } else {
+        // Street Relay Kiosk / Conduit Box
+        outline(sx - 22, z - 60, 44, 58, "#1b2234");
+        outline(sx - 18, z - 54, 36, 22, "#091526");
+        ctx.fillStyle = `rgba(56, 189, 248, ${0.5 + 0.4 * pulse})`;
+        ctx.fillRect(sx - 14, z - 50, 24, 4); ctx.fillRect(sx - 14, z - 43, 16, 3);
+        ctx.fillStyle = "#f97316"; ctx.fillRect(sx + 10, z - 38, 4, 4);
+        ctx.fillStyle = "#0f1524"; ctx.fillRect(sx - 16, z - 26, 32, 18);
+        ctx.fillStyle = "#2d3a54"; ctx.fillRect(sx - 14, z - 23, 28, 3); ctx.fillRect(sx - 14, z - 17, 28, 3);
+      }
+    } else if (ch === 1) {
+      // Chapter 2: Dockyard & Cinder Foundry — Cargo Chest / Slag Canister / Hazard Locker
+      if (kind === 0) {
+        // Rusted Archon Cargo Chest
+        outline(sx - 28, z - 46, 56, 44, "#3b2c26");
+        outline(sx - 28, z - 46, 56, 10, "#523b31");
+        ctx.fillStyle = "#f59e0b"; ctx.fillRect(sx - 26, z - 36, 52, 4);
+        ctx.fillStyle = "#1c1614"; ctx.fillRect(sx - 20, z - 26, 40, 16);
+        ctx.fillStyle = `rgba(249, 115, 22, ${pulse})`; ctx.fillRect(sx - 6, z - 20, 12, 4);
+      } else if (kind === 1) {
+        // Pressurized Molten Slag Canister
+        outline(sx - 18, z - 56, 36, 54, "#2c2828");
+        ctx.fillStyle = "#453a36"; ctx.fillRect(sx - 16, z - 54, 9, 50);
+        outline(sx - 8, z - 42, 16, 26, "#160a06");
+        ctx.fillStyle = `rgba(249, 115, 22, ${0.7 + 0.3 * pulse})`; ctx.fillRect(sx - 6, z - 40, 12, 22);
+        ctx.fillStyle = "#fde047"; ctx.fillRect(sx - 3, z - 36, 6, 14);
+      } else {
+        // Foundry Hazard Tool Locker
+        outline(sx - 24, z - 54, 48, 52, "#292c34");
+        ctx.fillStyle = "#f59e0b";
+        for (let i = 0; i < 4; i++) ctx.fillRect(sx - 22 + i * 12, z - 52, 6, 6);
+        ctx.fillStyle = "#151820"; ctx.fillRect(sx - 18, z - 40, 36, 32);
+        ctx.fillStyle = "#fb923c"; ctx.fillRect(sx - 12, z - 32, 24, 3); ctx.fillRect(sx - 12, z - 22, 18, 3);
+      }
+    } else {
+      // Chapters 3 & 4: Monorail, Time Scar, Vault & The Loom — Phase-Weave Pylon / Server Cube / Tactical Case
+      const glow = ch === 2 ? `rgba(52, 211, 153, ${pulse})` : `rgba(192, 132, 252, ${pulse})`;
+      const accent = ch === 2 ? "#34d399" : "#c084fc";
+      if (kind === 0) {
+        // Phase-Weave Relay Pod
+        outline(sx - 18, z - 60, 36, 58, "#161828");
+        outline(sx - 12, z - 52, 24, 36, "#090b16");
+        ctx.fillStyle = glow; ctx.fillRect(sx - 6, z - 48, 12, 28);
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(sx - 2, z - 44, 4, 20);
+        ctx.fillStyle = accent; ctx.fillRect(sx - 20, z - 12, 40, 4);
+      } else if (kind === 1) {
+        // Encrypted Server Cube
+        outline(sx - 24, z - 48, 48, 46, "#181d30");
+        ctx.fillStyle = "#0b0e1a"; ctx.fillRect(sx - 18, z - 42, 36, 34);
+        ctx.fillStyle = glow;
+        ctx.fillRect(sx - 14, z - 36, 28, 4);
+        ctx.fillRect(sx - 14, z - 27, 20, 4);
+        ctx.fillRect(sx - 14, z - 18, 24, 4);
+      } else {
+        // Syndicate Tactical Munitions Case
+        outline(sx - 26, z - 40, 52, 38, "#1e2030");
+        outline(sx - 26, z - 40, 52, 9, "#2d3048");
+        ctx.fillStyle = accent; ctx.fillRect(sx - 20, z - 24, 40, 4);
+        ctx.fillStyle = "#fde047"; ctx.fillRect(sx - 6, z - 26, 12, 8);
+      }
+    }
+    ctx.restore();
   }
 
   function drawCutsceneOverlay(ctx, now) {
