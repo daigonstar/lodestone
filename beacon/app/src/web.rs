@@ -170,6 +170,10 @@ const BU_BG_S1_CINDER: &[u8] = include_bytes!("../ui/games/streets/assets/backgr
 const BU_BG_S1_TUNNEL: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/s1_transit_tunnel_25d.jpg");
 const BU_BG_S1_DOCK: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/s1_dockyard_25d.jpg");
 const BU_BG_S1_FOUNDRY: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/s1_foundry_25d.jpg");
+const BU_BG_S1_MONORAIL: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/s1_monorail_25d.jpg");
+const BU_BG_S1_TIMESCAR: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/s1_time_scar_25d.jpg");
+const BU_BG_S1_VAULT: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/s1_vault_25d.jpg");
+const BU_BG_S1_LOOM: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/s1_loom_25d.jpg");
 const BU_FL_1: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/stage1_rooftop_floor.jpg");
 const BU_BG_2: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/stage2_volcano_bg.jpg");
 const BU_FL_2: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/stage2_volcano_floor.jpg");
@@ -178,6 +182,10 @@ const BU_FL_3: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/st
 const BU_BG_4: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/stage4_lab_bg.jpg");
 const BU_FL_4: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/stage4_lab_floor.jpg");
 const BU_PR_1: &[u8] = include_bytes!("../ui/games/streets/assets/props/stage1_rooftop_props.png");
+const BU_PR_S1_CINDER: &[u8] = include_bytes!("../ui/games/streets/assets/props/s1_props_cinder.png");
+const BU_PR_S1_FOUNDRY: &[u8] = include_bytes!("../ui/games/streets/assets/props/s1_props_foundry.png");
+const BU_PR_S1_MONORAIL: &[u8] = include_bytes!("../ui/games/streets/assets/props/s1_props_monorail.png");
+const BU_PR_S1_LOOM: &[u8] = include_bytes!("../ui/games/streets/assets/props/s1_props_loom.png");
 const BU_PR_2: &[u8] = include_bytes!("../ui/games/streets/assets/props/stage2_volcano_props.png");
 const BU_PR_3: &[u8] = include_bytes!("../ui/games/streets/assets/props/stage3_military_props.png");
 const BU_PR_4: &[u8] = include_bytes!("../ui/games/streets/assets/props/stage4_lab_props.png");
@@ -453,6 +461,10 @@ pub fn router(app: Shared) -> Router {
         .route("/beatemup/backgrounds/s1_transit_tunnel_25d.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_S1_TUNNEL) }))
         .route("/beatemup/backgrounds/s1_dockyard_25d.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_S1_DOCK) }))
         .route("/beatemup/backgrounds/s1_foundry_25d.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_S1_FOUNDRY) }))
+        .route("/beatemup/backgrounds/s1_monorail_25d.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_S1_MONORAIL) }))
+        .route("/beatemup/backgrounds/s1_time_scar_25d.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_S1_TIMESCAR) }))
+        .route("/beatemup/backgrounds/s1_vault_25d.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_S1_VAULT) }))
+        .route("/beatemup/backgrounds/s1_loom_25d.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_S1_LOOM) }))
         .route("/beatemup/backgrounds/stage1_rooftop_floor.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_FL_1) }))
         .route("/beatemup/backgrounds/stage2_volcano_bg.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_2) }))
         .route("/beatemup/backgrounds/stage2_volcano_floor.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_FL_2) }))
@@ -461,6 +473,10 @@ pub fn router(app: Shared) -> Router {
         .route("/beatemup/backgrounds/stage4_lab_bg.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_4) }))
         .route("/beatemup/backgrounds/stage4_lab_floor.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_FL_4) }))
         .route("/beatemup/props/stage1_rooftop_props.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_PR_1) }))
+        .route("/beatemup/props/s1_props_cinder.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_PR_S1_CINDER) }))
+        .route("/beatemup/props/s1_props_foundry.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_PR_S1_FOUNDRY) }))
+        .route("/beatemup/props/s1_props_monorail.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_PR_S1_MONORAIL) }))
+        .route("/beatemup/props/s1_props_loom.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_PR_S1_LOOM) }))
         .route("/beatemup/props/stage2_volcano_props.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_PR_2) }))
         .route("/beatemup/props/stage3_military_props.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_PR_3) }))
         .route("/beatemup/props/stage4_lab_props.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_PR_4) }))

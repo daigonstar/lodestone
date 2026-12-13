@@ -156,6 +156,10 @@
 
   // Prop sheets (individual item bounding boxes [x, y, w, h])
   const PROP_BOXES = {
+    s1_props_cinder:   [[38, 144, 300, 293], [380, 150, 281, 296], [702, 77, 292, 382]],
+    s1_props_foundry:  [[30, 97, 354, 387], [416, 101, 265, 375], [712, 77, 280, 418]],
+    s1_props_monorail: [[30, 127, 321, 316], [392, 79, 278, 418], [719, 78, 275, 413]],
+    s1_props_loom:     [[68, 86, 205, 401], [350, 115, 298, 340], [695, 151, 297, 293]],
     pickups: [[23, 25, 210, 208], [279, 25, 210, 208], [23, 279, 210, 210], [279, 279, 210, 210]],
     stage1_rooftop_props: [[13, 198, 108, 116], [137, 200, 66, 112], [220, 200, 108, 113], [345, 203, 69, 107], [429, 214, 70, 92]],
     stage2_volcano_props: [[39, 47, 199, 194], [279, 44, 194, 200], [83, 261, 128, 208], [292, 267, 173, 202]],
@@ -199,7 +203,7 @@
       id: 0, key: "rooftop", name: "CH. 1: RAIN OVER CINDER-WARD", short: "Cinder-Ward", icon: "🌧️",
       partA: "PART 1A · CINDER-WARD STREETS", partB: "PART 1B · SECTOR 4 TRANSIT TUNNEL",
       sceneA: "s1_cinder_ward_25d.jpg", sceneB: "s1_transit_tunnel_25d.jpg",
-      bg: "stage1_rooftop_bg", floor: "stage1_rooftop_floor", props: "stage1_rooftop_props",
+      bg: "stage1_rooftop_bg", floor: "stage1_rooftop_floor", props: "s1_props_cinder",
       tint: "rgba(30, 16, 62, 0.08)", tintB: "rgba(8, 28, 48, 0.10)", accent: "#38bdf8", weather: "rain",
       waves: [
         { triggerX: 520,  enemies: [["s1_hollow", 1], ["s1_hollow_feral", 1], ["s1_hollow", -1]] },
@@ -212,7 +216,7 @@
       id: 1, key: "volcano", name: "CH. 2: DOCKYARD & FOUNDRY", short: "Foundry", icon: "🔥",
       partA: "PART 2A · INDUSTRIAL DOCKYARD", partB: "PART 2B · CINDER FOUNDRY CRUCIBLE",
       sceneA: "s1_dockyard_25d.jpg", sceneB: "s1_foundry_25d.jpg",
-      bg: "stage2_volcano_bg", floor: "stage2_volcano_floor", props: "stage2_volcano_props",
+      bg: "stage2_volcano_bg", floor: "stage2_volcano_floor", props: "s1_props_foundry",
       tint: "rgba(95, 22, 6, 0.06)", tintB: "rgba(120, 32, 8, 0.10)", accent: "#f97316", weather: "embers",
       waves: [
         { triggerX: 520,  enemies: [["s1_shinobi", 1], ["s1_choir", 1], ["s1_trooper", -1]] },
@@ -224,8 +228,9 @@
     {
       id: 2, key: "military", name: "CH. 3: MONORAIL & TIME SCAR", short: "Time Scar", icon: "⚡",
       partA: "PART 3A · WARD-3 MONORAIL", partB: "PART 3B · THE TIME SCAR",
-      bg: "stage3_military_bg", floor: "stage3_military_floor", props: "stage3_military_props",
-      tint: "rgba(24, 16, 48, 0.14)", tintB: "rgba(12, 48, 46, 0.22)", accent: "#34d399", weather: "rain",
+      sceneA: "s1_monorail_25d.jpg", sceneB: "s1_time_scar_25d.jpg",
+      bg: "stage3_military_bg", floor: "stage3_military_floor", props: "s1_props_monorail",
+      tint: "rgba(24, 16, 48, 0.06)", tintB: "rgba(12, 48, 46, 0.10)", accent: "#34d399", weather: "rain",
       waves: [
         { triggerX: 520,  enemies: [["s1_shinobi", 1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
         { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_choir_cantor", 1], ["s1_shinobi_phantom", -1], ["s1_bruiser", -1]] },
@@ -236,8 +241,9 @@
     {
       id: 3, key: "lab", name: "CH. 4: VAULT & THE LOOM", short: "The Loom", icon: "👑",
       partA: "PART 4A · THE BEACON VAULT", partB: "PART 4B · APEX OF THE LOOM",
-      bg: "stage4_lab_bg", floor: "stage4_lab_floor", props: "stage4_lab_props",
-      tint: "rgba(6, 36, 52, 0.14)", tintB: "rgba(56, 16, 88, 0.24)", accent: "#c084fc", weather: "spores",
+      sceneA: "s1_vault_25d.jpg", sceneB: "s1_loom_25d.jpg",
+      bg: "stage4_lab_bg", floor: "stage4_lab_floor", props: "s1_props_loom",
+      tint: "rgba(6, 36, 52, 0.06)", tintB: "rgba(56, 16, 88, 0.10)", accent: "#c084fc", weather: "spores",
       waves: [
         { triggerX: 520,  enemies: [["s1_hollow_feral", 1], ["s1_hollow_overcharged", -1], ["s1_bruiser", 1]] },
         { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_bruiser_pyro", 1], ["s1_shinobi_phantom", -1], ["s1_choir_cantor", -1]] },
@@ -1452,7 +1458,23 @@
       if (pr.broken) continue;
       const sx = pr.x - state.camX;
       if (sx < -120 || sx > W + 120) continue;
-      drawables.push({ z: pr.z, draw: () => drawStageProp(ctx, pr, sx, st, now) });
+      drawables.push({ z: pr.z, draw: () => {
+        const boxes = PROP_BOXES[pr.sheet];
+        const b = boxes?.[pr.frameIdx];
+        const im = IMGS.props[pr.sheet];
+        if (!b || !im?.complete || !im.naturalWidth) {
+          drawStageProp(ctx, pr, sx, st, now);
+          return;
+        }
+        ctx.fillStyle = "rgba(0,0,0,0.42)";
+        ctx.beginPath(); ctx.ellipse(sx, pr.z + 2, 28, 10, 0, 0, Math.PI * 2); ctx.fill();
+        const th = b[3] > b[2] * 1.15 ? 86 : 68;
+        const tw = th * (b[2] / b[3]);
+        ctx.save();
+        if (pr.flash > 0) ctx.filter = "brightness(2.5)";
+        ctx.drawImage(im, b[0], b[1], b[2], b[3], sx - tw / 2, pr.z - th + 6, tw, th);
+        ctx.restore();
+      }});
     }
 
     for (const pk of state.pickups) {
