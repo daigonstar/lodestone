@@ -91,3 +91,43 @@ Crisp dark pixel outlines, tragic boss aura, no text, no grid lines, no ground s
 ```text
 32-bit CPS-2 SNK arcade beat-em-up side-scrolling background, 16:9 widescreen, horizontal perspective. Scene: elevated rain-slicked steel monorail track high above Neo-Kurokawa during a storm, distant towering Archon Spire shooting a massive violet beam into storm clouds, neon billboards glowing through heavy rain, industrial guardrails along the lower walkable track. Rich 32-bit pixel art, clear walkable lower third, no characters, no UI, no text.
 ```
+
+---
+
+## 4. Season 1 Destructible Stage Props (4 Sheets — 3 Props Each, Transparent RGBA)
+
+### Props 1 — Chapter 1: Cinder-Ward & Sector 4 Tunnel (`s1_props_cinder.png`)
+```text
+32-bit CPS-2 SNK arcade beat-em-up destructible stage props sprite sheet on a pure transparent alpha background, 1024x576, 3/4 side-scrolling perspective matching a rainy cyberpunk street. Arrange 3 distinct destructible props cleanly in a single horizontal row with generous spacing and zero overlap:
+1. Armored Archon Syndicate matte-navy steel supply crate with glowing cyan electronic lock strip and yellow hazard corners.
+2. Weathered charcoal-steel Neo-Kurokawa street dumpster/trash bin with subtle neon graffiti and wet rain sheen.
+3. Cyberpunk neon noodle-alley vending / relay kiosk with glowing cyan and orange holographic screen.
+Crisp dark pixel outlines, rich 32-bit arcade pixel art, no characters, no text, no grid lines, no ground shadows.
+```
+
+### Props 2 — Chapter 2: Dockyard & Cinder Foundry (`s1_props_foundry.png`)
+```text
+32-bit CPS-2 SNK arcade beat-em-up destructible stage props sprite sheet on a pure transparent alpha background, 1024x576, 3/4 side-scrolling perspective matching an industrial cyberpunk dockyard and foundry. Arrange 3 distinct destructible props cleanly in a single horizontal row with generous spacing and zero overlap:
+1. Heavy weathered gunmetal-and-rust Archon shipping cargo crate with riveted steel bands and yellow-black hazard stripes.
+2. Pressurized dark-iron molten slag canister drum with a glowing orange magma core window and brass valves.
+3. Industrial steel foundry tool locker with hazard-amber top trim and glowing orange status gauge.
+Crisp dark pixel outlines, rich 32-bit arcade pixel art, no characters, no text, no grid lines, no ground shadows.
+```
+
+### Props 3 — Chapter 3: Ward-3 Monorail & Time Scar (`s1_props_monorail.png`)
+```text
+32-bit CPS-2 SNK arcade beat-em-up destructible stage props sprite sheet on a pure transparent alpha background, 1024x576, 3/4 side-scrolling perspective matching a stormy cyberpunk monorail and temporal rift. Arrange 3 distinct destructible props cleanly in a single horizontal row with generous spacing and zero overlap:
+1. Armored Red Circuit black-and-crimson tactical munitions case with glowing red status LEDs.
+2. Cracked concrete-and-steel temporal relay beacon pulsing with glowing emerald-teal clockwork energy veins.
+3. Heavy weathered steel monorail track junction box with warning amber beacon light and loose cables.
+Crisp dark pixel outlines, rich 32-bit arcade pixel art, no characters, no text, no grid lines, no ground shadows.
+```
+
+### Props 4 — Chapter 4: Beacon Vault & Apex of The Loom (`s1_props_loom.png`)
+```text
+32-bit CPS-2 SNK arcade beat-em-up destructible stage props sprite sheet on a pure transparent alpha background, 1024x576, 3/4 side-scrolling perspective matching an obsidian cyber-nexus vault. Arrange 3 distinct destructible props cleanly in a single horizontal row with generous spacing and zero overlap:
+1. Obsidian-and-gold Phase-Weave energy pylon pod pulsing with glowing violet crystal core.
+2. Sleek dark-slate encrypted server monolith cube with glowing cyan and violet fiber-optic data strips.
+3. Ornate Archon Spire obsidian-and-gold containment chest with luminous purple Phase-Weave lock seal.
+Crisp dark pixel outlines, rich 32-bit arcade pixel art, no characters, no text, no grid lines, no ground shadows.
+```
