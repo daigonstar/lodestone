@@ -1,0 +1,633 @@
+{
+  "character": "renji",
+  "animations": {
+    "idle": {
+      "label": "Idle",
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 8,
+          "y": 11,
+          "w": 109,
+          "h": 129,
+          "ax": 65,
+          "ay": 129,
+          "sheet": "renji_move.png"
+        },
+        {
+          "x": 137,
+          "y": 11,
+          "w": 108,
+          "h": 129,
+          "ax": 66,
+          "ay": 129,
+          "sheet": "renji_move.png"
+        },
+        {
+          "x": 265,
+          "y": 10,
+          "w": 108,
+          "h": 130,
+          "ax": 65,
+          "ay": 130,
+          "sheet": "renji_move.png"
+        },
+        {
+          "x": 391,
+          "y": 11,
+          "w": 108,
+          "h": 129,
+          "ax": 65,
+          "ay": 129,
+          "sheet": "renji_move.png"
+        }
+      ]
+    },
+    "walk": {
+      "label": "Walk Cycle",
+      "fps": 10,
+      "loop": true,
+      "frames": [
+        {
+          "sheet": "renji_walk.png",
+          "x": 0,
+          "y": 0,
+          "w": 148,
+          "h": 140,
+          "ax": 84,
+          "ay": 134
+        },
+        {
+          "sheet": "renji_walk.png",
+          "x": 148,
+          "y": 0,
+          "w": 148,
+          "h": 140,
+          "ax": 84,
+          "ay": 134
+        },
+        {
+          "sheet": "renji_walk.png",
+          "x": 296,
+          "y": 0,
+          "w": 148,
+          "h": 140,
+          "ax": 84,
+          "ay": 134
+        },
+        {
+          "sheet": "renji_walk.png",
+          "x": 444,
+          "y": 0,
+          "w": 148,
+          "h": 140,
+          "ax": 84,
+          "ay": 134
+        },
+        {
+          "sheet": "renji_walk.png",
+          "x": 592,
+          "y": 0,
+          "w": 148,
+          "h": 140,
+          "ax": 84,
+          "ay": 134
+        },
+        {
+          "sheet": "renji_walk.png",
+          "x": 740,
+          "y": 0,
+          "w": 148,
+          "h": 140,
+          "ax": 84,
+          "ay": 134
+        },
+        {
+          "sheet": "renji_walk.png",
+          "x": 888,
+          "y": 0,
+          "w": 148,
+          "h": 140,
+          "ax": 84,
+          "ay": 134
+        },
+        {
+          "sheet": "renji_walk.png",
+          "x": 1036,
+          "y": 0,
+          "w": 148,
+          "h": 140,
+          "ax": 84,
+          "ay": 134
+        }
+      ]
+    },
+    "crouch": {
+      "label": "Crouch",
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "x": 67,
+          "y": 328,
+          "w": 101,
+          "h": 96,
+          "ax": 57,
+          "ay": 96,
+          "sheet": "renji_move.png"
+        }
+      ]
+    },
+    "crouch_block": {
+      "label": "Crouch Block",
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "x": 268,
+          "y": 294,
+          "w": 95,
+          "h": 131,
+          "ax": 66,
+          "ay": 131,
+          "sheet": "renji_move.png"
+        }
+      ]
+    },
+    "jump": {
+      "label": "Jump Arc",
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 461,
+          "y": 292,
+          "w": 90,
+          "h": 134,
+          "ax": 52,
+          "ay": 134,
+          "sheet": "renji_move.png"
+        },
+        {
+          "x": 632,
+          "y": 292,
+          "w": 98,
+          "h": 106,
+          "ax": 55,
+          "ay": 106,
+          "sheet": "renji_move.png"
+        },
+        {
+          "x": 819,
+          "y": 302,
+          "w": 80,
+          "h": 126,
+          "ax": 47,
+          "ay": 126,
+          "sheet": "renji_move.png"
+        }
+      ]
+    },
+    "block": {
+      "label": "Stand Block",
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "x": 68,
+          "y": 431,
+          "w": 91,
+          "h": 140,
+          "ax": 54,
+          "ay": 140,
+          "sheet": "renji_move.png"
+        }
+      ]
+    },
+    "hitstun": {
+      "label": "Hitstun",
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 288,
+          "y": 441,
+          "w": 93,
+          "h": 130,
+          "ax": 39,
+          "ay": 130,
+          "sheet": "renji_move.png"
+        },
+        {
+          "x": 472,
+          "y": 447,
+          "w": 102,
+          "h": 124,
+          "ax": 48,
+          "ay": 124,
+          "sheet": "renji_move.png"
+        }
+      ]
+    },
+    "launched": {
+      "label": "Air Launched",
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 656,
+          "y": 445,
+          "w": 115,
+          "h": 94,
+          "ax": 59,
+          "ay": 94,
+          "sheet": "renji_move.png"
+        }
+      ]
+    },
+    "knockdown": {
+      "label": "Knockdown",
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "x": 838,
+          "y": 517,
+          "w": 143,
+          "h": 54,
+          "ax": 71,
+          "ay": 54,
+          "sheet": "renji_move.png"
+        }
+      ]
+    },
+    "light": {
+      "label": "Standing Light",
+      "fps": 10,
+      "loop": true,
+      "frames": [
+        {
+          "x": 11,
+          "y": 9,
+          "w": 104,
+          "h": 130,
+          "ax": 64,
+          "ay": 130,
+          "sheet": "renji_normals.png"
+        },
+        {
+          "x": 153,
+          "y": 12,
+          "w": 167,
+          "h": 126,
+          "ax": 83,
+          "ay": 126,
+          "sheet": "renji_normals.png"
+        },
+        {
+          "x": 324,
+          "y": 10,
+          "w": 102,
+          "h": 128,
+          "ax": 59,
+          "ay": 128,
+          "sheet": "renji_normals.png"
+        }
+      ]
+    },
+    "heavy": {
+      "label": "Standing Heavy",
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        {
+          "x": 25,
+          "y": 151,
+          "w": 108,
+          "h": 132,
+          "ax": 62,
+          "ay": 132,
+          "sheet": "renji_normals.png"
+        },
+        {
+          "x": 190,
+          "y": 172,
+          "w": 121,
+          "h": 111,
+          "ax": 69,
+          "ay": 111,
+          "sheet": "renji_normals.png"
+        },
+        {
+          "x": 374,
+          "y": 142,
+          "w": 227,
+          "h": 142,
+          "ax": 113,
+          "ay": 142,
+          "sheet": "renji_normals.png"
+        },
+        {
+          "x": 686,
+          "y": 174,
+          "w": 164,
+          "h": 109,
+          "ax": 82,
+          "ay": 109,
+          "sheet": "renji_normals.png"
+        }
+      ]
+    },
+    "sweep": {
+      "label": "Crouching Sweep",
+      "fps": 9,
+      "loop": true,
+      "frames": [
+        {
+          "x": 68,
+          "y": 330,
+          "w": 99,
+          "h": 108,
+          "ax": 57,
+          "ay": 108,
+          "sheet": "renji_normals.png"
+        },
+        {
+          "x": 253,
+          "y": 338,
+          "w": 226,
+          "h": 89,
+          "ax": 113,
+          "ay": 89,
+          "sheet": "renji_normals.png"
+        },
+        {
+          "x": 494,
+          "y": 325,
+          "w": 143,
+          "h": 102,
+          "ax": 71,
+          "ay": 102,
+          "sheet": "renji_normals.png"
+        },
+        {
+          "x": 728,
+          "y": 330,
+          "w": 99,
+          "h": 96,
+          "ax": 57,
+          "ay": 96,
+          "sheet": "renji_normals.png"
+        }
+      ]
+    },
+    "air_slash": {
+      "label": "Air Slash",
+      "fps": 9,
+      "loop": true,
+      "frames": [
+        {
+          "x": 55,
+          "y": 438,
+          "w": 99,
+          "h": 123,
+          "ax": 61,
+          "ay": 123,
+          "sheet": "renji_normals.png"
+        },
+        {
+          "x": 243,
+          "y": 443,
+          "w": 167,
+          "h": 128,
+          "ax": 83,
+          "ay": 128,
+          "sheet": "renji_normals.png"
+        },
+        {
+          "x": 480,
+          "y": 446,
+          "w": 99,
+          "h": 107,
+          "ax": 55,
+          "ay": 107,
+          "sheet": "renji_normals.png"
+        }
+      ]
+    },
+    "throw": {
+      "label": "Grab / Throw",
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 666,
+          "y": 455,
+          "w": 133,
+          "h": 116,
+          "ax": 69,
+          "ay": 116,
+          "sheet": "renji_normals.png"
+        },
+        {
+          "x": 866,
+          "y": 456,
+          "w": 134,
+          "h": 115,
+          "ax": 70,
+          "ay": 115,
+          "sheet": "renji_normals.png"
+        }
+      ]
+    },
+    "flame_dash": {
+      "label": "Special: Flame Dash",
+      "fps": 10,
+      "loop": true,
+      "frames": [
+        {
+          "x": 32,
+          "y": 23,
+          "w": 100,
+          "h": 99,
+          "ax": 58,
+          "ay": 99,
+          "sheet": "renji_specials.png"
+        },
+        {
+          "x": 195,
+          "y": 16,
+          "w": 176,
+          "h": 126,
+          "ax": 88,
+          "ay": 126,
+          "sheet": "renji_specials.png"
+        },
+        {
+          "x": 401,
+          "y": 20,
+          "w": 188,
+          "h": 103,
+          "ax": 94,
+          "ay": 103,
+          "sheet": "renji_specials.png"
+        },
+        {
+          "x": 675,
+          "y": 21,
+          "w": 117,
+          "h": 101,
+          "ax": 73,
+          "ay": 101,
+          "sheet": "renji_specials.png"
+        }
+      ]
+    },
+    "rising_ember": {
+      "label": "Special: Rising Ember",
+      "fps": 9,
+      "loop": true,
+      "frames": [
+        {
+          "x": 31,
+          "y": 153,
+          "w": 108,
+          "h": 135,
+          "ax": 69,
+          "ay": 135,
+          "sheet": "renji_specials.png"
+        },
+        {
+          "x": 205,
+          "y": 142,
+          "w": 121,
+          "h": 142,
+          "ax": 76,
+          "ay": 142,
+          "sheet": "renji_specials.png"
+        },
+        {
+          "x": 374,
+          "y": 146,
+          "w": 127,
+          "h": 126,
+          "ax": 60,
+          "ay": 126,
+          "sheet": "renji_specials.png"
+        },
+        {
+          "x": 549,
+          "y": 175,
+          "w": 111,
+          "h": 109,
+          "ax": 62,
+          "ay": 109,
+          "sheet": "renji_specials.png"
+        }
+      ]
+    },
+    "super_art": {
+      "label": "Super: Cinder-Ward",
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        {
+          "x": 42,
+          "y": 288,
+          "w": 126,
+          "h": 142,
+          "ax": 66,
+          "ay": 142,
+          "sheet": "renji_specials.png"
+        },
+        {
+          "x": 243,
+          "y": 325,
+          "w": 118,
+          "h": 103,
+          "ax": 66,
+          "ay": 103,
+          "sheet": "renji_specials.png"
+        },
+        {
+          "x": 448,
+          "y": 300,
+          "w": 147,
+          "h": 129,
+          "ax": 76,
+          "ay": 129,
+          "sheet": "renji_specials.png"
+        },
+        {
+          "x": 661,
+          "y": 319,
+          "w": 162,
+          "h": 109,
+          "ax": 81,
+          "ay": 109,
+          "sheet": "renji_specials.png"
+        },
+        {
+          "x": 880,
+          "y": 296,
+          "w": 99,
+          "h": 133,
+          "ax": 59,
+          "ay": 133,
+          "sheet": "renji_specials.png"
+        }
+      ]
+    },
+    "intro": {
+      "label": "Pre-Fight Intro",
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "x": 64,
+          "y": 440,
+          "w": 89,
+          "h": 131,
+          "ax": 53,
+          "ay": 131,
+          "sheet": "renji_specials.png"
+        },
+        {
+          "x": 233,
+          "y": 446,
+          "w": 161,
+          "h": 125,
+          "ax": 83,
+          "ay": 125,
+          "sheet": "renji_specials.png"
+        }
+      ]
+    },
+    "victory": {
+      "label": "Victory Pose",
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "x": 476,
+          "y": 440,
+          "w": 103,
+          "h": 131,
+          "ax": 43,
+          "ay": 131,
+          "sheet": "renji_specials.png"
+        },
+        {
+          "x": 654,
+          "y": 440,
+          "w": 117,
+          "h": 131,
+          "ax": 64,
+          "ay": 131,
+          "sheet": "renji_specials.png"
+        }
+      ]
+    }
+  }
+}

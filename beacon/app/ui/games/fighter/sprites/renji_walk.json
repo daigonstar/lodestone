@@ -1,42 +1,78 @@
 {
-  "fps": 8,
+  "fps": 10,
   "loop": true,
   "frames": [
     {
-      "name": "contact",
+      "name": "walk_0",
       "x": 0,
       "y": 0,
-      "w": 140,
+      "w": 148,
       "h": 140,
       "foot_anchor_x": 84,
-      "foot_y": 129
+      "foot_y": 134
     },
     {
-      "name": "down",
-      "x": 140,
+      "name": "walk_1",
+      "x": 148,
       "y": 0,
-      "w": 140,
+      "w": 148,
       "h": 140,
       "foot_anchor_x": 84,
-      "foot_y": 129
+      "foot_y": 134
     },
     {
-      "name": "passing",
-      "x": 280,
+      "name": "walk_2",
+      "x": 296,
       "y": 0,
-      "w": 140,
+      "w": 148,
       "h": 140,
       "foot_anchor_x": 84,
-      "foot_y": 129
+      "foot_y": 134
     },
     {
-      "name": "reach",
-      "x": 420,
+      "name": "walk_3",
+      "x": 444,
       "y": 0,
-      "w": 140,
+      "w": 148,
       "h": 140,
       "foot_anchor_x": 84,
-      "foot_y": 129
+      "foot_y": 134
+    },
+    {
+      "name": "walk_4",
+      "x": 592,
+      "y": 0,
+      "w": 148,
+      "h": 140,
+      "foot_anchor_x": 84,
+      "foot_y": 134
+    },
+    {
+      "name": "walk_5",
+      "x": 740,
+      "y": 0,
+      "w": 148,
+      "h": 140,
+      "foot_anchor_x": 84,
+      "foot_y": 134
+    },
+    {
+      "name": "walk_6",
+      "x": 888,
+      "y": 0,
+      "w": 148,
+      "h": 140,
+      "foot_anchor_x": 84,
+      "foot_y": 134
+    },
+    {
+      "name": "walk_7",
+      "x": 1036,
+      "y": 0,
+      "w": 148,
+      "h": 140,
+      "foot_anchor_x": 84,
+      "foot_y": 134
     }
   ]
 }
