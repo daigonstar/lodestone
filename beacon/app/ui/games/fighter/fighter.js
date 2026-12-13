@@ -91,12 +91,18 @@
     raf: null,
     lastTs: 0,
     phase: "lobby", // lobby | intro | fighting | round_end | match_end
-    mode: "arcade", // arcade | vs_cpu | online
+    mode: "arcade", // arcade | vs_cpu | online | local_2p
     stageIdx: 0,
     arcadeStep: 0,
     p1Char: "renji",
     p2Char: "sakura",
+    p1User: null,
+    p1Name: "Player 1",
+    p1Ready: false,
     p2User: null, // remote peer username in 2P Online
+    p2Name: "",
+    p2Ready: false,
+    spectators: [],
     round: 1,
     timer: 99,
     bannerText: "",
@@ -112,10 +118,87 @@
     popups: [],
     keys: new Set(),
     remoteInp: {},
+    remotePressed: {},
+    lastSentInp: "",
     netTick: 0,
     awarded: false,
     save: loadSave(),
   };
+
+  function displayName(u) {
+    if (!u) return "Player";
+    return state.ctx?.profileOf?.(u)?.name || u;
+  }
+
+  function amIHost() {
+    return !state.ctx || state.ctx.isHost !== false;
+  }
+
+  function amIP2() {
+    return !amIHost() && !!state.p2User && state.p2User === state.ctx?.me;
+  }
+
+  function sendLobbyState() {
+    if (!amIHost() || !state.ctx?.sendApp) return;
+    state.ctx.sendApp({
+      app: "fighter",
+      action: "lobby",
+      host: state.ctx.host || state.ctx.me,
+      mode: state.mode,
+      stageIdx: state.stageIdx,
+      p1User: state.ctx.me || "host",
+      p1Name: displayName(state.ctx.me || "Player 1"),
+      p1Char: state.p1Char,
+      p1Ready: state.p1Ready,
+      p2User: state.p2User,
+      p2Name: state.p2User ? (state.p2Name || displayName(state.p2User)) : "",
+      p2Char: state.p2Char,
+      p2Ready: state.p2Ready,
+      spectators: state.spectators,
+    });
+  }
+
+  function sendGuestUpdate(action = "join") {
+    if (amIHost() || !state.ctx?.sendApp) return;
+    state.ctx.sendApp({
+      app: "fighter",
+      action,
+      host: state.ctx.host,
+      user: state.ctx.me,
+      name: displayName(state.ctx.me),
+      charId: state.p2Char,
+      ready: state.p2Ready,
+    });
+  }
+
+  function broadcastMatchState() {
+    if (state.mode !== "online" || !amIHost() || !state.ctx?.sendApp) return;
+    state.ctx.sendApp({
+      app: "fighter",
+      action: "state",
+      host: state.ctx.host || state.ctx.me,
+      phase: state.phase,
+      mode: state.mode,
+      round: state.round,
+      timer: Math.ceil(state.timer),
+      stageIdx: state.stageIdx,
+      bannerText: state.bannerText,
+      bannerSub: state.bannerSub,
+      superFlash: Number(state.superFlash.toFixed(2)),
+      superFlashColor: state.superFlashColor,
+      shake: Math.round(state.shake),
+      fighters: state.fighters.map((f) => ({
+        slot: f.slot, id: f.id, charId: f.charId, name: f.name, x: Math.round(f.x), y: Math.round(f.y),
+        dir: f.dir, hp: f.hp, maxHp: f.maxHp, superMeter: f.superMeter, roundsWon: f.roundsWon,
+        action: f.action, atkKind: f.atkKind, atkTimer: Number(f.atkTimer.toFixed(3)), atkDur: f.atkDur,
+        blocking: f.blocking, crouching: f.crouching, grounded: f.grounded, knockTimer: Number(f.knockTimer.toFixed(2)),
+        hitStun: Number(f.hitStun.toFixed(2)), walkAnim: Number(f.walkAnim.toFixed(2)),
+      })),
+      projs: state.projs.map((pr) => ({ charId: pr.charId, x: Math.round(pr.x), y: Math.round(pr.y), vx: Math.round(pr.vx) })),
+      sparks: state.sparks.map((sp) => ({ x: Math.round(sp.x), y: Math.round(sp.y), key: sp.key, size: sp.size, life: Number(sp.life.toFixed(2)), max: sp.max })),
+      popups: state.popups.map((pp) => ({ x: Math.round(pp.x), y: Math.round(pp.y), text: pp.text, color: pp.color, big: pp.big, life: Number(pp.life.toFixed(2)), max: pp.max })),
+    });
+  }
 
   function makeFighter(slot, id, name, charId, isBot) {
     const h = heroMeta(charId);
@@ -182,19 +265,25 @@
       }
       oppName = state.stageIdx === STAGES.length - 1 ? "👑 KAELEN VOSS" : `${heroMeta(oppId).name} (CPU)`;
     } else if (state.mode === "online" && state.p2User) {
-      oppName = state.ctx?.profileOf?.(state.p2User)?.name || state.p2User;
+      oppName = state.p2Name || displayName(state.p2User);
+      oppIsBot = false;
+    } else if (state.mode === "local_2p") {
+      oppName = "Player 2";
       oppIsBot = false;
     }
 
     const me = state.ctx?.me || "player1";
-    const myName = state.ctx?.profileOf?.(me)?.name || "Player 1";
+    const myName = displayName(me);
+    state.remoteInp = {};
+    state.remotePressed = {};
     state.fighters = [
       makeFighter(0, me, myName, state.p1Char, false),
-      makeFighter(1, oppIsBot ? "cpu" : state.p2User, oppName, oppId, oppIsBot),
+      makeFighter(1, oppIsBot ? "cpu" : (state.mode === "online" ? state.p2User : "player2"), oppName, oppId, oppIsBot),
     ];
     beginRound(true);
     window.BeaconSfx?.startBgm?.("brawl");
     renderOverlay();
+    broadcastMatchState();
   }
 
   function beginRound(resetSuper = false) {
@@ -223,6 +312,25 @@
   }
 
   function readLocalInput(consume = true) {
+    if (state.mode === "local_2p") {
+      const k = state.keys;
+      const inp = {
+        left: k.has("KeyA"),
+        right: k.has("KeyD"),
+        up: k.has("KeyW"),
+        jump: k.has("KeyW"),
+        down: k.has("KeyS"),
+        block: k.has("ShiftLeft"),
+        light: k.has("KeyJ") || k.has("KeyE"),
+        heavy: k.has("KeyK") || k.has("KeyQ"),
+        special: k.has("KeyL") || k.has("KeyC"),
+        super: k.has("KeyU") || k.has("KeyF") || k.has("KeyR"),
+      };
+      if (consume) {
+        for (const c of ["KeyW", "KeyJ", "KeyE", "KeyK", "KeyQ", "KeyL", "KeyC", "KeyU", "KeyF", "KeyR"]) k.delete(c);
+      }
+      return inp;
+    }
     if (window.BeaconInput) {
       const p = window.BeaconInput.poll("fighter", state.keys, consume);
       return {
@@ -249,12 +357,58 @@
       light: k.has("KeyJ") || k.has("KeyE") || k.has("KeyZ"),
       heavy: k.has("KeyK") || k.has("KeyQ") || k.has("KeyX"),
       special: k.has("KeyL") || k.has("KeyC"),
-      super: k.has("KeyF") || k.has("KeyR"),
+      super: k.has("KeyU") || k.has("KeyF") || k.has("KeyR"),
     };
     if (consume) {
-      for (const c of ["ArrowUp", "KeyW", "Space", "KeyJ", "KeyE", "KeyZ", "KeyK", "KeyQ", "KeyX", "KeyL", "KeyC", "KeyF", "KeyR"]) k.delete(c);
+      for (const c of ["ArrowUp", "KeyW", "Space", "KeyJ", "KeyE", "KeyZ", "KeyK", "KeyQ", "KeyX", "KeyL", "KeyC", "KeyU", "KeyF", "KeyR"]) k.delete(c);
     }
     return inp;
+  }
+
+  function readLocalP2Input(consume = true) {
+    const k = state.keys;
+    const inp = {
+      left: k.has("ArrowLeft"),
+      right: k.has("ArrowRight"),
+      up: k.has("ArrowUp"),
+      jump: k.has("ArrowUp"),
+      down: k.has("ArrowDown"),
+      block: k.has("ShiftRight") || k.has("Quote"),
+      light: k.has("Numpad1") || k.has("Comma"),
+      heavy: k.has("Numpad2") || k.has("Period"),
+      special: k.has("Numpad3") || k.has("Slash"),
+      super: k.has("Numpad0") || k.has("Semicolon"),
+    };
+    if (consume) {
+      for (const c of ["ArrowUp", "Numpad1", "Comma", "Numpad2", "Period", "Numpad3", "Slash", "Numpad0", "Semicolon"]) k.delete(c);
+    }
+    return inp;
+  }
+
+  function consumeRemoteInput() {
+    const base = state.remoteInp || {};
+    const pr = state.remotePressed || {};
+    const merged = {
+      left: !!base.left,
+      right: !!base.right,
+      up: !!base.up,
+      down: !!base.down,
+      block: !!base.block,
+      jump: !!pr.jump || !!base.jump,
+      light: !!pr.light || !!base.light,
+      heavy: !!pr.heavy || !!base.heavy,
+      special: !!pr.special || !!base.special,
+      super: !!pr.super || !!base.super,
+    };
+    state.remotePressed = {};
+    if (state.remoteInp) {
+      state.remoteInp.jump = false;
+      state.remoteInp.light = false;
+      state.remoteInp.heavy = false;
+      state.remoteInp.special = false;
+      state.remoteInp.super = false;
+    }
+    return merged;
   }
 
   function computeAiInput(bot, foe, dt) {
@@ -395,27 +549,33 @@
     if (winner && winner.roundsWon >= 2) {
       state.phase = "match_end";
       awardMatchBeacons(winner);
-      window.BeaconSfx?.play?.(winner.slot === 0 ? "win" : "lose");
+      const myWin = state.mode === "online" ? (winner.id === state.ctx?.me) : (winner.slot === 0);
+      window.BeaconSfx?.play?.(myWin ? "win" : "lose");
     } else {
       state.phase = "round_end";
       window.BeaconSfx?.play?.("ko");
     }
+    broadcastMatchState();
   }
 
   function awardMatchBeacons(winner) {
     if (state.awarded) return;
     state.awarded = true;
-    const p1Won = winner && winner.slot === 0;
+    const iWon = state.mode === "online"
+      ? (winner && winner.id === state.ctx?.me)
+      : (winner && winner.slot === 0);
     const isBoss = state.mode === "arcade" && state.stageIdx === STAGES.length - 1;
-    const earned = p1Won ? (isBoss ? 140 : 45) : 12;
+    const earned = state.mode === "online"
+      ? (iWon ? 55 : 18)
+      : (iWon ? (isBoss ? 140 : 45) : 12);
     state.save = loadSave();
     state.save.beacons += earned;
-    if (p1Won) state.save.fighterWins = (state.save.fighterWins || 0) + 1;
-    if (p1Won && isBoss) state.save.arcadeClears = (state.save.arcadeClears || 0) + 1;
+    if (iWon) state.save.fighterWins = (state.save.fighterWins || 0) + 1;
+    if (iWon && isBoss) state.save.arcadeClears = (state.save.arcadeClears || 0) + 1;
     writeSave({ beacons: state.save.beacons, fighterWins: state.save.fighterWins, arcadeClears: state.save.arcadeClears });
     const badge = state.box?.querySelector("#fighter-beacons");
     if (badge) badge.textContent = `✦ ${state.save.beacons}`;
-    state.ctx?.toast?.(`+${earned} ✦ Beacons earned${p1Won ? " (Victory!)" : ""}!`);
+    state.ctx?.toast?.(`+${earned} ✦ Beacons earned${iWon ? " (Victory!)" : ""}!`);
     renderOverlay();
   }
 
@@ -615,10 +775,12 @@
     const [p1, p2] = state.fighters;
     if (!p1 || !p2) return;
 
-    const isHost = state.mode !== "online" || state.ctx?.isHost;
+    const isHost = state.mode !== "online" || amIHost();
     if (isHost) {
       const inp1 = readLocalInput(true);
-      const inp2 = p2.isBot ? computeAiInput(p2, p1, dt) : (state.remoteInp || {});
+      const inp2 = p2.isBot
+        ? computeAiInput(p2, p1, dt)
+        : (state.mode === "local_2p" ? readLocalP2Input(true) : consumeRemoteInput());
       stepFighter(p1, p2, inp1, dt);
       stepFighter(p2, p1, inp2, dt);
 
@@ -648,30 +810,29 @@
       }
 
       // Broadcast online state at 25Hz
-      if (state.mode === "online" && state.ctx?.isHost) {
+      if (state.mode === "online" && amIHost()) {
         state.netTick += dt;
         if (state.netTick >= 0.04) {
           state.netTick = 0;
-          state.ctx.sendApp({
-            app: "fighter", action: "state", host: state.ctx.host,
-            phase: state.phase, round: state.round, timer: Math.ceil(state.timer),
-            stageIdx: state.stageIdx, bannerText: state.bannerText, bannerSub: state.bannerSub,
-            fighters: state.fighters.map((f) => ({
-              slot: f.slot, charId: f.charId, name: f.name, x: Math.round(f.x), y: Math.round(f.y),
-              dir: f.dir, hp: f.hp, maxHp: f.maxHp, superMeter: f.superMeter, roundsWon: f.roundsWon,
-              action: f.action, atkKind: f.atkKind, atkTimer: f.atkTimer, atkDur: f.atkDur,
-              blocking: f.blocking, crouching: f.crouching, grounded: f.grounded, knockTimer: f.knockTimer,
-            })),
-            projs: state.projs.map((pr) => ({ charId: pr.charId, x: Math.round(pr.x), y: Math.round(pr.y), vx: Math.round(pr.vx) })),
-          });
+          broadcastMatchState();
         }
       }
     } else if (state.mode === "online") {
-      // Guest sends inputs to host
-      state.netTick += dt;
-      if (state.netTick >= 0.04) {
-        state.netTick = 0;
-        state.ctx.sendApp({ app: "fighter", action: "input", host: state.ctx.host, inp: readLocalInput(true) });
+      // Smooth trailing HP bar on guest
+      for (const f of state.fighters) {
+        if (f.trailHp > f.hp) f.trailHp = Math.max(f.hp, f.trailHp - 420 * dt);
+      }
+      // Seated P2 guest sends inputs immediately on button press + 25Hz heartbeat
+      if (amIP2()) {
+        const inp = readLocalInput(true);
+        const hasEdge = inp.jump || inp.light || inp.heavy || inp.special || inp.super;
+        const sig = `${inp.left?1:0}${inp.right?1:0}${inp.up?1:0}${inp.down?1:0}${inp.block?1:0}`;
+        state.netTick += dt;
+        if (hasEdge || sig !== state.lastSentInp || state.netTick >= 0.04) {
+          state.netTick = 0;
+          state.lastSentInp = sig;
+          state.ctx?.sendApp?.({ app: "fighter", action: "input", host: state.ctx.host, user: state.ctx.me, inp });
+        }
       }
     }
 
@@ -918,53 +1079,124 @@
     state.save = s;
     const roster = visibleRoster(s.unlocked);
     const owned = (id) => s.unlocked.includes(id);
+    const isHost = amIHost();
+    const isP2 = amIP2();
+    const esc = (v) => state.ctx?.esc ? state.ctx.esc(v) : String(v || "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[m]));
 
     if (state.phase === "match_end") {
       const [p1, p2] = state.fighters;
       const p1Won = p1 && p1.roundsWon >= 2;
+      const winner = p1Won ? p1 : p2;
+      const iWon = state.mode === "online" ? (winner && winner.id === state.ctx?.me) : p1Won;
       const canNextArcade = state.mode === "arcade" && p1Won && state.arcadeStep < STAGES.length - 1;
       const clearedArcade = state.mode === "arcade" && p1Won && state.arcadeStep === STAGES.length - 1;
+      const title = clearedArcade
+        ? "👑 SEASON 1 ARCADE CLEARED!"
+        : state.mode === "local_2p"
+          ? `🏆 ${esc(winner?.name || "PLAYER")} WINS!`
+          : iWon
+            ? "🏆 VICTORY!"
+            : "💀 DEFEATED";
       ov.innerHTML = `<div class="bomber-card">
-        <h3>${clearedArcade ? "👑 SEASON 1 ARCADE CLEARED!" : p1Won ? "🏆 VICTORY!" : "💀 DEFEATED"}</h3>
-        <p class="muted">${p1?.name} (${p1?.roundsWon}) vs ${p2?.name} (${p2?.roundsWon})</p>
-        <div style="display:flex;gap:10px;justify-content:center;margin-top:14px;flex-wrap:wrap;">
-          ${canNextArcade ? `<button type="button" class="primary" id="ft-next">Next Stage (${STAGES[state.arcadeStep + 1].name}) →</button>` : ""}
-          <button type="button" class="${canNextArcade ? "ghost" : "primary"}" id="ft-rematch">Rematch</button>
-          <button type="button" class="ghost" id="ft-lobby">Character Select</button>
-        </div>
+        <h3>${title}</h3>
+        <p class="muted">${esc(p1?.name)} (${p1?.roundsWon}) vs ${esc(p2?.name)} (${p2?.roundsWon})</p>
+        ${state.mode === "online" && !isHost
+          ? `<p class="muted" style="margin-top:12px;">Waiting for Host (${esc(state.p1Name)}) to Rematch or return to Select...</p>`
+          : `<div style="display:flex;gap:10px;justify-content:center;margin-top:14px;flex-wrap:wrap;">
+              ${canNextArcade ? `<button type="button" class="primary" id="ft-next">Next Stage (${STAGES[state.arcadeStep + 1].name}) →</button>` : ""}
+              <button type="button" class="${canNextArcade ? "ghost" : "primary"}" id="ft-rematch">Rematch</button>
+              <button type="button" class="ghost" id="ft-lobby">Character Select</button>
+            </div>`}
       </div>`;
       ov.querySelector("#ft-next")?.addEventListener("click", () => { state.arcadeStep += 1; startMatch("arcade"); });
       ov.querySelector("#ft-rematch")?.addEventListener("click", () => startMatch(state.mode));
-      ov.querySelector("#ft-lobby")?.addEventListener("click", () => { state.phase = "lobby"; renderOverlay(); });
+      ov.querySelector("#ft-lobby")?.addEventListener("click", () => {
+        state.phase = "lobby";
+        state.p1Ready = false;
+        state.p2Ready = false;
+        renderOverlay();
+        sendLobbyState();
+      });
       return;
     }
 
     // Lobby / Character & Stage Select
-    const myHero = heroMeta(state.p1Char);
+    const mySelectedChar = (!isHost && state.mode === "online") ? state.p2Char : state.p1Char;
+    const myHero = heroMeta(mySelectedChar);
+    const p1Hero = heroMeta(state.p1Char);
+    const p2Hero = heroMeta(state.p2Char);
     const curStage = STAGES[state.stageIdx] || STAGES[0];
-    ov.innerHTML = `<div class="bomber-card wide" style="max-width:780px;">
+    const canPickChar = isHost || isP2;
+
+    const onlinePanel = state.mode === "online" ? `
+      <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;margin:10px 0;background:rgba(12,16,28,0.8);border:1px solid #2a334e;border-radius:10px;padding:10px 12px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <img src="/portraits/${p1Hero.id}.png" alt="${p1Hero.name}" style="width:48px;height:48px;border-radius:8px;border:2px solid ${p1Hero.color};">
+          <div style="text-align:left;min-width:0;">
+            <div style="font-weight:800;font-size:13px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">P1 · ${esc(state.p1Name || displayName(state.ctx?.host || state.ctx?.me))}</div>
+            <div style="font-size:12px;color:${p1Hero.color};">${p1Hero.name}</div>
+            <span style="display:inline-block;margin-top:2px;font-size:10px;padding:1px 6px;border-radius:99px;background:${state.p1Ready ? "rgba(34,197,94,0.2)" : "rgba(148,163,184,0.18)"};color:${state.p1Ready ? "#4ade80" : "#cbd5e1"};">${state.p1Ready ? "READY ✓" : "HOST"}</span>
+          </div>
+        </div>
+        <div style="font-weight:900;font-size:18px;color:#fde047;letter-spacing:1px;">VS</div>
+        <div style="display:flex;align-items:center;justify-content:flex-end;gap:10px;">
+          ${state.p2User ? `
+            <div style="text-align:right;min-width:0;">
+              <div style="font-weight:800;font-size:13px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">P2 · ${esc(state.p2Name || displayName(state.p2User))}</div>
+              <div style="font-size:12px;color:${p2Hero.color};">${p2Hero.name}</div>
+              <span style="display:inline-block;margin-top:2px;font-size:10px;padding:1px 6px;border-radius:99px;background:${state.p2Ready ? "rgba(34,197,94,0.2)" : "rgba(250,204,21,0.18)"};color:${state.p2Ready ? "#4ade80" : "#fde047"};">${state.p2Ready ? "READY ✓" : "PICKING..."}</span>
+            </div>
+            <img src="/portraits/${p2Hero.id}.png" alt="${p2Hero.name}" style="width:48px;height:48px;border-radius:8px;border:2px solid ${p2Hero.color};">
+          ` : `
+            <div style="text-align:right;">
+              <div style="font-weight:700;font-size:13px;color:#94a3b8;">P2 · Open Seat</div>
+              <div style="font-size:11px;color:#64748b;">Waiting for challenger in call...</div>
+            </div>
+          `}
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
+        <label class="muted">Stage:
+          ${isHost
+            ? `<select id="ft-stage" style="background:#181c2c;color:#fff;border:1px solid #2e3650;border-radius:6px;padding:4px 8px;">
+                ${STAGES.map((st, i) => `<option value="${i}" ${state.stageIdx === i ? "selected" : ""}>${i + 1}. ${st.name}</option>`).join("")}
+              </select>`
+            : `<b style="color:#fff;">${curStage.name}</b>`}
+        </label>
+        ${state.spectators.length ? `<span class="muted" style="font-size:12px;">👀 ${state.spectators.length} spectator${state.spectators.length > 1 ? "s" : ""}</span>` : ""}
+        ${!isHost && !isP2 && !state.p2User ? `<button type="button" class="primary" id="ft-claim-p2">Claim P2 Seat</button>` : ""}
+        ${isP2 ? `<button type="button" class="ghost" id="ft-step-down" style="font-size:12px;">Step Down</button>` : ""}
+      </div>
+    ` : "";
+
+    ov.innerHTML = `<div class="bomber-card wide" style="max-width:800px;">
       <div class="bomber-card-head">
         <b>🥊 Beacon Fighter</b>
         <span class="bomber-beacons" id="fighter-beacons">✦ ${s.beacons}</span>
         <button type="button" class="ghost" id="ft-shop">Shop</button>
         <button type="button" class="ghost" id="ft-controls">Controls</button>
       </div>
+      ${isHost ? `
       <div style="display:flex;gap:8px;justify-content:center;margin:8px 0;flex-wrap:wrap;">
-        <button type="button" class="${state.mode === "arcade" ? "primary" : "ghost"}" data-ft-mode="arcade">🏆 Season 1 Arcade (7 Stages)</button>
+        <button type="button" class="${state.mode === "arcade" ? "primary" : "ghost"}" data-ft-mode="arcade">🏆 Season 1 Arcade</button>
         <button type="button" class="${state.mode === "vs_cpu" ? "primary" : "ghost"}" data-ft-mode="vs_cpu">⚔️ VS CPU</button>
-      </div>
+        <button type="button" class="${state.mode === "online" ? "primary" : "ghost"}" data-ft-mode="online">🌐 2P Online${state.p2User ? " (2/2)" : ""}</button>
+        <button type="button" class="${state.mode === "local_2p" ? "primary" : "ghost"}" data-ft-mode="local_2p">🎮 Local 2P</button>
+      </div>` : `<p class="muted" style="text-align:center;margin:6px 0;">🌐 Online Room · Hosted by <b>${esc(state.p1Name || displayName(state.ctx?.host))}</b></p>`}
+      ${onlinePanel}
+      ${canPickChar ? `
       <div class="brawl-char-strip" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0;">
-        ${roster.map((c) => `<button type="button" class="brawl-char ${state.p1Char === c.id ? "sel" : ""} ${owned(c.id) ? "" : "locked"}" data-ft-char="${c.id}">
+        ${roster.map((c) => `<button type="button" class="brawl-char ${mySelectedChar === c.id ? "sel" : ""} ${owned(c.id) ? "" : "locked"}" data-ft-char="${c.id}">
           <img src="/portraits/${c.id}.png" alt="${c.name}" style="width:52px;height:52px;border-radius:6px;display:block;">
           <small>${c.secret ? "👑 " : ""}${c.name}${owned(c.id) ? "" : ` 🔒`}</small>
         </button>`).join("")}
       </div>
       <p class="muted" style="text-align:center;margin:4px 0 10px;">
         <b style="color:${myHero.color}">${myHero.name}</b> — ${myHero.special} · ${SPECIAL2_NAMES[myHero.id] || ""} · ⚡ ${SUPER_NAMES[myHero.id] || ""}
-      </p>
-      ${state.mode === "vs_cpu" ? `
+      </p>` : `<p class="muted" style="text-align:center;margin:8px 0;">👀 Spectating — you'll watch the match live once the Host starts.</p>`}
+      ${(state.mode === "vs_cpu" || state.mode === "local_2p") ? `
         <div style="display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
-          <label class="muted">Opponent:
+          <label class="muted">${state.mode === "local_2p" ? "Player 2:" : "Opponent:"}
             <select id="ft-opp" style="background:#181c2c;color:#fff;border:1px solid #2e3650;border-radius:6px;padding:4px 8px;">
               ${getRoster().map((c) => `<option value="${c.id}" ${state.p2Char === c.id ? "selected" : ""}>${c.name}</option>`).join("")}
             </select>
@@ -975,17 +1207,34 @@
             </select>
           </label>
         </div>
-      ` : `<p class="muted" style="text-align:center;margin:0 0 10px;">Next Stage: <b>${curStage.name}</b> (${curStage.sub})</p>`}
-      <div style="text-align:center;">
-        <button type="button" class="primary" id="ft-start" style="padding:10px 28px;font-size:15px;">FIGHT!</button>
+      ` : state.mode === "arcade" ? `<p class="muted" style="text-align:center;margin:0 0 10px;">Next Stage: <b>${curStage.name}</b> (${curStage.sub})</p>` : ""}
+      <div style="display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;">
+        ${state.mode === "online" && isHost ? `
+          <button type="button" class="${state.p1Ready ? "primary" : "ghost"}" id="ft-ready">${state.p1Ready ? "Ready ✓" : "Ready"}</button>
+          <button type="button" class="primary" id="ft-start" style="padding:10px 28px;font-size:15px;" ${state.p2User ? "" : "disabled"}>
+            ${state.p2User ? (state.p2Ready ? "FIGHT! (P2 Ready)" : "FIGHT!") : "Waiting for P2..."}
+          </button>
+        ` : state.mode === "online" && isP2 ? `
+          <button type="button" class="${state.p2Ready ? "primary" : "ghost"}" id="ft-ready" style="padding:10px 24px;font-size:14px;">${state.p2Ready ? "Ready ✓ (Click to Unready)" : "Ready Up!"}</button>
+          <span class="muted" style="font-size:12px;">Waiting for Host to start...</span>
+        ` : state.mode !== "online" ? `
+          <button type="button" class="primary" id="ft-start" style="padding:10px 28px;font-size:15px;">FIGHT!</button>
+        ` : ""}
       </div>
       <p class="muted" style="text-align:center;font-size:11px;margin-top:8px;">
-        Move: A/D or ←/→ · Jump: W/↑/Space · Crouch: S/↓ · Block: Shift or Hold Back · Light: J/E · Heavy: K/Q · Special: L/C (Up+Special = Anti-Air) · Super: F/R
+        ${state.mode === "local_2p"
+          ? "P1: WASD + J (Light) / K (Heavy) / L (Special) / U (Super) / L-Shift (Block) · P2: Arrows + Num1/, (Light) / Num2/. (Heavy) / Num3// (Special) / Num0/; (Super) / R-Shift (Block)"
+          : "Move: A/D or ←/→ · Jump: W/↑/Space · Crouch: S/↓ · Block: Shift or Hold Back · Light: J/E · Heavy: K/Q · Special: L/C (Up+Special = Anti-Air) · Super: U/F/R"}
       </p>
     </div>`;
 
     ov.querySelectorAll("[data-ft-mode]").forEach((b) => {
-      b.onclick = () => { state.mode = b.dataset.ftMode; if (state.mode === "arcade") state.arcadeStep = 0; renderOverlay(); };
+      b.onclick = () => {
+        state.mode = b.dataset.ftMode;
+        if (state.mode === "arcade") state.arcadeStep = 0;
+        renderOverlay();
+        sendLobbyState();
+      };
     });
     ov.querySelectorAll("[data-ft-char]").forEach((b) => {
       b.onclick = () => {
@@ -994,20 +1243,50 @@
           window.BeaconCosmetics?.openShop?.({ hero: cid, tab: "heroes" }, () => renderOverlay());
           return;
         }
-        state.p1Char = cid;
-        writeSave({ fighterChar: cid, selectedHero: cid });
+        if (!isHost && state.mode === "online") {
+          state.p2Char = cid;
+          writeSave({ fighterChar: cid, selectedHero: cid });
+          sendGuestUpdate("pick");
+        } else {
+          state.p1Char = cid;
+          writeSave({ fighterChar: cid, selectedHero: cid });
+          sendLobbyState();
+        }
         renderOverlay();
       };
     });
     ov.querySelector("#ft-opp")?.addEventListener("change", (e) => { state.p2Char = e.target.value; });
-    ov.querySelector("#ft-stage")?.addEventListener("change", (e) => { state.stageIdx = Number(e.target.value); });
+    ov.querySelector("#ft-stage")?.addEventListener("change", (e) => {
+      state.stageIdx = Number(e.target.value);
+      sendLobbyState();
+    });
+    ov.querySelector("#ft-ready")?.addEventListener("click", () => {
+      if (isHost) {
+        state.p1Ready = !state.p1Ready;
+        sendLobbyState();
+      } else if (isP2) {
+        state.p2Ready = !state.p2Ready;
+        sendGuestUpdate("ready");
+      }
+      renderOverlay();
+    });
+    ov.querySelector("#ft-claim-p2")?.addEventListener("click", () => {
+      state.p2Char = state.save.fighterChar || "sakura";
+      state.p2Ready = false;
+      sendGuestUpdate("join");
+    });
+    ov.querySelector("#ft-step-down")?.addEventListener("click", () => {
+      state.p2Ready = false;
+      sendGuestUpdate("spectate");
+    });
     ov.querySelector("#ft-shop")?.addEventListener("click", () => {
-      window.BeaconCosmetics?.openShop?.({ hero: state.p1Char }, () => renderOverlay());
+      window.BeaconCosmetics?.openShop?.({ hero: mySelectedChar }, () => renderOverlay());
     });
     ov.querySelector("#ft-controls")?.addEventListener("click", () => {
       window.BeaconInput?.openModal?.("fighter");
     });
     ov.querySelector("#ft-start")?.addEventListener("click", () => {
+      if (state.mode === "online" && !state.p2User) return;
       if (state.mode === "arcade") state.arcadeStep = 0;
       startMatch(state.mode);
     });
@@ -1027,15 +1306,24 @@
     state.ctx = ctx;
     state.save = loadSave();
     state.p1Char = state.save.fighterChar || "renji";
+    state.p1User = ctx?.host || ctx?.me || "host";
+    state.p1Name = displayName(state.p1User);
+    state.p1Ready = false;
+    state.p2Ready = false;
     state.phase = "lobby";
     state.lastTs = 0;
+
+    if (!amIHost()) {
+      state.mode = "online";
+      state.p2Char = state.save.fighterChar || "sakura";
+    }
 
     box.innerHTML = `
       <div class="bomber-wrap">
         <div class="bomber-bar">
           <b>🥊 Beacon Fighter</b>
           <span class="grow"></span>
-          <button type="button" class="ghost" id="ft-bar-lobby">Select</button>
+          ${amIHost() ? `<button type="button" class="ghost" id="ft-bar-lobby">Select</button>` : ""}
           ${ctx?.isHost
             ? `<button type="button" class="danger" id="ft-stop">Stop</button>`
             : `<button type="button" class="ghost" id="ft-leave">Leave</button>`}
@@ -1047,13 +1335,21 @@
       </div>`;
 
     state.cv = box.querySelector("#fighter-cv");
-    box.querySelector("#ft-bar-lobby")?.addEventListener("click", () => { state.phase = "lobby"; renderOverlay(); });
+    box.querySelector("#ft-bar-lobby")?.addEventListener("click", () => {
+      state.phase = "lobby";
+      state.p1Ready = false;
+      state.p2Ready = false;
+      renderOverlay();
+      sendLobbyState();
+    });
     box.querySelector("#ft-stop")?.addEventListener("click", () => ctx?.onStop?.());
     box.querySelector("#ft-leave")?.addEventListener("click", () => ctx?.onLeave?.());
 
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     renderOverlay();
+    if (!amIHost()) sendGuestUpdate("join");
+    else sendLobbyState();
     state.raf = requestAnimationFrame(loop);
   }
 
@@ -1067,28 +1363,154 @@
     state.keys.clear();
   }
 
-  function reset() { unmount(); }
+  function reset() {
+    unmount();
+    state.p2User = null;
+    state.p2Name = "";
+    state.p1Ready = false;
+    state.p2Ready = false;
+    state.spectators = [];
+    state.remoteInp = {};
+    state.remotePressed = {};
+  }
 
-  function handleMessage(d) {
+  function handleMessage(d, ctx) {
     if (!d) return;
-    if (d.action === "input" && state.ctx?.isHost) {
-      state.remoteInp = d.inp || {};
-    } else if (d.action === "state" && !state.ctx?.isHost) {
+    if (ctx) state.ctx = ctx;
+    const isHost = amIHost();
+
+    if (isHost) {
+      if (d.action === "join" && d.user && d.user !== state.ctx?.me) {
+        if (!state.p2User || state.p2User === d.user) {
+          state.p2User = d.user;
+          state.p2Name = d.name || displayName(d.user);
+          if (d.charId) state.p2Char = d.charId;
+          state.p2Ready = !!d.ready;
+          state.spectators = state.spectators.filter((u) => u !== d.user);
+          if (state.phase === "lobby") state.mode = "online";
+        } else if (!state.spectators.includes(d.user)) {
+          state.spectators.push(d.user);
+        }
+        renderOverlay();
+        if (state.phase === "lobby") sendLobbyState();
+        else broadcastMatchState();
+      } else if ((d.action === "pick" || d.action === "ready") && d.user && d.user === state.p2User) {
+        if (d.charId) state.p2Char = d.charId;
+        if (typeof d.ready === "boolean") state.p2Ready = d.ready;
+        renderOverlay();
+        sendLobbyState();
+      } else if (d.action === "spectate" && d.user && d.user === state.p2User) {
+        state.p2User = null;
+        state.p2Name = "";
+        state.p2Ready = false;
+        if (!state.spectators.includes(d.user)) state.spectators.push(d.user);
+        renderOverlay();
+        sendLobbyState();
+      } else if (d.action === "leave" && d.user) {
+        removeUser(d.user);
+      } else if (d.action === "input" && (!d.user || d.user === state.p2User)) {
+        const inp = d.inp || {};
+        state.remoteInp = inp;
+        if (inp.jump) state.remotePressed.jump = true;
+        if (inp.light) state.remotePressed.light = true;
+        if (inp.heavy) state.remotePressed.heavy = true;
+        if (inp.special) state.remotePressed.special = true;
+        if (inp.super) state.remotePressed.super = true;
+      }
+      return;
+    }
+
+    // Guest / Spectator receives authoritative host updates
+    if (d.action === "lobby") {
+      state.phase = "lobby";
+      state.mode = "online";
+      state.stageIdx = Number(d.stageIdx || 0);
+      state.p1User = d.p1User || d.host || state.p1User;
+      state.p1Name = d.p1Name || displayName(state.p1User);
+      if (d.p1Char) state.p1Char = d.p1Char;
+      state.p1Ready = !!d.p1Ready;
+      state.p2User = d.p2User || null;
+      state.p2Name = d.p2Name || (state.p2User ? displayName(state.p2User) : "");
+      if (d.p2Char) state.p2Char = d.p2Char;
+      state.p2Ready = !!d.p2Ready;
+      state.spectators = Array.isArray(d.spectators) ? d.spectators : [];
+      state.awarded = false;
+      window.BeaconSfx?.stopBgm?.();
+      renderOverlay();
+    } else if (d.action === "state") {
+      const prevPhase = state.phase;
       state.phase = d.phase;
+      state.mode = "online";
       state.round = d.round;
       state.timer = d.timer;
       state.stageIdx = d.stageIdx;
       state.bannerText = d.bannerText || "";
       state.bannerSub = d.bannerSub || "";
+      if (typeof d.superFlash === "number") state.superFlash = d.superFlash;
+      if (d.superFlashColor) state.superFlashColor = d.superFlashColor;
+      if (typeof d.shake === "number") state.shake = d.shake;
       if (Array.isArray(d.fighters)) {
-        state.fighters = d.fighters.map((rf, i) => ({ ...(state.fighters[i] || {}), ...rf, trailHp: rf.hp }));
+        state.fighters = d.fighters.map((rf, i) => {
+          const prev = state.fighters[i];
+          return {
+            ...(prev || {}),
+            ...rf,
+            trailHp: prev ? Math.max(rf.hp, prev.trailHp ?? rf.hp) : rf.hp,
+          };
+        });
       }
       if (Array.isArray(d.projs)) state.projs = d.projs;
+      if (Array.isArray(d.sparks)) state.sparks = d.sparks;
+      if (Array.isArray(d.popups)) state.popups = d.popups;
+      if (prevPhase === "lobby" && state.phase !== "lobby") {
+        state.awarded = false;
+        window.BeaconSfx?.startBgm?.("brawl");
+        renderOverlay();
+      } else if (state.phase === "match_end" && prevPhase !== "match_end") {
+        const winner = state.fighters.find((f) => f.roundsWon >= 2);
+        if (amIP2()) awardMatchBeacons(winner);
+        else renderOverlay();
+      } else if (state.phase === "lobby" && prevPhase !== "lobby") {
+        renderOverlay();
+      }
     }
   }
 
-  function removeUser(u) { if (state.p2User === u) state.p2User = null; }
-  function pruneAbsent() {}
+  function removeUser(u) {
+    if (!u) return;
+    let changed = false;
+    if (state.p2User === u) {
+      state.p2User = null;
+      state.p2Name = "";
+      state.p2Ready = false;
+      changed = true;
+      if (state.phase !== "lobby" && state.fighters[1]) {
+        state.fighters[1].isBot = true;
+        state.fighters[1].name = `${heroMeta(state.fighters[1].charId).name} (CPU)`;
+        addPopup(W / 2, 160, "P2 DISCONNECTED — CPU TAKING OVER", "#fde047", true);
+      }
+    }
+    if (state.spectators.includes(u)) {
+      state.spectators = state.spectators.filter((s) => s !== u);
+      changed = true;
+    }
+    if (changed) {
+      if (state.phase === "lobby") {
+        renderOverlay();
+        sendLobbyState();
+      } else {
+        broadcastMatchState();
+      }
+    }
+  }
+
+  function pruneAbsent(presentSet) {
+    if (!presentSet || !amIHost()) return;
+    if (state.p2User && !presentSet.has(state.p2User)) removeUser(state.p2User);
+    for (const sp of [...state.spectators]) {
+      if (!presentSet.has(sp)) removeUser(sp);
+    }
+  }
 
   window.BeaconFighter = { mount, unmount, reset, handleMessage, removeUser, pruneAbsent };
 })();
