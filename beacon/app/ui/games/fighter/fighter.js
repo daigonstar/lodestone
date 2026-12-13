@@ -143,7 +143,7 @@
   }
 
   function myUserId() {
-    return state.ctx?.me || "local";
+    return state.ctx?.me || state.ctx?.myId || "local";
   }
 
   function amIP1() {
@@ -2290,8 +2290,8 @@
     state.ctx = ctx;
     state.save = loadSave();
     state.p1Char = state.save.fighterChar || "renji";
-    state.p1User = ctx?.host || ctx?.me || "host";
-    state.p1Name = displayName(state.p1User);
+    state.p1User = amIHost() ? myUserId() : (ctx?.host || null);
+    state.p1Name = state.p1User ? displayName(state.p1User) : "";
     state.p1Ready = false;
     state.p2Ready = false;
     state.phase = "lobby";
