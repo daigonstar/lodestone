@@ -255,3 +255,18 @@ test("hand aid names the current hand and picks out the cards that make it", () 
   assert.strictEqual(read(["13S", "13D"], ["13H", "4C", "4D"])[0], "Full House, Kings over Fours");
   assert.strictEqual(read(["14S", "13S"], ["12S", "11S", "10S"])[0], "Royal Flush");
 });
+
+test("blackjack wholePayout floors 3:2 natural on an odd bet for Beacons mode", () => {
+  const bank = { chips: 100 };
+  const g = new R.Blackjack(bank, { wholePayout: true });
+  const deck = [
+    { r: 14, s: "S", id: "1" }, { r: 9, s: "H", id: "2" },
+    { r: 13, s: "D", id: "3" }, { r: 8, s: "C", id: "4" },
+  ];
+  g.draw = () => deck.shift();
+  assert.ok(g.deal(5));
+  assert.strictEqual(g.phase, "done");
+  assert.strictEqual(g.hands[0].result, "blackjack");
+  assert.strictEqual(g.hands[0].payout, 12);
+  assert.strictEqual(bank.chips, 107);
+});

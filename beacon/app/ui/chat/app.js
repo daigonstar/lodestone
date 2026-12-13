@@ -8,6 +8,61 @@ const TOKEN = _hashToken || sessionStorage.getItem("beacon_token") || "";
 history.replaceState(null, "", location.pathname); // don't leave the secret in the address bar
 
 const $ = (s) => document.querySelector(s);
+// Persistent UI storage backed by Beacon's prefs.json on disk (localStorage is lost whenever
+// Beacon's local HTTP port changes across restarts or updates).
+const uiStore = (() => {
+  const data = Object.create(null);
+  let pending = null, timer = null;
+  const flush = () => {
+    timer = null;
+    if (!pending) return;
+    const patch = pending;
+    pending = null;
+    api("/api/prefs/ui", patch).catch(() => {});
+  };
+  const queue = (k, v) => {
+    (pending ||= {})[k] = v;
+    if (!timer) timer = setTimeout(flush, 150);
+  };
+  return {
+    get(k) {
+      if (Object.prototype.hasOwnProperty.call(data, k)) return data[k];
+      try { return localStorage.getItem(k); } catch { return null; }
+    },
+    set(k, v) {
+      const s = String(v);
+      data[k] = s;
+      try { localStorage.setItem(k, s); } catch {}
+      queue(k, s);
+    },
+    del(k) {
+      delete data[k];
+      try { localStorage.removeItem(k); } catch {}
+      queue(k, null);
+    },
+    hydrate(obj, migrateKeys = []) {
+      const toMigrate = {};
+      let hasMigrate = false;
+      if (obj && typeof obj === "object") {
+        for (const [k, v] of Object.entries(obj)) {
+          if (typeof v === "string") {
+            data[k] = v;
+            try { localStorage.setItem(k, v); } catch {}
+          }
+        }
+      }
+      for (const k of migrateKeys) {
+        if (!Object.prototype.hasOwnProperty.call(data, k)) {
+          try {
+            const v = localStorage.getItem(k);
+            if (v !== null) { data[k] = v; toMigrate[k] = v; hasMigrate = true; }
+          } catch {}
+        }
+      }
+      if (hasMigrate) api("/api/prefs/ui", toMigrate).catch(() => {});
+    },
+  };
+})();
 // An icon from the sprite in index.html (angular line icons; the cyan spark comes from --spark in the CSS).
 const ic = (name) => `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -469,22 +524,29 @@ document.addEventListener("contextmenu", (e) => {
   const canDelete = sender === sp.me || hasPerm(sp, "delete_any_message");
   const isPost = !!(target.dataset.postCard || target.dataset.post);
   const canReply = !!seq && ch.kind !== "forum" && ch.kind !== "media" && ch.ready && !(ch.post_rule === "admins" && !hasPerm(sp, "post_announcements")) && !target.dataset.reply && !isPost;
-  if (!seq || (!canEdit && !canDelete && !canReply)) return;
+  const fc = forumCache[ch.id], openPost = fc?.posts.find((p) => p.seq === forumView[ch.id]);
+  const canSolve = !!(target.dataset.reply && openPost && (openPost.sender === sp.me || hasPerm(sp, "edit_any_message")));
+  const isSolution = canSolve && fc.meta[openPost.seq]?.solved === seq;
+  if (!seq || (!canEdit && !canDelete && !canReply && !canSolve)) return;
   e.preventDefault();
   const delLabel = isPost ? "Delete post…" : target.dataset.reply ? "Delete comment…" : "Delete message…";
   const editLabel = isPost ? "Edit post…" : target.dataset.reply ? "Edit comment…" : "Edit message…";
-  const items = `${canReply ? '<button type="button" data-msg-act="reply">Reply</button>' : ""}${canEdit ? `<button type="button" data-msg-act="edit">${editLabel}</button>` : ""}${canDelete ? `<button type="button" class="danger-text" data-msg-act="delete">${delLabel}</button>` : ""}`;
+  const items = `${canSolve ? `<button type="button" data-msg-act="solve">${isSolution ? "Clear solution mark" : "Mark as solution"}</button>` : ""}${canReply ? '<button type="button" data-msg-act="reply">Reply</button>' : ""}${canEdit ? `<button type="button" data-msg-act="edit">${editLabel}</button>` : ""}${canDelete ? `<button type="button" class="danger-text" data-msg-act="delete">${delLabel}</button>` : ""}`;
   showCtxMenu(e, items, async (btn) => {
     const act = btn.dataset.msgAct;
     if (act === "reply") { startReply(target); return; }
+    if (act === "solve") { await setPostMeta(ch, openPost.seq, { solved: isSolution ? 0 : seq }); return; }
     if (act === "edit") {
       const cur = target.dataset.body ?? "";
-      ask("Edit message", `<label>Message<textarea name="text" rows="5" maxlength="8000" required>${esc(cur)}</textarea></label>`, "Save", async (f) => {
+      ask("Edit message", `<label>Message<textarea name="text" rows="5" maxlength="8000">${esc(cur)}</textarea></label>${dlgAttachHTML("Attach a picture or file (replaces the current one)")}`, "Save", async (f) => {
         const text = String(f.get("text") || "").trim();
-        if (!text) throw new Error("Message can't be empty");
-        await api("/api/edit", { server: state.sel.server, channel: ch.id, seq, text });
+        const file = att.get();
+        if (!text && !file) throw new Error("Message can't be empty");
+        const extra = file ? { name: file.name || "pasted image", data: await fileBase64(file) } : {};
+        await api("/api/edit", { server: state.sel.server, channel: ch.id, seq, text, ...extra });
         await loadMessages();
       });
+      const att = wireDlgAttach($("#dlg-body textarea"));
       return;
     }
     if (act === "delete") {
@@ -735,8 +797,21 @@ function renderHome() {
     <div class="chlist">${all.length ? '<h4 class="chhead">Your communities</h4>' : ""}${all.map((s) => `<button class="ch" data-community="${esc(s.id)}" data-server="${esc(s.server)}">${esc(s.name)}</button>`).join("")}</div>
     ${servers.length ? meBar() : ""}`;
   renderVoice();
-  $("#chat").dataset.key = "";
-  if (state.wizard) return renderWizard();
+  if (state.wizard) { $("#chat").dataset.key = ""; return renderWizard(); }
+  // Only rebuild the Home page when its data actually changes, and keep the user's scroll position
+  // when it does, so periodic refreshes and live events never snap the page or updates list back to the top.
+  const homeKey = JSON.stringify([
+    "home",
+    idName,
+    all.map((s) => [s.server, s.id, s.name, s.icon || "", s.banner || "", (s.members || []).length, (s.channels || []).length]),
+    servers.map((h) => [h.url, h.username]),
+    state.pairing || [],
+    state.prefs.update_channel || "stable",
+  ]);
+  if ($("#chat").dataset.key === homeKey && $(".home-page")) return;
+  const prevHomeScroll = $(".home-page")?.scrollTop ?? 0;
+  const prevNewsScroll = $("#home-news-list")?.scrollTop ?? 0;
+  $("#chat").dataset.key = homeKey;
   $("#chat").innerHTML = `<div class="home-page">
     <div class="hero">
       <div class="hero-mark"><span class="hero-rings" aria-hidden="true"></span>${ic("beacon")}</div>
@@ -799,11 +874,14 @@ function renderHome() {
     if (sub) sub.textContent = `Current: v${data.current_version} · Channel: ${data.channel === "test" ? "Test builds" : "Stable"}`;
     const rels = data.releases || [];
     if (!rels.length) { list.innerHTML = '<p class="muted">No releases found for this update channel.</p>'; return; }
+    const fmtNewsItem = (s) => esc(s)
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/`([^`]+)`/g, "<code>$1</code>");
     list.innerHTML = rels.map((rel) => {
       const date = rel.published_at ? new Date(rel.published_at).toLocaleDateString() : "";
-      const feat = rel.features?.length ? `<div class="news-sec"><b>✨ New Features</b><ul>${rel.features.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
-      const fix = rel.fixes?.length ? `<div class="news-sec"><b>🐛 Bug Fixes</b><ul>${rel.fixes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
-      const other = !feat && !fix && rel.other?.length ? `<div class="news-sec"><ul>${rel.other.slice(0, 6).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+      const feat = rel.features?.length ? `<div class="news-sec"><b>✨ New Features</b><ul>${rel.features.map((x) => `<li>${fmtNewsItem(x)}</li>`).join("")}</ul></div>` : "";
+      const fix = rel.fixes?.length ? `<div class="news-sec"><b>🐛 Bug Fixes</b><ul>${rel.fixes.map((x) => `<li>${fmtNewsItem(x)}</li>`).join("")}</ul></div>` : "";
+      const other = !feat && !fix && rel.other?.length ? `<div class="news-sec"><ul>${rel.other.slice(0, 6).map((x) => `<li>${fmtNewsItem(x)}</li>`).join("")}</ul></div>` : "";
       return `<article class="news-rel">
         <div class="row row-between"><b>${esc(rel.name || rel.tag)}</b><span class="muted small">${rel.prerelease ? '<span class="news-tag">Test build</span> ' : ""}${esc(date)}</span></div>
         ${feat}${fix}${other || (!feat && !fix ? '<p class="muted small">No changelog details in this release.</p>' : "")}
@@ -830,6 +908,8 @@ function renderHome() {
   };
   if (state.news && state.news.channel === (state.prefs.update_channel || "stable")) renderNewsList(state.news);
   else fetchNews(state.prefs.update_channel || "stable");
+  if (prevHomeScroll) { const hp = $(".home-page"); if (hp) hp.scrollTop = prevHomeScroll; }
+  if (prevNewsScroll) { const nl = $("#home-news-list"); if (nl) nl.scrollTop = prevNewsScroll; }
   $("#home-join").onsubmit = async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -981,41 +1061,86 @@ async function loadMessages() {
 
 // ---------- forum channels: posts with titles, each with its own replies ----------
 const forumView = {}; // channel id -> the open post's sequence number (none = the list of posts)
+const forumUi = {}; // channel id -> { q: search text, sort, status, label }
+const forumCache = {}; // channel id -> { posts, meta, replies } from the last draw (for the right-click menu)
+const POST_STATUS = { open: "Open", planned: "Planned", in_progress: "In progress", fixed: "Fixed", wontfix: "Won't fix" };
+const POST_LABEL = { bug: "Bug", feature: "Feature", question: "Question", docs: "Docs" };
+const postStatus = (meta) => (meta && POST_STATUS[meta.status] ? meta.status : "open");
+// Which posts have been read: remembered on this device only (never sent anywhere).
+function forumSeenStore() { try { return JSON.parse(localStorage.getItem("beacon.forumSeen") || "{}"); } catch { return {}; } }
+function forumSeen(ch, update) {
+  const k = `${state.sel.server}|${ch.id}`;
+  const all = forumSeenStore();
+  const first = !all[k];
+  const cur = all[k] || (all[k] = {});
+  const changed = update(cur, first);
+  if (changed || first) try { localStorage.setItem("beacon.forumSeen", JSON.stringify(all)); } catch {}
+  return cur;
+}
+const chip = (cls, text, title) => `<span class="fchip ${cls}"${title ? ` title="${esc(title)}"` : ""}>${esc(text)}</span>`;
+const isTicket = (meta) => !!meta?.ticket;
+function metaChips(meta, solved) {
+  const st = postStatus(meta);
+  return `${isTicket(meta) ? chip("st-" + st, POST_STATUS[st]) : ""}${(meta?.labels || []).filter((l) => POST_LABEL[l]).map((l) => chip("lb-" + l, POST_LABEL[l])).join("")}${solved ? chip("st-fixed", isTicket(meta) ? "✓ Solved" : "✓ Answered") : ""}${meta?.locked ? chip("locked", "🔒 Locked", "No new replies") : ""}`;
+}
+async function setPostMeta(ch, seq, patch) {
+  try { await api("/api/post-meta", { server: state.sel.server, channel: ch.id, seq, patch }); await loadMessages(); }
+  catch (err) { toast(err.message, true); }
+}
 function renderForum(box, ch, r, makeRow, reacts) {
   box.classList.remove("gallery");
   const posts = r.messages.filter((m) => m.title && !m.thread);
   const replies = new Map();
   for (const m of r.messages) if (m.thread) { if (!replies.has(m.thread)) replies.set(m.thread, []); replies.get(m.thread).push(m); }
+  const meta = r.meta || {};
+  forumCache[ch.id] = { posts, meta, replies };
   const open = posts.find((p) => p.seq === forumView[ch.id]);
   if (!open) delete forumView[ch.id];
-  const key = JSON.stringify([open ? open.seq : 0, r.messages.map((m) => [m.seq, m.body, m.edited_at || 0, reacts.get(m.seq) || null])]);
+  const ui = (forumUi[ch.id] ||= { q: "", sort: "activity", status: "", label: "", type: "" });
+  const key = JSON.stringify([open ? open.seq : 0, ui, meta, r.messages.map((m) => [m.seq, m.body, m.edited_at || 0, reacts.get(m.seq) || null, m.attachment?.id || 0])]);
   const bar = $("#forum-bar");
-  const barKey = open ? `post:${open.seq}` : "list";
+  const barKey = open ? `post:${open.seq}:${meta[open.seq]?.locked ? 1 : 0}` : "list";
+  const { sp } = current();
+  const canPost = !(ch.post_rule === "admins" && !hasPerm(sp, "post_announcements"));
   if (bar && bar.dataset.view !== barKey) {
     bar.dataset.view = barKey;
-    const { sp } = current();
-    const canPost = !(ch.post_rule === "admins" && !hasPerm(sp, "post_announcements"));
     if (open) {
-      bar.innerHTML = canPost ? `<div class="compose-row"><textarea id="forum-reply" placeholder="Reply (Enter to send, Shift+Enter for a new line)" maxlength="8000"></textarea></div>` : `<p class="muted read-only">${ic("lock")} Only admins can reply in this channel.</p>`;
+      bar.innerHTML = meta[open.seq]?.locked ? `<p class="muted read-only">${ic("lock")} This post is locked: no new replies.</p>` : canPost ? `<div id="pending" class="pending hidden"></div><div class="compose-row"><button type="button" class="emoji-btn" id="attach-btn" title="Attach a file or image (or paste / drop one)">${ic("attach")}</button><textarea id="forum-reply" placeholder="Reply (Enter to send, Shift+Enter for a new line)" maxlength="8000"></textarea></div>` : `<p class="muted read-only">${ic("lock")} Only admins can reply in this channel.</p>`;
       const t = $("#forum-reply");
       if (t) {
         t.focus();
+        $("#attach-btn").onclick = () => $("#attach-file").click();
+        t.addEventListener("paste", (e) => {
+          const f = [...(e.clipboardData?.files || [])][0];
+          if (f) { e.preventDefault(); setPending(f); }
+        });
+        showPending();
         t.addEventListener("keydown", async (e) => {
           if (e.key !== "Enter" || e.shiftKey || e.defaultPrevented) return;
           e.preventDefault();
           const text = t.value.trim();
-          if (!text) return;
+          if (!text && !state.pending) return;
           t.disabled = true;
-          try { await api("/api/send", { server: state.sel.server, channel: ch.id, text, thread: open.seq }); t.value = ""; }
+          try {
+            if (state.pending) {
+              const f = state.pending;
+              await api("/api/upload", { server: state.sel.server, channel: ch.id, name: f.name || "pasted image", data: await fileBase64(f), caption: text, thread: open.seq });
+              setPending(null);
+            } else await api("/api/send", { server: state.sel.server, channel: ch.id, text, thread: open.seq });
+            t.value = "";
+          }
           catch (err) { toast(err.message, true); }
           t.disabled = false;
           t.focus();
         });
       }
     } else {
-      bar.innerHTML = canPost ? `<button type="button" class="primary" id="new-post">New post</button>` : `<p class="muted read-only">${ic("lock")} Only admins can start posts in this channel.</p>`;
+      bar.innerHTML = (canPost ? `<button type="button" class="primary" id="new-post">New post</button>` : `<p class="muted read-only">${ic("lock")} Only admins can start posts in this channel.</p>`) + `<div class="forum-tools"><input type="search" id="f-q" placeholder="Search posts" value="${esc(ui.q)}"><select id="f-sort" title="Sort"><option value="activity">Latest activity</option><option value="new">Newest</option><option value="replies">Most replies</option><option value="votes">Most votes</option></select><select id="f-type" title="Show only"><option value="">Tickets and discussions</option><option value="ticket">Tickets only</option><option value="discussion">Discussions only</option></select><select id="f-status" title="Show only"><option value="">Any status</option>${Object.entries(POST_STATUS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select><select id="f-label" title="Show only"><option value="">Any label</option>${Object.entries(POST_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>`;
       const b = $("#new-post");
       if (b) b.onclick = () => newPostDialog(ch);
+      $("#f-type").value = ui.type || ""; $("#f-sort").value = ui.sort; $("#f-status").value = ui.status; $("#f-label").value = ui.label;
+      const redo = () => { ui.q = $("#f-q").value; ui.type = $("#f-type").value; ui.sort = $("#f-sort").value; ui.status = $("#f-status").value; ui.label = $("#f-label").value; loadMessages(); };
+      for (const id of ["#f-q", "#f-type", "#f-sort", "#f-status", "#f-label"]) $(id).addEventListener(id === "#f-q" ? "input" : "change", redo);
     }
   }
   if (box.dataset.fkey === key && box.dataset.fview === barKey) return;
@@ -1023,8 +1148,14 @@ function renderForum(box, ch, r, makeRow, reacts) {
   box.dataset.fview = barKey;
   box.replaceChildren();
   box.dataset.stick = "";
+  const lastSeq = (p) => Math.max(p.sender === r.me ? 0 : p.seq, ...(replies.get(p.seq) || []).filter((m) => m.sender !== r.me).map((m) => m.seq));
+  const votes = (p) => (reacts.get(p.seq) || []).find((x) => x.emoji === "👍") || { users: [] };
   if (open) {
     box.classList.add("forum-thread");
+    forumSeen(ch, (cur) => { const v = Math.max(open.seq, ...(replies.get(open.seq) || []).map((m) => m.seq)); if ((cur[open.seq] || 0) >= v) return false; cur[open.seq] = v; return true; });
+    const pm = meta[open.seq] || {};
+    const canManage = open.sender === r.me || hasPerm(sp, "edit_any_message");
+    const canPin = hasPerm(sp, "edit_any_message");
     const head = document.createElement("div");
     head.className = "forum-head";
     const back = document.createElement("button");
@@ -1036,14 +1167,40 @@ function renderForum(box, ch, r, makeRow, reacts) {
     h.className = "forum-title";
     h.textContent = open.title;
     head.append(back, h);
+    const info = document.createElement("div");
+    info.className = "forum-info";
+    const v = votes(open);
+    const mine = v.users.includes(r.me);
+    info.innerHTML = `<div class="fchips">${(pm.pinned ? chip("pinned", "📌 Pinned") : "")}${metaChips(pm, pm.solved)}</div>
+      <button type="button" class="vote${mine ? " mine" : ""}" id="f-vote" title="${mine ? "Remove your vote" : "Vote for this"}">👍 ${v.users.length}</button>
+      ${canManage ? `<label class="ftog"><input type="checkbox" id="f-ticket"${isTicket(pm) ? " checked" : ""}> Track as a ticket</label>${isTicket(pm) ? `<label class="fctl">Status <select id="f-st">${Object.entries(POST_STATUS).map(([k, t]) => `<option value="${k}"${postStatus(pm) === k ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+      <span class="fctl">Labels ${Object.entries(POST_LABEL).map(([k, t]) => `<label class="ftog"><input type="checkbox" data-lb="${k}"${(pm.labels || []).includes(k) ? " checked" : ""}> ${t}</label>`).join("")}</span>` : ""}
+      <button type="button" class="ghost" id="f-lock">${pm.locked ? "Unlock replies" : "Lock replies"}</button>${pm.solved ? '<button type="button" class="ghost" id="f-unsolve">Clear solution</button>' : ""}${canPin ? `<button type="button" class="ghost" id="f-pin">${pm.pinned ? "Unpin" : "Pin to top"}</button>` : ""}` : ""}`;
     const opRow = makeRow(open);
     opRow.classList.add("forum-op");
     opRow.dataset.post = "1";
-    box.append(head, opRow);
+    box.append(head, info, opRow);
+    info.querySelector("#f-vote").onclick = () => setReaction(open.seq, "👍", !mine);
+    if (canManage) {
+      info.querySelector("#f-ticket").onchange = (e) => setPostMeta(ch, open.seq, { ticket: e.target.checked });
+      const st = info.querySelector("#f-st");
+      if (st) st.onchange = (e) => setPostMeta(ch, open.seq, { status: e.target.value });
+      for (const c of info.querySelectorAll("[data-lb]")) c.onchange = () => setPostMeta(ch, open.seq, { labels: [...info.querySelectorAll("[data-lb]:checked")].map((x) => x.dataset.lb) });
+      info.querySelector("#f-lock").onclick = () => setPostMeta(ch, open.seq, { locked: !pm.locked });
+      info.querySelector("#f-unsolve")?.addEventListener("click", () => setPostMeta(ch, open.seq, { solved: 0 }));
+      info.querySelector("#f-pin")?.addEventListener("click", () => setPostMeta(ch, open.seq, { pinned: !pm.pinned }));
+    }
     for (const m of replies.get(open.seq) || []) {
       const rRow = makeRow(m);
       rRow.classList.add("forum-comment");
       rRow.dataset.reply = "1";
+      if (pm.solved === m.seq) {
+        rRow.classList.add("solution");
+        const badge = document.createElement("div");
+        badge.className = "solution-badge";
+        badge.textContent = "✓ Marked as the solution";
+        rRow.prepend(badge);
+      }
       box.append(rRow);
     }
     box.scrollTop = box.scrollHeight;
@@ -1051,38 +1208,86 @@ function renderForum(box, ch, r, makeRow, reacts) {
   }
   box.classList.remove("forum-thread");
   if (!posts.length) { box.innerHTML = '<p class="muted">No posts yet. Start one with "New post". Posts made before you joined can\'t be read on this device, by design.</p>'; return; }
+  const seen = forumSeen(ch, (cur, first) => { if (first) for (const p of posts) cur[p.seq] = lastSeq(p); return first; });
   const last = (p) => Math.max(p.sent_at, ...(replies.get(p.seq) || []).map((m) => m.sent_at));
-  for (const p of [...posts].sort((a, b) => last(b) - last(a))) {
+  const q = ui.q.trim().toLowerCase();
+  const shown = posts.filter((p) => {
+    const pm = meta[p.seq];
+    if (ui.type === "ticket" && !isTicket(pm)) return false;
+    if (ui.type === "discussion" && isTicket(pm)) return false;
+    if (ui.status && postStatus(pm) !== ui.status) return false;
+    if (ui.label && !(pm?.labels || []).includes(ui.label)) return false;
+    if (q && !`${p.title} ${p.body} ${profileOf(p.sender).name || p.sender}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const cmp = { activity: (a, b) => last(b) - last(a), new: (a, b) => b.seq - a.seq, replies: (a, b) => (replies.get(b.seq) || []).length - (replies.get(a.seq) || []).length, votes: (a, b) => votes(b).users.length - votes(a).users.length || last(b) - last(a) }[ui.sort] || ((a, b) => last(b) - last(a));
+  shown.sort((a, b) => (meta[b.seq]?.pinned ? 1 : 0) - (meta[a.seq]?.pinned ? 1 : 0) || cmp(a, b));
+  if (!shown.length) { box.innerHTML = '<p class="muted">No posts match these filters.</p>'; return; }
+  for (const p of shown) {
     const rs = replies.get(p.seq) || [];
-    const card = document.createElement("button");
-    card.type = "button";
+    const pm = meta[p.seq] || {};
+    const card = document.createElement("div");
     card.className = "post-card";
+    card.tabIndex = 0;
+    card.setAttribute("role", "button");
     card.dataset.ctxMsg = "1";
     card.dataset.seq = p.seq;
     card.dataset.sender = p.sender;
     card.dataset.body = p.body;
     card.dataset.postCard = "1";
     const prof = profileOf(p.sender);
-    const t = document.createElement("b");
+    const unread = lastSeq(p) > (seen[p.seq] || 0);
+    const t = document.createElement("div");
     t.className = "post-title";
-    t.textContent = p.title;
+    t.innerHTML = `${unread ? '<span class="unread-dot" title="New since you last looked"></span>' : ""}${pm.pinned ? "📌 " : ""}<b></b>`;
+    t.querySelector("b").textContent = p.title;
+    const chips = document.createElement("div");
+    chips.className = "fchips";
+    chips.innerHTML = metaChips(pm, pm.solved && rs.some((m) => m.seq === pm.solved));
     const snip = document.createElement("span");
     snip.className = "post-snip";
-    snip.textContent = plainMarkdown(p.body).slice(0, 160);
-    const meta = document.createElement("small");
-    meta.className = "post-meta";
-    meta.textContent = `${prof.name || p.sender} · ${rs.length === 1 ? "1 reply" : `${rs.length} replies`} · last activity ${new Date(last(p) * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`;
-    card.append(t, snip, meta);
-    card.onclick = () => { forumView[ch.id] = p.seq; loadMessages(); };
+    snip.textContent = (p.attachment ? "📎 " : "") + plainMarkdown(p.body).slice(0, 160);
+    const foot = document.createElement("div");
+    foot.className = "post-foot";
+    const v = votes(p);
+    const meta2 = document.createElement("small");
+    meta2.className = "post-meta";
+    meta2.textContent = `${prof.name || p.sender} · ${rs.length === 1 ? "1 reply" : `${rs.length} replies`} · last activity ${new Date(last(p) * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`;
+    const vb = document.createElement("button");
+    vb.type = "button";
+    vb.className = "vote" + (v.users.includes(r.me) ? " mine" : "");
+    vb.title = v.users.includes(r.me) ? "Remove your vote" : "Vote for this";
+    vb.textContent = `👍 ${v.users.length}`;
+    vb.onclick = (e) => { e.stopPropagation(); setReaction(p.seq, "👍", !v.users.includes(r.me)); };
+    foot.append(meta2, vb);
+    card.append(t, chips, snip, foot);
+    const go = () => { forumView[ch.id] = p.seq; loadMessages(); };
+    card.onclick = go;
+    card.onkeydown = (e) => { if (e.key === "Enter" && e.target === card) go(); };
     box.append(card);
   }
 }
+const POST_TEMPLATES = {
+  "": "",
+  bug: "**What happened**\n\n**What you expected**\n\n**Steps to reproduce**\n1. \n\n**Version / system**\n",
+  feature: "**What you'd like**\n\n**Why it would help**\n",
+};
 function newPostDialog(ch) {
   ask("New post", `<label>Title<input name="title" maxlength="120" required placeholder="What's this about?"></label>
-    <label>Post<textarea name="text" maxlength="8000" required rows="6" placeholder="Write the first message"></textarea></label>`, "Post", async (f) => {
-      await api("/api/send", { server: state.sel.server, channel: ch.id, title: f.get("title"), text: f.get("text") });
+    <label>Type<select name="tpl"><option value="">Discussion (not tracked)</option><option value="bug">Ticket: bug report (template)</option><option value="feature">Ticket: feature request (template)</option></select></label>
+    <label>Post<textarea name="text" maxlength="8000" required rows="8" placeholder="Write the first message"></textarea></label>${dlgAttachHTML("Attach a picture or file (or paste one)")}`, "Post", async (f) => {
+      const file = att.get();
+      const tpl = String(f.get("tpl") || "");
+      const sent = file
+        ? await api("/api/upload", { server: state.sel.server, channel: ch.id, name: file.name || "pasted image", data: await fileBase64(file), caption: String(f.get("text") || "").trim(), title: f.get("title") })
+        : await api("/api/send", { server: state.sel.server, channel: ch.id, title: f.get("title"), text: f.get("text") });
+      if (tpl && sent?.seq) await api("/api/post-meta", { server: state.sel.server, channel: ch.id, seq: sent.seq, patch: { ticket: true, labels: [tpl] } }).catch((e) => toast(e.message, true));
       await loadMessages();
     });
+  const att = wireDlgAttach($("#dlg-body textarea"));
+  const ta = $("#dlg-body textarea"), sel = $("#dlg-body select[name=tpl]");
+  let lastTpl = "";
+  sel.onchange = () => { if (!ta.value.trim() || ta.value === POST_TEMPLATES[lastTpl]) ta.value = POST_TEMPLATES[sel.value]; lastTpl = sel.value; };
 }
 
 // ---------- members and status ----------
@@ -1433,8 +1638,8 @@ function giphyPickerDialog(ch) {
 // when you return. A status you pick yourself (Away, Busy, Invisible) is never changed. Only a status the app
 // set itself is undone, and that is remembered on this PC so it also works after Beacon is restarted.
 const AUTO_AWAY_KEY = "beacon.autoAway";
-let lastActive = Date.now(), autoAway = localStorage.getItem(AUTO_AWAY_KEY) === "1";
-function setAutoAway(on) { autoAway = on; if (on) localStorage.setItem(AUTO_AWAY_KEY, "1"); else localStorage.removeItem(AUTO_AWAY_KEY); }
+let lastActive = Date.now(), autoAway = uiStore.get(AUTO_AWAY_KEY) === "1";
+function setAutoAway(on) { autoAway = on; if (on) uiStore.set(AUTO_AWAY_KEY, "1"); else uiStore.del(AUTO_AWAY_KEY); }
 function markActive() {
   lastActive = Date.now();
   if (!autoAway) return;
@@ -1688,7 +1893,11 @@ function applyPrefs() {
 }
 async function loadPrefs() {
   try { state.prefs = await api("/api/prefs"); state.nightly = !!state.prefs.nightly; } catch {}
+  uiStore.hydrate(state.prefs.ui, [AUTO_AWAY_KEY, HIDE_NOVIDEO_KEY, GRID_SIZE_KEY, GRID_KEY, LAYOUTS_KEY, ACTIVE_LAYOUT_KEY]);
+  autoAway = uiStore.get(AUTO_AWAY_KEY) === "1";
+  voice.hideNoVideo = uiStore.get(HIDE_NOVIDEO_KEY) === "1";
   applyPrefs();
+  if (voice.call) renderStage();
 }
 function notificationsDialog() {
   const mode = state.prefs.notify_desktop || "all";
@@ -1714,7 +1923,11 @@ function notificationsDialog() {
     render();
   });
   const testBtn = $("#notify-test-btn");
-  if (testBtn) testBtn.onclick = () => {
+  if (testBtn) testBtn.onclick = async () => {
+    try {
+      const res = await api("/api/prefs/notifications/test", {});
+      if (res && res.via === "bridge") return toast("Test desktop notification sent");
+    } catch {}
     try {
       if (!("Notification" in window)) return toast("Desktop notifications aren't available in this browser", true);
       const fire = () => new Notification("Lodestone Beacon", { body: "Notifications are working!", silent: false });
@@ -1759,19 +1972,43 @@ function showPending() {
   if (!f) return (el.innerHTML = "");
   el.innerHTML = `<span>📎 ${esc(f.name || "pasted image")} <small class="muted">${fmtSize(f.size)} · press Enter to send, with your message as its caption</small></span><button type="button" class="ghost" id="pending-x" title="Remove">${ic("close")}</button>`;
   $("#pending-x").onclick = () => setPending(null);
-  $("#text")?.focus();
+  ($("#text") || $("#forum-reply"))?.focus();
 }
 $("#attach-file").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) setPending(f); };
-document.addEventListener("dragover", (e) => { if ($("#text") && e.dataTransfer?.types?.includes("Files")) e.preventDefault(); });
+document.addEventListener("dragover", (e) => { if (($("#text") || $("#forum-reply")) && e.dataTransfer?.types?.includes("Files")) e.preventDefault(); });
 document.addEventListener("drop", (e) => {
   const f = [...(e.dataTransfer?.files || [])][0];
-  if (f && $("#text")) { e.preventDefault(); setPending(f); }
+  if (!f) return;
+  if ($("#dlg").open) { const z = $("#dlg-body .dlg-attach"); if (z) { e.preventDefault(); z.setFile(f); } return; }
+  if ($("#text") || $("#forum-reply")) { e.preventDefault(); setPending(f); }
 });
+
+// A picture or file in a dialog (new forum post, edit): choose, paste (Ctrl+V) or drop one.
+const dlgAttachHTML = (hint) => `<div class="dlg-attach"><button type="button" class="ghost" data-pick>${ic("attach")} ${hint || "Attach a picture or file"}</button><span class="muted" data-name></span><button type="button" class="ghost hidden" data-clear title="Remove">${ic("close")}</button><input type="file" class="hidden" data-input></div>`;
+// Call after ask(): returns { get() } for the chosen file (or null). Pasting in the dialog's text box attaches too.
+function wireDlgAttach(textarea) {
+  const z = $("#dlg-body .dlg-attach");
+  let file = null;
+  const show = () => {
+    z.querySelector("[data-name]").textContent = file ? `${file.name || "pasted image"} · ${fmtSize(file.size)}` : "";
+    z.querySelector("[data-clear]").classList.toggle("hidden", !file);
+  };
+  z.setFile = (f) => {
+    if (f && f.size > MAX_FILE) return toast(`Files can be at most ${fmtSize(MAX_FILE)}`, true);
+    file = f || null;
+    show();
+  };
+  z.querySelector("[data-pick]").onclick = () => z.querySelector("[data-input]").click();
+  z.querySelector("[data-input]").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) z.setFile(f); };
+  z.querySelector("[data-clear]").onclick = () => z.setFile(null);
+  textarea?.addEventListener("paste", (e) => { const f = [...(e.clipboardData?.files || [])][0]; if (f) { e.preventDefault(); z.setFile(f); } });
+  return { get: () => file };
+}
 
 // Decrypted files come from the plug-in with the page's secret, so they're fetched and shown as blobs.
 const fileUrls = new Map();
-async function fileUrl(seq) {
-  const key = `${state.sel.server}|${state.sel.channel}|${seq}`;
+async function fileUrl(seq, id = "") {
+  const key = `${state.sel.server}|${state.sel.channel}|${seq}|${id}`;
   if (fileUrls.has(key)) return fileUrls.get(key);
   const r = await fetch(`/api/file?server=${encodeURIComponent(state.sel.server)}&channel=${encodeURIComponent(state.sel.channel)}&seq=${seq}`, { headers: { "x-beacon-token": TOKEN } });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Couldn't open the file");
@@ -1788,7 +2025,7 @@ function attachmentEl(m) {
     img.alt = a.name;
     img.className = "attach-img";
     img.title = `${a.name} · ${fmtSize(a.size)} · click to enlarge`;
-    fileUrl(m.seq).then((u) => (img.src = u)).catch((e) => { wrap.textContent = e.message; });
+    fileUrl(m.seq, a.id).then((u) => (img.src = u)).catch((e) => { wrap.textContent = e.message; });
     img.onclick = () => { $("#lightbox-img").src = img.src; $("#lightbox").classList.remove("hidden"); };
     wrap.append(img);
   } else {
@@ -1799,7 +2036,7 @@ function attachmentEl(m) {
     b.onclick = async () => {
       try {
         const link = document.createElement("a");
-        link.href = await fileUrl(m.seq);
+        link.href = await fileUrl(m.seq, a.id);
         link.download = a.name;
         link.click();
       } catch (e) { toast(e.message, true); }
@@ -2670,7 +2907,7 @@ async function listen() {
 // One call at a time. The call's sound runs in the Beacon program, not in this page; the page shows who's
 // there and who's speaking, and holds push-to-talk while it has focus.
 const HIDE_NOVIDEO_KEY = "beacon.stage.hideNoVideo";
-const voice = { layout: "grid", hideNoVideo: localStorage.getItem(HIDE_NOVIDEO_KEY) === "1", call: null, audio: null, timer: null, busy: false, ptt: false, view: false, pipStream: false, camsOn: false, lastSpeaker: "", askedSync: "" };
+const voice = { layout: "grid", hideNoVideo: uiStore.get(HIDE_NOVIDEO_KEY) === "1", call: null, audio: null, timer: null, busy: false, ptt: false, view: false, pipStream: false, camsOn: false, lastSpeaker: "", askedSync: "" };
 async function pollVoice() {
   try {
     const v = await api("/api/voice");
@@ -3047,6 +3284,46 @@ async function decodeFileToWav48k(file) {
   return encodeWav48kMono(rendered.getChannelData(0));
 }
 
+// ---------- MicForge voice processing (Sound & call settings tab) ----------
+
+const FX_DEFAULTS = {
+  enabled: false, boost: 15, auto_level: true,
+  noise: { on: true, amount: 100 },
+  gate: { on: true, threshold: -45, close_check: false, closeness: 6 },
+  comp: { on: true, threshold: -24, ratio: 3 },
+  low_cut: { on: true, freq: 80 },
+  deess: { on: false, threshold: -30, max: 8 },
+};
+
+// Saved settings over the defaults, so a missing part never shows as blank.
+function fxSettings(p) {
+  p = p || {};
+  const part = (k) => ({ ...FX_DEFAULTS[k], ...(p[k] || {}) });
+  return { enabled: !!p.enabled, boost: p.boost ?? FX_DEFAULTS.boost, auto_level: p.auto_level ?? FX_DEFAULTS.auto_level, noise: part("noise"), gate: part("gate"), comp: part("comp"), low_cut: part("low_cut"), deess: part("deess") };
+}
+
+function fxLabel(v, unit) {
+  const n = Number.isInteger(v) ? String(v) : v.toFixed(1);
+  return unit === ":1" ? `${n}:1` : unit === "%" ? `${n}%` : `${n} ${unit}`;
+}
+
+function fxSlider(name, label, value, min, max, step, unit) {
+  return `<label>${esc(label)}: <b data-fx-val="${name}" data-unit="${esc(unit)}">${esc(fxLabel(Number(value), unit))}</b><input type="range" name="${name}" min="${min}" max="${max}" step="${step}" value="${Number(value)}"></label>`;
+}
+
+function fxFromForm(f) {
+  const on = (n) => f.get(n) === "on";
+  const num = (n) => Number(f.get(n));
+  return {
+    enabled: on("fx_enabled"), boost: num("fx_boost"), auto_level: on("fx_autolevel"),
+    noise: { on: on("fx_noise_on"), amount: num("fx_noise_amount") },
+    gate: { on: on("fx_gate_on"), threshold: num("fx_gate_threshold"), close_check: on("fx_gate_close"), closeness: num("fx_gate_closeness") },
+    comp: { on: on("fx_comp_on"), threshold: num("fx_comp_threshold"), ratio: num("fx_comp_ratio") },
+    low_cut: { on: on("fx_lowcut_on"), freq: num("fx_lowcut_freq") },
+    deess: { on: on("fx_deess_on"), threshold: num("fx_deess_threshold"), max: num("fx_deess_max") },
+  };
+}
+
 async function soundDialog(initialCat = "voice") {
   try { voice.audio = (await api("/api/voice")).audio; } catch {}
   const s = voice.audio?.settings || { mic: "", speakers: "", mode: "voice", threshold: -45, volume: 100, chime_sound: "warm" };
@@ -3054,6 +3331,19 @@ async function soundDialog(initialCat = "voice") {
   // The dialog opens at once; the device lists fill in when they arrive (never wait on the sound system).
   const opts = (list, kind, cur) => `<option value="">System default</option>` + list.filter((d) => d.kind === kind).map((d) => `<option value="${esc(d.name)}" ${d.name === cur ? "selected" : ""}>${esc(d.label)}</option>`).join("")
     + (cur && !list.some((d) => d.name === cur) ? `<option value="${esc(cur)}" selected>${list.length ? "Chosen device (not connected?)" : "Chosen device"}</option>` : "");
+  const micChOpts = (channels, cur) => {
+    const val = cur || "mix";
+    const saved = /^\d+$/.test(val) ? Number(val) : 0;
+    const count = Math.max(2, channels || 0, saved);
+    let html = `<option value="mix" ${val === "mix" ? "selected" : ""}>All channels (mix)</option>`;
+    for (let i = 1; i <= count; i++) {
+      const label = i === 1 ? "Channel 1 (Left)" : i === 2 ? "Channel 2 (Right)" : `Channel ${i}`;
+      html += `<option value="${i}" ${val === String(i) ? "selected" : ""}>${label}</option>`;
+    }
+    return html;
+  };
+  let loadedDevices = [];
+  const fx = fxSettings(s.processing);
   const chimeOpts = CHIME_PACKS.map(([k, l]) => `<option value="${k}" ${(s.chime_sound || "warm") === k ? "selected" : ""}>${esc(l)}</option>`).join("");
   const dlg = $("#dlg");
   dlg.classList.add("wide");
@@ -3062,10 +3352,12 @@ async function soundDialog(initialCat = "voice") {
       <button type="button" role="tab" aria-selected="${initialCat === "voice" ? "true" : "false"}" data-cat="voice" class="${initialCat === "voice" ? "on" : ""}">Voice &amp; audio</button>
       <button type="button" role="tab" aria-selected="${initialCat === "sounds" ? "true" : "false"}" data-cat="sounds" class="${initialCat === "sounds" ? "on" : ""}">Call sounds</button>
       <button type="button" role="tab" aria-selected="${initialCat === "sharing" ? "true" : "false"}" data-cat="sharing" class="${initialCat === "sharing" ? "on" : ""}">Camera &amp; sharing</button>
+      <button type="button" role="tab" aria-selected="${initialCat === "processing" ? "true" : "false"}" data-cat="processing" class="${initialCat === "processing" ? "on" : ""}">Voice processing</button>
     </nav>
 
     <div class="sound-panel ${initialCat === "voice" ? "" : "hidden"}" data-cat="voice">
       <label>Microphone<select name="mic">${opts([], "microphone", s.mic)}</select></label>
+      <label>Microphone channel<select name="mic_channel">${micChOpts(2, s.mic_channel)}</select></label>
       <label>Speakers<select name="speakers">${opts([], "speakers", s.speakers)}</select></label>
       <label>Speaker volume: <b id="vol-val">${Math.round(s.volume ?? 100)}%</b><input type="range" name="volume" min="0" max="200" step="5" value="${s.volume ?? 100}"></label>
       <label>Send my voice<select name="mode">
@@ -3075,7 +3367,7 @@ async function soundDialog(initialCat = "voice") {
       <label>Sensitivity: send when louder than <b id="thr-val">${Math.round(s.threshold)} dB</b><input type="range" name="threshold" min="-80" max="-10" step="1" value="${s.threshold}"></label>
       <div class="meter" title="Your microphone's level after noise suppression"><div class="meter-fill" id="meter-fill"></div><div class="meter-mark" id="meter-mark"></div></div>
       <div class="row"><button type="button" class="ghost" id="mic-test">Test microphone</button><small class="muted">Talk, and set the marker just below your voice.</small></div>
-      <p class="muted small">Device changes apply from your next call. Noise suppression and echo cancellation are always on. Nothing is recorded.</p>
+      <p class="muted small">Device changes apply from your next call. Echo cancellation is always on; noise suppression too, unless you use MicForge voice processing (its own tab). Nothing is recorded.</p>
     </div>
 
     <div class="sound-panel ${initialCat === "sounds" ? "" : "hidden"}" data-cat="sounds">
@@ -3099,6 +3391,45 @@ async function soundDialog(initialCat = "voice") {
         </div>
         <input type="file" id="chime-file" accept="audio/*" class="hidden">
       </div>
+    </div>
+
+    <div class="sound-panel ${initialCat === "processing" ? "" : "hidden"}" data-cat="processing">
+      <label class="check"><input type="checkbox" name="fx_enabled" ${fx.enabled ? "checked" : ""}> <b>Use MicForge voice processing</b></label>
+      <p class="muted small">MicForge's noise removal, voice gate and compressor clean up your microphone before it's sent. This turns off Beacon's own noise cleaning (echo cancellation stays on). Switching it on or off applies from your next call or microphone test; the settings below change your sound straight away. Not used in rehearsal rooms. Nothing is recorded or sent anywhere else.</p>
+      ${fxSlider("fx_boost", "Mic boost", fx.boost, -12, 36, 0.5, "dB")}
+      <p class="muted small">Raises your microphone before everything else. If the voice gate keeps cutting you off, raise this; if you sound distorted, lower it.</p>
+      <label class="check"><input type="checkbox" name="fx_autolevel" ${fx.auto_level ? "checked" : ""}> <b>Auto-level</b></label>
+      <p class="muted small">Steers quiet or loud speech towards a clear, steady call volume (pauses during silence so room noise isn't raised).</p>
+      <div class="fx-group">
+        <label class="check"><input type="checkbox" name="fx_noise_on" ${fx.noise.on ? "checked" : ""}> <b>Noise removal</b></label>
+        ${fxSlider("fx_noise_amount", "Amount", fx.noise.amount, 0, 100, 1, "%")}
+        <p class="muted small">AI noise removal (RNNoise): fans, keyboards and hum are taken out of your voice.</p>
+      </div>
+      <div class="fx-group">
+        <label class="check"><input type="checkbox" name="fx_gate_on" ${fx.gate.on ? "checked" : ""}> <b>Voice gate</b></label>
+        ${fxSlider("fx_gate_threshold", "Opens above", fx.gate.threshold, -80, 0, 1, "dB")}
+        <label class="check"><input type="checkbox" name="fx_gate_close" ${fx.gate.close_check ? "checked" : ""}> Closeness check: only open for a voice close to the mic</label>
+        ${fxSlider("fx_gate_closeness", "Closeness", fx.gate.closeness, -30, 40, 0.5, "dB")}
+        <p class="muted small">Silences your mic between words, and keeps quieter sounds and other people in the room out. When it's on and you send your voice "when I talk", it decides when you're heard.</p>
+      </div>
+      <div class="fx-group">
+        <label class="check"><input type="checkbox" name="fx_comp_on" ${fx.comp.on ? "checked" : ""}> <b>Compressor</b></label>
+        ${fxSlider("fx_comp_threshold", "Starts at", fx.comp.threshold, -60, 0, 1, "dB")}
+        ${fxSlider("fx_comp_ratio", "Ratio", fx.comp.ratio, 1, 20, 0.1, ":1")}
+        <p class="muted small">Evens out your level, so shouting isn't too loud and quiet talk isn't lost.</p>
+      </div>
+      <div class="fx-group">
+        <label class="check"><input type="checkbox" name="fx_lowcut_on" ${fx.low_cut.on ? "checked" : ""}> <b>Low cut</b></label>
+        ${fxSlider("fx_lowcut_freq", "Below", fx.low_cut.freq, 20, 300, 1, "Hz")}
+        <p class="muted small">Removes rumble from desks, traffic and breath pops below this pitch.</p>
+      </div>
+      <div class="fx-group">
+        <label class="check"><input type="checkbox" name="fx_deess_on" ${fx.deess.on ? "checked" : ""}> <b>De-esser</b></label>
+        ${fxSlider("fx_deess_threshold", "Starts at", fx.deess.threshold, -60, 0, 1, "dB")}
+        ${fxSlider("fx_deess_max", "At most", fx.deess.max, 0, 24, 0.5, "dB")}
+        <p class="muted small">Softens sharp "s" and "t" sounds.</p>
+      </div>
+      <p class="muted small">To check your sound, use Test microphone on the Voice &amp; audio tab. Processing by MicForge.</p>
     </div>
 
     <div class="sound-panel ${initialCat === "sharing" ? "" : "hidden"}" data-cat="sharing">
@@ -3143,6 +3474,7 @@ async function soundDialog(initialCat = "voice") {
     const f = new FormData(form);
     const body = {
       mic: f.get("mic"),
+      mic_channel: f.get("mic_channel") || "mix",
       speakers: f.get("speakers"),
       mode: f.get("mode"),
       threshold: Number(f.get("threshold")),
@@ -3155,15 +3487,24 @@ async function soundDialog(initialCat = "voice") {
       game_share: f.get("game_share") || "ask",
       chime_sound: f.get("chime_sound") || "warm",
       user_volumes: voice.audio?.settings?.user_volumes || {},
+      processing: fxFromForm(f),
     };
+    for (const el of form.querySelectorAll("[data-fx-val]")) el.textContent = fxLabel(Number(f.get(el.dataset.fxVal)), el.dataset.unit);
     $("#vol-val").textContent = `${body.volume}%`;
     $("#thr-val").textContent = `${body.threshold} dB`;
     $("#bri-val").textContent = body.camera_brightness;
     try { await api("/api/voice/settings", body); if (voice.audio) voice.audio.settings = body; } catch (e) { toast(e.message, true); }
     soundMeter();
   };
+  const refreshMicChannels = () => {
+    const mic = form.querySelector("[name=mic]"), ch = form.querySelector("[name=mic_channel]");
+    if (!mic || !ch) return;
+    const dev = loadedDevices.find((d) => d.kind === "microphone" && d.name === mic.value);
+    ch.innerHTML = micChOpts(dev?.channels, ch.value);
+  };
   form.querySelectorAll("#sound-dlg select").forEach((el) => {
     el.onchange = async () => {
+      if (el.name === "mic") refreshMicChannels();
       await save();
       if (el.name === "chime_sound") previewChime(el.value, "join");
     };
@@ -3171,6 +3512,7 @@ async function soundDialog(initialCat = "voice") {
   form.querySelector("[name=threshold]").oninput = save;
   form.querySelector("[name=volume]").oninput = save;
   form.querySelector("[name=camera_brightness]").oninput = save;
+  form.querySelectorAll("[data-cat=processing] input").forEach((el) => { el[el.type === "checkbox" ? "onchange" : "oninput"] = save; });
 
   $("#chime-prev-join").onclick = () => previewChime($("#chime-select").value, "join");
   $("#chime-prev-leave").onclick = () => previewChime($("#chime-select").value, "leave");
@@ -3228,9 +3570,11 @@ async function soundDialog(initialCat = "voice") {
   });
   api("/api/voice/devices").then(({ devices, apps }) => {
     if (!$("#sound-dlg")) return;
+    loadedDevices = devices || [];
     const mic = form.querySelector("[name=mic]"), spk = form.querySelector("[name=speakers]");
     mic.innerHTML = opts(devices, "microphone", mic.value);
     spk.innerHTML = opts(devices, "speakers", spk.value);
+    refreshMicChannels();
     const ss = form.querySelector("[name=share_sound]");
     ss.innerHTML = shareSoundOpts(devices, ss.value, apps || []);
   }).catch((e) => toast(e.message, true));
@@ -3531,7 +3875,8 @@ function handleGameApp(kind, mod, ctxFn, d, me) {
   }
   if (kind === "cards" && d.action === "state") {
     const table = [...(d.view?.seats || []), ...(d.view?.waiting || [])];
-    sessionMembers.set(`cards:${sessionHost}`, new Set(table.filter((s) => s.user && !s.gone).map((s) => s.user)));
+    const lobbyUsers = (d.lobby?.members || []).map((m) => m.user);
+    sessionMembers.set(`cards:${sessionHost}`, new Set([...table.filter((s) => s.user && !s.gone).map((s) => s.user), ...lobbyUsers]));
   }
   if (sessionHost && sessionHost !== me) noteGameSession(kind, sessionHost);
   noteSessionMember(kind, sessionHost, sessionHost);
@@ -3621,7 +3966,7 @@ function beaconGamesDialog() {
       <button type="button" class="app-card" id="app-fighter"><span class="app-card-ic">🔥</span><span class="app-card-body"><b>Beacon Fighter (1v1 Arcade)</b><small>Classic 32-bit 1v1 fighting game: 7 Season 1 story stages, Super Arts &amp; Secret Boss Voss</small></span></button>
       <button type="button" class="app-card" id="app-streets"><span class="app-card-ic">🥊</span><span class="app-card-body"><b>Beacon Streets (Beat 'Em Up)</b><small>32-bit 4-stage scrolling co-op brawler: Rooftop, Volcano, Military Base &amp; Lab</small></span></button>
       <button type="button" class="app-card" id="app-cards"><span class="app-card-ic">🃏</span><span class="app-card-body"><b>Beacon Cards (Poker &amp; Blackjack)</b><small>Texas Hold'em or Blackjack at one table with the call; Beacon fighters take the empty seats</small></span></button>
-      <button type="button" class="app-card" id="app-beacon-shop"><span class="app-card-ic">✦</span><span class="app-card-body"><b>Beacon Shop &amp; Costumes</b><small>Unlock &amp; equip heroes, full costumes (with ability variants) &amp; bomb skins across all 3 games</small></span></button>
+      <button type="button" class="app-card" id="app-beacon-shop"><span class="app-card-ic">✦</span><span class="app-card-body"><b>Beacon Shop &amp; Costumes</b><small>Unlock &amp; equip heroes, bomb skins, card tables &amp; backs across all 4 Beacon games</small></span></button>
     </div>
     <div class="row mt-sm">
       <button type="button" class="ghost" id="app-games-back">← Back to Call Apps</button>
@@ -5112,7 +5457,7 @@ window.addEventListener("resize", () => {
 // sees them). Cards you have not moved are placed automatically, and a stream opens under the person who started it.
 const GRID_SIZE_KEY = "beacon.stage.gridSize";
 const gridN = () => {
-  const n = parseInt(localStorage.getItem(GRID_SIZE_KEY) || "10", 10);
+  const n = parseInt(uiStore.get(GRID_SIZE_KEY) || "10", 10);
   return Number.isInteger(n) && n >= 10 && n <= 50 ? n : 10;
 };
 const GRID_KEY = "beacon.stage.grid.v1";
@@ -5120,7 +5465,7 @@ const gridAuto = new Map(); // auto-placed cards of the current call
 let gridZ = 10;
 const gridScope = (call) => `${call.server}/${call.channel}`;
 function readGridStore() {
-  try { const o = JSON.parse(localStorage.getItem(GRID_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch { return {}; }
+  try { const o = JSON.parse(uiStore.get(GRID_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch { return {}; }
 }
 function gridOk(r) {
   return !!r && [r.x, r.y, r.w, r.h].every(Number.isInteger) && r.w >= 1 && r.h >= 1 && r.x >= 0 && r.y >= 0 && r.x + r.w <= gridN() && r.y + r.h <= gridN();
@@ -5128,7 +5473,7 @@ function gridOk(r) {
 function saveGridRect(call, key, r) {
   const all = readGridStore();
   (all[gridScope(call)] ||= {})[key] = { ...r, n: gridN() };
-  try { localStorage.setItem(GRID_KEY, JSON.stringify(all)); } catch {}
+  uiStore.set(GRID_KEY, JSON.stringify(all));
 }
 // A saved card is scaled to the grid size you use now (cards made on a 10x10 grid keep their place on a 30x30 one).
 function scaledRect(r) {
@@ -5140,12 +5485,17 @@ function scaledRect(r) {
   const w = Math.max(1, Math.round(r.w * f)), h = Math.max(1, Math.round(r.h * f));
   return { x: Math.min(Math.round(r.x * f), n - w), y: Math.min(Math.round(r.y * f), n - h), w, h };
 }
+let lastDynSignature = "";
 function resetGridLayout(call) {
   const all = readGridStore();
-  delete all[gridScope(call)];
-  try { localStorage.setItem(GRID_KEY, JSON.stringify(all)); } catch {}
-  setActiveLayoutId(call, "");
+  const scope = gridScope(call);
+  const hadCustom = !!(all[scope] && Object.keys(all[scope]).length);
+  delete all[scope];
+  uiStore.set(GRID_KEY, JSON.stringify(all));
+  // If a dynamic layout (e.g. Discord-style) is active and cards were manually dragged, snap back to it first.
+  if (!hadCustom) setActiveLayoutId(call, "");
   gridAuto.clear();
+  lastDynSignature = "";
 }
 const gridFree = (r, taken) => taken.every((t) => r.x >= t.x + t.w || t.x >= r.x + r.w || r.y >= t.y + t.h || t.y >= r.y + r.h);
 function gridSpot(sizes, taken, prefer) {
@@ -5165,7 +5515,6 @@ function gridSpot(sizes, taken, prefer) {
 }
 function layoutGrid(stage, call, cams, screens) {
   const board = stage.querySelector(".stage-people");
-  const custom = readGridStore()[gridScope(call)] || {};
   const items = [];
   const shown = new Set();
   const f = gridN() / 10; // default card sizes keep the same share of the stage at every grid size
@@ -5180,7 +5529,23 @@ function layoutGrid(stage, call, cams, screens) {
   const liveKeys = new Set(live.map((i) => i.key));
   for (const k of [...gridAuto.keys()]) if (!liveKeys.has(k)) gridAuto.delete(k);
   const active = getActiveLayout(call);
-  const dyn = active && Array.isArray(active.areas) && window.BeaconLayouts
+  const isDyn = !!(active && Array.isArray(active.areas) && window.BeaconLayouts);
+  const dynSig = isDyn ? `${gridScope(call)}|${getActiveLayoutId(call)}|${live.map((i) => i.key).sort().join(",")}` : "";
+  if (isDyn && dynSig !== lastDynSignature) {
+    // Someone joined/left or a stream changed while a dynamic layout is active: clear stale manual
+    // overrides so the dynamic layout cleanly re-centres everyone instead of falling back to top-left.
+    const all = readGridStore();
+    if (all[gridScope(call)]) {
+      delete all[gridScope(call)];
+      uiStore.set(GRID_KEY, JSON.stringify(all));
+    }
+    gridAuto.clear();
+    lastDynSignature = dynSig;
+  } else if (!isDyn) {
+    lastDynSignature = "";
+  }
+  const activeCustom = readGridStore()[gridScope(call)] || {};
+  const dyn = isDyn
     ? window.BeaconLayouts.resolveDynamicLayout(active, {
         people: live.filter((i) => i.key.startsWith("p:")).map((i) => i.key),
         streams: live.filter((i) => i.key.startsWith("s:")).map((i) => i.key),
@@ -5190,8 +5555,8 @@ function layoutGrid(stage, call, cams, screens) {
     : null;
   // Saved manual cards first, then active dynamic layout areas, then Beacon's previous auto placements.
   for (const i of live) {
-    if (!custom[i.key]) continue;
-    const r = scaledRect(custom[i.key]);
+    if (!activeCustom[i.key]) continue;
+    const r = scaledRect(activeCustom[i.key]);
     if (gridOk(r) && gridFree(r, [...rects.values()])) rects.set(i.key, r);
   }
   if (dyn) {
@@ -5280,12 +5645,12 @@ document.addEventListener("pointerdown", (e) => {
 document.addEventListener("click", (e) => {
   if (!e.target.closest("#hide-novideo")) return;
   voice.hideNoVideo = !voice.hideNoVideo;
-  try { if (voice.hideNoVideo) localStorage.setItem(HIDE_NOVIDEO_KEY, "1"); else localStorage.removeItem(HIDE_NOVIDEO_KEY); } catch {}
+  if (voice.hideNoVideo) uiStore.set(HIDE_NOVIDEO_KEY, "1"); else uiStore.del(HIDE_NOVIDEO_KEY);
   renderStage();
 });
 document.addEventListener("change", (e) => {
   if (e.target.id !== "grid-size") return;
-  try { localStorage.setItem(GRID_SIZE_KEY, e.target.value); } catch {}
+  uiStore.set(GRID_SIZE_KEY, e.target.value);
   gridAuto.clear();
   renderStage();
 });
@@ -5294,21 +5659,21 @@ document.addEventListener("click", (e) => {
 });
 
 // ---- Saved & dynamic layouts: area-based layouts adapt automatically as people/streams join or leave,
-// and legacy snapshot layouts still work alongside them. Kept in this app's own local storage.
+// and legacy snapshot layouts still work alongside them. Persisted in Beacon's prefs.json on disk.
 const LAYOUTS_KEY = "beacon.stage.layouts.v1";
 const ACTIVE_LAYOUT_KEY = "beacon.stage.activeLayout.v1";
 const LAYOUT_EXAMPLES = window.BeaconLayouts ? window.BeaconLayouts.EXAMPLES : [];
 function readLayouts() {
   try {
-    const l = JSON.parse(localStorage.getItem(LAYOUTS_KEY) || "[]");
+    const l = JSON.parse(uiStore.get(LAYOUTS_KEY) || "[]");
     if (!Array.isArray(l)) return [];
     const norm = window.BeaconLayouts?.normalizeLayout;
     return l.map((x) => (norm ? norm(x) : x)).filter(Boolean);
   } catch { return []; }
 }
-function writeLayouts(list) { try { localStorage.setItem(LAYOUTS_KEY, JSON.stringify(list.slice(0, 50))); } catch {} }
+function writeLayouts(list) { uiStore.set(LAYOUTS_KEY, JSON.stringify(list.slice(0, 50))); }
 function readActiveLayouts() {
-  try { const o = JSON.parse(localStorage.getItem(ACTIVE_LAYOUT_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch { return {}; }
+  try { const o = JSON.parse(uiStore.get(ACTIVE_LAYOUT_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch { return {}; }
 }
 function getActiveLayoutId(call) {
   return call ? readActiveLayouts()[gridScope(call)] || "" : "";
@@ -5318,7 +5683,7 @@ function setActiveLayoutId(call, id) {
   const all = readActiveLayouts();
   if (id) all[gridScope(call)] = id;
   else delete all[gridScope(call)];
-  try { localStorage.setItem(ACTIVE_LAYOUT_KEY, JSON.stringify(all)); } catch {}
+  uiStore.set(ACTIVE_LAYOUT_KEY, JSON.stringify(all));
 }
 function getActiveLayout(call) {
   const id = getActiveLayoutId(call);
@@ -5451,7 +5816,7 @@ function applyLayout(layout, id) {
   const store = readGridStore();
   if (Array.isArray(layout.areas)) {
     delete store[gridScope(call)];
-    try { localStorage.setItem(GRID_KEY, JSON.stringify(store)); } catch {}
+    uiStore.set(GRID_KEY, JSON.stringify(store));
     setActiveLayoutId(call, id || "");
     gridAuto.clear();
     renderStage();
@@ -5466,7 +5831,7 @@ function applyLayout(layout, id) {
   });
   give(people, layout.people);
   give(streams, layout.streams);
-  try { localStorage.setItem(GRID_KEY, JSON.stringify(store)); } catch {}
+  uiStore.set(GRID_KEY, JSON.stringify(store));
   gridAuto.clear();
   renderStage();
 }
@@ -5817,12 +6182,19 @@ function renderStagePeople(stage, call, cams, screens, appActive, who) {
       t.className = "tile";
       t.dataset.tile = p.slot;
       t.innerHTML = SPEAK_RING + '<div class="tile-media"></div><div class="tile-foot"><b></b><span class="tile-state"></span></div><span class="gz-rz" title="Drag to resize"></span>';
-      t.dataset.gkey = "p:" + p.username;
-      if (!p.me) {
-        // Their volume, just for you: made once per tile so refreshes never fight your dragging.
+      people.appendChild(t);
+    }
+    t.dataset.gkey = "p:" + p.username;
+    const existingPvol = t.querySelector(".pvol");
+    if (p.me) {
+      if (existingPvol) existingPvol.remove();
+    } else {
+      const inp = existingPvol?.querySelector("[data-pvol]");
+      if (!existingPvol || inp?.dataset.pvol !== p.username) {
+        if (existingPvol) existingPvol.remove();
+        // Their volume, just for you: kept stable per participant so refreshes never fight your dragging.
         t.insertAdjacentHTML("beforeend", `<label class="pvol" title="${who(p)}'s volume, just for you"><span>${ic("volume")}</span><input type="range" min="0" max="200" step="5" value="${p.volume ?? 100}" data-pvol="${esc(p.username)}"><output>${Math.round(p.volume ?? 100)}%</output></label>`);
       }
-      people.appendChild(t);
     }
     const camOn = cams.includes(p.slot);
     t.classList.toggle("speaking", !!p.speaking);
@@ -5921,12 +6293,53 @@ function updateRehearsalStats(stage, call) {
   }
 }
 
+const streamMuteOverride = new Map(); // slot -> boolean (explicit user mute/unmute override)
+const streamAppliedMute = new Map();  // slot -> boolean (last mute state sent to backend)
+let fullscreenSlot = null;
+
+function focusedStreamSlot(stage, watching) {
+  if (fullscreenSlot !== null && watching.includes(fullscreenSlot)) return fullscreenSlot;
+  if (voice.layout === "classic" && watching.includes(voice.classicSlot)) return voice.classicSlot;
+  if (stage.classList.contains("focus") && watching.length === 1) return watching[0];
+  return null;
+}
+
+function syncStreamMutes(stage, watching) {
+  for (const s of [...streamMuteOverride.keys()]) if (!watching.includes(s)) streamMuteOverride.delete(s);
+  for (const s of [...streamAppliedMute.keys()]) if (!watching.includes(s)) streamAppliedMute.delete(s);
+  const focused = focusedStreamSlot(stage, watching);
+  const sole = watching.length === 1 ? watching[0] : null;
+  for (const slot of watching) {
+    const wantMuted = streamMuteOverride.has(slot)
+      ? streamMuteOverride.get(slot)
+      : !(slot === focused || slot === sole);
+    if (streamAppliedMute.get(slot) !== wantMuted) {
+      streamAppliedMute.set(slot, wantMuted);
+      api("/api/voice/stream-mute", { slot, muted: wantMuted }).catch(() => {});
+    }
+    for (const fig of stage.querySelectorAll(`figure[data-slot="${slot}"]`)) {
+      fig.classList.toggle("stream-muted", wantMuted);
+      const btn = fig.querySelector(`[data-stream-mute="${slot}"]`);
+      if (btn) {
+        btn.classList.toggle("muted-on", wantMuted);
+        btn.title = wantMuted ? "Stream muted — click to unmute (fades in gently)" : "Mute this stream";
+        setHTML(btn, ic(wantMuted ? "volume-off" : "volume"));
+      }
+      const pill = fig.querySelector(`[data-stream-mute-pill="${slot}"]`);
+      if (pill) pill.classList.toggle("hidden", !wantMuted);
+    }
+  }
+}
+
 function renderStage() {
   const stage = $("#stage");
   const call = voice.call;
   if (!call) {
     voice.lastSpeaker = "";
-    voice.layout = "grid"; gridAuto.clear();
+    voice.layout = "grid"; gridAuto.clear(); lastDynSignature = "";
+    streamMuteOverride.clear(); streamAppliedMute.clear(); fullscreenSlot = null;
+    const peopleBox = stage.querySelector(".stage-people");
+    if (peopleBox) peopleBox.innerHTML = "";
     gameSessions.clear(); sessionMembers.clear(); migratedHosts.clear();
     if (callApp.kind) resetCallApp();
   } else {
@@ -6071,14 +6484,42 @@ function renderStage() {
 
   const ch = communities().find((x) => x.server === call.server)?.channels.find((c) => c.id === call.channel);
   const person = (slot) => call.participants.find((x) => x.slot === slot);
-  const lat = call.rtt_ms >= 0 ? `<span class="lock" id="call-rtt" title="End-to-end encrypted round-trip latency / jitter">⚡ ${call.rtt_ms} ms${call.jitter_ms >= 0 ? ` (±${call.jitter_ms} ms)` : ""}</span>` : "";
-  setHTML(stage.querySelector(".stage-head"), `<b>${call.rehearsal ? ic("drum") : ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock" title="End-to-end encrypted">${ic("lock")} <span class="lock-txt">end-to-end encrypted</span></span>${call.rehearsal ? `<span class="lock" title="5 ms Opus frames, no voice gate/DSP, minimal jitter buffer">${ic("drum")} ultra-low-latency · audio priority</span>` : ""}${lat}<span class="grow"></span>
-    ${callApp.kind && callApp.joined && callApp.hidden ? '<button type="button" class="ghost" id="show-call-app">Show ' + esc(callAppTitle()) + '</button>' : ""}
-    <button type="button" class="ghost toggle${voice.hideNoVideo ? " on" : ""}" id="hide-novideo" role="switch" aria-checked="${voice.hideNoVideo}" title="Hide people whose camera is off">${voice.hideNoVideo ? "Showing video only" : "Hide people without video"}</button>
-    ${gridMode ? `<label class="hide-nv" title="How many cells the stage grid has across and down">Grid <select id="grid-size">${[10, 15, 20, 25, 30, 35, 40, 45, 50].map((n) => `<option value="${n}"${n === gridN() ? " selected" : ""}>${n}x${n}</option>`).join("")}</select></label><button type="button" class="ghost toggle${layoutPopOpen() ? " on" : ""}" id="grid-layout-btn" aria-haspopup="dialog" aria-expanded="${layoutPopOpen()}" title="Choose a layout or save this arrangement">Layouts <span class="caret" aria-hidden="true">▾</span></button><button type="button" class="ghost" id="grid-reset" title="Put every card back where Beacon placed it">Reset layout</button>` : ""}
-    <button type="button" class="ghost" data-stage="close" title="Back to the chat (you stay in the call)">Back to chat</button>`);
-  const showBtn = $("#show-call-app");
-  if (showBtn) showBtn.onclick = () => { callApp.hidden = false; renderStage(); };
+  const head = stage.querySelector(".stage-head");
+  if (head.dataset.init !== "1") {
+    head.dataset.init = "1";
+    head.innerHTML = `<span class="stage-head-info"></span><span class="lock hidden" id="call-rtt" title="End-to-end encrypted round-trip latency / jitter"></span><span class="grow"></span>
+      <button type="button" class="ghost hidden" id="show-call-app"></button>
+      <button type="button" class="ghost toggle" id="hide-novideo" role="switch" aria-checked="false" title="Hide people whose camera is off"></button>
+      <span class="stage-grid-ctrls" id="stage-grid-ctrls"><label class="hide-nv" title="How many cells the stage grid has across and down">Grid <select id="grid-size">${[10, 15, 20, 25, 30, 35, 40, 45, 50].map((n) => `<option value="${n}">${n}x${n}</option>`).join("")}</select></label><button type="button" class="ghost toggle" id="grid-layout-btn" aria-haspopup="dialog" aria-expanded="false" title="Choose a layout or save this arrangement">Layouts <span class="caret" aria-hidden="true">▾</span></button><button type="button" class="ghost" id="grid-reset" title="Put every card back where Beacon placed it">Reset layout</button></span>
+      <button type="button" class="ghost" data-stage="close" title="Back to the chat (you stay in the call)">Back to chat</button>`;
+    head.querySelector("#show-call-app").onclick = () => { callApp.hidden = false; renderStage(); };
+  }
+  setHTML(head.querySelector(".stage-head-info"), `<b>${call.rehearsal ? ic("drum") : ic("volume")} ${esc(ch?.name || "Call")}</b><span class="lock" title="End-to-end encrypted">${ic("lock")} <span class="lock-txt">end-to-end encrypted</span></span>${call.rehearsal ? `<span class="lock" title="5 ms Opus frames, no voice gate/DSP, minimal jitter buffer">${ic("drum")} ultra-low-latency · audio priority</span>` : ""}`);
+  const rttEl = head.querySelector("#call-rtt");
+  if (call.rtt_ms >= 0) {
+    rttEl.textContent = `⚡ ${call.rtt_ms} ms${call.jitter_ms >= 0 ? ` (±${call.jitter_ms} ms)` : ""}`;
+    rttEl.classList.remove("hidden");
+  } else {
+    rttEl.classList.add("hidden");
+  }
+  const showBtn = head.querySelector("#show-call-app");
+  const showAppBtn = !!(callApp.kind && callApp.joined && callApp.hidden);
+  showBtn.classList.toggle("hidden", !showAppBtn);
+  if (showAppBtn) showBtn.textContent = `Show ${callAppTitle()}`;
+  const hideBtn = head.querySelector("#hide-novideo");
+  hideBtn.classList.toggle("on", !!voice.hideNoVideo);
+  hideBtn.setAttribute("aria-checked", String(!!voice.hideNoVideo));
+  hideBtn.textContent = voice.hideNoVideo ? "Showing video only" : "Hide people without video";
+  const gridCtrls = head.querySelector("#stage-grid-ctrls");
+  gridCtrls.classList.toggle("hidden", !gridMode);
+  if (gridMode) {
+    const sel = head.querySelector("#grid-size");
+    const wantN = String(gridN());
+    if (sel && document.activeElement !== sel && sel.value !== wantN) sel.value = wantN;
+    const lpBtn = head.querySelector("#grid-layout-btn");
+    lpBtn.classList.toggle("on", layoutPopOpen());
+    lpBtn.setAttribute("aria-expanded", String(layoutPopOpen()));
+  }
 
   // Classic view shows only the stream you double-clicked (the others keep playing for when you go back).
   const shown = voice.layout === "classic" ? [voice.classicSlot] : screens;
@@ -6095,12 +6536,13 @@ function renderStage() {
       return `<figure data-slot="${slot}"${gridMode ? ` data-gkey="s:${esc(p ? p.username : "slot" + slot)}"` : ""}>
       <img data-stream="s${slot}" alt="${mine ? "Preview of your screen share" : "Screen share"}">
       <div class="stream-ctl">
+        ${mine ? "" : `<button type="button" data-stream-mute="${slot}" class="muted-on" title="Stream muted — click to unmute (fades in gently)">${ic("volume-off")}</button>`}
         <button type="button" data-fullscreen title="Full screen (Esc to leave)">${ic("expand")}</button>
         <button type="button" data-stage="focus" title="${focusTitle}">${ic("screen")}</button>
         ${mine ? `<button type="button" class="stream-x" data-call="share" title="Stop sharing">${ic("close")}</button>` : `<button type="button" class="stream-x" data-watch="${slot}" title="Stop watching this stream">${ic("close")}</button>`}
       </div>
-      <figcaption><span class="live">LIVE</span> <b>${mine ? "Your screen" : p ? who(p) : "Someone"}</b>${mine ? '<small class="muted">preview: what others see, smaller</small>' : ""}<span class="grow"></span>
-        ${mine ? "" : `<label class="svol" title="Stream volume"><span>${ic("volume")}</span><input type="range" min="0" max="200" step="5" value="${voice.audio?.settings?.stream_volume ?? 100}" data-svol><span>${voice.audio?.settings?.stream_volume ?? 100}%</span></label>`}
+      <figcaption><span class="live">LIVE</span> <b>${mine ? "Your screen" : p ? who(p) : "Someone"}</b>${mine ? '<small class="muted">preview: what others see, smaller</small>' : `<button type="button" class="stream-mute-pill" data-stream-mute="${slot}" data-stream-mute-pill="${slot}" title="Click to unmute stream">${ic("volume-off")} Muted</button>`}<span class="grow"></span>
+        ${mine ? "" : `<label class="svol" title="Stream volume"><span>${ic("volume")}</span><input type="range" min="0" max="200" step="5" value="${voice.audio?.settings?.stream_volume ?? 100}" data-svol data-svol-slot="${slot}"><span>${voice.audio?.settings?.stream_volume ?? 100}%</span></label>`}
       </figcaption>${gridMode ? '<span class="gz-rz" title="Drag to resize"></span>' : ""}</figure>`;
     };
     if (gridMode) {
@@ -6114,6 +6556,7 @@ function renderStage() {
   }
   renderStagePeople(stage, call, cams, screens, appActive, who);
   if (gridMode) layoutGrid(stage, call, cams, screens);
+  syncStreamMutes(stage, watching);
   updateRehearsalStats(stage, call);
   updateShareBanner();
   for (const k of keys) {
@@ -6147,14 +6590,28 @@ document.addEventListener("click", (e) => {
   if (e.target.closest('[data-stage="close"]')) minimizeStage();
 });
 document.addEventListener("click", (e) => {
+  const muteBtn = e.target.closest("[data-stream-mute]");
+  if (muteBtn) {
+    const slot = Number(muteBtn.dataset.streamMute);
+    const cur = streamAppliedMute.get(slot) ?? true;
+    streamMuteOverride.set(slot, !cur);
+    renderStage();
+    return;
+  }
   const full = e.target.closest("[data-fullscreen]");
   if (full) {
-    const img = full.closest("figure")?.querySelector("img");
+    const fig = full.closest("figure");
+    const img = fig?.querySelector("img");
     if (document.fullscreenElement) document.exitFullscreen?.();
     else img?.requestFullscreen?.().catch(() => $("#stage").classList.add("focus"));
     return;
   }
-  if (e.target.closest('[data-stage="focus"]')) $("#stage").classList.toggle("focus");
+  if (e.target.closest('[data-stage="focus"]')) { $("#stage").classList.toggle("focus"); renderStage(); }
+});
+document.addEventListener("fullscreenchange", () => {
+  const fig = document.fullscreenElement?.closest?.("figure[data-slot]");
+  fullscreenSlot = fig ? Number(fig.dataset.slot) : null;
+  if (voice.call) renderStage();
 });
 document.addEventListener("dblclick", (e) => {
   const dmRow = e.target.closest("[data-dm-user]");
@@ -6281,6 +6738,10 @@ document.addEventListener("input", (e) => {
   const r = e.target.closest?.("[data-svol]");
   if (!r) return;
   const volume = Number(r.value);
+  if (r.dataset.svolSlot !== undefined && volume > 0 && streamAppliedMute.get(Number(r.dataset.svolSlot))) {
+    streamMuteOverride.set(Number(r.dataset.svolSlot), false);
+    renderStage();
+  }
   for (const o of document.querySelectorAll("[data-svol]")) { o.value = r.value; o.nextElementSibling.textContent = `${volume}%`; }
   clearTimeout(svolTimer);
   svolTimer = setTimeout(async () => {

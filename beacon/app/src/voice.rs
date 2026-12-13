@@ -6,7 +6,7 @@
 
 use crate::Shared;
 use lodestone_beacon_client::Client;
-use lodestone_beacon_media::audio::{self, Gate, GstAudio, Levels, Options};
+use lodestone_beacon_media::audio::{self, Gate, GstAudio, Levels, MicChannel, Options};
 use lodestone_beacon_media::call::{self, Call, Controls};
 use lodestone_beacon_media::chimes::{self, SoundPack};
 use lodestone_beacon_media::video::{self, Capture, Picture, Quality, Viewer};
@@ -23,6 +23,10 @@ use std::time::Duration;
 pub struct Settings {
     #[serde(default)]
     pub mic: String,
+    /// Which channel of a multi-channel microphone/interface to use: "mix" (all channels, default)
+    /// or a 1-based channel number ("1", "2", ...).
+    #[serde(default = "default_mic_channel")]
+    pub mic_channel: String,
     #[serde(default)]
     pub speakers: String,
     /// "voice" (voice activity, the default), "ptt" (push to talk) or "open".
@@ -58,9 +62,16 @@ pub struct Settings {
     /// Volume of the screen shares you watch, in percent (up to 200).
     #[serde(default = "hundred")]
     pub stream_volume: f64,
+    /// MicForge voice processing (off unless switched on; see the voicefx crate).
+    #[serde(default)]
+    pub processing: lodestone_beacon_voicefx::Settings,
     /// Call join/leave sound pack: "warm" (the default), "arcade", "bubble", "sonar", "scifi", "classic", "custom" or "off".
     #[serde(default = "default_chime")]
     pub chime_sound: String,
+}
+
+fn default_mic_channel() -> String {
+    "mix".into()
 }
 
 fn default_chime() -> String {
@@ -96,13 +107,13 @@ fn threshold() -> f64 {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { mic: String::new(), speakers: String::new(), mode: voice(), threshold: threshold(), camera: String::new(), camera_brightness: brightness(), volume: hundred(), user_volumes: HashMap::new(), share_sound: default_sound(), game_share: ask(), share_quality: full(), stream_volume: hundred(), chime_sound: default_chime() }
+        Self { mic: String::new(), mic_channel: default_mic_channel(), speakers: String::new(), mode: voice(), threshold: threshold(), camera: String::new(), camera_brightness: brightness(), volume: hundred(), user_volumes: HashMap::new(), share_sound: default_sound(), game_share: ask(), share_quality: full(), stream_volume: hundred(), chime_sound: default_chime(), processing: Default::default() }
     }
 }
 
 impl Settings {
     fn options(&self, rehearsal: bool) -> Options {
-        Options { mic: Some(self.mic.clone()).filter(|s| !s.is_empty()), speakers: Some(self.speakers.clone()).filter(|s| !s.is_empty()), silent: false, rehearsal }
+        Options { mic: Some(self.mic.clone()).filter(|s| !s.is_empty()), speakers: Some(self.speakers.clone()).filter(|s| !s.is_empty()), mic_channel: MicChannel::parse(&self.mic_channel).unwrap_or_default(), silent: false, rehearsal, processing: Some(self.processing.clone()).filter(|p| p.enabled) }
     }
 }
 
@@ -222,6 +233,10 @@ impl Voice {
         if Gate::parse(&s.mode).is_none() {
             return Err("Unknown microphone mode".into());
         }
+        let Some(mic_channel) = MicChannel::parse(&s.mic_channel) else {
+            return Err("Unknown microphone channel".into());
+        };
+        s.mic_channel = mic_channel.name();
         if !["ask", "auto", "off"].contains(&s.game_share.as_str()) {
             return Err("Unknown game sharing choice".into());
         }
@@ -261,8 +276,10 @@ fn apply(levels: &Levels, s: &Settings) {
     levels.set_gate(Gate::parse(&s.mode).unwrap_or(Gate::VoiceActivity));
     levels.set_threshold(s.threshold);
     levels.set_volume(s.volume);
+    levels.set_mic_channel(MicChannel::parse(&s.mic_channel).unwrap_or_default());
     levels.set_sound_pack(SoundPack::parse(&s.chime_sound).unwrap_or_default());
     levels.set_stream_volume(s.stream_volume);
+    levels.set_processing(s.processing.clone());
     video::set_camera_brightness(s.camera_brightness);
 }
 
@@ -359,6 +376,7 @@ pub async fn join(app: &Shared, c: Arc<Client>, server: &str, channel: &str, mut
     order_relays(&mut relays);
     let (epoch, leaf, base) = c.voice_secret(channel).map_err(|e| e.to_string())?;
     app.voice.levels.clear_error();
+    app.voice.levels.reset_stream_mutes();
 
     // Try the relay's addresses in turn until one connects (a LAN address only works on the server's
     // own network; a public one from inside it only if the router loops back).
@@ -667,6 +685,7 @@ pub fn refresh_soon(app: &Shared, channel: &str) {
 /// Leave the call you're in, if any.
 pub async fn leave(app: &Shared) {
     let Some(s) = app.voice.session.lock().await.take() else { return };
+    app.voice.levels.reset_stream_mutes();
     // Tell the server right away so the roster updates immediately even if media teardown takes a moment.
     let _ = s.client.voice_leave(&s.channel).await;
     // The "left" chime, heard before the sound closes.
@@ -735,6 +754,8 @@ pub async fn status(app: &Shared) -> Value {
         sess.video.viewers.lock().unwrap().retain(|slot, _| active_sharers.contains(slot));
         sess.video.cams.lock().unwrap().retain(|slot, _| active_cameras.contains(slot));
     }
+    let watching: Vec<usize> = sess.video.viewers.lock().unwrap().keys().copied().collect();
+    let muted_streams: Vec<usize> = v.levels.stream_muted_slots().into_iter().filter(|slot| watching.contains(slot)).collect();
     json!({
         "call": {
             "server": sess.server,
@@ -750,7 +771,8 @@ pub async fn status(app: &Shared) -> Value {
             "received": ctl.received.load(Ordering::Relaxed),
             "undecryptable": ctl.undecryptable.load(Ordering::Relaxed),
             "sharing": sess.video.share.lock().unwrap().as_ref().map(|s| json!({ "width": s.size.0, "height": s.size.1, "frames": s.frames.load(Ordering::Relaxed), "sound": sess.video.share_sound.lock().unwrap().is_some() })),
-            "watching": sess.video.viewers.lock().unwrap().keys().collect::<Vec<_>>(),
+            "watching": watching,
+            "muted_streams": muted_streams,
             "camera": sess.video.camera.lock().unwrap().is_some(),
             "cameras": sess.video.cams.lock().unwrap().keys().collect::<Vec<_>>(),
             "slot": sess.slot,
@@ -874,17 +896,29 @@ pub async fn watch(app: &Shared, slot: usize, on: bool) -> Result<(), String> {
     }
     if on {
         if !video.viewers.lock().unwrap().contains_key(&slot) {
+            app.voice.levels.set_stream_muted(slot, true);
             let v = Viewer::new()?;
             video.viewers.lock().unwrap().insert(slot, v);
         }
     } else {
         video.viewers.lock().unwrap().remove(&slot);
+        app.voice.levels.set_stream_muted(slot, true);
     }
     let r = client.voice_watch(&channel, slot as u64, on).await.map_err(|e| e.to_string());
     if r.is_err() && on {
         video.viewers.lock().unwrap().remove(&slot);
+        app.voice.levels.set_stream_muted(slot, true);
     }
     r
+}
+
+/// Mute or unmute one watched screen share's audio (fades in gently when unmuted).
+pub fn set_stream_muted(app: &Shared, slot: usize, muted: bool) -> Result<(), String> {
+    if slot >= call::SLOTS {
+        return Err("No such participant".into());
+    }
+    app.voice.levels.set_stream_muted(slot, muted);
+    Ok(())
 }
 
 /// The newest picture of a share you're watching (or of someone's camera, with `cam`).
@@ -1032,5 +1066,56 @@ mod tests {
         assert!(!reloaded.has_custom_chime(true));
 
         let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    }
+}
+
+#[cfg(test)]
+mod processing_tests {
+    use super::*;
+
+    #[test]
+    fn voice_json_without_processing_loads() {
+        let old = r#"{"mic":"micforge_mic","speakers":"","mode":"voice","threshold":-45.0,"camera":"","camera_brightness":0,"volume":100.0,"user_volumes":{},"share_sound":"default","game_share":"ask","share_quality":"1080p","stream_volume":100.0}"#;
+        let s: Settings = serde_json::from_str(old).unwrap();
+        assert_eq!(s.processing, lodestone_beacon_voicefx::Settings::default());
+        assert_eq!(s.mic, "micforge_mic");
+    }
+
+    #[test]
+    fn options_follow_master_switch() {
+        let mut s = Settings::default();
+        assert!(s.options(false).processing.is_none());
+        s.processing.enabled = true;
+        s.processing.boost = 9.0;
+        assert_eq!(s.options(false).processing, Some(s.processing.clone()));
+    }
+
+    #[test]
+    fn voice_json_without_mic_channel_defaults_to_mix() {
+        let old = r#"{"mic":"presonus","speakers":"","mode":"voice","threshold":-45.0}"#;
+        let s: Settings = serde_json::from_str(old).unwrap();
+        assert_eq!(s.mic_channel, "mix");
+        assert_eq!(s.options(false).mic_channel, MicChannel::Mix);
+    }
+
+    #[test]
+    fn mic_channel_setting_validates_and_propagates() {
+        let dir = std::env::temp_dir().join(format!("beacon-voice-ch-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let file = dir.join("voice.json");
+        let voice = Voice::load(file.clone());
+
+        let mut bad = Settings::default();
+        bad.mic_channel = "0".into();
+        assert!(voice.set_settings(bad).is_err());
+
+        let mut ok = Settings::default();
+        ok.mic_channel = "left".into();
+        voice.set_settings(ok).unwrap();
+        assert_eq!(voice.settings().mic_channel, "1");
+        assert_eq!(voice.levels.mic_channel(), MicChannel::Single(0));
+        assert_eq!(voice.settings().options(false).mic_channel, MicChannel::Single(0));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

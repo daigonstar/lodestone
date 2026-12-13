@@ -74,7 +74,7 @@ pub async fn check() -> Result<Value, String> {
     let channel = crate::settings::load().channel();
     let (latest, rel) = pick_app_release(&list, channel).ok_or("No Lodestone release found on GitHub")?;
     let current = current_version();
-    let update = newer(&latest, current);
+    let update = crate::plugin_sources::should_offer(&latest, current);
     let kind = install_kind();
     let can_update = asset_suffix(kind).is_some_and(|sfx| find_asset(&rel, sfx).is_some());
     let release_url = format!("https://github.com/{REPO}/releases/tag/{}", rel["tag_name"].as_str().unwrap_or(&latest));
@@ -99,7 +99,7 @@ pub async fn install(app: tauri::AppHandle) -> Result<String, String> {
     let list = net::get_releases(&url).await?;
     let channel = crate::settings::load().channel();
     let (version, rel) = pick_app_release(&list, channel).ok_or("No Lodestone release found on GitHub")?;
-    if !newer(&version, current_version()) {
+    if !crate::plugin_sources::should_offer(&version, current_version()) {
         return Ok(format!("Lodestone {version} is already up to date."));
     }
     let asset = find_asset(&rel, suffix).ok_or_else(|| format!("Release {version} doesn't have a {suffix} file yet"))?;

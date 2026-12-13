@@ -118,12 +118,50 @@ struct Payload {
     /// A reply to a message in a normal channel: that message's sequence number (inside the encrypted payload).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reply_to: Option<i64>,
+    /// `meta`: a patch of a forum post's state (status, labels, pinned, locked, solved), for the post `target`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    meta: Option<Value>,
     /// Spotify now-playing metadata `{ title, artist, track_id }`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     spotify: Option<Value>,
     /// Encrypted channel message history batch (for channels with `share_history` enabled).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     history: Option<Value>,
+}
+
+/// Statuses and labels a forum post can carry (they're fixed so every client shows them the same way).
+pub const POST_STATUSES: [&str; 5] = ["open", "planned", "in_progress", "fixed", "wontfix"];
+pub const POST_LABELS: [&str; 4] = ["bug", "feature", "question", "docs"];
+
+/// `ticket` marks a post as a tracked ticket (status and labels apply); other posts are plain discussions.
+/// Check a patch of post state; keeps only known keys with valid values. `None` if nothing valid is left.
+/// Returns the cleaned patch and whether it touches pinning (which needs the edit-any-message permission).
+fn clean_meta(p: &Value) -> Option<(Value, bool)> {
+    let o = p.as_object()?;
+    let mut out = serde_json::Map::new();
+    let mut pin = false;
+    if let Some(s) = o.get("status").and_then(Value::as_str).filter(|s| POST_STATUSES.contains(s)) {
+        out.insert("status".into(), json!(s));
+    }
+    if let Some(a) = o.get("labels").and_then(Value::as_array) {
+        let mut ls: Vec<&str> = a.iter().filter_map(Value::as_str).filter(|l| POST_LABELS.contains(l)).collect();
+        ls.dedup();
+        out.insert("labels".into(), json!(ls));
+    }
+    if let Some(b) = o.get("pinned").and_then(Value::as_bool) {
+        out.insert("pinned".into(), json!(b));
+        pin = true;
+    }
+    if let Some(b) = o.get("ticket").and_then(Value::as_bool) {
+        out.insert("ticket".into(), json!(b));
+    }
+    if let Some(b) = o.get("locked").and_then(Value::as_bool) {
+        out.insert("locked".into(), json!(b));
+    }
+    if let Some(n) = o.get("solved").and_then(Value::as_i64).filter(|n| *n >= 0) {
+        out.insert("solved".into(), json!(n));
+    }
+    (!out.is_empty()).then(|| (Value::Object(out), pin))
 }
 
 /// Largest profile picture.
@@ -666,7 +704,17 @@ impl Client {
         if thread <= 0 {
             return Err(Error::Local("Reply to a post".into()));
         }
+        self.check_not_locked(channel, thread)?;
         self.send_payload(channel, Payload { t: "text".into(), body: text.to_string(), thread: Some(thread), ..Default::default() }).await
+    }
+
+    /// A locked post takes no new replies until it is unlocked (checked on this device when sending).
+    fn check_not_locked(&self, channel: &str, post: i64) -> Result<()> {
+        let locked = self.store.forum_meta(channel)?.into_iter().any(|(t, m)| t == post && m["locked"].as_bool() == Some(true));
+        if locked {
+            return Err(Error::Local("This post is locked: no new replies".into()));
+        }
+        Ok(())
     }
 
     async fn send_payload(&self, channel: &str, p: Payload) -> Result<Message> {
@@ -693,8 +741,8 @@ impl Client {
     }
 
     /// Encrypt a file on this device (AES-256-GCM, a new random key per file), upload the ciphertext,
-    /// and send the key inside an end-to-end encrypted message. Images are recognised by their content.
-    pub async fn send_file(&self, channel: &str, name: &str, bytes: &[u8], caption: &str) -> Result<Message> {
+    /// and return the reference (with the key) that goes inside an end-to-end encrypted message.
+    async fn upload_encrypted(&self, channel: &str, name: &str, bytes: &[u8]) -> Result<Value> {
         use aes_gcm::aead::{Aead, KeyInit};
         if bytes.is_empty() || bytes.len() > MAX_FILE {
             return Err(Error::Local(format!("Files can be at most {} MB", MAX_FILE / 1024 / 1024)));
@@ -711,15 +759,35 @@ impl Client {
         let file = json!({ "id": id, "name": clean_file_name(name), "mime": mime, "size": bytes.len(), "key": b64(&key), "nonce": b64(&nonce) });
         let _ = std::fs::create_dir_all(self.dir.join("files"));
         let _ = std::fs::write(self.dir.join("files").join(&id), &sealed);
+        Ok(file)
+    }
+
+    /// Send a file to a channel (images are recognised by their content), with a caption.
+    pub async fn send_file(&self, channel: &str, name: &str, bytes: &[u8], caption: &str) -> Result<Message> {
+        self.send_file_in(channel, name, bytes, caption, None, None).await
+    }
+
+    /// Like `send_file`, but as a forum reply (`thread` = the post's sequence number) or as a forum post
+    /// with a title (`title`). The attachment travels inside the same encrypted message as the text.
+    pub async fn send_file_in(&self, channel: &str, name: &str, bytes: &[u8], caption: &str, thread: Option<i64>, title: Option<&str>) -> Result<Message> {
+        let title = match title {
+            Some(t) if thread.is_none() => Some(clean_title(t).ok_or_else(|| Error::Local("Posts need a title of 1 to 120 characters".into()))?),
+            Some(_) => return Err(Error::Local("A message is a post (with a title) or a reply, not both".into())),
+            None => None,
+        };
+        if let Some(t) = thread {
+            self.check_not_locked(channel, t)?;
+        }
+        let file = self.upload_encrypted(channel, name, bytes).await?;
         let _g = self.op.lock().await;
         let (devices, admins) = self.community_context_for(channel).await?;
         self.catch_up(channel, &devices, &admins).await?;
         let mut group = self.group(channel)?.ok_or_else(|| Error::Local("You don't have this channel's keys yet: someone already in it needs to have Beacon open to let you in".into()))?;
-        let payload = serde_json::to_vec(&Payload { t: "file".into(), body: caption.to_string(), file: Some(file.clone()), ..Default::default() }).map_err(local)?;
+        let payload = serde_json::to_vec(&Payload { t: "file".into(), body: caption.to_string(), file: Some(file.clone()), thread, title: title.clone(), ..Default::default() }).map_err(local)?;
         let out = group.create_message(&self.provider, &self.signer, &payload).map_err(local)?;
         self.persist()?;
         let seq = self.server.send(channel, "application", group.epoch().as_u64(), &out.tls_serialize_detached().map_err(local)?).await?.ok_or_else(|| Error::Local("The server refused the message".into()))?;
-        let m = Message { channel: channel.into(), seq, sender: self.username().unwrap_or_default(), sender_device: self.device.clone(), body: caption.into(), sent_at: now(), attachment: Some(file), thread: None, title: None, edited_at: None, reply_to: None };
+        let m = Message { channel: channel.into(), seq, sender: self.username().unwrap_or_default(), sender_device: self.device.clone(), body: caption.into(), sent_at: now(), attachment: Some(file), thread, title, edited_at: None, reply_to: None };
         // The read position isn't moved here: catching up skips our own messages, and moving it could
         // jump over someone else's message that arrived just before ours.
         self.store.add_message(&m)?;
@@ -961,13 +1029,23 @@ impl Client {
 
     /// Edit a message or forum post (author, or a role with `edit_any_message`), end-to-end encrypted.
     pub async fn edit_message(&self, channel: &str, seq: i64, text: &str) -> Result<()> {
+        self.edit_message_with_file(channel, seq, text, None).await
+    }
+
+    /// Like `edit_message`, and can also attach a picture or file (`(name, bytes)`) to the message,
+    /// replacing any attachment it had. With a new file the text may be empty.
+    pub async fn edit_message_with_file(&self, channel: &str, seq: i64, text: &str, file: Option<(&str, &[u8])>) -> Result<()> {
         if seq <= 0 {
             return Err(Error::Local("Pick a message to edit".into()));
         }
         let text = text.trim();
-        if text.is_empty() || text.len() > 8000 {
+        if text.len() > 8000 || (text.is_empty() && file.is_none()) {
             return Err(Error::Local("Messages need 1 to 8000 characters".into()));
         }
+        let file = match file {
+            Some((name, bytes)) => Some(self.upload_encrypted(channel, name, bytes).await?),
+            None => None,
+        };
         let _g = self.op.lock().await;
         let (devices, perms) = self.community_context_for(channel).await?;
         self.catch_up(channel, &devices, &perms).await?;
@@ -977,12 +1055,43 @@ impl Client {
             return Err(Error::Local("Your role only lets you edit your own messages".into()));
         }
         let mut group = self.group(channel)?.ok_or_else(|| Error::Local("You don't have this channel's keys yet: someone already in it needs to have Beacon open to let you in".into()))?;
-        let payload = serde_json::to_vec(&Payload { t: "edit".into(), target: Some(seq), body: text.to_string(), ..Default::default() }).map_err(local)?;
+        let payload = serde_json::to_vec(&Payload { t: "edit".into(), target: Some(seq), body: text.to_string(), file: file.clone(), ..Default::default() }).map_err(local)?;
         let out = group.create_message(&self.provider, &self.signer, &payload).map_err(local)?;
         self.persist()?;
         self.server.send(channel, "application", group.epoch().as_u64(), &out.tls_serialize_detached().map_err(local)?).await?.ok_or_else(|| Error::Local("The server refused it".into()))?;
         self.store.edit_message(channel, seq, text, now())?;
+        if let Some(f) = &file {
+            self.store.set_attachment(channel, seq, f)?;
+        }
         Ok(())
+    }
+
+    /// Change a forum post's state: `patch` may hold `status`, `labels`, `pinned`, `locked` and `solved` (a
+    /// reply's number, or 0 to clear). The post's author or a role with `edit_any_message` may change them;
+    /// pinning needs the role. Sent end-to-end encrypted, like an edit.
+    pub async fn set_post_meta(&self, channel: &str, seq: i64, patch: &Value) -> Result<()> {
+        let (patch, pin) = clean_meta(patch).ok_or_else(|| Error::Local("Nothing to change".into()))?;
+        let _g = self.op.lock().await;
+        let (devices, perms) = self.community_context_for(channel).await?;
+        self.catch_up(channel, &devices, &perms).await?;
+        let msg = self.store.message(channel, seq)?.filter(|m| m.title.is_some() && m.thread.is_none()).ok_or_else(|| Error::Local("Post not found".into()))?;
+        let me = self.username().unwrap_or_default();
+        let role = perms.edit_any.contains(&me);
+        if !role && (pin || msg.sender != me) {
+            return Err(Error::Local(if pin { "Only a role that can edit any message can pin posts" } else { "Only the post's author or an admin can change this" }.into()));
+        }
+        let mut group = self.group(channel)?.ok_or_else(|| Error::Local("You don't have this channel's keys yet: someone already in it needs to have Beacon open to let you in".into()))?;
+        let payload = serde_json::to_vec(&Payload { t: "meta".into(), target: Some(seq), meta: Some(patch.clone()), ..Default::default() }).map_err(local)?;
+        let out = group.create_message(&self.provider, &self.signer, &payload).map_err(local)?;
+        self.persist()?;
+        self.server.send(channel, "application", group.epoch().as_u64(), &out.tls_serialize_detached().map_err(local)?).await?.ok_or_else(|| Error::Local("The server refused it".into()))?;
+        self.store.patch_meta(channel, seq, &patch)?;
+        Ok(())
+    }
+
+    /// A channel's forum-post state: (post seq, state), as this device knows it.
+    pub fn forum_meta(&self, channel: &str) -> Result<Vec<(i64, Value)>> {
+        Ok(self.store.forum_meta(channel)?)
     }
 
     /// Delete a message or forum post (author, or a role with `delete_any_message`), end-to-end encrypted.
@@ -1413,11 +1522,36 @@ impl Client {
                     Some(p) if p.t == "edit" => {
                         if let Some(target) = p.target.filter(|t| *t > 0) {
                             let body = p.body.trim();
+                            let new_file = p.file.as_ref().filter(|f| valid_file(f));
                             let allowed = !name.starts_with('⚠')
-                                && !body.is_empty()
+                                && (!body.is_empty() || new_file.is_some())
                                 && body.len() <= 8000
                                 && self.store.message(channel, target)?.is_some_and(|orig| orig.sender == name || perms.edit_any.contains(&name));
                             if allowed && self.store.edit_message(channel, target, body, m["sent_at"].as_i64().unwrap_or_else(now))? {
+                                if let Some(f) = new_file {
+                                    let mut f = f.clone();
+                                    f["name"] = json!(clean_file_name(f["name"].as_str().unwrap_or_default()));
+                                    self.store.set_attachment(channel, target, &f)?;
+                                }
+                                let mut t = self.touched.lock().unwrap();
+                                if !t.iter().any(|c| c == channel) {
+                                    t.push(channel.to_string());
+                                }
+                            }
+                        }
+                        None
+                    }
+                    Some(p) if p.t == "meta" => {
+                        if let (Some(target), Some((patch, pin))) = (p.target.filter(|t| *t > 0), p.meta.as_ref().and_then(clean_meta)) {
+                            let allowed = !name.starts_with('⚠')
+                                && self.store.message(channel, target)?.is_some_and(|orig| {
+                                    orig.title.is_some() && orig.thread.is_none() && {
+                                        let role = perms.edit_any.contains(&name);
+                                        role || (!pin && orig.sender == name)
+                                    }
+                                });
+                            if allowed {
+                                self.store.patch_meta(channel, target, &patch)?;
                                 let mut t = self.touched.lock().unwrap();
                                 if !t.iter().any(|c| c == channel) {
                                     t.push(channel.to_string());

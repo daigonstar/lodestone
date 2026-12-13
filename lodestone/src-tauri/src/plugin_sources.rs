@@ -217,6 +217,21 @@ impl PartialOrd for PreId<'_> {
 /// - Normal release > pre-release (`0.3.0 > 0.3.0-rc.2`).
 /// - Pre-release identifiers compared dot-by-dot: numeric numerically, alphanumeric lexically in ASCII
 ///   (`X.Y.Z-nightly.* < X.Y.Z-rc.* < X.Y.Z`, `test1 < test2`), numeric < non-numeric, shorter < longer.
+/// Should `candidate` be offered over `installed` on the user's channel? Normally only when newer. But
+/// someone on a Nightly build who moves to Pre-release or Stable must be offered that channel's build
+/// even though its version compares lower than the nightly (e.g. 0.3.2 vs 0.3.3-nightly.x).
+pub fn should_offer(candidate: &str, installed: &str) -> bool {
+    if newer(candidate, installed) {
+        return true;
+    }
+    let ch = crate::settings::load().channel();
+    offer_switch(candidate, installed, ch)
+}
+
+pub(crate) fn offer_switch(candidate: &str, installed: &str, ch: crate::settings::UpdateChannel) -> bool {
+    ch != crate::settings::UpdateChannel::Nightly && is_nightly_tag(installed) && candidate != installed && !is_nightly_tag(candidate)
+}
+
 pub fn newer(a: &str, b: &str) -> bool {
     fn pre_id(p: &str) -> PreId<'_> {
         if !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) {
@@ -257,7 +272,7 @@ pub fn installed_version(id: &str) -> Option<String> {
 pub async fn check(src: &Source) -> Result<Value, String> {
     let rel = latest(src).await?;
     let have = installed_version(&src.id);
-    let update = have.as_deref().is_some_and(|h| newer(&rel.version, h));
+    let update = have.as_deref().is_some_and(|h| should_offer(&rel.version, h));
     Ok(json!({ "id": src.id, "repo": src.repo, "official": src.official, "latest": rel.version, "installed": have, "update": update, "manifest": rel.manifest }))
 }
 
@@ -437,6 +452,12 @@ mod tests {
 
     #[test]
     fn compares_versions_as_numbers() {
+        use crate::settings::UpdateChannel::*;
+        assert!(offer_switch("0.3.2", "0.3.3-nightly.20261210.4", Prerelease));
+        assert!(offer_switch("0.3.2", "0.3.3-nightly.20261210.4", Stable));
+        assert!(!offer_switch("0.3.3-nightly.1", "0.3.3-nightly.2", Prerelease));
+        assert!(!offer_switch("0.3.2", "0.3.3-nightly.20261210.4", Nightly));
+        assert!(!offer_switch("0.3.2", "0.3.2", Prerelease));
         assert!(newer("0.2.10", "0.2.9"));
         assert!(newer("0.3.0", "0.2.99"));
         assert!(!newer("0.2.0", "0.2.0"));

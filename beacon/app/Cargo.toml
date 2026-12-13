@@ -1,6 +1,6 @@
 [package]
 name = "lodestone-beacon"
-version = "0.3.1"
+version = "0.3.2-rc.4"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "Lodestone Beacon: end-to-end encrypted chat as a Lodestone plug-in"
@@ -8,6 +8,7 @@ description = "Lodestone Beacon: end-to-end encrypted chat as a Lodestone plug-i
 [dependencies]
 lodestone-beacon-client = { path = "../client" }
 lodestone-beacon-media = { path = "../media" }
+lodestone-beacon-voicefx = { path = "../voicefx" }
 lodestone-beacon-server = { path = "../server" }
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "io-std", "io-util", "net", "signal"] }

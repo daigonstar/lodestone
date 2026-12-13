@@ -22,6 +22,8 @@ sha2 = "0.10"
 serde_json = "1"
 gstreamer-app = "0.25"
 serde = { version = "1.0.229", features = ["derive"] }
+# MicForge voice processing (optional, off by default): see ../voicefx.
+lodestone-beacon-voicefx = { path = "../voicefx" }
 
 [dev-dependencies]
 lodestone-beacon-server = { path = "../server" }

@@ -24,6 +24,7 @@ const EMOJI: &str = include_str!("../ui/chat/emoji.js");
 const SFX: &str = include_str!("../ui/games/sfx.js");
 const INPUT: &str = include_str!("../ui/games/input.js");
 const COSMETICS: &str = include_str!("../ui/games/cosmetics.js");
+const GAME_LOBBY: &str = include_str!("../ui/games/lobby.js");
 const MN_MENU_BOMBER_BG: &[u8] = include_bytes!("../ui/games/menu/menu_bomber_bg.jpg");
 const MN_MENU_BRAWL_BG: &[u8] = include_bytes!("../ui/games/menu/menu_brawl_bg.jpg");
 const MN_MENU_STREETS_BG: &[u8] = include_bytes!("../ui/games/menu/menu_streets_bg.jpg");
@@ -227,6 +228,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/messages", get(messages))
         .route("/api/send", post(send))
         .route("/api/edit", post(edit_msg))
+        .route("/api/post-meta", post(post_meta))
         .route("/api/delete", post(delete_msg))
         .route("/api/react", post(react))
         .route("/api/status", post(set_status))
@@ -244,7 +246,9 @@ pub fn router(app: Shared) -> Router {
         .route("/api/profile", post(set_profile).layer(axum::extract::DefaultBodyLimit::max(1024 * 1024)))
         .route("/api/avatar", get(avatar))
         .route("/api/prefs", get(get_prefs).post(set_prefs))
+        .route("/api/prefs/ui", post(set_ui_prefs))
         .route("/api/prefs/notifications", post(set_notify_prefs))
+        .route("/api/prefs/notifications/test", post(test_notify))
         .route("/api/news", get(news))
         .route("/api/news/channel", post(set_news_channel))
         .route("/api/upload", post(upload).layer(axum::extract::DefaultBodyLimit::max(16 * 1024 * 1024)))
@@ -287,6 +291,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/voice/screens", get(voice_screens))
         .route("/api/voice/user-volume", post(voice_user_volume))
         .route("/api/voice/watch", post(voice_watch))
+        .route("/api/voice/stream-mute", post(voice_stream_mute))
         .route("/api/voice/picture", get(voice_picture))
         .route("/api/voice/camera", post(voice_camera))
         .route("/api/voice/see-cameras", post(voice_see_cameras))
@@ -318,6 +323,7 @@ pub fn router(app: Shared) -> Router {
         .route("/sfx.js", get(|| async { page(SFX, "text/javascript; charset=utf-8") }))
         .route("/input.js", get(|| async { page(INPUT, "text/javascript; charset=utf-8") }))
         .route("/cosmetics.js", get(|| async { page(COSMETICS, "text/javascript; charset=utf-8") }))
+        .route("/lobby.js", get(|| async { page(GAME_LOBBY, "text/javascript; charset=utf-8") }))
         .route("/menu/menu_bomber_bg.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], MN_MENU_BOMBER_BG) }))
         .route("/menu/menu_brawl_bg.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], MN_MENU_BRAWL_BG) }))
         .route("/menu/menu_streets_bg.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], MN_MENU_STREETS_BG) }))
@@ -738,7 +744,7 @@ struct MessagesQuery {
 async fn messages(State(app): State<Shared>, Query(q): Query<MessagesQuery>) -> R {
     let c = client(&app, &q.server)?;
     let reactions: Vec<Value> = c.reactions(&q.channel)?.into_iter().map(|(seq, emoji, users)| json!({ "seq": seq, "emoji": emoji, "users": users })).collect();
-    Ok(Json(json!({ "messages": c.messages(&q.channel, 300)?, "reactions": reactions, "me": c.username() })))
+    Ok(Json(json!({ "messages": c.messages(&q.channel, 300)?, "reactions": reactions, "me": c.username(), "meta": c.forum_meta(&q.channel)?.into_iter().map(|(s, m)| (s.to_string(), m)).collect::<serde_json::Map<_, _>>() })))
 }
 
 #[derive(Deserialize)]
@@ -800,12 +806,40 @@ struct EditReq {
     channel: String,
     seq: i64,
     text: String,
+    /// A picture or file to attach in this edit (name, and the bytes as base64).
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    data: Option<String>,
 }
 
 async fn edit_msg(State(app): State<Shared>, Json(r): Json<EditReq>) -> R {
     let c = client(&app, &r.server)?;
     ensure_signed_in(&c).await?;
-    c.edit_message(&r.channel, r.seq, &r.text).await?;
+    match (&r.name, &r.data) {
+        (Some(name), Some(data)) => {
+            let bytes = lodestone_beacon_client::server::unb64(data).ok_or_else(|| Fail("Bad file".into()))?;
+            c.edit_message_with_file(&r.channel, r.seq, &r.text, Some((name, &bytes))).await?;
+        }
+        _ => c.edit_message(&r.channel, r.seq, &r.text).await?,
+    }
+    let _ = app.events.send(json!({ "type": "messages", "server": r.server, "channels": [r.channel] }).to_string());
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct MetaReq {
+    server: String,
+    channel: String,
+    seq: i64,
+    /// What to change: status, labels, pinned, locked, solved.
+    patch: Value,
+}
+
+async fn post_meta(State(app): State<Shared>, Json(r): Json<MetaReq>) -> R {
+    let c = client(&app, &r.server)?;
+    ensure_signed_in(&c).await?;
+    c.set_post_meta(&r.channel, r.seq, &r.patch).await?;
     let _ = app.events.send(json!({ "type": "messages", "server": r.server, "channels": [r.channel] }).to_string());
     Ok(Json(json!({ "ok": true })))
 }
@@ -834,13 +868,18 @@ struct UploadReq {
     data: String,
     #[serde(default)]
     caption: String,
+    /// A forum reply (the post's sequence number) or a forum post (with a title).
+    #[serde(default)]
+    thread: Option<i64>,
+    #[serde(default)]
+    title: Option<String>,
 }
 
 async fn upload(State(app): State<Shared>, Json(r): Json<UploadReq>) -> R {
     let bytes = lodestone_beacon_client::server::unb64(&r.data).ok_or_else(|| Fail("Bad file".into()))?;
     let c = client(&app, &r.server)?;
     ensure_signed_in(&c).await?;
-    let m = c.send_file(&r.channel, &r.name, &bytes, r.caption.trim()).await?;
+    let m = c.send_file_in(&r.channel, &r.name, &bytes, r.caption.trim(), r.thread, r.title.as_deref()).await?;
     let _ = app.events.send(json!({ "type": "messages", "server": r.server, "channels": [r.channel] }).to_string());
     Ok(Json(json!(m)))
 }
@@ -1015,6 +1054,7 @@ async fn get_prefs(State(app): State<Shared>) -> R {
         _ => "all",
     };
     let notify_activity = p["notify_activity"].as_bool().unwrap_or(true);
+    let ui = p.get("ui").and_then(|v| v.as_object()).cloned().unwrap_or_default();
     Ok(Json(json!({
         "theme": p["theme"].as_str().filter(|t| THEMES.contains(t)).unwrap_or("lodestone"),
         "accent": p["accent"].as_str().unwrap_or(""),
@@ -1022,7 +1062,33 @@ async fn get_prefs(State(app): State<Shared>) -> R {
         "nightly": is_nightly(),
         "notify_desktop": notify_desktop,
         "notify_activity": notify_activity,
+        "ui": ui,
     })))
+}
+
+async fn set_ui_prefs(State(app): State<Shared>, Json(patch): Json<serde_json::Map<String, Value>>) -> R {
+    let mut p: Value = std::fs::read_to_string(app.servers.prefs_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
+    if !p.is_object() {
+        p = json!({});
+    }
+    let ui = p.as_object_mut().unwrap().entry("ui").or_insert_with(|| json!({}));
+    if !ui.is_object() {
+        *ui = json!({});
+    }
+    let map = ui.as_object_mut().unwrap();
+    for (k, v) in patch {
+        if v.is_null() {
+            map.remove(&k);
+        } else if let Some(s) = v.as_str() {
+            map.insert(k, Value::String(s.to_string()));
+        }
+    }
+    let serialized = p.to_string();
+    if serialized.len() > 512 * 1024 {
+        return Err(Fail("UI preferences exceed maximum size".into()));
+    }
+    std::fs::write(app.servers.prefs_file(), serialized).map_err(|e| Fail(e.to_string()))?;
+    Ok(Json(json!({ "ok": true })))
 }
 
 #[derive(Deserialize)]
@@ -1040,6 +1106,14 @@ async fn set_notify_prefs(State(app): State<Shared>, Json(r): Json<NotifyPrefs>)
     p["notify_activity"] = json!(r.notify_activity);
     std::fs::write(app.servers.prefs_file(), p.to_string()).map_err(|e| Fail(e.to_string()))?;
     Ok(Json(json!({ "ok": true })))
+}
+
+async fn test_notify(State(app): State<Shared>) -> R {
+    if app.bridge.connected() {
+        app.bridge.send_event("notify", json!({ "test": true, "from": "Lodestone Beacon" }));
+        return Ok(Json(json!({ "ok": true, "via": "bridge" })));
+    }
+    Ok(Json(json!({ "ok": true, "via": "browser" })))
 }
 
 #[derive(Deserialize)]
@@ -1798,6 +1872,17 @@ struct WatchReq {
 
 async fn voice_watch(State(app): State<Shared>, Json(r): Json<WatchReq>) -> R {
     crate::voice::watch(&app, r.slot, r.on).await.map_err(Fail)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct StreamMuteReq {
+    slot: usize,
+    muted: bool,
+}
+
+async fn voice_stream_mute(State(app): State<Shared>, Json(r): Json<StreamMuteReq>) -> R {
+    crate::voice::set_stream_muted(&app, r.slot, r.muted).map_err(Fail)?;
     Ok(Json(json!({ "ok": true })))
 }
 

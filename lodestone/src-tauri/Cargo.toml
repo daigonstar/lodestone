@@ -1,6 +1,6 @@
 [package]
 name = "lodestone"
-version = "0.3.2"
+version = "0.3.3-rc.4"
 description = "One launcher for every game library on Linux"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/daigonstar/lodestone"
@@ -11,7 +11,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 libc = "0.2"
-tauri = { version = "2", features = ["protocol-asset", "unstable"] }
+tauri = { version = "2", features = ["protocol-asset", "unstable", "tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 rusqlite = { version = "0.43", features = ["bundled"] }

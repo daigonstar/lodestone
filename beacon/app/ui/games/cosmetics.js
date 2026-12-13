@@ -493,7 +493,7 @@
     }
 
     modalEl.innerHTML = `
-      <div class="bi-dialog bc-showcase">
+      <div class="bi-dialog bc-showcase" role="dialog" aria-modal="true" aria-label="Beacon Armory and Shop">
         <div class="bi-head">
           <div class="bc-title-wrap">
             <h3>✦ Beacon Armory &amp; Shop</h3>

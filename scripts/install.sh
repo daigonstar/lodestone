@@ -6,12 +6,12 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-bin="$root/src-tauri/target/release/lodestone"
+bin="$root/lodestone/src-tauri/target/release/lodestone"
 svg="$root/lodestone/assets/lodestone.svg"
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 dest_bin="$HOME/.local/bin/lodestone"
 
-[ -x "$bin" ] || { echo "Build first: (cd \"$root\" && cargo tauri build --no-bundle)" >&2; exit 1; }
+[ -x "$bin" ] || { echo "Build first: (cd \"$root/lodestone/src-tauri\" && cargo tauri build --no-bundle)" >&2; exit 1; }
 
 install -Dm755 "$bin" "$dest_bin"
 

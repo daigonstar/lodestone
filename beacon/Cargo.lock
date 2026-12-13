@@ -2877,7 +2877,7 @@ dependencies = [
 
 [[package]]
 name = "lodestone-beacon"
-version = "0.3.1"
+version = "0.3.2-rc.4"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2887,6 +2887,7 @@ dependencies = [
  "lodestone-beacon-client",
  "lodestone-beacon-media",
  "lodestone-beacon-server",
+ "lodestone-beacon-voicefx",
  "qrcode",
  "reqwest",
  "serde",
@@ -2936,6 +2937,7 @@ dependencies = [
  "hkdf 0.12.4",
  "lodestone-beacon-client",
  "lodestone-beacon-server",
+ "lodestone-beacon-voicefx",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -2965,6 +2967,15 @@ dependencies = [
  "str0m",
  "tokio",
  "tower",
+]
+
+[[package]]
+name = "lodestone-beacon-voicefx"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
