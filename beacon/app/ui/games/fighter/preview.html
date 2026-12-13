@@ -49,6 +49,16 @@
       <button class="ctrl" id="flipBtn">Flip: Right</button>
       <label class="ctrl">FPS <input id="fpsSlider" type="range" min="1" max="24" value="8"><span id="fpsVal">8</span></label>
       <label class="ctrl">Zoom <input id="zoomSlider" type="range" min="1" max="4" step="0.5" value="2.5"><span id="zoomVal">2.5x</span></label>
+      <label class="ctrl">Skin
+        <select id="skinSelect" style="background:#23283a;color:#e6e8f0;border:1px solid #2a2f42;border-radius:6px;padding:4px 8px;font-size:12px;">
+          <option value="">Default</option>
+          <option value="streetwear">Streetwear</option>
+          <option value="beach">Beach Wear</option>
+          <option value="cyber">Cyber</option>
+          <option value="festival">Festival</option>
+          <option value="ultimate">Ultimate</option>
+        </select>
+      </label>
       <label class="ctrl">Stage
         <select id="stageSelect" style="background:#23283a;color:#e6e8f0;border:1px solid #2a2f42;border-radius:6px;padding:4px 8px;font-size:12px;">
           <option value="">Dark Grid</option>
@@ -79,13 +89,14 @@ const ROSTER = [
   { id: 'vfx',      name: 'VFX',      accent: '#e2e8f0', stage: 'stage_the_loom.jpg' },
 ];
 
-let curChar = new URLSearchParams(location.search).get('char') || 'voss';
+let curChar = new URLSearchParams(location.search).get('char') || 'sakura';
 if (!ROSTER.some(r => r.id === curChar)) curChar = 'renji';
 
 let data = null;
 const imgs = {};
 const stageImgs = {};
-let curStage = 'stage_cinder_ward.jpg';
+let curStage = 'stage_kurogane_dojo.jpg';
+let curSkin = new URLSearchParams(location.search).get('skin') || 'streetwear';
 let curKey = 'walk';
 let frameIdx = 0;
 let playing = true;
@@ -126,28 +137,47 @@ async function loadStage(name) {
   draw();
 }
 
+function sheetKey(name) {
+  return (curSkin && curChar !== 'vfx') ? `skins/${curSkin}/${name}` : name;
+}
+
+async function ensureSheetsLoaded() {
+  const sheetNames = new Set();
+  for (const a of Object.values(data.animations)) {
+    for (const f of a.frames) sheetNames.add(f.sheet);
+  }
+  await Promise.all([...sheetNames].map(name => new Promise((resolve) => {
+    const sk = sheetKey(name);
+    if (imgs[sk]) return resolve();
+    const im = new Image();
+    im.onload = () => { imgs[sk] = im; resolve(); };
+    im.onerror = () => {
+      // Fallback to default skin if this character doesn't have this costume yet
+      if (sk !== name) {
+        if (imgs[name]) { imgs[sk] = imgs[name]; return resolve(); }
+        const fb = new Image();
+        fb.onload = () => { imgs[name] = fb; imgs[sk] = fb; resolve(); };
+        fb.onerror = resolve;
+        fb.src = 'sprites/' + name + '?v=' + Date.now();
+      } else resolve();
+    };
+    im.src = 'sprites/' + sk + '?v=' + Date.now();
+  })));
+}
+
 async function loadCharacter(charId) {
   curChar = charId;
   const meta = ROSTER.find(r => r.id === charId) || ROSTER[0];
   document.documentElement.style.setProperty('--accent', meta.accent);
+  document.getElementById('skinSelect').value = curSkin;
   renderCharBar();
   if (meta.stage) loadStage(meta.stage);
 
   const res = await fetch(`sprites/${charId}_frames.json?v=${Date.now()}`);
   data = await res.json();
-  const sheetNames = new Set();
   let totalFrames = 0;
-  for (const a of Object.values(data.animations)) {
-    totalFrames += a.frames.length;
-    for (const f of a.frames) sheetNames.add(f.sheet);
-  }
-  await Promise.all([...sheetNames].map(name => new Promise((resolve, reject) => {
-    if (imgs[name]) return resolve();
-    const im = new Image();
-    im.onload = () => { imgs[name] = im; resolve(); };
-    im.onerror = reject;
-    im.src = 'sprites/' + name + '?v=' + Date.now();
-  })));
+  for (const a of Object.values(data.animations)) totalFrames += a.frames.length;
+  await ensureSheetsLoaded();
 
   document.getElementById('charHeading').textContent = `${meta.name.toUpperCase()} — ANIMATION QA`;
   document.getElementById('subInfo').textContent = `${Object.keys(data.animations).length} moves · ${totalFrames} frames · Space = Play/Pause · ←/→ = Step`;
@@ -195,7 +225,7 @@ function renderStrip() {
     c.height = Math.max(1, Math.round(f.h * sc));
     const tctx = c.getContext('2d');
     tctx.imageSmoothingEnabled = false;
-    tctx.drawImage(imgs[f.sheet], f.x, f.y, f.w, f.h, 0, 0, c.width, c.height);
+    tctx.drawImage(imgs[sheetKey(f.sheet)], f.x, f.y, f.w, f.h, 0, 0, c.width, c.height);
     const lbl = document.createElement('div');
     lbl.className = 'idx';
     lbl.textContent = `F${i} (${f.w}x${f.h})`;
@@ -237,7 +267,7 @@ function draw() {
   ctx.translate(cx, gy);
   if (flip) ctx.scale(-1, 1);
   ctx.scale(zoom, zoom);
-  ctx.drawImage(imgs[f.sheet], f.x, f.y, f.w, f.h, -f.ax, -f.ay, f.w, f.h);
+  ctx.drawImage(imgs[sheetKey(f.sheet)], f.x, f.y, f.w, f.h, -f.ax, -f.ay, f.w, f.h);
   ctx.restore();
 }
 
@@ -275,6 +305,7 @@ document.getElementById('flipBtn').onclick = () => {
 };
 document.getElementById('fpsSlider').oninput = e => { fps = Number(e.target.value); document.getElementById('fpsVal').textContent = fps; };
 document.getElementById('zoomSlider').oninput = e => { zoom = Number(e.target.value); document.getElementById('zoomVal').textContent = zoom + 'x'; draw(); };
+document.getElementById('skinSelect').onchange = async e => { curSkin = e.target.value; await ensureSheetsLoaded(); renderStrip(); draw(); };
 document.getElementById('stageSelect').onchange = e => loadStage(e.target.value);
 document.getElementById('guidesChk').onchange = draw;
 window.addEventListener('keydown', e => {
