@@ -398,6 +398,7 @@
     hitstop: 0,
     shake: 0,
     score: 0,
+    next1UpScore: 5000,
     maxCombo: 0,
     beaconsEarned: 0,
     stageTimer: 0,
@@ -506,6 +507,7 @@
     initWeather(st);
 
     if (!keepPlayers) {
+      state.next1UpScore = 5000;
       state.players = [];
       const users = [];
       const me = state.ctx?.me || "Player";
@@ -528,7 +530,7 @@
         p.y = 0; p.vx = 0; p.vz = 0; p.vy = 0; p.face = 1;
         p.hp = Math.min(p.maxHp, Math.max(p.hp + 45, Math.round(p.maxHp * 0.7)));
         p.sp = Math.min(p.maxSp, p.sp + 50);
-        p.alive = true; p.lives = Math.max(p.lives, 2);
+        p.alive = true; p.lives = Math.min(5, Math.max(p.lives + 1, 2));
         p.atkKind = 0; p.atkTimer = 0; p.hurtTimer = 0; p.invuln = 1.0;
       });
     }
@@ -736,13 +738,45 @@
     state.popups.push({ x, z, y: y || 85, text, color: color || "#fff", big: !!big, life: 0.75, maxLife: 0.75 });
   }
 
+  function grantExtraLife(p, reason = "★ 1-UP! +1 LIFE") {
+    if (!p) return;
+    if (!p.alive && p.lives <= 0) {
+      p.lives = 1;
+      p.alive = true;
+      p.respawnTimer = 0;
+      p.hp = p.maxHp;
+      p.sp = Math.max(p.sp, 50);
+      p.invuln = 2.0;
+      p.y = 140; p.vy = 0;
+      p.x = clamp(state.camX + 180, state.camX + 40, state.camX + W - 40);
+      p.z = (Z_MIN + Z_MAX) * 0.5;
+      addParticles(p.x, p.z, 60, "#fde047", 24, 240);
+      addPopup(p.x, p.z, 125, "★ 1-UP REVIVE!", "#fde047", true);
+      window.BeaconSfx?.play("win");
+      return;
+    }
+    if (p.lives < 5) {
+      p.lives += 1;
+      addParticles(p.x, p.z, 60, "#fde047", 22, 230);
+      addPopup(p.x, p.z, 125, reason, "#fde047", true);
+      window.BeaconSfx?.play("win");
+    } else {
+      state.score += 500;
+      addPopup(p.x, p.z, 115, "MAX LIVES +500", "#fde047", true);
+      window.BeaconSfx?.play("pickup");
+    }
+  }
+
   function spawnPickup(x, z, forceKind) {
+    const lowLives = state.players.some((p) => p.lives <= 1);
+    const has1Up = state.pickups.some((pk) => pk.kind === "extra_life");
     const r = Math.random();
-    const kind = forceKind || (r < 0.34 ? "medkit" : r < 0.62 ? "chicken" : r < 0.82 ? "energy" : "pipe");
-    const frameMap = { medkit: 0, chicken: 1, pipe: 2, energy: 3 };
+    const oneUpChance = has1Up ? 0 : (lowLives ? 0.24 : 0.08);
+    const kind = forceKind || (r < oneUpChance ? "extra_life" : r < 0.38 ? "medkit" : r < 0.66 ? "chicken" : r < 0.84 ? "energy" : "pipe");
+    const frameMap = { medkit: 0, chicken: 1, pipe: 2, energy: 3, extra_life: 0 };
     state.pickups.push({
-      id: state.nextId++, kind, frameIdx: frameMap[kind],
-      x, z, y: 24, vy: 180, life: 18,
+      id: state.nextId++, kind, frameIdx: frameMap[kind] || 0,
+      x, z, y: 24, vy: 180, life: 22,
     });
   }
 
@@ -1114,8 +1148,9 @@
           else if (pk.kind === "chicken") { p.hp = Math.min(p.maxHp, p.hp + 70); addPopup(p.x, p.z, 105, "+70 HP!", "#4ade80", true); }
           else if (pk.kind === "energy") { p.sp = p.maxSp; addPopup(p.x, p.z, 105, "MAX SP!", "#38bdf8", true); }
           else if (pk.kind === "pipe") { p.weaponTimer = 14; addPopup(p.x, p.z, 105, "POWER UP!", "#facc15", true); }
+          else if (pk.kind === "extra_life") { grantExtraLife(p, "★ 1-UP! +1 LIFE"); }
           state.score += 100;
-          window.BeaconSfx?.play("pickup");
+          if (pk.kind !== "extra_life") window.BeaconSfx?.play("pickup");
           state.pickups.splice(i, 1);
         }
       }
@@ -1220,6 +1255,13 @@
 
     stepPlayers(dt);
     stepEnemies(dt);
+
+    // Score Milestone 1-UP every 5,000 points
+    if (state.score >= state.next1UpScore) {
+      state.next1UpScore += 5000;
+      for (const p of state.players) grantExtraLife(p, "★ 1-UP! (5K SCORE)");
+      state.banner = { text: "★ 1-UP! EXTRA LIFE!", sub: `SCORE MILESTONE REACHED · NEXT AT ${state.next1UpScore.toLocaleString()}`, color: "#facc15", timer: 2.2 };
+    }
 
     // Projectiles
     for (let i = state.projs.length - 1; i >= 0; i--) {
@@ -1573,9 +1615,28 @@
         ctx.fillStyle = "rgba(0,0,0,0.35)";
         ctx.beginPath(); ctx.ellipse(sx, pk.z + 2, 16, 6, 0, 0, Math.PI * 2); ctx.fill();
         ctx.save();
-        ctx.shadowColor = "#38bdf8"; ctx.shadowBlur = 10;
-        if (b && PICKUP_IMG.complete) {
-          ctx.drawImage(PICKUP_IMG, b[0] + 10, b[1] + 10, b[2] - 20, b[3] - 20, sx - 20, pk.z - 40 - pk.y + bob, 40, 40);
+        if (pk.kind === "extra_life") {
+          const cy = pk.z - 22 - pk.y + bob;
+          const pulse = 1 + Math.sin(now * 0.012) * 0.1;
+          ctx.translate(sx, cy);
+          ctx.scale(pulse, pulse);
+          ctx.shadowColor = "#facc15"; ctx.shadowBlur = 16;
+          ctx.fillStyle = "#f59e0b";
+          ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.fill();
+          ctx.lineWidth = 2.5; ctx.strokeStyle = "#fef08a";
+          ctx.stroke();
+          ctx.fillStyle = "#111827";
+          ctx.font = "900 11px system-ui, sans-serif";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText("1UP", 0, 1);
+          ctx.font = "900 10px system-ui, sans-serif";
+          ctx.fillStyle = "#fef08a";
+          ctx.fillText("★", 0, -22);
+        } else {
+          ctx.shadowColor = "#38bdf8"; ctx.shadowBlur = 10;
+          if (b && PICKUP_IMG.complete) {
+            ctx.drawImage(PICKUP_IMG, b[0] + 10, b[1] + 10, b[2] - 20, b[3] - 20, sx - 20, pk.z - 40 - pk.y + bob, 40, 40);
+          }
         }
         ctx.restore();
       }});
