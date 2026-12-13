@@ -1284,12 +1284,12 @@
         const seq = wFrames.length === 3 ? [0, 1, 2, 1] : wFrames.map((_, i) => i);
         f = wFrames[seq[Math.floor(p.anim * 1.3) % seq.length]] || r0[0];
       } else {
-        f = r0[0];
+        f = r0[Math.floor(now / 180) % Math.max(1, Math.min(cos.idleN || 4, r0.length))];
       }
       if (f) {
         const [sx, sy, sw, sh, ax] = f;
         const baseH = r0[0][3] || sh;
-        const th = Math.round(50 * (cos.scale || (cid === "kuro" ? 0.78 : 1)));
+        const th = Math.round(50 * (cos.scale || 1));
         const br = (!p.moving && !useSpecial) ? 1 + Math.sin(now / 260) * 0.028 : 1;
         const sc = th / baseH;
         const dw = sw * sc * (2 - br);
