@@ -46,14 +46,19 @@
   };
 
   const CHARACTERS = [
-    { id: "renji",    name: "Renji",    title: "Beacon Striker",   cost: 0,   cd: 6,  ability: "Dash Step",       desc: "Dash 2.5 tiles forward through danger.",            color: "#5fd4ff", hair: "#1e1b4b", outfit: "#4f46e5" },
-    { id: "sakura",   name: "Sakura",   title: "Blossom Ronin",    cost: 120, cd: 14, ability: "Petal Barrier",   desc: "3s blossom shield that blocks 1 explosion.",        color: "#ff7eb6", hair: "#831843", outfit: "#ec4899" },
-    { id: "kuro",     name: "Kuro",     title: "Shadow Shinobi",   cost: 220, cd: 12, ability: "Shadow Cloak",    desc: "Turn semi-invisible with +40% speed for 3s.",       color: "#94a3b8", hair: "#0f172a", outfit: "#334155" },
-    { id: "volt",     name: "Volt",     title: "Cyber Valkyrie",   cost: 340, cd: 13, ability: "Overcharge",      desc: "Next bomb gets +3 blast range & pierces crates.",   color: "#fde047", hair: "#e2e8f0", outfit: "#0284c7" },
-    { id: "astrella", name: "Astrella", title: "Astral Mage",      cost: 480, cd: 11, ability: "Star Detonation", desc: "Detonate your bombs & push nearby bombs away.",     color: "#c084fc", hair: "#fef08a", outfit: "#6d28d9" },
-    { id: "ignis",    name: "Ignis",    title: "Inferno Brawler",  cost: 620, cd: 13, ability: "Magma Surge",     desc: "Leave a blazing 3s fire wake & +25% speed.",        color: "#ff5500", hair: "#7c2d12", outfit: "#dc2626" },
-    { id: "chrono",   name: "Chrono",   title: "Time Phantom",     cost: 950, cd: 15, ability: "Phase Blink",     desc: "Blink 3 tiles forward through walls & crates!",     color: "#34d399", hair: "#064e3b", outfit: "#059669" },
+    { id: "renji",    name: "Renji",       title: "Beacon Striker",       cost: 0,     cd: 6,  ability: "Dash Step",       desc: "Dash 2.5 tiles forward through danger.",            color: "#ff8426", hair: "#1e1b4b", outfit: "#4f46e5" },
+    { id: "sakura",   name: "Sakura",      title: "Blossom Ronin",        cost: 0,     cd: 14, ability: "Petal Barrier",   desc: "3s blossom shield that blocks 1 explosion.",        color: "#f472b6", hair: "#831843", outfit: "#ec4899" },
+    { id: "kuro",     name: "Kuro",        title: "Shadow Shinobi",       cost: 0,     cd: 12, ability: "Shadow Cloak",    desc: "Turn semi-invisible with +40% speed for 3s.",       color: "#f43f5e", hair: "#0f172a", outfit: "#334155" },
+    { id: "volt",     name: "Volt",        title: "Cyber Valkyrie",       cost: 250,   cd: 13, ability: "Overcharge",      desc: "Next bomb gets +3 blast range & pierces crates.",   color: "#38bdf8", hair: "#e2e8f0", outfit: "#0284c7" },
+    { id: "ignis",    name: "Ignis",       title: "Inferno Brawler",      cost: 450,   cd: 13, ability: "Magma Surge",     desc: "Leave a blazing 3s fire wake & +25% speed.",        color: "#fbbf24", hair: "#7c2d12", outfit: "#dc2626" },
+    { id: "chrono",   name: "Chrono",      title: "Time Phantom",         cost: 1200,  cd: 15, ability: "Phase Blink",     desc: "Blink 3 tiles forward through walls & crates!",     color: "#34d399", hair: "#064e3b", outfit: "#059669" },
+    { id: "astrella", name: "Astrella",    title: "Astral Mage",          cost: 2500,  cd: 11, ability: "Star Detonation", desc: "Detonate your bombs & push nearby bombs away.",     color: "#c084fc", hair: "#fef08a", outfit: "#6d28d9" },
+    { id: "voss",     name: "Kaelen Voss", title: "The Hollow Architect", cost: 10000, cd: 13, ability: "Phase Aegis",     desc: "Secret Boss. Phase-Weave shield + overcharged bomb.", color: "#a855f7", hair: "#cbd5e1", outfit: "#1e1b2e", secret: true },
   ];
+  function visibleBomberChars() {
+    const unlocked = state?.save?.unlockedChars || state?.save?.unlocked || [];
+    return CHARACTERS.filter((c) => !c.secret || unlocked.includes(c.id) || (window.BeaconCosmetics?.isHeroVisible?.(c.id, unlocked) ?? false));
+  }
 
   const SKINS = [
     { id: "default", name: "Signature Outfit",  cost: 0,   desc: "Character's original battle gear." },
@@ -564,6 +569,10 @@
         }
       }
       addBurst(p.x * TILE, p.y * TILE, "#38bdf8", 22);
+    } else if (ch.id === "voss") {
+      p.shield = true;
+      p.overchargeTimer = 4.5;
+      addBurst(p.x * TILE, p.y * TILE, "#a855f7", 20);
     } else if (ch.id === "chrono") {
       const dvec = [[0, -1], [1, 0], [0, 1], [-1, 0]][p.dir];
       for (let dist = 3; dist >= 1; dist--) {
@@ -2261,7 +2270,7 @@
         <h2 class="arcade-title">💣 BEACON BOMBERS</h2>
         <p class="arcade-sub">DEATHMATCH · PLAYERS ${roster.length}/8</p>
         <div class="brawl-roster">
-          ${CHARACTERS.map((c) => `<button type="button" class="brawl-char ${state.save.charId === c.id ? "sel" : ""} ${ownedBm(c.id) ? "" : "locked"}" data-char="${c.id}">
+          ${visibleBomberChars().map((c) => `<button type="button" class="brawl-char ${state.save.charId === c.id ? "sel" : ""} ${ownedBm(c.id) ? "" : "locked"}" data-char="${c.id}">
             <img src="/portraits/${c.id}.png" alt="${c.name}">
             <b>${c.name}</b>
             <small>${ownedBm(c.id) ? c.title : `🔒 ✦${c.cost}`}</small>

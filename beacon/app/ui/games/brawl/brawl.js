@@ -7,7 +7,7 @@
   const BRAWL_ATLAS = new Image();
   BRAWL_ATLAS.src = "/brawl-atlas.png";
 
-  const CHAR_ROW = { renji: 0, sakura: 1, kuro: 2, volt: 3, astrella: 4, ignis: 5, chrono: 6 };
+  const CHAR_ROW = { renji: 0, sakura: 1, kuro: 2, volt: 3, ignis: 4, chrono: 5, astrella: 6, voss: 7 };
   const PORTRAITS = {};
   const SPRITE_SHEETS = {};
   const STAGE_BGS = {};
@@ -38,16 +38,21 @@
     voss: [[[4,6,69,119,33],[77,6,78,119,38],[159,5,67,120,33],[230,6,69,119,33],[303,8,72,117,35],[379,4,58,121,34],[441,5,68,120,37],[513,5,66,120,35],[583,4,62,121,34],[649,7,76,118,35]],[[4,129,69,119,32],[77,129,133,119,46],[214,129,70,119,31]],[[4,255,75,118,38],[83,252,69,121,36],[156,254,146,119,79],[306,253,81,120,39]],[[4,377,134,119,52],[142,377,167,119,83],[313,377,114,119,42],[431,377,68,119,31]],[[4,539,102,88,47],[110,500,81,127,43],[195,532,96,95,51],[295,520,99,107,49],[398,539,102,88,47]],[[4,633,96,120,60],[104,640,85,113,35],[193,631,92,122,33],[289,670,116,83,58],[409,707,139,46,69]],[[4,762,73,121,41],[81,766,116,117,53],[201,757,75,126,35]],[[4,887,102,88,47],[110,891,148,84,74],[262,891,137,84,68],[403,888,101,87,49]],[[4,1010,111,110,57],[119,979,129,141,75],[252,981,111,139,54],[367,1004,78,116,38]],[[4,1142,90,119,46],[98,1124,170,137,81],[272,1130,313,131,156],[589,1138,135,123,67],[728,1142,61,119,31]],[[4,1265,80,122,38],[88,1265,54,122,28]]],
   };
 
-  // 3 unlocked initially (renji, sakura, kuro); 4 unlockable with Beacons
+  // 3 free starters (renji, sakura, kuro); 4 unlockable; secret boss Kaelen Voss hidden until all 7 core heroes are owned
   const CHARACTERS = [
-    { id: "renji",    name: "Renji",    title: "Beacon Striker",  cost: 0,   color: "#ff8426", special: "Flame Dash",   desc: "Lunging blazing sword dash.",        speed: 330, weight: 1.0,  jump: 540 },
-    { id: "sakura",   name: "Sakura",   title: "Blossom Ronin",   cost: 0,   color: "#f472b6", special: "Sakura Wave",  desc: "Fires a fast petal blade wave.",     speed: 350, weight: 0.92, jump: 560 },
-    { id: "kuro",     name: "Kuro",     title: "Shadow Shinobi",  cost: 0,   color: "#f43f5e", special: "Shadow Wolf",  desc: "Unleashes crimson shadow fang.",     speed: 380, weight: 0.88, jump: 575 },
-    { id: "volt",     name: "Volt",     title: "Cyber Valkyrie",  cost: 150, color: "#38bdf8", special: "Plasma Beam",  desc: "High-speed electric energy blast.",  speed: 345, weight: 0.98, jump: 550 },
-    { id: "astrella", name: "Astrella", title: "Astral Mage",     cost: 280, color: "#c084fc", special: "Starburst",    desc: "Launches celestial astral stars.",   speed: 320, weight: 0.90, jump: 565 },
-    { id: "ignis",    name: "Ignis",    title: "Inferno Brawler", cost: 420, color: "#fbbf24", special: "Magma Surge",  desc: "Explosive roaring inferno wave.",    speed: 315, weight: 1.15, jump: 530 },
-    { id: "chrono",   name: "Chrono",   title: "Time Phantom",    cost: 750, color: "#34d399", special: "Time Surge",   desc: "Teleports forward & shocks foes.",   speed: 340, weight: 0.96, jump: 555 },
+    { id: "renji",    name: "Renji",       title: "Beacon Striker",       cost: 0,     color: "#ff8426", special: "Flame Dash",   desc: "Lunging blazing sword dash.",          speed: 330, weight: 1.00, jump: 540 },
+    { id: "sakura",   name: "Sakura",      title: "Blossom Ronin",        cost: 0,     color: "#f472b6", special: "Sakura Wave",  desc: "Fires a fast petal blade wave.",       speed: 350, weight: 0.92, jump: 560 },
+    { id: "kuro",     name: "Kuro",        title: "Shadow Shinobi",       cost: 0,     color: "#f43f5e", special: "Shuriken Fan", desc: "Crimson shadow shuriken & blink.",     speed: 380, weight: 0.88, jump: 575 },
+    { id: "volt",     name: "Volt",        title: "Cyber Valkyrie",       cost: 250,   color: "#38bdf8", special: "Arc Pulse",    desc: "High-speed electric plasma orb.",      speed: 345, weight: 0.98, jump: 550 },
+    { id: "ignis",    name: "Ignis",       title: "Inferno Brawler",      cost: 450,   color: "#fbbf24", special: "Inferno Rush", desc: "Explosive roaring inferno charge.",    speed: 315, weight: 1.15, jump: 530 },
+    { id: "chrono",   name: "Chrono",      title: "Time Phantom",         cost: 1200,  color: "#34d399", special: "Time Rift",    desc: "Teleports forward & slices a rift.",   speed: 340, weight: 0.96, jump: 555 },
+    { id: "astrella", name: "Astrella",    title: "Astral Mage",          cost: 2500,  color: "#c084fc", special: "Astral Comet", desc: "Sovereign cosmic comet & starlight.",  speed: 330, weight: 0.90, jump: 570 },
+    { id: "voss",     name: "Kaelen Voss", title: "The Hollow Architect", cost: 10000, color: "#a855f7", special: "Phase Lance",  desc: "Secret Boss. Commands the Phase-Weave.", speed: 350, weight: 1.04, jump: 560, secret: true },
   ];
+  function visibleBrawlChars() {
+    const unlocked = state?.save?.unlockedBrawl || [];
+    return CHARACTERS.filter((c) => !c.secret || unlocked.includes(c.id) || (window.BeaconCosmetics?.isHeroVisible?.(c.id, unlocked) ?? false));
+  }
 
   const STAGES = [
     {
@@ -1225,7 +1230,7 @@
     const myId = SPRITE_SHEETS[state.save.brawlChar] ? state.save.brawlChar : "renji";
     add(ctx.me, myId, false);
     for (const [u, cid] of state.joinedUsers.entries()) add(u, SPRITE_SHEETS[cid] ? cid : "sakura", false);
-    const botPool = CHARACTERS.map((c) => c.id).filter((id) => id !== myId);
+    const botPool = visibleBrawlChars().map((c) => c.id).filter((id) => id !== myId);
     for (let i = 1; i <= state.bots && list.length < 8; i++) add(`Bot-${i}`, botPool[(i - 1) % botPool.length], true);
     return list;
   }
@@ -1354,14 +1359,14 @@
       ov.classList.remove("hidden");
       const sel = CHARACTERS.find((c) => c.id === (state.previewChar || state.save.brawlChar)) || CHARACTERS[0];
       ov.innerHTML = `<div class="bomber-card wide">
-        <div class="bomber-card-head"><b>⚔️ Fighters (${state.save.unlockedBrawl.length}/${CHARACTERS.length})</b><span class="bomber-beacons">✦ ${state.save.beacons} Beacons</span><button type="button" class="ghost" id="brawl-shop-close">Back</button></div>
+        <div class="bomber-card-head"><b>⚔️ Fighters (${state.save.unlockedBrawl.length}/${visibleBrawlChars().length})</b><span class="bomber-beacons">✦ ${state.save.beacons} Beacons</span><button type="button" class="ghost" id="brawl-shop-close">Back</button></div>
         <div class="bomber-shop-split">
           <div class="bomber-preview-box">
             <canvas id="brawl-preview" width="160" height="150"></canvas>
             <b id="brawl-prev-name">${ctx.esc(sel.name)}</b>
             <small id="brawl-prev-desc" class="muted">${ctx.esc(sel.special)}: ${ctx.esc(sel.desc)}</small>
           </div>
-          <div class="bomber-shop-grid">${CHARACTERS.map((ch) => {
+          <div class="bomber-shop-grid">${visibleBrawlChars().map((ch) => {
             const own = state.save.unlockedBrawl.includes(ch.id);
             const eq = state.save.brawlChar === ch.id;
             return `<button type="button" class="bomber-cos ${eq ? "on" : ""}" data-brawlchar="${ch.id}">
@@ -1456,7 +1461,7 @@
         <h2 class="arcade-title">⚔️ BEACON BRAWL</h2>
         <p class="arcade-sub">SMASH ARENA · PLAYERS ${roster.length}/8</p>
         <div class="brawl-roster">
-          ${CHARACTERS.map((c) => `<button type="button" class="brawl-char ${state.save.brawlChar === c.id ? "sel" : ""} ${ownedB(c.id) ? "" : "locked"}" data-char="${c.id}">
+          ${visibleBrawlChars().map((c) => `<button type="button" class="brawl-char ${state.save.brawlChar === c.id ? "sel" : ""} ${ownedB(c.id) ? "" : "locked"}" data-char="${c.id}">
             <img src="/portraits/${c.id}.png" alt="${c.name}">
             <b>${c.name}</b>
             <small>${ownedB(c.id) ? c.title : `🔒 ✦${c.cost}`}</small>

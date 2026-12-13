@@ -8,16 +8,21 @@
   const STAGE_LEN = 3200;
   const SAVE_KEY = "beacon_bomber_save_v1";
 
-  // Shared 7 Beacon Heroes (same roster, sprites, portraits, and Beacons currency as Beacon Brawl/Bombers)
+  // Shared Beacon Heroes (3 free starters, 4 unlockable, secret boss Kaelen Voss hidden until all 7 core heroes are owned)
   const CHARACTERS = [
-    { id: "renji",    name: "Renji",    title: "Beacon Striker",  cost: 0,   color: "#ff8426", special: "Flame Dash",   desc: "Blazing sword dash through crowds.",   speed: 255, hp: 130, atk: 16, jump: 500 },
-    { id: "sakura",   name: "Sakura",   title: "Blossom Ronin",   cost: 0,   color: "#f472b6", special: "Sakura Wave",  desc: "Piercing petal blade shockwave.",      speed: 275, hp: 118, atk: 15, jump: 525 },
-    { id: "kuro",     name: "Kuro",     title: "Shadow Shinobi",  cost: 0,   color: "#f43f5e", special: "Shadow Wolf",  desc: "Crimson phantom fang slash.",          speed: 295, hp: 112, atk: 17, jump: 540 },
-    { id: "volt",     name: "Volt",     title: "Cyber Valkyrie",  cost: 150, color: "#38bdf8", special: "Plasma Beam",  desc: "High-voltage piercing laser blast.",   speed: 265, hp: 125, atk: 16, jump: 515 },
-    { id: "astrella", name: "Astrella", title: "Astral Mage",     cost: 280, color: "#c084fc", special: "Starburst",    desc: "Volley of exploding astral stars.",    speed: 250, hp: 115, atk: 18, jump: 520 },
-    { id: "ignis",    name: "Ignis",    title: "Inferno Brawler", cost: 420, color: "#fbbf24", special: "Magma Surge",  desc: "Massive roaring inferno wave.",        speed: 235, hp: 150, atk: 20, jump: 485 },
-    { id: "chrono",   name: "Chrono",   title: "Time Phantom",    cost: 750, color: "#34d399", special: "Time Surge",   desc: "Blink-strike shockwave through foes.", speed: 270, hp: 126, atk: 18, jump: 515 },
+    { id: "renji",    name: "Renji",       title: "Beacon Striker",       cost: 0,     color: "#ff8426", special: "Flame Dash",   desc: "Blazing sword dash through crowds.",   speed: 255, hp: 130, atk: 16, jump: 500 },
+    { id: "sakura",   name: "Sakura",      title: "Blossom Ronin",        cost: 0,     color: "#f472b6", special: "Sakura Wave",  desc: "Piercing petal blade shockwave.",      speed: 275, hp: 118, atk: 15, jump: 525 },
+    { id: "kuro",     name: "Kuro",        title: "Shadow Shinobi",       cost: 0,     color: "#f43f5e", special: "Shuriken Fan", desc: "Crimson phantom shuriken & blink.",    speed: 295, hp: 112, atk: 17, jump: 540 },
+    { id: "volt",     name: "Volt",        title: "Cyber Valkyrie",       cost: 250,   color: "#38bdf8", special: "Arc Pulse",    desc: "High-voltage piercing plasma orb.",    speed: 265, hp: 125, atk: 16, jump: 515 },
+    { id: "ignis",    name: "Ignis",       title: "Inferno Brawler",      cost: 450,   color: "#fbbf24", special: "Inferno Rush", desc: "Massive roaring inferno charge.",      speed: 235, hp: 150, atk: 20, jump: 485 },
+    { id: "chrono",   name: "Chrono",      title: "Time Phantom",         cost: 1200,  color: "#34d399", special: "Time Rift",    desc: "Blink-strike & temporal slash rift.",  speed: 270, hp: 126, atk: 18, jump: 515 },
+    { id: "astrella", name: "Astrella",    title: "Astral Mage",          cost: 2500,  color: "#c084fc", special: "Astral Comet", desc: "Sovereign cosmic comet & starlight.",  speed: 255, hp: 125, atk: 20, jump: 525 },
+    { id: "voss",     name: "Kaelen Voss", title: "The Hollow Architect", cost: 10000, color: "#a855f7", special: "Phase Lance",  desc: "Secret Boss. Commands the Phase-Weave.", speed: 275, hp: 155, atk: 22, jump: 525, secret: true },
   ];
+  function visibleStreetsChars() {
+    const unlocked = state?.save?.unlocked || [];
+    return CHARACTERS.filter((c) => !c.secret || unlocked.includes(c.id) || (window.BeaconCosmetics?.isHeroVisible?.(c.id, unlocked) ?? false));
+  }
 
   // Exact hero sprite frames (Row 0: Idle 0..1 & Walk 2..end, Row 1: Light, Row 2: Heavy, Row 3: Special)
   const HERO_FRAMES = {
@@ -1379,7 +1384,7 @@
         <div class="bomber-card">
           <h3>✦ Beacon Heroes Shop <small class="muted">(✦ ${state.save.beacons})</small></h3>
           <div class="brawl-roster">
-            ${CHARACTERS.map((c) => {
+            ${visibleStreetsChars().map((c) => {
               const owned = state.save.unlocked.includes(c.id);
               const sel = state.save.streetsChar === c.id;
               return `<button type="button" class="brawl-char ${sel ? "sel" : ""} ${owned ? "" : "locked"}" data-pick="${c.id}">
@@ -1451,7 +1456,7 @@
           <h2 class="arcade-title">🥊 BEACON STREETS</h2>
           <p class="arcade-sub">32-BIT CO-OP BEAT 'EM UP · ROOFTOP ➔ VOLCANO ➔ MILITARY BASE ➔ SECRET LAB</p>
           <div class="brawl-roster">
-            ${CHARACTERS.map((c) => {
+            ${visibleStreetsChars().map((c) => {
               const owned = state.save.unlocked.includes(c.id);
               const sel = state.save.streetsChar === c.id;
               return `<button type="button" class="brawl-char ${sel ? "sel" : ""} ${owned ? "" : "locked"}" data-char="${c.id}">

@@ -7,14 +7,31 @@
   const COSTUMES_ENABLED = false;
 
   const HEROES = [
-    { id: "renji",    name: "Renji",    title: "Beacon Striker",  cost: 0,   color: "#ff8426", special: "Flame Dash",   desc: "Blazing sword dash through crowds.",   speed: 255, hp: 130, atk: 16, jump: 500, brawlSpd: 330, weight: 1.00, brawlJump: 540, bomberAbility: "Flame Dash",   bomberCd: 11, scale: 1.00 },
-    { id: "sakura",   name: "Sakura",   title: "Blossom Ronin",   cost: 0,   color: "#f472b6", special: "Sakura Wave",  desc: "Piercing petal blade shockwave.",      speed: 275, hp: 118, atk: 15, jump: 525, brawlSpd: 350, weight: 0.92, brawlJump: 560, bomberAbility: "Petal Gust",   bomberCd: 10, scale: 0.98 },
-    { id: "kuro",     name: "Kuro",     title: "Shadow Shinobi",  cost: 0,   color: "#f43f5e", special: "Shadow Wolf",  desc: "Crimson phantom fang slash.",          speed: 295, hp: 112, atk: 17, jump: 540, brawlSpd: 380, weight: 0.88, brawlJump: 575, bomberAbility: "Smoke Vanish", bomberCd: 12, scale: 1.00 },
-    { id: "volt",     name: "Volt",     title: "Cyber Valkyrie",  cost: 150, color: "#38bdf8", special: "Plasma Beam",  desc: "High-voltage piercing laser blast.",   speed: 265, hp: 125, atk: 16, jump: 515, brawlSpd: 345, weight: 0.98, brawlJump: 550, bomberAbility: "EMP Pulse",    bomberCd: 13, scale: 1.00 },
-    { id: "astrella", name: "Astrella", title: "Astral Mage",     cost: 280, color: "#c084fc", special: "Starburst",    desc: "Volley of exploding astral stars.",    speed: 250, hp: 115, atk: 18, jump: 520, brawlSpd: 320, weight: 0.90, brawlJump: 565, bomberAbility: "Star Shield",  bomberCd: 14, scale: 1.00 },
-    { id: "ignis",    name: "Ignis",    title: "Inferno Brawler", cost: 420, color: "#fbbf24", special: "Magma Surge",  desc: "Massive roaring inferno wave.",        speed: 235, hp: 150, atk: 20, jump: 485, brawlSpd: 315, weight: 1.15, brawlJump: 530, bomberAbility: "Magma Ring",   bomberCd: 13, scale: 1.05 },
-    { id: "chrono",   name: "Chrono",   title: "Time Phantom",    cost: 750, color: "#34d399", special: "Time Surge",   desc: "Blink-strike shockwave through foes.", speed: 270, hp: 126, atk: 18, jump: 515, brawlSpd: 340, weight: 0.96, brawlJump: 555, bomberAbility: "Phase Blink",  bomberCd: 15, scale: 1.00 },
+    { id: "renji",    name: "Renji",       title: "Beacon Striker",       cost: 0,     color: "#ff8426", special: "Flame Dash",   desc: "Blazing sword dash through crowds.",   speed: 255, hp: 130, atk: 16, jump: 500, brawlSpd: 330, weight: 1.00, brawlJump: 540, bomberAbility: "Flame Dash",   bomberCd: 11, scale: 1.00 },
+    { id: "sakura",   name: "Sakura",      title: "Blossom Ronin",        cost: 0,     color: "#f472b6", special: "Sakura Wave",  desc: "Piercing petal blade shockwave.",      speed: 275, hp: 118, atk: 15, jump: 525, brawlSpd: 350, weight: 0.92, brawlJump: 560, bomberAbility: "Petal Gust",   bomberCd: 10, scale: 0.98 },
+    { id: "kuro",     name: "Kuro",        title: "Shadow Shinobi",       cost: 0,     color: "#f43f5e", special: "Shuriken Fan", desc: "Crimson phantom shuriken & blink.",    speed: 295, hp: 112, atk: 17, jump: 540, brawlSpd: 380, weight: 0.88, brawlJump: 575, bomberAbility: "Smoke Vanish", bomberCd: 12, scale: 1.00 },
+    { id: "volt",     name: "Volt",        title: "Cyber Valkyrie",       cost: 250,   color: "#38bdf8", special: "Arc Pulse",    desc: "High-voltage piercing plasma orb.",    speed: 265, hp: 125, atk: 16, jump: 515, brawlSpd: 345, weight: 0.98, brawlJump: 550, bomberAbility: "EMP Pulse",    bomberCd: 13, scale: 1.00 },
+    { id: "ignis",    name: "Ignis",       title: "Inferno Brawler",      cost: 450,   color: "#fbbf24", special: "Inferno Rush", desc: "Massive roaring inferno charge.",      speed: 235, hp: 150, atk: 20, jump: 485, brawlSpd: 315, weight: 1.15, brawlJump: 530, bomberAbility: "Magma Ring",   bomberCd: 13, scale: 1.05 },
+    { id: "chrono",   name: "Chrono",      title: "Time Phantom",         cost: 1200,  color: "#34d399", special: "Time Rift",    desc: "Blink-strike & temporal slash rift.",  speed: 270, hp: 126, atk: 18, jump: 515, brawlSpd: 340, weight: 0.96, brawlJump: 555, bomberAbility: "Phase Blink",  bomberCd: 15, scale: 1.00 },
+    { id: "astrella", name: "Astrella",    title: "Astral Mage",          cost: 2500,  color: "#c084fc", special: "Astral Comet", desc: "Sovereign cosmic comet & starlight.",  speed: 255, hp: 125, atk: 20, jump: 525, brawlSpd: 330, weight: 0.90, brawlJump: 570, bomberAbility: "Star Shield",  bomberCd: 14, scale: 1.00 },
+    { id: "voss",     name: "Kaelen Voss", title: "The Hollow Architect", cost: 10000, color: "#a855f7", special: "Phase Lance",  desc: "Secret Boss. Commands the Phase-Weave.", speed: 275, hp: 155, atk: 22, jump: 525, brawlSpd: 350, weight: 1.04, brawlJump: 560, bomberAbility: "Phase Aegis",  bomberCd: 13, scale: 1.04, secret: true },
   ];
+  const CORE_HERO_IDS = HEROES.filter((h) => !h.secret).map((h) => h.id);
+  function allCoreUnlocked(unlocked) {
+    const list = Array.isArray(unlocked) ? unlocked : loadSave().unlocked;
+    return CORE_HERO_IDS.every((id) => list.includes(id));
+  }
+  function isHeroVisible(heroId, unlocked) {
+    const h = HEROES.find((x) => x.id === heroId);
+    if (!h) return false;
+    if (!h.secret) return true;
+    const list = Array.isArray(unlocked) ? unlocked : loadSave().unlocked;
+    return list.includes(heroId) || allCoreUnlocked(list);
+  }
+  function visibleHeroes(unlocked) {
+    const list = Array.isArray(unlocked) ? unlocked : loadSave().unlocked;
+    return HEROES.filter((h) => isHeroVisible(h.id, list));
+  }
 
   // Costume tiers & shared gameplay/ability modifiers
   const COSTUME_TIERS = [
@@ -426,7 +443,7 @@
     } else if (shopTab === "costumes") {
       rightPanel = `
         <div class="bc-hero-rail">
-          ${HEROES.map((ch) => {
+          ${visibleHeroes(s.unlocked).map((ch) => {
             const owned = s.unlocked.includes(ch.id);
             const active = shopHero === ch.id;
             return `<button type="button" class="bc-hero-btn ${active ? "sel" : ""} ${owned ? "" : "locked"}" data-shop-hero="${ch.id}" title="${ch.name}">
@@ -452,14 +469,14 @@
         </div>`;
     } else if (shopTab === "heroes") {
       rightPanel = `
-        <div class="bc-costume-grid">${HEROES.map((ch) => {
+        <div class="bc-costume-grid">${visibleHeroes(s.unlocked).map((ch) => {
           const owned = s.unlocked.includes(ch.id);
           const sel = s.selectedHero === ch.id;
           return `<button type="button" class="bc-card ${sel ? "sel" : ""} ${owned ? "" : "locked"}" data-buy-hero="${ch.id}">
             <img src="/portraits/${ch.id}.png" alt="${ch.name}">
-            <b>${ch.name}</b>
+            <b>${ch.secret ? "👑 " : ""}${ch.name}</b>
             <small class="muted">${ch.title}</small>
-            <span class="bc-tag">${owned ? (sel ? "✓ Active" : "Select") : `🔒 ✦ ${ch.cost}`}</span>
+            <span class="bc-tag">${owned ? (sel ? "✓ Active" : "Select") : `🔒 ✦ ${ch.cost.toLocaleString()}`}</span>
           </button>`;
         }).join("")}</div>`;
     } else {
@@ -700,7 +717,7 @@
   }
 
   window.BeaconCosmetics = {
-    HEROES, COSTUME_TIERS, COSTUME_INFO, BOMBS, COSTUMES_ENABLED,
+    HEROES, CORE_HERO_IDS, allCoreUnlocked, isHeroVisible, visibleHeroes, COSTUME_TIERS, COSTUME_INFO, BOMBS, COSTUMES_ENABLED,
     heroDef, tierDef, loadSave, saveState, getEquippedCostume, getSprite, getPortrait, drawVfx, drawProjectile,
     openShop, closeShop, isOpen: () => !!modalEl,
     CARD_TABLES, CARD_BACKS, cardLook,
