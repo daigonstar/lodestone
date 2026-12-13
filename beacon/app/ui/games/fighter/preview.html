@@ -41,7 +41,7 @@
 <main>
   <div class="stage-wrap">
     <div id="title" style="font-weight:600;font-size:15px">Loading…</div>
-    <canvas id="stage" width="640" height="440"></canvas>
+    <canvas id="stage" width="768" height="432"></canvas>
     <div class="controls">
       <button class="ctrl" id="playBtn">Pause</button>
       <button class="ctrl" id="prevBtn">&larr; Prev</button>
@@ -49,6 +49,18 @@
       <button class="ctrl" id="flipBtn">Flip: Right</button>
       <label class="ctrl">FPS <input id="fpsSlider" type="range" min="1" max="24" value="8"><span id="fpsVal">8</span></label>
       <label class="ctrl">Zoom <input id="zoomSlider" type="range" min="1" max="4" step="0.5" value="2.5"><span id="zoomVal">2.5x</span></label>
+      <label class="ctrl">Stage
+        <select id="stageSelect" style="background:#23283a;color:#e6e8f0;border:1px solid #2a2f42;border-radius:6px;padding:4px 8px;font-size:12px;">
+          <option value="">Dark Grid</option>
+          <option value="stage_cinder_ward.jpg">1. Cinder-Ward (Renji)</option>
+          <option value="stage_kurogane_dojo.jpg">2. Kurogane Dojo (Sakura)</option>
+          <option value="stage_ash_veil_roofs.jpg">3. Ash-Veil Skybridge (Kuro)</option>
+          <option value="stage_lantern_bunker.jpg">4. Beacon Vault (Volt)</option>
+          <option value="stage_foundry_pit.jpg">5. Cinder Foundry (Ignis)</option>
+          <option value="stage_time_scar.jpg">6. Time Scar (Chrono)</option>
+          <option value="stage_the_loom.jpg">7. Apex of The Loom (Astrella)</option>
+        </select>
+      </label>
       <label class="ctrl"><input id="guidesChk" type="checkbox" checked> Ground &amp; Anchor</label>
     </div>
   </div>
@@ -56,21 +68,23 @@
 </main>
 <script>
 const ROSTER = [
-  { id: 'renji',    name: 'Renji',    accent: '#ff8426' },
-  { id: 'sakura',   name: 'Sakura',   accent: '#f472b6' },
-  { id: 'kuro',     name: 'Kuro',     accent: '#f43f5e' },
-  { id: 'volt',     name: 'Volt',     accent: '#38bdf8' },
-  { id: 'ignis',    name: 'Ignis',    accent: '#fbbf24' },
-  { id: 'chrono',   name: 'Chrono',   accent: '#34d399' },
-  { id: 'astrella', name: 'Astrella', accent: '#c084fc' },
-  { id: 'vfx',      name: 'VFX',      accent: '#e2e8f0' },
+  { id: 'renji',    name: 'Renji',    accent: '#ff8426', stage: 'stage_cinder_ward.jpg' },
+  { id: 'sakura',   name: 'Sakura',   accent: '#f472b6', stage: 'stage_kurogane_dojo.jpg' },
+  { id: 'kuro',     name: 'Kuro',     accent: '#f43f5e', stage: 'stage_ash_veil_roofs.jpg' },
+  { id: 'volt',     name: 'Volt',     accent: '#38bdf8', stage: 'stage_lantern_bunker.jpg' },
+  { id: 'ignis',    name: 'Ignis',    accent: '#fbbf24', stage: 'stage_foundry_pit.jpg' },
+  { id: 'chrono',   name: 'Chrono',   accent: '#34d399', stage: 'stage_time_scar.jpg' },
+  { id: 'astrella', name: 'Astrella', accent: '#c084fc', stage: 'stage_the_loom.jpg' },
+  { id: 'vfx',      name: 'VFX',      accent: '#e2e8f0', stage: 'stage_the_loom.jpg' },
 ];
 
-let curChar = new URLSearchParams(location.search).get('char') || 'vfx';
-if (!ROSTER.some(r => r.id === curChar)) curChar = 'sakura';
+let curChar = new URLSearchParams(location.search).get('char') || 'renji';
+if (!ROSTER.some(r => r.id === curChar)) curChar = 'renji';
 
 let data = null;
 const imgs = {};
+const stageImgs = {};
+let curStage = 'stage_cinder_ward.jpg';
 let curKey = 'walk';
 let frameIdx = 0;
 let playing = true;
@@ -96,11 +110,27 @@ function renderCharBar() {
   }
 }
 
+async function loadStage(name) {
+  curStage = name;
+  document.getElementById('stageSelect').value = name;
+  if (!name) { draw(); return; }
+  if (!stageImgs[name]) {
+    await new Promise(resolve => {
+      const im = new Image();
+      im.onload = () => { stageImgs[name] = im; resolve(); };
+      im.onerror = resolve;
+      im.src = 'stages/' + name;
+    });
+  }
+  draw();
+}
+
 async function loadCharacter(charId) {
   curChar = charId;
   const meta = ROSTER.find(r => r.id === charId) || ROSTER[0];
   document.documentElement.style.setProperty('--accent', meta.accent);
   renderCharBar();
+  if (meta.stage) loadStage(meta.stage);
 
   const res = await fetch(`sprites/${charId}_frames.json?v=${Date.now()}`);
   data = await res.json();
@@ -184,7 +214,12 @@ function draw() {
 
   ctx.clearRect(0, 0, stage.width, stage.height);
   const cx = stage.width / 2;
-  const gy = stage.height - 60;
+  const gy = stage.height - 52;
+
+  if (curStage && stageImgs[curStage]) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(stageImgs[curStage], 0, 0, stage.width, stage.height);
+  }
 
   if (document.getElementById('guidesChk').checked) {
     ctx.strokeStyle = '#363d58';
@@ -239,6 +274,7 @@ document.getElementById('flipBtn').onclick = () => {
 };
 document.getElementById('fpsSlider').oninput = e => { fps = Number(e.target.value); document.getElementById('fpsVal').textContent = fps; };
 document.getElementById('zoomSlider').oninput = e => { zoom = Number(e.target.value); document.getElementById('zoomVal').textContent = zoom + 'x'; draw(); };
+document.getElementById('stageSelect').onchange = e => loadStage(e.target.value);
 document.getElementById('guidesChk').onchange = draw;
 window.addEventListener('keydown', e => {
   if (e.code === 'Space') { e.preventDefault(); document.getElementById('playBtn').click(); }
