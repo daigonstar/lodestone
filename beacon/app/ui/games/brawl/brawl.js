@@ -171,6 +171,8 @@
     remoteInputs: new Map(),
     joinedUsers: new Map(),
     readyUsers: new Set(),
+    spectators: new Set(),
+    hostPlaying: true,
     simTimer: null,
     rafId: null,
     lastFrame: 0,
@@ -1222,14 +1224,21 @@
     const list = [];
     const seen = new Set();
     const add = (username, charId, isBot = false) => {
-      if (seen.has(username)) return;
+      if (!username || seen.has(username)) return;
       seen.add(username);
       const prof = isBot ? null : ctx.profileOf?.(username);
       list.push({ username, name: isBot ? username : (prof?.name || username), isBot, charId });
     };
     const myId = SPRITE_SHEETS[state.save.brawlChar] ? state.save.brawlChar : "renji";
-    add(ctx.me, myId, false);
-    for (const [u, cid] of state.joinedUsers.entries()) add(u, SPRITE_SHEETS[cid] ? cid : "sakura", false);
+    if (ctx.isHost) {
+      if (state.hostPlaying) add(ctx.me, myId, false);
+    } else if (state.hostPlaying && ctx.host) {
+      add(ctx.host, state.joinedUsers.get(ctx.host) || "renji", false);
+    }
+    for (const [u, cid] of state.joinedUsers.entries()) {
+      if (u === ctx.host && !state.hostPlaying) continue;
+      add(u, SPRITE_SHEETS[cid] ? cid : "sakura", false);
+    }
     const botPool = visibleBrawlChars().map((c) => c.id).filter((id) => id !== myId);
     for (let i = 1; i <= state.bots && list.length < 8; i++) add(`Bot-${i}`, botPool[(i - 1) % botPool.length], true);
     return list;
@@ -1243,6 +1252,8 @@
       host: state.ctx.host,
       joined: [...state.joinedUsers.keys()],
       ready: [...state.readyUsers],
+      spectators: [...state.spectators],
+      hostPlaying: state.hostPlaying,
     });
   }
 
@@ -1446,10 +1457,13 @@
     const myChar = CHARACTERS.find((c) => c.id === state.save.brawlChar) || CHARACTERS[0];
     const selSt = STAGES.find((s) => s.id === state.selectedStage);
     const remoteHumans = [...state.joinedUsers.keys()].filter((u) => u !== ctx.host);
-    const readyCount = 1 + remoteHumans.filter((u) => state.readyUsers.has(u)).length;
-    const totalHumans = 1 + remoteHumans.length;
+    const hostSeated = state.hostPlaying ? 1 : 0;
+    const readyCount = hostSeated + remoteHumans.filter((u) => state.readyUsers.has(u)).length;
+    const totalHumans = hostSeated + remoteHumans.length;
     const allReady = remoteHumans.every((u) => state.readyUsers.has(u));
+    const iAmSeated = ctx.isHost ? state.hostPlaying : state.joinedUsers.has(ctx.me);
     const iAmReady = state.readyUsers.has(ctx.me);
+    const specCount = state.spectators.size + (state.hostPlaying ? 0 : 1);
     const fmtPlayer = (p) => {
       if (p.isBot) return ctx.esc(p.name);
       const ok = p.username === ctx.host || state.readyUsers.has(p.username);
@@ -1459,7 +1473,7 @@
     ov.innerHTML = `
       <div class="arcade-menu-card">
         <h2 class="arcade-title">⚔️ BEACON BRAWL</h2>
-        <p class="arcade-sub">SMASH ARENA · PLAYERS ${roster.length}/8</p>
+        <p class="arcade-sub">SMASH ARENA · PLAYERS ${roster.length}/8 · 👀 ${specCount} SPECTATOR${specCount === 1 ? "" : "S"}</p>
         <div class="brawl-roster">
           ${visibleBrawlChars().map((c) => `<button type="button" class="brawl-char ${state.save.brawlChar === c.id ? "sel" : ""} ${ownedB(c.id) ? "" : "locked"}" data-char="${c.id}">
             <img src="/portraits/${c.id}.png" alt="${c.name}">
@@ -1467,8 +1481,8 @@
             <small>${ownedB(c.id) ? c.title : `🔒 ✦${c.cost}`}</small>
           </button>`).join("")}
         </div>
-        <div class="arcade-costume-bar"><span><b>${ctx.esc(myChar.name)}</b> · ⚡ <b>${ctx.esc(myChar.special)}</b></span></div>
-        <p class="muted m-0">${roster.map(fmtPlayer).join(", ")}</p>
+        <div class="arcade-costume-bar"><span><b>${ctx.esc(myChar.name)}</b> · ⚡ <b>${ctx.esc(myChar.special)}</b>${iAmSeated ? "" : " · 👀 Spectating"}</span></div>
+        <p class="muted m-0">${roster.length ? roster.map(fmtPlayer).join(", ") : "No players seated yet"}</p>
         ${ctx.isHost ? `<div class="streets-row">
           <button type="button" class="${state.selectedStage === "random" ? "primary" : "ghost"}" data-stage="random">🎲 Random</button>
           ${STAGES.map((s) => `<button type="button" class="${state.selectedStage === s.id ? "primary" : "ghost"}" data-stage="${s.id}">${s.icon} ${ctx.esc(s.name)}</button>`).join("")}
@@ -1478,9 +1492,14 @@
         </div>` : ""}
         <p class="muted m-0 streets-keys">${selSt ? `<b>${selSt.icon} ${ctx.esc(selSt.name)} (${ctx.esc(selSt.gimmick)}):</b> ${ctx.esc(selSt.desc)}<br>` : ""}${window.BeaconInput ? window.BeaconInput.summaryHtml("brawl") : ""}</p>
         <div class="streets-row">
-          ${ctx.isHost ? `<button type="button" class="primary" id="brawl-start" ${allReady ? "" : "disabled"}>${remoteHumans.length ? (allReady ? `Start Brawl (${readyCount}/${totalHumans} Ready)` : `Waiting (${readyCount}/${totalHumans} Ready)`) : "Start Brawl"}</button>
+          ${ctx.isHost ? `<button type="button" class="primary" id="brawl-start" ${allReady && roster.length >= 2 ? "" : "disabled"}>${remoteHumans.length ? (allReady ? `Start Brawl (${readyCount}/${totalHumans} Ready)` : `Waiting (${readyCount}/${totalHumans} Ready)`) : "Start Brawl"}</button>
+          <button type="button" class="ghost" id="brawl-toggle-seat">${state.hostPlaying ? "👀 Spectate" : "🎟️ Join Match"}</button>
           <button type="button" class="ghost" id="brawl-bot-add">+ Bot (${state.bots})</button>
-          <button type="button" class="ghost" id="brawl-bot-clr">0 Bots</button>` : `<button type="button" class="${iAmReady ? "ghost" : "primary"}" id="brawl-ready">${iAmReady ? "✓ Ready (Click to unready)" : "Ready to Play"}</button>`}
+          <button type="button" class="ghost" id="brawl-bot-clr">0 Bots</button>`
+          : (iAmSeated
+            ? `<button type="button" class="${iAmReady ? "ghost" : "primary"}" id="brawl-ready">${iAmReady ? "✓ Ready (Unready)" : "Ready to Play"}</button>
+               <button type="button" class="ghost" id="brawl-toggle-seat">👀 Spectate</button>`
+            : `<button type="button" class="primary" id="brawl-toggle-seat">🎟️ Join Match</button>`)}
           <button type="button" class="ghost" id="brawl-open-shop">✦ Armory</button>
           <button type="button" class="ghost" id="brawl-open-controls"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
           <button type="button" class="ghost" id="brawl-open-audio"><img class="kit-ic" src="/menu/kit/icon_sound.png" alt="">Audio</button>
@@ -1492,10 +1511,28 @@
         if (!ownedB(cid)) return openSharedShop();
         state.save.brawlChar = cid;
         writeSave(state.save);
-        if (!ctx.isHost) ctx.sendApp({ app: "brawl", action: "join", user: ctx.me, charId: cid });
+        if (!ctx.isHost && iAmSeated) ctx.sendApp({ app: "brawl", action: "join", user: ctx.me, charId: cid });
         renderOverlay();
       };
     });
+    const seatBtn = ov.querySelector("#brawl-toggle-seat");
+    if (seatBtn) seatBtn.onclick = () => {
+      window.BeaconSfx?.play("click");
+      if (ctx.isHost) {
+        state.hostPlaying = !state.hostPlaying;
+        broadcastLobby();
+      } else if (iAmSeated) {
+        state.joinedUsers.delete(ctx.me);
+        state.readyUsers.delete(ctx.me);
+        state.spectators.add(ctx.me);
+        ctx.sendApp({ app: "brawl", action: "spectate", user: ctx.me });
+      } else {
+        state.spectators.delete(ctx.me);
+        state.joinedUsers.set(ctx.me, state.save.brawlChar);
+        ctx.sendApp({ app: "brawl", action: "join", user: ctx.me, charId: state.save.brawlChar });
+      }
+      renderOverlay();
+    };
     ov.querySelectorAll("[data-stage]").forEach((b) => { b.onclick = () => { state.selectedStage = b.dataset.stage; renderOverlay(); }; });
     ov.querySelectorAll("[data-diff]").forEach((b) => { b.onclick = () => { state.botDiff = b.dataset.diff; renderOverlay(); }; });
     const startBtn = ov.querySelector("#brawl-start");
@@ -1616,7 +1653,10 @@
     };
     cancelAnimationFrame(state.rafId);
     state.rafId = requestAnimationFrame(loop);
-    if (!ctx.isHost) ctx.sendApp({ app: "brawl", action: "join", user: ctx.me, charId: state.save.brawlChar });
+    if (!ctx.isHost) {
+      state.spectators.add(ctx.me);
+      ctx.sendApp({ app: "brawl", action: "spectate", user: ctx.me });
+    }
     renderOverlay();
   }
 
@@ -1654,6 +1694,9 @@
     for (const u of [...state.joinedUsers.keys()]) {
       if (!present.has(u) && u !== state.ctx?.host) { removeUser(u); changed = true; }
     }
+    for (const u of [...state.spectators]) {
+      if (!present.has(u) && u !== state.ctx?.host) { state.spectators.delete(u); changed = true; }
+    }
     if (changed && state.ctx?.isHost) {
       if (typeof broadcastLobby === "function") broadcastLobby();
       if (state.phase === "lobby") renderOverlay();
@@ -1661,19 +1704,30 @@
   }
 
   function handleMessage(d, ctx) {
+    if (d.action === "spectate" && d.user) {
+      state.joinedUsers.delete(d.user);
+      state.readyUsers.delete(d.user);
+      if (d.user !== ctx.host) state.spectators.add(d.user);
+      if (ctx.isHost) broadcastLobby();
+      if (state.phase === "lobby") renderOverlay();
+      return;
+    }
     if (d.action === "join" && d.user) {
+      state.spectators.delete(d.user);
       state.joinedUsers.set(d.user, d.charId || "renji");
       if (ctx.isHost) broadcastLobby();
       if (state.phase === "lobby") renderOverlay();
       return;
     }
     if (d.action === "leave" && d.user) {
+      state.spectators.delete(d.user);
       removeUser(d.user);
       if (ctx.isHost) broadcastLobby();
       if (state.phase === "lobby") renderOverlay();
       return;
     }
     if (d.action === "ready" && d.user) {
+      state.spectators.delete(d.user);
       if (d.charId) state.joinedUsers.set(d.user, d.charId);
       if (d.ready) state.readyUsers.add(d.user); else state.readyUsers.delete(d.user);
       if (ctx.isHost) broadcastLobby();
@@ -1683,9 +1737,11 @@
     if (d.action === "lobby-sync") {
       if (Array.isArray(d.joined)) {
         for (const u of d.joined) if (!state.joinedUsers.has(u)) state.joinedUsers.set(u, "sakura");
-        for (const u of [...state.joinedUsers.keys()]) if (u !== ctx.me && u !== ctx.host && !d.joined.includes(u)) state.joinedUsers.delete(u);
+        for (const u of [...state.joinedUsers.keys()]) if (u !== ctx.host && !d.joined.includes(u)) state.joinedUsers.delete(u);
       }
       if (Array.isArray(d.ready)) state.readyUsers = new Set(d.ready);
+      if (Array.isArray(d.spectators)) state.spectators = new Set(d.spectators);
+      if (typeof d.hostPlaying === "boolean") state.hostPlaying = d.hostPlaying;
       if (state.phase === "lobby") renderOverlay();
       return;
     }
