@@ -400,6 +400,35 @@
     renderOverlay();
   }
 
+  function dropInPlayer(uid, charId, costumeId) {
+    if (!uid || state.phase !== "playing" || state.players.length >= 4) return false;
+    if (state.players.some((p) => p.id === uid)) return false;
+    const name = state.ctx?.profileOf?.(uid)?.name || uid;
+    const p = makePlayer(uid, name, charId || "renji", state.players.length, costumeId || "default");
+    const anchor = state.players.find((o) => o.alive) || state.players[0];
+    p.x = anchor ? Math.max(80, anchor.x - 42) : Math.max(120, state.camX + 140);
+    p.z = anchor ? clamp(anchor.z + (state.players.length % 2 === 0 ? -24 : 24), Z_MIN + 14, Z_MAX - 14) : 410;
+    p.invuln = 2.2;
+    state.players.push(p);
+    addParticles(p.x, p.z, 60, p.color, 20, 220);
+    addPopup(p.x, p.z, 130, `${p.name} DROPPED IN!`, "#fde047");
+    window.BeaconSfx?.play("start");
+    if (state.ctx?.isHost) {
+      state.ctx.sendApp?.({ app: "streets", action: "state", host: state.ctx.host, snapshot: packSnapshot() });
+    }
+    syncDropInBtn();
+    return true;
+  }
+
+  function syncDropInBtn() {
+    const btn = state.box?.querySelector("#streets-dropin");
+    if (!btn) return;
+    const me = state.ctx?.me;
+    const inRun = state.players.some((p) => p.id === me);
+    const canDropIn = state.phase === "playing" && !inRun && state.players.length < 4;
+    btn.classList.toggle("hidden", !canDropIn);
+  }
+
   function startRun(stageStart) {
     state.score = 0;
     state.maxCombo = 0;
@@ -1380,6 +1409,7 @@
 
   // ---- Overlays (Lobby, Hero Shop, Stage Clear, Victory, Game Over) ----
   function renderOverlay() {
+    syncDropInBtn();
     const ov = state.box?.querySelector("#streets-overlay");
     if (!ov) return;
     if (state.shopOpen) {
@@ -1698,6 +1728,7 @@
       <div class="app-bar">
         <b>🥊 Beacon Streets</b> <small class="muted">hosted by ${ctx.esc(ctx.profileOf?.(ctx.host)?.name || ctx.host)}</small>
         <span class="grow"></span>
+        <button type="button" class="primary hidden" id="streets-dropin">🎟️ Drop In</button>
         <button type="button" class="ghost" id="streets-controls" title="Controls &amp; Controller"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
         <button type="button" class="ghost" id="streets-mute" title="Toggle game sound">${window.BeaconSfx?.label?.() || "🔊"}</button>
         <button type="button" class="ghost" id="streets-beacons">✦ ${state.save.beacons}</button>
@@ -1710,6 +1741,18 @@
       </div>`;
 
     state.canvas = box.querySelector("#streets-canvas");
+    box.querySelector("#streets-dropin").onclick = () => {
+      const myCostume = window.BeaconCosmetics?.getEquippedCostume?.(state.save.streetsChar) || "default";
+      if (ctx.isHost) {
+        state.hostPlaying = true;
+        dropInPlayer(ctx.me, state.save.streetsChar, myCostume);
+      } else {
+        state.spectators.delete(ctx.me);
+        state.joinedUsers.set(ctx.me, { charId: state.save.streetsChar, costumeId: myCostume });
+        ctx.sendApp?.({ app: "streets", action: "join", user: ctx.me, charId: state.save.streetsChar, costumeId: myCostume });
+      }
+      syncDropInBtn();
+    };
     box.querySelector("#streets-controls").onclick = () => window.BeaconInput?.openModal("streets", () => renderOverlay());
     const muteBtn = box.querySelector("#streets-mute");
     if (muteBtn) muteBtn.onclick = () => {
@@ -1847,8 +1890,12 @@
     }
     if (d.action === "join" && d.user) {
       state.spectators.delete(d.user);
-      state.joinedUsers.set(d.user, d.charId || "renji");
-      if (ctx.isHost) broadcastLobby();
+      const info = d.costumeId ? { charId: d.charId || "renji", costumeId: d.costumeId } : (d.charId || "renji");
+      state.joinedUsers.set(d.user, info);
+      if (ctx.isHost) {
+        if (state.phase === "playing") dropInPlayer(d.user, d.charId || "renji", d.costumeId || "default");
+        else broadcastLobby();
+      }
       if (state.phase === "lobby") renderOverlay();
       return;
     }
@@ -1890,7 +1937,10 @@
       window.BeaconSfx?.play("start"); window.BeaconSfx?.startBgm("brawl");
       renderOverlay();
     } else if (d.action === "state" && d.snapshot) {
+      const wasLobby = state.phase === "lobby";
       applySnapshot(d.snapshot);
+      if (wasLobby && state.phase !== "lobby") renderOverlay();
+      syncDropInBtn();
     } else if (d.action === "stage-clear") {
       state.phase = "stage_clear"; state.score = d.score || state.score; state.beaconsEarned = d.beaconsEarned || 0;
       window.BeaconSfx?.play("win"); renderOverlay();

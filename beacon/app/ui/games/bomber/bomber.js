@@ -2102,7 +2102,22 @@
     } else { state.shopOpen = true; renderOverlay(); }
   }
 
+  function syncNextMatchBtn() {
+    const btn = state.box?.querySelector("#bomber-next-match");
+    if (!btn || !state.ctx) return;
+    const me = state.ctx.me;
+    const inMatch = state.players.some((p) => p.id === me);
+    const show = state.phase === "playing" && !inMatch;
+    btn.classList.toggle("hidden", !show);
+    if (!show) return;
+    const queued = state.ctx.isHost ? state.hostPlaying : state.joinedUsers.has(me);
+    btn.textContent = queued ? "✓ Queued for Next Match" : "🎟️ Join Next Match";
+    btn.classList.toggle("primary", !queued);
+    btn.classList.toggle("ghost", queued);
+  }
+
   function renderOverlay() {
+    syncNextMatchBtn();
     const ov = state.box?.querySelector("#bomber-overlay");
     if (!ov) return;
     ov.classList.toggle("menu-bg-bomber", state.phase === "lobby" && !state.shopOpen && !state.lbOpen);
@@ -2417,6 +2432,7 @@
       <div class="app-bar">
         <b>💣 Beacon Bombers</b> <small class="muted">hosted by ${ctx.esc(ctx.profileOf?.(ctx.host)?.name || ctx.host)}</small>
         <span class="grow"></span>
+        <button type="button" class="primary hidden" id="bomber-next-match">🎟️ Join Next Match</button>
         <button type="button" class="ghost" id="bomber-controls" title="Controls &amp; Controller">🎮 Controls</button>
         <button type="button" class="ghost" id="bomber-mute" title="Toggle game sound">${window.BeaconSfx?.label?.() || "🔊"}</button>
         <button type="button" class="ghost" id="bomber-lb-btn" title="Server Leaderboard">🏆 Leaderboard</button>
@@ -2430,6 +2446,24 @@
       </div>`;
 
     state.canvas = box.querySelector("#bomber-canvas");
+    box.querySelector("#bomber-next-match").onclick = () => {
+      const queued = ctx.isHost ? state.hostPlaying : state.joinedUsers.has(ctx.me);
+      if (ctx.isHost) {
+        state.hostPlaying = !queued;
+        broadcastLobby();
+      } else if (queued) {
+        state.joinedUsers.delete(ctx.me);
+        state.readyUsers.delete(ctx.me);
+        state.spectators.add(ctx.me);
+        ctx.sendApp({ app: "bomber", action: "spectate", user: ctx.me });
+      } else {
+        state.spectators.delete(ctx.me);
+        state.joinedUsers.set(ctx.me, equippedCosmetics(state.save));
+        ctx.sendApp({ app: "bomber", action: "join", user: ctx.me, cosmetics: equippedCosmetics(state.save) });
+      }
+      window.BeaconSfx?.play("click");
+      syncNextMatchBtn();
+    };
     box.querySelector("#bomber-controls").onclick = () => window.BeaconInput?.openModal("bomber", () => renderOverlay());
     const muteBtn = box.querySelector("#bomber-mute");
     if (muteBtn) muteBtn.onclick = () => {
@@ -2627,7 +2661,10 @@
       renderOverlay();
     } else if (d.action === "state" && d.snapshot) {
       if (state.phase === "round_end" && d.snapshot.phase === "playing") return;
+      const wasLobby = state.phase === "lobby";
       applySnapshot(d.snapshot);
+      if (wasLobby && state.phase !== "lobby") renderOverlay();
+      syncNextMatchBtn();
     } else if (d.action === "round-end") {
       state.phase = "round_end";
       state.winner = d.winner || null;

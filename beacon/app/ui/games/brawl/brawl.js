@@ -1361,7 +1361,22 @@
     } else { state.previewChar = null; state.shopOpen = true; renderOverlay(); }
   }
 
+  function syncNextMatchBtn() {
+    const btn = state.box?.querySelector("#brawl-next-match");
+    if (!btn || !state.ctx) return;
+    const me = state.ctx.me;
+    const inMatch = state.players.some((p) => p.id === me);
+    const show = state.phase === "playing" && !inMatch;
+    btn.classList.toggle("hidden", !show);
+    if (!show) return;
+    const queued = state.ctx.isHost ? state.hostPlaying : state.joinedUsers.has(me);
+    btn.textContent = queued ? "✓ Queued for Next Match" : "🎟️ Join Next Match";
+    btn.classList.toggle("primary", !queued);
+    btn.classList.toggle("ghost", queued);
+  }
+
   function renderOverlay() {
+    syncNextMatchBtn();
     const ov = state.box?.querySelector("#brawl-overlay");
     if (!ov) return;
     ov.classList.toggle("menu-bg-brawl", state.phase === "lobby" && !state.shopOpen);
@@ -1588,6 +1603,7 @@
       <div class="app-bar">
         <b>⚔️ Beacon Brawl</b> <small class="muted">hosted by ${ctx.esc(ctx.profileOf?.(ctx.host)?.name || ctx.host)}</small>
         <span class="grow"></span>
+        <button type="button" class="primary hidden" id="brawl-next-match">🎟️ Join Next Match</button>
         <button type="button" class="ghost" id="brawl-controls" title="Controls &amp; Controller">🎮 Controls</button>
         <button type="button" class="ghost" id="brawl-mute" title="Toggle game sound">${window.BeaconSfx?.label?.() || "🔊"}</button>
         <button type="button" class="ghost" id="brawl-beacons">✦ ${state.save.beacons}</button>
@@ -1600,6 +1616,24 @@
       </div>`;
 
     state.canvas = box.querySelector("#brawl-canvas");
+    box.querySelector("#brawl-next-match").onclick = () => {
+      const queued = ctx.isHost ? state.hostPlaying : state.joinedUsers.has(ctx.me);
+      if (ctx.isHost) {
+        state.hostPlaying = !queued;
+        broadcastLobby();
+      } else if (queued) {
+        state.joinedUsers.delete(ctx.me);
+        state.readyUsers.delete(ctx.me);
+        state.spectators.add(ctx.me);
+        ctx.sendApp({ app: "brawl", action: "spectate", user: ctx.me });
+      } else {
+        state.spectators.delete(ctx.me);
+        state.joinedUsers.set(ctx.me, state.save.brawlChar);
+        ctx.sendApp({ app: "brawl", action: "join", user: ctx.me, charId: state.save.brawlChar });
+      }
+      window.BeaconSfx?.play("click");
+      syncNextMatchBtn();
+    };
     box.querySelector("#brawl-controls").onclick = () => window.BeaconInput?.openModal("brawl", () => renderOverlay());
     const muteBtn = box.querySelector("#brawl-mute");
     if (muteBtn) muteBtn.onclick = () => {
@@ -1767,7 +1801,10 @@
       renderOverlay();
     } else if (d.action === "state" && d.snapshot) {
       if (state.phase === "round_end" && d.snapshot.phase === "playing") return;
+      const wasLobby = state.phase === "lobby";
       applySnapshot(d.snapshot);
+      if (wasLobby && state.phase !== "lobby") renderOverlay();
+      syncNextMatchBtn();
     } else if (d.action === "round-end") {
       state.phase = "round_end";
       state.winner = d.winner || null;

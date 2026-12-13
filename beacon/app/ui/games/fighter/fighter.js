@@ -1865,8 +1865,21 @@
     document.head.appendChild(st);
   }
 
+  function syncBarQueueBtn() {
+    const btn = state.box?.querySelector("#ft-bar-queue");
+    if (!btn) return;
+    const show = state.mode === "online" && state.phase !== "lobby" && !amISeated();
+    btn.classList.toggle("hidden", !show);
+    if (!show) return;
+    const qi = myQueueIndex();
+    btn.textContent = qi >= 0 ? `✓ In Queue #${qi + 1} (Leave)` : "🎟️ Join Queue (Next Match)";
+    btn.classList.toggle("primary", qi < 0);
+    btn.classList.toggle("ghost", qi >= 0);
+  }
+
   function renderOverlay() {
     injectFighterStyles();
+    syncBarQueueBtn();
     const ov = state.box?.querySelector("#fighter-overlay");
     if (!ov) return;
     if (state.phase === "fighting" || state.phase === "intro" || state.phase === "round_end") {
@@ -2307,6 +2320,7 @@
         <div class="bomber-bar">
           <b>🥊 Beacon Fighter</b>
           <span class="grow"></span>
+          <button type="button" class="primary hidden" id="ft-bar-queue">🎟️ Join Queue (Next Match)</button>
           ${amIHost() ? `<button type="button" class="ghost" id="ft-bar-lobby">Select</button>` : ""}
           ${ctx?.isHost
             ? `<button type="button" class="danger" id="ft-stop">Stop</button>`
@@ -2319,6 +2333,19 @@
       </div>`;
 
     state.cv = box.querySelector("#fighter-cv");
+    box.querySelector("#ft-bar-queue")?.addEventListener("click", () => {
+      const qi = myQueueIndex();
+      const myChar = state.save.fighterChar || "renji";
+      if (amIHost()) {
+        if (qi >= 0) moveToSpectators(myUserId(), displayName(myUserId()));
+        else joinQueueOrSeat(myUserId(), displayName(myUserId()), myChar);
+        broadcastMatchState();
+      } else {
+        if (qi >= 0) sendGuestUpdate("spectate");
+        else sendGuestUpdate("queue_join", { charId: myChar });
+      }
+      syncBarQueueBtn();
+    });
     box.querySelector("#ft-bar-lobby")?.addEventListener("click", () => {
       state.phase = "lobby";
       state.p1Ready = false;
@@ -2490,6 +2517,7 @@
       } else if (state.phase === "lobby" && prevPhase !== "lobby") {
         renderOverlay();
       }
+      syncBarQueueBtn();
     }
   }
 
