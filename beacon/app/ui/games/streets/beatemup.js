@@ -631,16 +631,19 @@
       // Compute smooth camera focus point in screen space
       let tx = W * 0.5, ty = H * 0.62;
       const lead = state.players.find((p) => p.alive) || state.players[0];
+      const z = Math.max(1, cs.targetZoom || 1.34);
+      const minFx = W / (2 * z), maxFx = W - minFx;
+      const minFy = H / (2 * z), maxFy = H - minFy;
       if (cur.focus && cur.focus.startsWith("actor:")) {
         const aid = cur.focus.slice(6);
         const ac = cs.actors.find((a) => a.id === aid);
         if (ac) {
-          tx = clamp(ac.x - state.camX, 170, W - 170);
-          ty = clamp(ac.z - 64, 210, H - 110);
+          tx = clamp(ac.x - state.camX, minFx, maxFx);
+          ty = clamp(ac.z - 64, minFy, maxFy);
         }
       } else if (lead) {
-        tx = clamp(lead.x - state.camX, 170, W - 170);
-        ty = clamp(lead.z - 64, 210, H - 110);
+        tx = clamp(lead.x - state.camX, minFx, maxFx);
+        ty = clamp(lead.z - 64, minFy, maxFy);
       }
       cs.focusX += (tx - cs.focusX) * Math.min(1, dt * 6);
       cs.focusY += (ty - cs.focusY) * Math.min(1, dt * 6);
