@@ -3,8 +3,8 @@
 (function () {
   const W = 960;
   const H = 540;
-  const Z_MIN = 340;
-  const Z_MAX = 508;
+  const Z_MIN = 368;
+  const Z_MAX = 514;
   const STAGE_LEN = 3200;
   const SAVE_KEY = "beacon_bomber_save_v1";
 
@@ -198,9 +198,9 @@
     {
       id: 0, key: "rooftop", name: "CH. 1: RAIN OVER CINDER-WARD", short: "Cinder-Ward", icon: "🌧️",
       partA: "PART 1A · CINDER-WARD STREETS", partB: "PART 1B · SECTOR 4 TRANSIT TUNNEL",
-      sceneA: "stage_cinder_ward.jpg", sceneB: "stage_transit_tunnel.jpg",
+      sceneA: "s1_cinder_ward_25d.jpg", sceneB: "s1_transit_tunnel_25d.jpg",
       bg: "stage1_rooftop_bg", floor: "stage1_rooftop_floor", props: "stage1_rooftop_props",
-      tint: "rgba(30, 16, 62, 0.12)", tintB: "rgba(8, 28, 48, 0.16)", accent: "#38bdf8", weather: "rain",
+      tint: "rgba(30, 16, 62, 0.08)", tintB: "rgba(8, 28, 48, 0.10)", accent: "#38bdf8", weather: "rain",
       waves: [
         { triggerX: 520,  enemies: [["s1_hollow", 1], ["s1_hollow_feral", 1], ["s1_hollow", -1]] },
         { triggerX: 1320, enemies: [["s1_hollow", 1], ["s1_hollow_feral", 1], ["s1_hollow_overcharged", -1], ["s1_hollow", 1]] },
@@ -211,9 +211,9 @@
     {
       id: 1, key: "volcano", name: "CH. 2: DOCKYARD & FOUNDRY", short: "Foundry", icon: "🔥",
       partA: "PART 2A · INDUSTRIAL DOCKYARD", partB: "PART 2B · CINDER FOUNDRY CRUCIBLE",
-      sceneA: "stage_dockyard.jpg", sceneB: "stage_foundry_pit.jpg",
+      sceneA: "s1_dockyard_25d.jpg", sceneB: "s1_foundry_25d.jpg",
       bg: "stage2_volcano_bg", floor: "stage2_volcano_floor", props: "stage2_volcano_props",
-      tint: "rgba(95, 22, 6, 0.10)", tintB: "rgba(120, 32, 8, 0.14)", accent: "#f97316", weather: "embers",
+      tint: "rgba(95, 22, 6, 0.06)", tintB: "rgba(120, 32, 8, 0.10)", accent: "#f97316", weather: "embers",
       waves: [
         { triggerX: 520,  enemies: [["s1_shinobi", 1], ["s1_choir", 1], ["s1_trooper", -1]] },
         { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_shinobi", -1], ["s1_choir", 1], ["s1_trooper_sniper", -1]] },
@@ -224,9 +224,8 @@
     {
       id: 2, key: "military", name: "CH. 3: MONORAIL & TIME SCAR", short: "Time Scar", icon: "⚡",
       partA: "PART 3A · WARD-3 MONORAIL", partB: "PART 3B · THE TIME SCAR",
-      sceneA: "stage_monorail.jpg", sceneB: "stage_time_scar.jpg",
       bg: "stage3_military_bg", floor: "stage3_military_floor", props: "stage3_military_props",
-      tint: "rgba(24, 16, 48, 0.10)", tintB: "rgba(12, 48, 46, 0.16)", accent: "#34d399", weather: "rain",
+      tint: "rgba(24, 16, 48, 0.14)", tintB: "rgba(12, 48, 46, 0.22)", accent: "#34d399", weather: "rain",
       waves: [
         { triggerX: 520,  enemies: [["s1_shinobi", 1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
         { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_choir_cantor", 1], ["s1_shinobi_phantom", -1], ["s1_bruiser", -1]] },
@@ -237,9 +236,8 @@
     {
       id: 3, key: "lab", name: "CH. 4: VAULT & THE LOOM", short: "The Loom", icon: "👑",
       partA: "PART 4A · THE BEACON VAULT", partB: "PART 4B · APEX OF THE LOOM",
-      sceneA: "stage_lantern_bunker.jpg", sceneB: "stage_the_loom.jpg",
       bg: "stage4_lab_bg", floor: "stage4_lab_floor", props: "stage4_lab_props",
-      tint: "rgba(6, 36, 52, 0.10)", tintB: "rgba(56, 16, 88, 0.16)", accent: "#c084fc", weather: "spores",
+      tint: "rgba(6, 36, 52, 0.14)", tintB: "rgba(56, 16, 88, 0.24)", accent: "#c084fc", weather: "spores",
       waves: [
         { triggerX: 520,  enemies: [["s1_hollow_feral", 1], ["s1_hollow_overcharged", -1], ["s1_bruiser", 1]] },
         { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_bruiser_pyro", 1], ["s1_shinobi_phantom", -1], ["s1_choir_cantor", -1]] },
@@ -325,8 +323,8 @@
     const bg = new Image(); bg.src = `/beatemup/backgrounds/${st.bg}.jpg`; IMGS.bgs[st.bg] = bg;
     const fl = new Image(); fl.src = `/beatemup/backgrounds/${st.floor}.jpg`; IMGS.bgs[st.floor] = fl;
     const pr = new Image(); pr.src = `/beatemup/props/${st.props}.png`; IMGS.props[st.props] = pr;
-    if (st.sceneA && !IMGS.bgs[st.sceneA]) { const sa = new Image(); sa.src = `/fighter/stages/${st.sceneA}`; IMGS.bgs[st.sceneA] = sa; }
-    if (st.sceneB && !IMGS.bgs[st.sceneB]) { const sb = new Image(); sb.src = `/fighter/stages/${st.sceneB}`; IMGS.bgs[st.sceneB] = sb; }
+    if (st.sceneA && !IMGS.bgs[st.sceneA]) { const sa = new Image(); sa.src = `/beatemup/backgrounds/${st.sceneA}`; IMGS.bgs[st.sceneA] = sa; }
+    if (st.sceneB && !IMGS.bgs[st.sceneB]) { const sb = new Image(); sb.src = `/beatemup/backgrounds/${st.sceneB}`; IMGS.bgs[st.sceneB] = sb; }
   }
   // HUD art from the UI kits (menu/kit/*.png, sliced from menu/ui_hud_kit.png and ui_menu_kit.png)
   const KIT = {};

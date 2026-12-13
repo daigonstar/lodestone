@@ -166,6 +166,10 @@ const CD_TABLE_VOLT: &[u8] = include_bytes!("../ui/games/cards/table_volt.jpg");
 const CD_TABLE_CHRONO: &[u8] = include_bytes!("../ui/games/cards/table_chrono.jpg");
 const BEATEMUP: &str = include_str!("../ui/games/streets/beatemup.js");
 const BU_BG_1: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/stage1_rooftop_bg.jpg");
+const BU_BG_S1_CINDER: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/s1_cinder_ward_25d.jpg");
+const BU_BG_S1_TUNNEL: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/s1_transit_tunnel_25d.jpg");
+const BU_BG_S1_DOCK: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/s1_dockyard_25d.jpg");
+const BU_BG_S1_FOUNDRY: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/s1_foundry_25d.jpg");
 const BU_FL_1: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/stage1_rooftop_floor.jpg");
 const BU_BG_2: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/stage2_volcano_bg.jpg");
 const BU_FL_2: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/stage2_volcano_floor.jpg");
@@ -445,6 +449,10 @@ pub fn router(app: Shared) -> Router {
         .route("/cards/table_volt.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_TABLE_VOLT) }))
         .route("/cards/table_chrono.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], CD_TABLE_CHRONO) }))
         .route("/beatemup/backgrounds/stage1_rooftop_bg.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_1) }))
+        .route("/beatemup/backgrounds/s1_cinder_ward_25d.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_S1_CINDER) }))
+        .route("/beatemup/backgrounds/s1_transit_tunnel_25d.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_S1_TUNNEL) }))
+        .route("/beatemup/backgrounds/s1_dockyard_25d.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_S1_DOCK) }))
+        .route("/beatemup/backgrounds/s1_foundry_25d.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_S1_FOUNDRY) }))
         .route("/beatemup/backgrounds/stage1_rooftop_floor.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_FL_1) }))
         .route("/beatemup/backgrounds/stage2_volcano_bg.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_2) }))
         .route("/beatemup/backgrounds/stage2_volcano_floor.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_FL_2) }))
