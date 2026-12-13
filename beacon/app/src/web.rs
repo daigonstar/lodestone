@@ -168,6 +168,8 @@ const BEATEMUP: &str = include_str!("../ui/games/streets/beatemup.js");
 const BU_BG_1: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/stage1_rooftop_bg.jpg");
 const BU_BG_S1_CINDER: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/s1_cinder_ward_25d.jpg");
 const BU_BG_S1_TUNNEL: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/s1_transit_tunnel_25d.jpg");
+const BU_BG_S1_ROOFTOPS: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/s1_rooftops_25d.jpg");
+const BU_BG_S1_TEMPLE: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/s1_temple_25d.jpg");
 const BU_BG_S1_DOCK: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/s1_dockyard_25d.jpg");
 const BU_BG_S1_FOUNDRY: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/s1_foundry_25d.jpg");
 const BU_BG_S1_MONORAIL: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/s1_monorail_25d.jpg");
@@ -183,6 +185,7 @@ const BU_BG_4: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/st
 const BU_FL_4: &[u8] = include_bytes!("../ui/games/streets/assets/backgrounds/stage4_lab_floor.jpg");
 const BU_PR_1: &[u8] = include_bytes!("../ui/games/streets/assets/props/stage1_rooftop_props.png");
 const BU_PR_S1_CINDER: &[u8] = include_bytes!("../ui/games/streets/assets/props/s1_props_cinder.png");
+const BU_PR_S1_SHRINE: &[u8] = include_bytes!("../ui/games/streets/assets/props/s1_props_shrine.png");
 const BU_PR_S1_FOUNDRY: &[u8] = include_bytes!("../ui/games/streets/assets/props/s1_props_foundry.png");
 const BU_PR_S1_MONORAIL: &[u8] = include_bytes!("../ui/games/streets/assets/props/s1_props_monorail.png");
 const BU_PR_S1_LOOM: &[u8] = include_bytes!("../ui/games/streets/assets/props/s1_props_loom.png");
@@ -459,6 +462,8 @@ pub fn router(app: Shared) -> Router {
         .route("/beatemup/backgrounds/stage1_rooftop_bg.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_1) }))
         .route("/beatemup/backgrounds/s1_cinder_ward_25d.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_S1_CINDER) }))
         .route("/beatemup/backgrounds/s1_transit_tunnel_25d.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_S1_TUNNEL) }))
+        .route("/beatemup/backgrounds/s1_rooftops_25d.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_S1_ROOFTOPS) }))
+        .route("/beatemup/backgrounds/s1_temple_25d.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_S1_TEMPLE) }))
         .route("/beatemup/backgrounds/s1_dockyard_25d.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_S1_DOCK) }))
         .route("/beatemup/backgrounds/s1_foundry_25d.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_S1_FOUNDRY) }))
         .route("/beatemup/backgrounds/s1_monorail_25d.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_BG_S1_MONORAIL) }))
@@ -474,6 +479,7 @@ pub fn router(app: Shared) -> Router {
         .route("/beatemup/backgrounds/stage4_lab_floor.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], BU_FL_4) }))
         .route("/beatemup/props/stage1_rooftop_props.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_PR_1) }))
         .route("/beatemup/props/s1_props_cinder.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_PR_S1_CINDER) }))
+        .route("/beatemup/props/s1_props_shrine.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_PR_S1_SHRINE) }))
         .route("/beatemup/props/s1_props_foundry.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_PR_S1_FOUNDRY) }))
         .route("/beatemup/props/s1_props_monorail.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_PR_S1_MONORAIL) }))
         .route("/beatemup/props/s1_props_loom.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BU_PR_S1_LOOM) }))

@@ -157,6 +157,7 @@
   // Prop sheets (individual item bounding boxes [x, y, w, h])
   const PROP_BOXES = {
     s1_props_cinder:   [[38, 144, 300, 293], [380, 150, 281, 296], [702, 77, 292, 382]],
+    s1_props_shrine:   [[35, 121, 313, 325], [404, 65, 223, 447], [675, 140, 305, 302]],
     s1_props_foundry:  [[30, 97, 354, 387], [416, 101, 265, 375], [712, 77, 280, 418]],
     s1_props_monorail: [[30, 127, 321, 316], [392, 79, 278, 418], [719, 78, 275, 413]],
     s1_props_loom:     [[68, 86, 205, 401], [350, 115, 298, 340], [695, 151, 297, 293]],
@@ -181,6 +182,8 @@
     s1_bruiser:            { name: "Syndicate Exo-Bruiser",  hp: 155, atk: 19, spd: 102, range: 94,  scale: 1.24, score: 340, boss: false, color: "#f59e0b" },
     s1_bruiser_pyro:       { name: "Foundry Pyro-Mech",      hp: 175, atk: 22, spd: 98,  range: 98,  scale: 1.28, score: 390, boss: false, color: "#ef4444", baseSprite: "s1_bruiser", tintFilter: "hue-rotate(-28deg) saturate(1.65) contrast(1.08)" },
     s1_boss_bruiser:       { name: "TUNNEL EXO-CAPTAIN",     hp: 340, atk: 20, spd: 108, range: 104, scale: 1.36, score: 1100, boss: true, color: "#38bdf8", baseSprite: "s1_bruiser", tintFilter: "hue-rotate(175deg) saturate(1.35)" },
+    s1_boss_shinobi:       { name: "ASH-VEIL SHADOW CAPTAIN",hp: 360, atk: 20, spd: 185, range: 92,  scale: 1.24, score: 1250, boss: true, color: "#f43f5e", baseSprite: "s1_shinobi", tintFilter: "hue-rotate(-30deg) saturate(1.7) contrast(1.1)" },
+    s1_boss_choir:         { name: "GLASS CHOIR ARCH-CANTOR",hp: 400, atk: 22, spd: 124, range: 230, scale: 1.28, score: 1400, boss: true, ranged: true, projColor: "#c084fc", color: "#c084fc", baseSprite: "s1_choir", tintFilter: "hue-rotate(155deg) saturate(1.65) brightness(1.08)" },
     s1_boss_pyro:          { name: "FOUNDRY PYRO-JUGGERNAUT",hp: 420, atk: 24, spd: 104, range: 118, scale: 1.42, score: 1500, boss: true, ranged: true, projColor: "#f97316", color: "#f97316", baseSprite: "s1_bruiser", tintFilter: "hue-rotate(-32deg) saturate(1.85) brightness(1.08)" },
     s1_boss_vex:           { name: "ECHO-09 (VEX)",          hp: 420, atk: 22, spd: 148, range: 112, scale: 1.24, score: 1500, boss: true, color: "#f43f5e" },
     s1_boss_takeda:        { name: "HOLLOWED MASTER TAKEDA", hp: 500, atk: 24, spd: 118, range: 124, scale: 1.28, score: 1900, boss: true, ranged: true, projColor: "#a855f7", color: "#c084fc" },
@@ -216,8 +219,21 @@
       ],
     },
     {
-      id: 1, key: "volcano", name: "CH. 2: DOCKYARD & FOUNDRY", short: "Foundry", icon: "🔥",
-      partA: "PART 2A · INDUSTRIAL DOCKYARD", partB: "PART 2B · CINDER FOUNDRY CRUCIBLE",
+      id: 1, key: "rooftop", name: "CH. 2: ROOFTOPS & UNDERGROUND TEMPLE", short: "Shrine", icon: "⛩️",
+      partA: "PART 2A · ASH-VEIL ROOFTOPS", partB: "PART 2B · UNDERGROUND TEMPLE",
+      sceneA: "s1_rooftops_25d.jpg", sceneB: "s1_temple_25d.jpg",
+      bg: "stage1_rooftop_bg", floor: "stage1_rooftop_floor", props: "s1_props_shrine",
+      tint: "rgba(48, 8, 28, 0.06)", tintB: "rgba(38, 12, 62, 0.08)", accent: "#f472b6", weather: "embers",
+      waves: [
+        { triggerX: 520,  enemies: [["s1_shinobi", 1], ["s1_shinobi_phantom", -1], ["s1_trooper", 1]] },
+        { triggerX: 1320, boss: "s1_boss_shinobi", introBeat: "rooftop_intro", enemies: [["s1_shinobi", -1], ["s1_shinobi_phantom", 1]] },
+        { triggerX: 2100, enemies: [["s1_choir", 1], ["s1_choir_cantor", -1], ["s1_hollow_overcharged", 1], ["s1_shinobi", -1]] },
+        { triggerX: 2520, boss: "s1_boss_choir", enemies: [["s1_choir", -1], ["s1_choir_cantor", 1]] },
+      ],
+    },
+    {
+      id: 2, key: "volcano", name: "CH. 3: DOCKYARD & FOUNDRY", short: "Foundry", icon: "🔥",
+      partA: "PART 3A · INDUSTRIAL DOCKYARD", partB: "PART 3B · CINDER FOUNDRY CRUCIBLE",
       sceneA: "s1_dockyard_25d.jpg", sceneB: "s1_foundry_25d.jpg",
       bg: "stage2_volcano_bg", floor: "stage2_volcano_floor", props: "s1_props_foundry",
       tint: "rgba(95, 22, 6, 0.06)", tintB: "rgba(120, 32, 8, 0.10)", accent: "#f97316", weather: "embers",
@@ -229,8 +245,8 @@
       ],
     },
     {
-      id: 2, key: "military", name: "CH. 3: MONORAIL & TIME SCAR", short: "Time Scar", icon: "⚡",
-      partA: "PART 3A · WARD-3 MONORAIL", partB: "PART 3B · THE TIME SCAR",
+      id: 3, key: "military", name: "CH. 4: MONORAIL & TIME SCAR", short: "Time Scar", icon: "⚡",
+      partA: "PART 4A · WARD-3 MONORAIL", partB: "PART 4B · THE TIME SCAR",
       sceneA: "s1_monorail_25d.jpg", sceneB: "s1_time_scar_25d.jpg",
       bg: "stage3_military_bg", floor: "stage3_military_floor", props: "s1_props_monorail",
       tint: "rgba(24, 16, 48, 0.06)", tintB: "rgba(12, 48, 46, 0.10)", accent: "#34d399", weather: "rain",
@@ -242,8 +258,8 @@
       ],
     },
     {
-      id: 3, key: "lab", name: "CH. 4: VAULT & THE LOOM", short: "The Loom", icon: "👑",
-      partA: "PART 4A · THE BEACON VAULT", partB: "PART 4B · APEX OF THE LOOM",
+      id: 4, key: "lab", name: "CH. 5: VAULT & THE LOOM", short: "The Loom", icon: "👑",
+      partA: "PART 5A · THE BEACON VAULT", partB: "PART 5B · APEX OF THE LOOM",
       sceneA: "s1_vault_25d.jpg", sceneB: "s1_loom_25d.jpg",
       bg: "stage4_lab_bg", floor: "stage4_lab_floor", props: "s1_props_loom",
       tint: "rgba(6, 36, 52, 0.06)", tintB: "rgba(56, 16, 88, 0.10)", accent: "#c084fc", weather: "spores",
@@ -271,6 +287,26 @@
         { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "actor:sakura", spawnActor: { id: "sakura", charId: "sakura", dx: 128, dropFromAir: true, face: -1 }, text: "Whoa—you really ARE the guy from Lantern's briefing! That Flame Dash was insane!" },
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "...Who are you? Stay out of Cinder-Ward, kid." },
         { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "actor:sakura", text: "I'm Sakura—Kurogane House! Lantern said you're hitting Kaelen Voss's relays. I'm coming with you!" },
+      ],
+    },
+    {
+      intro: [
+        { speaker: "KURO", portrait: "kuro", color: "#f43f5e", focus: "actor:kuro", spawnActor: { id: "kuro", charId: "kuro", dx: 132, dropFromAir: true, face: -1 }, text: "Red Circuit assassins are hunting across the Ash-Veil Rooftops. They're tracking a starlight signal beneath the city." },
+        { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "player", text: "Then we cut through the rooftops and reach the Underground Temple before the Glass Choir does!" },
+      ],
+      rooftop_intro: [
+        { speaker: "ASH-VEIL CAPTAIN", portrait: "lantern", color: "#f43f5e", focus: "player", text: "No witnesses on the Veil skyline. Eliminate the Kurogane girl and the ronin!" },
+        { speaker: "KURO", portrait: "kuro", color: "#f43f5e", focus: "actor:kuro", spawnActor: { id: "kuro", charId: "kuro", dx: -92, dropFromAir: true, face: 1 }, text: "Watch their shadow dashes—time your parry and break their stance." },
+      ],
+      partAOutro: [
+        { speaker: "KURO", portrait: "kuro", color: "#f43f5e", focus: "actor:kuro", spawnActor: { id: "kuro", charId: "kuro", dx: 124, dropFromAir: false, face: -1 }, text: "Rooftops are clear. There's a service shaft ahead—it drops straight into the Underground Temple." },
+      ],
+      mid: [
+        { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 136, dropFromAir: true, face: -1 }, text: "The Glass Choir has chained the Starlight Shrine to Voss's grid! Break the Arch-Cantor's choir!" },
+      ],
+      outro: [
+        { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 132, dropFromAir: false, face: -1 }, text: "The shrine breathes again... Thank you. My starlight is yours—the next harvested cores are moving through the Dockyard." },
+        { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "player", text: "Kuro and Astrella are with us now—let's hit the Docks!" },
       ],
     },
     {
@@ -2202,7 +2238,7 @@
     ctx.textAlign = "right";
     ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.lineWidth = 3;
     ctx.font = "bold 10px system-ui, sans-serif";
-    const stl = `${st.icon} ${st.short.toUpperCase()}  (${state.stageIdx + 1}/4)`;
+    const stl = `${st.icon} ${st.short.toUpperCase()}  (${state.stageIdx + 1}/${STAGES.length})`;
     ctx.fillStyle = st.accent; ctx.strokeText(stl, W - 40, 29); ctx.fillText(stl, W - 40, 29);
     ctx.font = "900 15px system-ui, sans-serif";
     const scl = `SCORE ${String(state.score).padStart(6, "0")}`;
