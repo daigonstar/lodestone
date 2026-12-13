@@ -177,6 +177,13 @@ CHARACTERS = {
         "reverse_walk": True,
         "specials": ("inferno_rush", "Special: Inferno Rush", "volcano_fist", "Special: Volcano Fist", "super_art", "Super: Cinder Cataclysm"),
     },
+    "chrono": {
+        "display": "Chrono",
+        "accent": "#34d399",
+        "use_walk_strip": False,
+        "reverse_walk": True,
+        "specials": ("time_rift", "Special: Time Rift", "phase_rewind", "Special: Phase Rewind", "super_art", "Super: Chronos Fracture"),
+    },
 }
 
 
