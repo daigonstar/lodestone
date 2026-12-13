@@ -723,21 +723,35 @@ body.dragging-nav { user-select: none; cursor: grabbing; }
 #call-app-stage:fullscreen,
 #call-app-stage.game-fullscreen {
   position: fixed; inset: 0; z-index: 9999; width: 100vw; height: 100vh;
-  max-width: none; max-height: none; padding: 10px 14px; border: 0;
-  background: #070a14; display: flex; flex-direction: column; overflow: hidden;
+  max-width: none; max-height: none; padding: 0; border: 0;
+  background: #05070e; display: flex; flex-direction: column; overflow: hidden;
 }
 #call-app-stage:fullscreen .bomber-wrap,
 #call-app-stage.game-fullscreen .bomber-wrap,
 #call-app-stage:fullscreen .bomber-stage,
-#call-app-stage.game-fullscreen .bomber-stage {
+#call-app-stage.game-fullscreen .bomber-stage,
+#call-app-stage:fullscreen .bomber-stage-wrap,
+#call-app-stage.game-fullscreen .bomber-stage-wrap,
+#call-app-stage:fullscreen .brawl-stage-wrap,
+#call-app-stage.game-fullscreen .brawl-stage-wrap,
+#call-app-stage:fullscreen .cards-stage-wrap,
+#call-app-stage.game-fullscreen .cards-stage-wrap {
   flex: 1; min-height: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; border-radius: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
 }
-#call-app-stage:fullscreen canvas,
-#call-app-stage.game-fullscreen canvas {
-  width: auto !important; height: auto !important;
-  max-width: 100% !important; max-height: calc(100vh - 64px) !important;
-  object-fit: contain;
+#call-app-stage:fullscreen .bomber-stage > canvas,
+#call-app-stage.game-fullscreen .bomber-stage > canvas,
+#call-app-stage:fullscreen .bomber-stage-wrap > canvas,
+#call-app-stage.game-fullscreen .bomber-stage-wrap > canvas,
+#call-app-stage:fullscreen .brawl-stage-wrap > canvas,
+#call-app-stage.game-fullscreen .brawl-stage-wrap > canvas,
+#call-app-stage:fullscreen .cards-stage-wrap > canvas,
+#call-app-stage.game-fullscreen .cards-stage-wrap > canvas {
+  width: 100% !important; height: 100% !important;
+  max-width: 100% !important; max-height: 100% !important;
+  object-fit: contain !important;
+  image-rendering: pixelated;
 }
 .stage.app-active:not(.pip) .app-video-wrap {
   flex: 1; min-height: 0; width: 100%; max-width: 100%; max-height: 100%; aspect-ratio: auto;

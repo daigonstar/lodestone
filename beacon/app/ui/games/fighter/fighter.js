@@ -3,7 +3,7 @@
 (function () {
   const W = 960;
   const H = 540;
-  const GROUND_Y = 468;
+  const GROUND_Y = 482;
   const LEFT_WALL = 72;
   const RIGHT_WALL = W - 72;
   const GRAVITY = 1580;
@@ -612,13 +612,13 @@
   }
 
   const ATK_DATA = {
-    light:    { dur: 0.28, activeAt: 0.10, range: 118, dmg: 68,  kb: 170, stun: 0.24, hitLow: false, knock: false, meter: 10 },
-    heavy:    { dur: 0.48, activeAt: 0.20, range: 148, dmg: 128, kb: 290, stun: 0.36, hitLow: false, knock: false, meter: 16 },
-    sweep:    { dur: 0.44, activeAt: 0.16, range: 144, dmg: 96,  kb: 210, stun: 0.32, hitLow: true,  knock: true,  meter: 14 },
-    air:      { dur: 0.36, activeAt: 0.12, range: 124, dmg: 92,  kb: 200, stun: 0.28, hitLow: false, knock: false, meter: 12 },
-    special1: { dur: 0.48, activeAt: 0.18, range: 155, dmg: 118, kb: 280, stun: 0.34, hitLow: false, knock: false, meter: 14 },
-    special2: { dur: 0.54, activeAt: 0.14, range: 132, dmg: 138, kb: 260, stun: 0.40, hitLow: false, knock: true,  meter: 16 },
-    super:    { dur: 0.78, activeAt: 0.26, range: 235, dmg: 260, kb: 440, stun: 0.52, hitLow: false, knock: true,  meter: 0 },
+    light:    { dur: 0.28, activeAt: 0.10, range: 142, dmg: 68,  kb: 170, stun: 0.24, hitLow: false, knock: false, meter: 10 },
+    heavy:    { dur: 0.48, activeAt: 0.20, range: 176, dmg: 128, kb: 290, stun: 0.36, hitLow: false, knock: false, meter: 16 },
+    sweep:    { dur: 0.44, activeAt: 0.16, range: 172, dmg: 96,  kb: 210, stun: 0.32, hitLow: true,  knock: true,  meter: 14 },
+    air:      { dur: 0.36, activeAt: 0.12, range: 148, dmg: 92,  kb: 200, stun: 0.28, hitLow: false, knock: false, meter: 12 },
+    special1: { dur: 0.48, activeAt: 0.18, range: 184, dmg: 118, kb: 280, stun: 0.34, hitLow: false, knock: false, meter: 14 },
+    special2: { dur: 0.54, activeAt: 0.14, range: 158, dmg: 138, kb: 260, stun: 0.40, hitLow: false, knock: true,  meter: 16 },
+    super:    { dur: 0.78, activeAt: 0.26, range: 268, dmg: 260, kb: 440, stun: 0.52, hitLow: false, knock: true,  meter: 0 },
   };
 
   function applyDamage(attacker, defender, dmg, kb, stun, knock, hitLow, impactX, impactY) {
@@ -820,8 +820,8 @@
             state.projs.push({
               owner: f.slot,
               charId: f.charId,
-              x: f.x + f.dir * 58,
-              y: f.y + 68,
+              x: f.x + f.dir * 74,
+              y: f.y + 92,
               vx: f.dir * 560,
               dmg: 95,
               kb: 220,
@@ -831,9 +831,9 @@
             // Melee / rush / anti-air / Super Art hitbox check
             const reachX = f.x + f.dir * (ad.range * 0.55);
             const dx = Math.abs(foe.x - reachX);
-            const dy = Math.abs((foe.y + 56) - (f.y + 56));
-            if (dx < ad.range * 0.65 && dy < (f.atkKind === "special2" || f.atkKind === "super" ? 115 : 84)) {
-              applyDamage(f, foe, ad.dmg, ad.kb, ad.stun, ad.knock, ad.hitLow, (f.x + foe.x) / 2, GROUND_Y - Math.max(f.y, foe.y) - 64);
+            const dy = Math.abs((foe.y + 76) - (f.y + 76));
+            if (dx < ad.range * 0.65 && dy < (f.atkKind === "special2" || f.atkKind === "super" ? 138 : 104)) {
+              applyDamage(f, foe, ad.dmg, ad.kb, ad.stun, ad.knock, ad.hitLow, (f.x + foe.x) / 2, GROUND_Y - Math.max(f.y, foe.y) - 86);
             }
           }
         }
@@ -934,9 +934,9 @@
       stepFighter(p2, p1, inp2, dt);
 
       // Pushbox separation so fighters don't stack on top of each other
-      const minSep = 74;
+      const minSep = 94;
       const dx = p2.x - p1.x;
-      if (Math.abs(dx) < minSep && Math.abs(p1.y - p2.y) < 90) {
+      if (Math.abs(dx) < minSep && Math.abs(p1.y - p2.y) < 115) {
         const push = (minSep - Math.abs(dx)) * 0.5;
         const sgn = dx >= 0 ? 1 : -1;
         p1.x = Math.max(LEFT_WALL, Math.min(RIGHT_WALL, p1.x - sgn * push));
@@ -950,7 +950,7 @@
         pr.life -= dt;
         const target = pr.owner === 0 ? p2 : p1;
         const shooter = pr.owner === 0 ? p1 : p2;
-        if (Math.abs(pr.x - target.x) < 48 && Math.abs(pr.y - (target.y + 62)) < 68) {
+        if (Math.abs(pr.x - target.x) < 58 && Math.abs(pr.y - (target.y + 84)) < 84) {
           applyDamage(shooter, target, pr.dmg, pr.kb, 0.28, false, false, pr.x, GROUND_Y - pr.y);
           state.projs.splice(i, 1);
           continue;
@@ -1066,15 +1066,15 @@
       if (!frame) continue;
       const [sx, sy, sw, sh, ax] = frame;
       const baseH = cos.frames[0][0][3] || 124;
-      const targetH = 168 * (cos.scale || 1);
+      const targetH = 220 * (cos.scale || 1);
       const sc = targetH / baseH;
-      const hoverLift = cos.hover && f.action !== "knockdown" ? 10 + Math.sin(now / 240) * 5 : 0;
+      const hoverLift = cos.hover && f.action !== "knockdown" ? 12 + Math.sin(now / 240) * 6 : 0;
 
       // Ground shadow
       c.fillStyle = "rgba(0,0,0,0.45)";
       const shScale = Math.max(0.4, 1 - f.y / 320);
       c.beginPath();
-      c.ellipse(f.x, GROUND_Y + 4, 44 * shScale, 10 * shScale, 0, 0, Math.PI * 2);
+      c.ellipse(f.x, GROUND_Y + 4, 56 * shScale, 12 * shScale, 0, 0, Math.PI * 2);
       c.fill();
 
       c.save();
@@ -1087,7 +1087,7 @@
 
     // 3. 32-bit Projectiles
     for (const pr of state.projs) {
-      window.BeaconCosmetics?.drawProjectile?.(c, pr.charId, pr.x, GROUND_Y - pr.y, pr.vx >= 0 ? 1 : -1, 88, now);
+      window.BeaconCosmetics?.drawProjectile?.(c, pr.charId, pr.x, GROUND_Y - pr.y, pr.vx >= 0 ? 1 : -1, 110, now);
     }
 
     // 4. 32-bit Hit & Block Sparks
