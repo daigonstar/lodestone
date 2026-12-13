@@ -1524,7 +1524,8 @@
     const sceneKey = state.stagePart === 1 ? st.sceneB : st.sceneA;
     const sceneImg = sceneKey ? IMGS.bgs[sceneKey] : null;
     if (sceneImg && sceneImg.complete && sceneImg.naturalWidth > 0) {
-      drawTiledLayer(ctx, sceneImg, state.camX * 0.45, 0, H, 0);
+      // Lock 2.5D stage floor 1:1 to world space so props & footsteps never slide over the ground
+      drawTiledLayer(ctx, sceneImg, state.camX, 0, H, 0);
     } else {
       drawTiledLayer(ctx, IMGS.bgs[st.bg], state.camX * 0.28, 0, 290, 0);
       drawTiledLayer(ctx, IMGS.bgs[st.floor], state.camX, 248, 294, 0.36);
