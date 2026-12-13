@@ -330,7 +330,7 @@
             const scale = Math.min(targetH / baseH, (W - 24) / sw);
             const dw = sw * scale, dh = sh * scale;
             const anchor = (ax != null ? ax : sw * 0.5) * scale;
-            const br = previewAnim === "idle" ? 1 + Math.sin(now / 260) * 0.025 : 1;
+            const br = 1;
             const dhB = dh * br, dwB = dw * (2 - br);
             const walkPhase = now / 95;
             const walkBob = sp.hover ? 12 + Math.sin(now / 260) * 5 : (previewAnim === "walk" ? Math.abs(Math.sin(walkPhase)) * 3 : 0);

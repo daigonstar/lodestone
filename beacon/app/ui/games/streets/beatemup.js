@@ -1193,7 +1193,7 @@
         const hs = selectHeroSprite(p, now);
         const isWalking = p.atkKind === 0 && (Math.abs(p.vx) > 12 || Math.abs(p.vz) > 12) && p.y <= 0;
         const isIdle = p.atkKind === 0 && !isWalking && p.y <= 0;
-        const br = isIdle ? 1 + Math.sin(now / 250) * 0.028 : 1;
+        const br = 1;
         const walkPhase = null;   // real walk frames now; no hip-split swing
         const walkBob = hs.hover ? 14 + Math.sin(now / 260) * 5 : (isWalking ? Math.abs(Math.sin(p.walkAnim * 1.35)) * 3 : 0);
         drawSpriteFrame(ctx, hs.img, hs.frame, sx, p.z + 4, p.y + walkBob, p.face, Math.round(126 * (hs.scale || 1)), p.hurtTimer > 0.15, br, hs.baseH, walkPhase);

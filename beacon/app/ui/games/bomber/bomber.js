@@ -1316,7 +1316,7 @@
         const [sx, sy, sw, sh, ax] = f;
         const baseH = r0[0][3] || sh;
         const th = Math.round(50 * (cos.scale || 1));
-        const br = (p.alive && !p.moving && !(p.placeTimer > 0) && !isWinner) ? 1 + Math.sin(now / 260) * 0.028 : 1;
+        const br = 1;
         const sc = th / baseH;
         const dw = sw * sc * (2 - br);
         const dh = sh * sc * br;
