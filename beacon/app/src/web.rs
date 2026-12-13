@@ -134,6 +134,9 @@ const FT_ST_2: &[u8] = include_bytes!("../ui/games/fighter/stages/stage_kurogane
 const FT_ST_3: &[u8] = include_bytes!("../ui/games/fighter/stages/stage_ash_veil_roofs.jpg");
 const FT_ST_4: &[u8] = include_bytes!("../ui/games/fighter/stages/stage_lantern_bunker.jpg");
 const FT_ST_5: &[u8] = include_bytes!("../ui/games/fighter/stages/stage_foundry_pit.jpg");
+const FT_ST_8: &[u8] = include_bytes!("../ui/games/fighter/stages/stage_dockyard.jpg");
+const FT_ST_9: &[u8] = include_bytes!("../ui/games/fighter/stages/stage_transit_tunnel.jpg");
+const FT_ST_10: &[u8] = include_bytes!("../ui/games/fighter/stages/stage_monorail.jpg");
 const FT_ST_6: &[u8] = include_bytes!("../ui/games/fighter/stages/stage_time_scar.jpg");
 const FT_ST_7: &[u8] = include_bytes!("../ui/games/fighter/stages/stage_the_loom.jpg");
 const ST_CYBER_ROOF: &[u8] = include_bytes!("../ui/games/brawl/stages/cyber_roof.jpg");
@@ -403,6 +406,9 @@ pub fn router(app: Shared) -> Router {
         .route("/fighter/stages/stage_ash_veil_roofs.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], FT_ST_3) }))
         .route("/fighter/stages/stage_lantern_bunker.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], FT_ST_4) }))
         .route("/fighter/stages/stage_foundry_pit.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], FT_ST_5) }))
+        .route("/fighter/stages/stage_dockyard.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], FT_ST_8) }))
+        .route("/fighter/stages/stage_transit_tunnel.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], FT_ST_9) }))
+        .route("/fighter/stages/stage_monorail.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], FT_ST_10) }))
         .route("/fighter/stages/stage_time_scar.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], FT_ST_6) }))
         .route("/fighter/stages/stage_the_loom.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], FT_ST_7) }))
         .route("/stages/cyber_roof.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], ST_CYBER_ROOF) }))
