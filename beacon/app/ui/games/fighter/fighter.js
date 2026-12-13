@@ -1040,8 +1040,8 @@
             ? `<button type="button" class="danger" id="ft-stop">Stop</button>`
             : `<button type="button" class="ghost" id="ft-leave">Leave</button>`}
         </div>
-        <div class="bomber-stage" style="position:relative;">
-          <canvas id="fighter-cv" width="${W}" height="${H}"></canvas>
+        <div class="bomber-stage" style="position:relative;display:flex;align-items:center;justify-content:center;background:#07090f;overflow:hidden;">
+          <canvas id="fighter-cv" width="${W}" height="${H}" style="width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;image-rendering:pixelated;"></canvas>
           <div id="fighter-overlay" class="bomber-overlay"></div>
         </div>
       </div>`;
