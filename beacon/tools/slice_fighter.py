@@ -191,6 +191,13 @@ CHARACTERS = {
         "reverse_walk": False,
         "specials": ("astral_comet", "Special: Astral Comet", "celestial_pillar", "Special: Celestial Pillar", "super_art", "Super: Eclipse Convergence"),
     },
+    "voss": {
+        "display": "Kaelen Voss",
+        "accent": "#a855f7",
+        "use_walk_strip": False,
+        "reverse_walk": True,
+        "specials": ("phase_lance", "Special: Phase Lance", "loom_spire", "Special: Loom Spire", "super_art", "Super: The Hollowing"),
+    },
 }
 
 
@@ -363,6 +370,49 @@ def slice_projectiles(base: Path):
         "block_spark":          {"label": "Universal Block Spark",  "fps": 6,  "loop": True, "frames": r3[5:6]},
     }
 
+    sheets = {sheet_name: im}
+
+    # Optional Voss Phase Lance projectile strip (single horizontal row of 4 sprites)
+    voss_proj_path = sdir / "voss_projectile.png"
+    if voss_proj_path.exists():
+        vim = Image.open(voss_proj_path).convert("RGBA")
+        vw, vh = vim.size
+        vpx = vim.load()
+        vcols = []
+        in_c = False
+        for x in range(vw):
+            has = any(vpx[x, y][3] > 60 for y in range(vh))
+            if has and not in_c:
+                x0 = x; in_c = True
+            elif not has and in_c:
+                if vcols and x0 - vcols[-1][1] <= 14:
+                    vcols[-1] = (vcols[-1][0], x)
+                else:
+                    vcols.append((x0, x))
+                in_c = False
+        if in_c:
+            if vcols and x0 - vcols[-1][1] <= 14:
+                vcols[-1] = (vcols[-1][0], vw)
+            else:
+                vcols.append((x0, vw))
+        vsprites = []
+        for x0, x1 in vcols:
+            if x1 - x0 < 20: continue
+            ys = [y for y in range(vh) if any(vpx[x, y][3] > 30 for x in range(x0, x1))]
+            if not ys: continue
+            ty0, ty1 = ys[0], ys[-1] + 1
+            sw, sh = x1 - x0, ty1 - ty0
+            vsprites.append({
+                "sheet": "voss_projectile.png",
+                "x": x0, "y": ty0, "w": sw, "h": sh,
+                "ax": sw // 2, "ay": sh // 2 + 45,
+            })
+        print(f"[vfx] voss_projectile sprites: {len(vsprites)}")
+        if len(vsprites) >= 4:
+            sheets["voss_projectile.png"] = vim
+            animations["voss_lance_travel"] = {"label": "Voss Phase Lance (Travel)", "fps": 12, "loop": True, "frames": vsprites[0:2]}
+            animations["voss_lance_impact"] = {"label": "Voss Phase Lance (Impact)", "fps": 8,  "loop": True, "frames": vsprites[2:4]}
+
     out_json = sdir / "vfx_frames.json"
     out_json.write_text(json.dumps({
         "character": "vfx",
@@ -372,7 +422,6 @@ def slice_projectiles(base: Path):
     }, indent=2))
     print(f"[vfx] Wrote {out_json}")
 
-    sheets = {sheet_name: im}
     for key, anim in animations.items():
         if anim["frames"]:
             make_preview_gif(sheets, anim, pdir / f"vfx_{key}.gif", scale=2)

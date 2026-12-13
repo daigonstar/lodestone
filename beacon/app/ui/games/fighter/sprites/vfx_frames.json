@@ -284,6 +284,56 @@
           "ay": 95
         }
       ]
+    },
+    "voss_lance_travel": {
+      "label": "Voss Phase Lance (Travel)",
+      "fps": 12,
+      "loop": true,
+      "frames": [
+        {
+          "sheet": "voss_projectile.png",
+          "x": 41,
+          "y": 255,
+          "w": 200,
+          "h": 69,
+          "ax": 100,
+          "ay": 79
+        },
+        {
+          "sheet": "voss_projectile.png",
+          "x": 263,
+          "y": 234,
+          "w": 251,
+          "h": 110,
+          "ax": 125,
+          "ay": 100
+        }
+      ]
+    },
+    "voss_lance_impact": {
+      "label": "Voss Phase Lance (Impact)",
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        {
+          "sheet": "voss_projectile.png",
+          "x": 538,
+          "y": 179,
+          "w": 225,
+          "h": 220,
+          "ax": 112,
+          "ay": 155
+        },
+        {
+          "sheet": "voss_projectile.png",
+          "x": 786,
+          "y": 182,
+          "w": 219,
+          "h": 218,
+          "ax": 109,
+          "ay": 154
+        }
+      ]
     }
   }
 }

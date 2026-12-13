@@ -75,10 +75,11 @@ const ROSTER = [
   { id: 'ignis',    name: 'Ignis',    accent: '#fbbf24', stage: 'stage_foundry_pit.jpg' },
   { id: 'chrono',   name: 'Chrono',   accent: '#34d399', stage: 'stage_time_scar.jpg' },
   { id: 'astrella', name: 'Astrella', accent: '#c084fc', stage: 'stage_the_loom.jpg' },
+  { id: 'voss',     name: 'Voss',     accent: '#a855f7', stage: 'stage_the_loom.jpg' },
   { id: 'vfx',      name: 'VFX',      accent: '#e2e8f0', stage: 'stage_the_loom.jpg' },
 ];
 
-let curChar = new URLSearchParams(location.search).get('char') || 'renji';
+let curChar = new URLSearchParams(location.search).get('char') || 'voss';
 if (!ROSTER.some(r => r.id === curChar)) curChar = 'renji';
 
 let data = null;
