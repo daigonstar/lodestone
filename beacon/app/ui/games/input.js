@@ -25,6 +25,17 @@
       { id: "special", label: "Special Move", keys: ["KeyC"],                    pad: 1 },
       { id: "shield",  label: "Guard / Shield", keys: ["ShiftLeft", "ShiftRight"], pad: 4 },
     ],
+    fighter: [
+      { id: "left",    label: "Move Left / Back",  keys: ["ArrowLeft", "KeyA"],        pad: 14, stick: "x-" },
+      { id: "right",   label: "Move Right / Fwd",  keys: ["ArrowRight", "KeyD"],       pad: 15, stick: "x+" },
+      { id: "up",      label: "Jump / Up",         keys: ["ArrowUp", "KeyW", "Space"], pad: 12, stick: "y-" },
+      { id: "down",    label: "Crouch / Down",     keys: ["ArrowDown", "KeyS"],        pad: 13, stick: "y+" },
+      { id: "light",   label: "Light Attack",      keys: ["KeyJ", "KeyE", "KeyZ"],     pad: 2 },
+      { id: "heavy",   label: "Heavy Attack",      keys: ["KeyK", "KeyQ", "KeyX"],     pad: 3 },
+      { id: "special", label: "Special Move",      keys: ["KeyL", "KeyC"],             pad: 1 },
+      { id: "super",   label: "Super Art",         keys: ["KeyF", "KeyR"],             pad: 5 },
+      { id: "block",   label: "Guard / Block",     keys: ["ShiftLeft", "ShiftRight"],  pad: 4 },
+    ],
     bomber: [
       { id: "up",       label: "Move Up",      keys: ["ArrowUp", "KeyW"],         pad: 12, stick: "y-" },
       { id: "down",     label: "Move Down",    keys: ["ArrowDown", "KeyS"],       pad: 13, stick: "y+" },

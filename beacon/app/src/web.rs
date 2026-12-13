@@ -117,6 +117,9 @@ const SPRITE_VOLT: &[u8] = include_bytes!("../ui/games/sprites/volt.png");
 const SPRITE_ASTRELLA: &[u8] = include_bytes!("../ui/games/sprites/astrella.png");
 const SPRITE_IGNIS: &[u8] = include_bytes!("../ui/games/sprites/ignis.png");
 const SPRITE_CHRONO: &[u8] = include_bytes!("../ui/games/sprites/chrono.png");
+const SPRITE_VOSS: &[u8] = include_bytes!("../ui/games/sprites/voss.png");
+const SPRITE_PROJ_CORE: &[u8] = include_bytes!("../ui/games/sprites/projectiles_core.png");
+const SPRITE_PROJ_VOSS: &[u8] = include_bytes!("../ui/games/sprites/voss_projectile.png");
 const P_RENJI: &[u8] = include_bytes!("../ui/games/portraits/renji.png");
 const P_SAKURA: &[u8] = include_bytes!("../ui/games/portraits/sakura.png");
 const P_KURO: &[u8] = include_bytes!("../ui/games/portraits/kuro.png");
@@ -124,6 +127,15 @@ const P_VOLT: &[u8] = include_bytes!("../ui/games/portraits/volt.png");
 const P_ASTRELLA: &[u8] = include_bytes!("../ui/games/portraits/astrella.png");
 const P_IGNIS: &[u8] = include_bytes!("../ui/games/portraits/ignis.png");
 const P_CHRONO: &[u8] = include_bytes!("../ui/games/portraits/chrono.png");
+const P_VOSS: &[u8] = include_bytes!("../ui/games/portraits/voss.png");
+const FIGHTER: &str = include_str!("../ui/games/fighter/fighter.js");
+const FT_ST_1: &[u8] = include_bytes!("../ui/games/fighter/stages/stage_cinder_ward.jpg");
+const FT_ST_2: &[u8] = include_bytes!("../ui/games/fighter/stages/stage_kurogane_dojo.jpg");
+const FT_ST_3: &[u8] = include_bytes!("../ui/games/fighter/stages/stage_ash_veil_roofs.jpg");
+const FT_ST_4: &[u8] = include_bytes!("../ui/games/fighter/stages/stage_lantern_bunker.jpg");
+const FT_ST_5: &[u8] = include_bytes!("../ui/games/fighter/stages/stage_foundry_pit.jpg");
+const FT_ST_6: &[u8] = include_bytes!("../ui/games/fighter/stages/stage_time_scar.jpg");
+const FT_ST_7: &[u8] = include_bytes!("../ui/games/fighter/stages/stage_the_loom.jpg");
 const ST_CYBER_ROOF: &[u8] = include_bytes!("../ui/games/brawl/stages/cyber_roof.jpg");
 const ST_AIRSHIP: &[u8] = include_bytes!("../ui/games/brawl/stages/airship.jpg");
 const ST_VOLCANO: &[u8] = include_bytes!("../ui/games/brawl/stages/volcano.jpg");
@@ -374,6 +386,9 @@ pub fn router(app: Shared) -> Router {
         .route("/sprites/astrella.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], SPRITE_ASTRELLA) }))
         .route("/sprites/ignis.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], SPRITE_IGNIS) }))
         .route("/sprites/chrono.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], SPRITE_CHRONO) }))
+        .route("/sprites/voss.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], SPRITE_VOSS) }))
+        .route("/sprites/projectiles_core.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], SPRITE_PROJ_CORE) }))
+        .route("/sprites/voss_projectile.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], SPRITE_PROJ_VOSS) }))
         .route("/portraits/renji.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_RENJI) }))
         .route("/portraits/sakura.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_SAKURA) }))
         .route("/portraits/kuro.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_KURO) }))
@@ -381,6 +396,15 @@ pub fn router(app: Shared) -> Router {
         .route("/portraits/astrella.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_ASTRELLA) }))
         .route("/portraits/ignis.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_IGNIS) }))
         .route("/portraits/chrono.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_CHRONO) }))
+        .route("/portraits/voss.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_VOSS) }))
+        .route("/fighter.js", get(|| async { page(FIGHTER, "text/javascript; charset=utf-8") }))
+        .route("/fighter/stages/stage_cinder_ward.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], FT_ST_1) }))
+        .route("/fighter/stages/stage_kurogane_dojo.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], FT_ST_2) }))
+        .route("/fighter/stages/stage_ash_veil_roofs.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], FT_ST_3) }))
+        .route("/fighter/stages/stage_lantern_bunker.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], FT_ST_4) }))
+        .route("/fighter/stages/stage_foundry_pit.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], FT_ST_5) }))
+        .route("/fighter/stages/stage_time_scar.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], FT_ST_6) }))
+        .route("/fighter/stages/stage_the_loom.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], FT_ST_7) }))
         .route("/stages/cyber_roof.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], ST_CYBER_ROOF) }))
         .route("/stages/airship.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], ST_AIRSHIP) }))
         .route("/stages/volcano.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], ST_VOLCANO) }))
