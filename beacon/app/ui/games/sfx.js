@@ -725,54 +725,133 @@
     },
   };
 
+  // 32-Bar (512-step, ~55-65s) 8-Section Arcade Song Arrangement Engine
+  const SONG_FORM = ["intro", "verse", "chorus", "verse2", "bridge", "buildup", "climax", "outro"];
+
+  function sectionChord(tr, sec, barIdx) {
+    const base = tr.chords;
+    if (!base?.length) return null;
+    if (sec === "chorus" || sec === "climax") {
+      // Lift chorus progression (IV -> V -> VI -> III feel via bar rotation + upper extension)
+      const ch = base[(barIdx + 1) % base.length];
+      return ch.map((m, i) => (i === ch.length - 1 ? m + 12 : m));
+    }
+    if (sec === "bridge" || sec === "buildup") {
+      // Moody bridge progression (reversed harmonic cadence + warm 9th color)
+      const ch = base[(3 - barIdx) % base.length];
+      return [...ch, ch[0] + 14];
+    }
+    return base[barIdx];
+  }
+
   function scheduleStep(step, t0) {
     const tr = TRACKS[bgmMode] || TRACKS.brawl;
     const stepDur = (60 / tr.bpm) / 4;
-    const barStep = step % 16;
-    const barIdx = Math.floor(step / 16) % 4;
-    const phraseB = Math.floor(step / 64) % 2 === 1;
-    const chord = tr.chords[barIdx];
-    const step64 = step % 64;
+    const step512 = step % 512;
+    const secIdx = Math.floor(step512 / 64); // 0..7 (each section = 4 bars = 64 steps)
+    const sec = SONG_FORM[secIdx];
+    const barStep = step512 % 16;
+    const barIdx = Math.floor((step512 % 64) / 16); // 0..3 inside current 4-bar section
+    const step64 = step512 % 64;
+    const chord = sectionChord(tr, sec, barIdx);
+    const isLobby = bgmMode === "lobby";
 
-    // 1. Drums (+ subtle 4th-bar fill on last 2 steps)
-    if (tr.kick[barStep]) playDrum("kick", 0.34, t0);
-    if (tr.snare[barStep] || (barIdx === 3 && (barStep === 14 || barStep === 15))) {
-      playDrum(tr.snareKind || "snare", barStep >= 14 ? 0.16 : 0.22, t0);
+    // 1. Dynamic Drums per Section (half-time bridge, 2-bar snare buildup, bar-4 fills)
+    const kickOn = sec === "bridge"
+      ? (barStep === 0 || barStep === 10)
+      : (sec === "intro" && barIdx < 2 ? (barStep === 0 || barStep === 8) : !!tr.kick[barStep]);
+    if (kickOn) playDrum("kick", sec === "climax" ? 0.38 : 0.32, t0);
+
+    const isBuildRoll = sec === "buildup" && ((barIdx === 2 && barStep % 4 === 0) || (barIdx === 3 && barStep % 2 === 0));
+    const isBarFill = barIdx === 3 && (barStep === 14 || barStep === 15) && sec !== "bridge";
+    const snareOn = isBuildRoll || isBarFill || (sec !== "bridge" && !(sec === "intro" && barIdx < 2) && !!tr.snare[barStep]);
+    if (snareOn) {
+      const sVol = isBuildRoll ? 0.14 + (barStep / 16) * 0.12 : (isBarFill ? 0.17 : 0.22);
+      playDrum(tr.snareKind || "snare", sVol, t0);
     }
-    const h = tr.hat[barStep];
-    if (h === 1) playDrum("hat", 0.04, t0);
-    else if (h === 2) playDrum("hat", 0.085, t0);
-    else if (h === 3) playDrum("ohat", 0.095, t0);
 
-    // 2. Warm Synth Pad on bar downbeat
+    const h = tr.hat[barStep];
+    if (sec === "bridge") {
+      if (barStep % 4 === 2) playDrum("hat", 0.045, t0);
+    } else if (h === 1) {
+      playDrum("hat", 0.04, t0);
+    } else if (h === 2) {
+      playDrum("hat", sec === "climax" ? 0.10 : 0.08, t0);
+    } else if (h === 3) {
+      playDrum("ohat", sec === "chorus" || sec === "climax" ? 0.11 : 0.085, t0);
+    }
+
+    // 2. Warm Synth Pad on bar downbeat (swells louder in bridge & climax)
     if (barStep === 0 && chord) {
-      playPad(chord, stepDur * 15.5, bgmMode === "lobby" ? 0.11 : 0.085, t0);
+      const padVol = (sec === "bridge" || sec === "climax") ? 0.125 : (isLobby ? 0.105 : 0.082);
+      playPad(chord, stepDur * 15.6, padVol, t0);
     }
 
     // 3. Electric Piano / Brass Chord Comping
     if (chord && tr.chordHits.includes(barStep)) {
-      const compDur = bgmMode === "lobby" ? stepDur * 5.5 : stepDur * 2.5;
+      const compDur = isLobby ? stepDur * 5.8 : stepDur * 2.6;
       chord.forEach((m, ci) => {
-        if (bgmMode === "lobby") playEpiano(m, compDur, 0.075, t0 + ci * 0.014);
+        if (isLobby || sec === "bridge") playEpiano(m, compDur, 0.072, t0 + ci * 0.015);
         else playLead(m, compDur, 0.042, t0, "brass");
       });
     }
 
-    // 4. Bassline
-    const bNote = tr.bass[step64];
-    if (bNote) playBass(bNote, stepDur * 1.9, 0.26, t0, !!tr.bassGritty);
-
-    // 5. Sparkling Arpeggio (subtle in phrase A, brighter in phrase B)
-    const aNote = tr.arp?.[barStep];
-    if (aNote && (bgmMode !== "lobby" || phraseB || barStep % 2 === 0)) {
-      playLead(aNote, stepDur * 0.85, bgmMode === "lobby" ? 0.032 : 0.045, t0, "pluck");
+    // 4. Bassline (tracks chorus/bridge chord root automatically!)
+    let bNote = tr.bass[step64];
+    if (bNote && (sec === "chorus" || sec === "climax" || sec === "bridge" || sec === "buildup") && chord) {
+      // Anchor bass root to the section's chord root while keeping the exact rhythmic groove
+      const origRoot = tr.chords[barIdx][0];
+      const delta = chord[0] - origRoot;
+      bNote = bNote + delta;
+      if (bNote > 52) bNote -= 12;
+      if (bNote < 28) bNote += 12;
+    }
+    if (bNote && !(sec === "bridge" && barIdx < 2 && barStep % 8 !== 0)) {
+      playBass(bNote, stepDur * 1.95, sec === "climax" ? 0.29 : 0.25, t0, !!tr.bassGritty && sec !== "bridge");
     }
 
-    // 6. Lead Melody (always plays on action tracks; enters on phrase B for chill Lobby!)
-    const lNote = tr.leadB?.[step64];
-    if (lNote && (bgmMode !== "lobby" || phraseB)) {
-      if (tr.leadStyle === "epiano") playEpiano(lNote, stepDur * 2.4, 0.11, t0);
-      else playLead(lNote, stepDur * 2.0, 0.095, t0, tr.leadStyle || "brass");
+    // 5. Sparkling Arpeggio (delicate bell solo in bridge, full 16ths in chorus/climax/buildup)
+    const aNote = chord ? chord[(barStep + barIdx) % chord.length] + 12 : tr.arp?.[barStep];
+    const playArpNow =
+      sec === "chorus" || sec === "climax" || sec === "buildup" ||
+      (sec === "bridge" && barStep % 2 === 0) ||
+      ((sec === "verse2" || sec === "outro") && barStep % 4 === 0);
+    if (aNote && playArpNow) {
+      const aVol = sec === "bridge" ? 0.055 : (isLobby ? 0.036 : 0.048);
+      if (isLobby || sec === "bridge") playEpiano(aNote, stepDur * 1.2, aVol, t0);
+      else playLead(aNote, stepDur * 0.85, aVol, t0, "pluck");
+    }
+
+    // 6. Lead Melody & Counter-Harmony (evolves across all 8 sections!)
+    const rawLead = tr.leadB?.[step64] || 0;
+    if (rawLead && sec !== "intro" && sec !== "bridge") {
+      let lNote = rawLead;
+      if (sec === "chorus" || sec === "climax") {
+        // Shift melody to follow the chorus lift + soaring upper octave on climax!
+        const origRoot = tr.chords[barIdx][0];
+        const lift = chord ? (chord[0] - origRoot) : 0;
+        lNote = rawLead + lift + (sec === "climax" && barIdx >= 2 ? 12 : 0);
+        if (lNote > 90) lNote -= 12;
+      } else if (sec === "verse2") {
+        // Subtle melodic call-and-response variation on bars 2 & 4
+        if (barIdx % 2 === 1 && barStep % 4 === 0) lNote = rawLead + 3;
+      } else if (sec === "buildup") {
+        // Rising tension motif on bars 1-2 only
+        if (barIdx >= 2) lNote = 0;
+      } else if (sec === "outro") {
+        // Gentle cool-down fade on final 2 bars
+        if (barIdx >= 2) lNote = 0;
+      }
+
+      if (lNote) {
+        const lVol = sec === "climax" ? 0.115 : (isLobby ? 0.105 : 0.095);
+        if (tr.leadStyle === "epiano") playEpiano(lNote, stepDur * 2.6, lVol, t0);
+        else playLead(lNote, stepDur * 2.1, lVol, t0, tr.leadStyle || "brass");
+        // Add shimmering 5th/octave harmony layer on the Climax Chorus!
+        if (sec === "climax" && barStep % 4 === 0) {
+          playLead(lNote - 5, stepDur * 1.8, 0.048, t0, "pluck");
+        }
+      }
     }
   }
 

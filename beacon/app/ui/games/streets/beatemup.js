@@ -223,7 +223,7 @@
       ],
     },
     {
-      id: 1, key: "rooftop", name: "CH. 2: ROOFTOPS & UNDERGROUND TEMPLE", short: "Shrine", icon: "⛩️",
+      id: 1, key: "shrine", name: "CH. 2: ROOFTOPS & UNDERGROUND TEMPLE", short: "Shrine", icon: "⛩️",
       partA: "PART 2A · ASH-VEIL ROOFTOPS", partB: "PART 2B · UNDERGROUND TEMPLE",
       sceneA: "s1_rooftops_25d.jpg", sceneB: "s1_temple_25d.jpg",
       bg: "stage1_rooftop_bg", floor: "stage1_rooftop_floor", props: "s1_props_shrine",
@@ -952,7 +952,7 @@
       state.enemies.push(boss);
       state.banner = { text: "⚠ WARNING: BOSS APPROACHING!", sub: boss.name, color: boss.color, timer: 2.5 };
       window.BeaconSfx?.play("bossWarn");
-      window.BeaconSfx?.startBgm("boss");
+      window.BeaconSfx?.startBgm(wave.boss === "boss_voss" ? "voss" : "boss");
       if (wave.introBeat && state.ctx?.isHost !== false) {
         startCutscene(state.stageIdx, wave.introBeat, null);
       }
