@@ -304,7 +304,7 @@
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "Bullets shatter on Phase-Weave. Good thing my blade burns hotter than lead." },
       ],
       captain_intro: [
-        { speaker: "EXO-CAPTAIN [ARCHON]", portrait: "lantern", color: "#38bdf8", focus: "player", text: "Convoy lockdown engaged! Surrender the stolen beacon relay or be crushed under Archon steel!" },
+        { speaker: "EXO-CAPTAIN [ARCHON]", portrait: "archon_commander", color: "#38bdf8", focus: "player", text: "Convoy lockdown engaged! Surrender the stolen beacon relay or be crushed under Archon steel!" },
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "That's the escort commander. Break his guard and the Sector 4 relay is ours!" },
       ],
       outro: [
@@ -320,7 +320,7 @@
         { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "player", text: "Then we cut through the rooftops and reach the Underground Temple before the Glass Choir does!" },
       ],
       rooftop_intro: [
-        { speaker: "ASH-VEIL CAPTAIN", portrait: "lantern", color: "#f43f5e", focus: "player", text: "No witnesses on the Veil skyline. Eliminate the Kurogane girl and the ronin!" },
+        { speaker: "ASH-VEIL CAPTAIN", portrait: "vex", color: "#f43f5e", focus: "player", text: "No witnesses on the Veil skyline. Eliminate the Kurogane girl and the ronin!" },
         { speaker: "KURO", portrait: "kuro", color: "#f43f5e", focus: "actor:kuro", spawnActor: { id: "kuro", charId: "kuro", dx: -92, dropFromAir: true, face: 1 }, text: "Watch their shadow dashes—time your parry and break their stance." },
       ],
       partAOutro: [
@@ -330,7 +330,7 @@
         { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 136, dropFromAir: true, face: -1 }, text: "The Glass Choir has chained the Starlight Shrine to Voss's grid! Break the Arch-Cantor's choir!" },
       ],
       choir_intro: [
-        { speaker: "ARCH-CANTOR [GLASS CHOIR]", portrait: "lantern", color: "#c084fc", focus: "player", text: "Heretics in the sacred vault! Your voices will be harmonized into Voss's Loom!" },
+        { speaker: "ARCH-CANTOR [GLASS CHOIR]", portrait: "archon_commander", color: "#c084fc", focus: "player", text: "Heretics in the sacred vault! Your voices will be harmonized into Voss's Loom!" },
         { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "player", text: "Not a chance! Shut that Choir down and free the shrine!" },
       ],
       outro: [
@@ -355,7 +355,7 @@
         { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 136, dropFromAir: true, face: -1 }, text: "The Loom's resonance is strongest inside the Foundry Crucible. Shatter the Pyro-Juggernaut guarding the core!" },
       ],
       pyro_intro: [
-        { speaker: "PYRO-JUGGERNAUT [ARCHON]", portrait: "lantern", color: "#f97316", focus: "player", text: "Crucible purge authorized. Incinerating all unauthorized intruders!" },
+        { speaker: "PYRO-JUGGERNAUT [ARCHON]", portrait: "archon_commander", color: "#f97316", focus: "player", text: "Crucible purge authorized. Incinerating all unauthorized intruders!" },
         { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "actor:ignis", spawnActor: { id: "ignis", charId: "ignis", dx: -92, dropFromAir: true, face: 1 }, text: "Heh, fire against fire? Watch me melt that tin can!" },
       ],
       outro: [
@@ -368,7 +368,7 @@
         { speaker: "VOLT", portrait: "volt", color: "#38bdf8", focus: "actor:volt", spawnActor: { id: "volt", charId: "volt", dx: 128, dropFromAir: true, face: -1 }, text: "Ward-3 locked down in forty seconds flat! Red Circuit drop-pods incoming on the east monorail!" },
       ],
       vex_intro: [
-        { speaker: "ECHO-09 (VEX)", portrait: "lantern", color: "#f43f5e", focus: "player", text: "Intercept confirmed. Red Circuit hunter online—no rebel crosses Ward-3 alive." },
+        { speaker: "ECHO-09 (VEX)", portrait: "vex", color: "#f43f5e", focus: "player", text: "Intercept confirmed. Red Circuit hunter online—no rebel crosses Ward-3 alive." },
         { speaker: "VOLT", portrait: "volt", color: "#38bdf8", focus: "actor:volt", spawnActor: { id: "volt", charId: "volt", dx: -96, dropFromAir: true, face: 1 }, text: "Watch his blade speed! Time your dodge or parry when the warning flashes!" },
       ],
       partAOutro: [
@@ -392,12 +392,12 @@
         { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 130, dropFromAir: true, face: -1 }, text: "Beyond this vault lies the Apex of The Loom. Everything Voss stole from Neo-Kurokawa is trapped inside." },
       ],
       takeda_intro: [
-        { speaker: "TAKEDA-0 [HOLLOWED]", portrait: "lantern", color: "#c084fc", focus: "player", text: "—keep your stance low, boys—don't drop your guard—" },
+        { speaker: "TAKEDA-0 [HOLLOWED]", portrait: "takeda", color: "#c084fc", focus: "player", text: "—keep your stance low, boys—don't drop your guard—" },
         { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "actor:ignis", spawnActor: { id: "ignis", charId: "ignis", dx: -92, dropFromAir: true, face: 1 }, text: "No... Master Takeda?! Voss wired him into the Vault—I'll tear this whole spire down!" },
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "Steady, Ignis. Ten years of muscle memory—we free him together." },
       ],
       partAOutro: [
-        { speaker: "MASTER TAKEDA", portrait: "lantern", color: "#fde047", focus: "player", text: "…Good form, boys. Don't let the fire… eat you alive." },
+        { speaker: "MASTER TAKEDA", portrait: "takeda", color: "#fde047", focus: "player", text: "…Good form, boys. Don't let the fire… eat you alive." },
         { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "actor:ignis", spawnActor: { id: "ignis", charId: "ignis", dx: -92, dropFromAir: false, face: 1 }, text: "Rest easy, Master. Voss is next." },
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "...Let's finish this. To the Loom." },
       ],
@@ -422,6 +422,9 @@
   for (const c of CHARACTERS) {
     const p = new Image(); p.src = `/portraits/${c.id}.png`; IMGS.portraits[c.id] = p;
     const s = new Image(); s.src = `/sprites/${c.id}.png`; IMGS.heroes[c.id] = s;
+  }
+  for (const npcPort of ["lantern", "takeda", "vex", "archon_commander"]) {
+    const p = new Image(); p.src = `/portraits/${npcPort}.png`; IMGS.portraits[npcPort] = p;
   }
   for (const k of Object.keys(ENEMY_FRAMES)) {
     const im = new Image(); im.src = `/beatemup/enemies/${k}.png`; IMGS.enemies[k] = im;

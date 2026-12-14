@@ -129,6 +129,10 @@ const P_ASTRELLA: &[u8] = include_bytes!("../ui/games/portraits/astrella.png");
 const P_IGNIS: &[u8] = include_bytes!("../ui/games/portraits/ignis.png");
 const P_CHRONO: &[u8] = include_bytes!("../ui/games/portraits/chrono.png");
 const P_VOSS: &[u8] = include_bytes!("../ui/games/portraits/voss.png");
+const P_LANTERN: &[u8] = include_bytes!("../ui/games/portraits/lantern.png");
+const P_TAKEDA: &[u8] = include_bytes!("../ui/games/portraits/takeda.png");
+const P_VEX: &[u8] = include_bytes!("../ui/games/portraits/vex.png");
+const P_ARCHON_CMD: &[u8] = include_bytes!("../ui/games/portraits/archon_commander.png");
 const FIGHTER: &str = include_str!("../ui/games/fighter/fighter.js");
 const FT_ST_1: &[u8] = include_bytes!("../ui/games/fighter/stages/stage_cinder_ward.jpg");
 const FT_ST_2: &[u8] = include_bytes!("../ui/games/fighter/stages/stage_kurogane_dojo.jpg");
@@ -428,6 +432,10 @@ pub fn router(app: Shared) -> Router {
         .route("/portraits/ignis.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_IGNIS) }))
         .route("/portraits/chrono.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_CHRONO) }))
         .route("/portraits/voss.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_VOSS) }))
+        .route("/portraits/lantern.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_LANTERN) }))
+        .route("/portraits/takeda.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_TAKEDA) }))
+        .route("/portraits/vex.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_VEX) }))
+        .route("/portraits/archon_commander.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_ARCHON_CMD) }))
         .route("/fighter.js", get(|| async { page(FIGHTER, "text/javascript; charset=utf-8") }))
         .route("/fighter/stages/stage_cinder_ward.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], FT_ST_1) }))
         .route("/fighter/stages/stage_kurogane_dojo.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], FT_ST_2) }))
