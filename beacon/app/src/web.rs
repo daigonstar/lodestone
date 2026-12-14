@@ -217,6 +217,14 @@ const BU_EN_3C: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage
 const BU_EN_4A: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage4_hazmat.png");
 const BU_EN_4B: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage4_mutant.png");
 const BU_EN_4C: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage4_boss_dr_apex.png");
+const BGM_LOBBY: &[u8] = include_bytes!("../ui/games/bgm/bgm_lobby.mp3");
+const BGM_CINDER: &[u8] = include_bytes!("../ui/games/bgm/bgm_cinder.mp3");
+const BGM_SHRINE: &[u8] = include_bytes!("../ui/games/bgm/bgm_shrine.mp3");
+const BGM_FOUNDRY: &[u8] = include_bytes!("../ui/games/bgm/bgm_foundry.mp3");
+const BGM_TIMESCAR: &[u8] = include_bytes!("../ui/games/bgm/bgm_timescar.mp3");
+const BGM_BOSS: &[u8] = include_bytes!("../ui/games/bgm/bgm_boss.mp3");
+const BGM_VOSS: &[u8] = include_bytes!("../ui/games/bgm/bgm_voss.mp3");
+const BGM_ARENA: &[u8] = include_bytes!("../ui/games/bgm/bgm_arena.mp3");
 
 /// Only this page's own code runs, it only talks to its own plug-in, and only Lodestone may frame it.
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' https: data: blob:; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://www.youtube.com; base-uri 'none'; form-action 'none'; frame-ancestors tauri://localhost http://tauri.localhost";
@@ -428,6 +436,14 @@ pub fn router(app: Shared) -> Router {
         .route("/portraits/sakura.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_SAKURA) }))
         .route("/portraits/kuro.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_KURO) }))
         .route("/portraits/volt.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_VOLT) }))
+        .route("/bgm/bgm_lobby.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_LOBBY) }))
+        .route("/bgm/bgm_cinder.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_CINDER) }))
+        .route("/bgm/bgm_shrine.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_SHRINE) }))
+        .route("/bgm/bgm_foundry.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_FOUNDRY) }))
+        .route("/bgm/bgm_timescar.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_TIMESCAR) }))
+        .route("/bgm/bgm_boss.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_BOSS) }))
+        .route("/bgm/bgm_voss.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_VOSS) }))
+        .route("/bgm/bgm_arena.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_ARENA) }))
         .route("/portraits/astrella.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_ASTRELLA) }))
         .route("/portraits/ignis.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_IGNIS) }))
         .route("/portraits/chrono.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_CHRONO) }))

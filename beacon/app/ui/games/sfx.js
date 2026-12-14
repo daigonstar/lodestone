@@ -28,6 +28,21 @@
   let bgmStep = 0;
   let bgmNextTime = 0;
   let bgmMode = null;
+  let bgmAudio = null;
+  let bgmMediaNode = null;
+
+  const BGM_FILES = {
+    lobby: "/bgm/bgm_lobby.mp3",
+    rooftop: "/bgm/bgm_cinder.mp3",
+    shrine: "/bgm/bgm_shrine.mp3",
+    volcano: "/bgm/bgm_foundry.mp3",
+    military: "/bgm/bgm_timescar.mp3",
+    lab: "/bgm/bgm_timescar.mp3",
+    boss: "/bgm/bgm_boss.mp3",
+    voss: "/bgm/bgm_voss.mp3",
+    brawl: "/bgm/bgm_arena.mp3",
+    bomber: "/bgm/bgm_arena.mp3",
+  };
 
   function saveVol() {
     try {
@@ -1174,20 +1189,55 @@
     }
   }
 
+  function startSynthFallback(target) {
+    if (bgmMode !== target) return;
+    const c = ensureCtx();
+    bgmNextTime = c ? c.currentTime + 0.04 : 0;
+    startRainAmbience(!!TRACKS[target].rain);
+    if (!bgmTimer) bgmTimer = setInterval(pumpScheduler, 25);
+  }
+
   function startBgm(mode = "brawl") {
     const target = TRACKS[mode] ? mode : "brawl";
-    if (bgmMode === target && bgmTimer) return;
+    const fileUrl = BGM_FILES[target];
+    if (bgmMode === target && (bgmTimer || (bgmAudio && !bgmAudio.paused))) return;
     stopBgm();
     bgmMode = target;
     bgmStep = 0;
     const c = ensureCtx();
-    bgmNextTime = c ? c.currentTime + 0.04 : 0;
-    startRainAmbience(!!TRACKS[target].rain);
-    bgmTimer = setInterval(pumpScheduler, 25);
+    if (fileUrl) {
+      if (!bgmAudio) {
+        bgmAudio = new Audio();
+        bgmAudio.loop = true;
+        bgmAudio.preload = "auto";
+      }
+      if (c && bgmGain && !bgmMediaNode) {
+        try {
+          bgmMediaNode = c.createMediaElementSource(bgmAudio);
+          bgmMediaNode.connect(bgmGain);
+        } catch {}
+      }
+      bgmAudio.onerror = () => startSynthFallback(target);
+      if (bgmAudio.getAttribute("data-src") !== fileUrl) {
+        bgmAudio.src = fileUrl;
+        bgmAudio.setAttribute("data-src", fileUrl);
+      }
+      bgmAudio.currentTime = 0;
+      bgmAudio.volume = bgmMediaNode ? 1 : (muted ? 0 : bgmVol);
+      const p = bgmAudio.play();
+      if (p && typeof p.catch === "function") {
+        p.catch(() => {});
+      }
+      return;
+    }
+    startSynthFallback(target);
   }
 
   function stopBgm() {
     if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
+    if (bgmAudio) {
+      try { bgmAudio.pause(); bgmAudio.currentTime = 0; } catch {}
+    }
     startRainAmbience(false);
     bgmMode = null;
   }
