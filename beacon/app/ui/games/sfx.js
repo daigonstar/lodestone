@@ -7,10 +7,15 @@
   let masterGain = null;
   let sfxGain = null;
   let bgmGain = null;
+  let bgmBus = null;
+  let delaySend = null;
+  let analyser = null;
+  let rainNode = null;
+  let rainGain = null;
   let noiseBuf = null;
   let muted = false;
   let sfxVol = 0.75;
-  let bgmVol = 0.35;
+  let bgmVol = 0.42;
 
   try {
     muted = localStorage.getItem(MUTE_KEY) === "1";
@@ -21,6 +26,7 @@
 
   let bgmTimer = null;
   let bgmStep = 0;
+  let bgmNextTime = 0;
   let bgmMode = null;
 
   function saveVol() {
@@ -32,7 +38,7 @@
 
   function applyGains() {
     if (!ac || !masterGain) return;
-    masterGain.gain.setValueAtTime(muted ? 0 : 0.42, ac.currentTime);
+    masterGain.gain.setValueAtTime(muted ? 0 : 0.48, ac.currentTime);
     sfxGain.gain.setValueAtTime(sfxVol, ac.currentTime);
     bgmGain.gain.setValueAtTime(bgmVol, ac.currentTime);
   }
@@ -46,14 +52,46 @@
       masterGain = ac.createGain();
       sfxGain = ac.createGain();
       bgmGain = ac.createGain();
+      bgmBus = ac.createGain();
+
+      // Warm master music compressor + slapback/echo delay send for studio polish
+      const comp = ac.createDynamicsCompressor();
+      comp.threshold.value = -14;
+      comp.knee.value = 18;
+      comp.ratio.value = 4;
+      comp.attack.value = 0.008;
+      comp.release.value = 0.16;
+
+      const dly = ac.createDelay(1.0);
+      dly.delayTime.value = 0.255;
+      const dlyFlt = ac.createBiquadFilter();
+      dlyFlt.type = "lowpass";
+      dlyFlt.frequency.value = 2600;
+      const dlyFb = ac.createGain();
+      dlyFb.gain.value = 0.34;
+      delaySend = ac.createGain();
+      delaySend.gain.value = 0.32;
+
+      delaySend.connect(dly);
+      dly.connect(dlyFlt);
+      dlyFlt.connect(dlyFb);
+      dlyFb.connect(dly);
+      dlyFlt.connect(bgmBus);
+
+      analyser = ac.createAnalyser();
+      analyser.fftSize = 128;
+
+      bgmBus.connect(comp);
+      comp.connect(bgmGain);
       sfxGain.connect(masterGain);
       bgmGain.connect(masterGain);
-      masterGain.connect(ac.destination);
+      masterGain.connect(analyser);
+      analyser.connect(ac.destination);
       applyGains();
     }
     if (ac.state === "suspended") ac.resume().catch(() => {});
     if (!noiseBuf && ac) {
-      const len = Math.floor(ac.sampleRate * 0.65);
+      const len = Math.floor(ac.sampleRate * 2.0);
       noiseBuf = ac.createBuffer(1, len, ac.sampleRate);
       const data = noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
@@ -223,71 +261,534 @@
     },
   };
 
-  // 32-Bit Arcade Sequencer Tracks (16-step loops with drums + FM bass + lead)
+  // ---- 32-Bit Neo-Kurokawa Multi-Layer Synth Voices (sample-accurate t0) ----
+  const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+  function playEpiano(midi, dur, vol, t0) {
+    const c = ac; if (!c || !midi) return;
+    const f = mtof(midi);
+    const car = c.createOscillator();
+    const mod = c.createOscillator();
+    const modG = c.createGain();
+    const flt = c.createBiquadFilter();
+    const g = c.createGain();
+    car.type = "sine";
+    mod.type = "sine";
+    car.frequency.setValueAtTime(f, t0);
+    mod.frequency.setValueAtTime(f * 3.0, t0); // classic DX7 Rhodes tine bell
+    modG.gain.setValueAtTime(f * 1.45, t0);
+    modG.gain.exponentialRampToValueAtTime(Math.max(1, f * 0.08), t0 + Math.min(0.28, dur));
+    flt.type = "lowpass";
+    flt.frequency.setValueAtTime(3400, t0);
+    flt.frequency.exponentialRampToValueAtTime(950, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(vol, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol * 0.35), t0 + dur * 0.55);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    mod.connect(modG); modG.connect(car.frequency);
+    car.connect(flt); flt.connect(g);
+    g.connect(bgmBus);
+    if (delaySend) g.connect(delaySend);
+    car.start(t0); mod.start(t0);
+    car.stop(t0 + dur + 0.04); mod.stop(t0 + dur + 0.04);
+  }
+
+  function playPad(midis, dur, vol, t0) {
+    const c = ac; if (!c || !midis?.length) return;
+    const flt = c.createBiquadFilter();
+    flt.type = "lowpass";
+    flt.frequency.setValueAtTime(620, t0);
+    flt.frequency.linearRampToValueAtTime(1250, t0 + dur * 0.45);
+    flt.frequency.linearRampToValueAtTime(700, t0 + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(vol / Math.sqrt(midis.length), t0 + Math.min(0.22, dur * 0.25));
+    g.gain.setValueAtTime(vol / Math.sqrt(midis.length), t0 + dur * 0.72);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    flt.connect(g); g.connect(bgmBus);
+    for (const m of midis) {
+      const f = mtof(m);
+      for (const det of [-6, 6]) {
+        const osc = c.createOscillator();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(f, t0);
+        osc.detune.setValueAtTime(det, t0);
+        osc.connect(flt);
+        osc.start(t0); osc.stop(t0 + dur + 0.05);
+      }
+    }
+  }
+
+  function playBass(midi, dur, vol, t0, gritty = false) {
+    const c = ac; if (!c || !midi) return;
+    const f = mtof(midi);
+    const sub = c.createOscillator();
+    const top = c.createOscillator();
+    const flt = c.createBiquadFilter();
+    const g = c.createGain();
+    sub.type = "sine";
+    top.type = gritty ? "sawtooth" : "triangle";
+    sub.frequency.setValueAtTime(f, t0);
+    top.frequency.setValueAtTime(f * (gritty ? 1 : 2), t0);
+    flt.type = "lowpass";
+    flt.Q.value = gritty ? 4.5 : 1.8;
+    flt.frequency.setValueAtTime(gritty ? 1650 : 920, t0);
+    flt.frequency.exponentialRampToValueAtTime(175, t0 + Math.min(0.22, dur));
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(vol, t0 + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    sub.connect(g);
+    top.connect(flt); flt.connect(g);
+    g.connect(bgmBus);
+    sub.start(t0); top.start(t0);
+    sub.stop(t0 + dur + 0.03); top.stop(t0 + dur + 0.03);
+  }
+
+  function playLead(midi, dur, vol, t0, style = "synth") {
+    const c = ac; if (!c || !midi) return;
+    const f = mtof(midi);
+    const flt = c.createBiquadFilter();
+    flt.type = "lowpass";
+    flt.Q.value = style === "pluck" ? 3.2 : 2.2;
+    flt.frequency.setValueAtTime(style === "pluck" ? 3800 : 2800, t0);
+    flt.frequency.exponentialRampToValueAtTime(style === "pluck" ? 750 : 1200, t0 + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(vol, t0 + (style === "pluck" ? 0.005 : 0.018));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    flt.connect(g);
+    g.connect(bgmBus);
+    if (delaySend) g.connect(delaySend);
+    const dets = style === "pluck" ? [0] : [-7, 7];
+    for (const d of dets) {
+      const osc = c.createOscillator();
+      osc.type = style === "brass" ? "sawtooth" : style === "pluck" ? "triangle" : "square";
+      osc.frequency.setValueAtTime(f, t0);
+      osc.detune.setValueAtTime(d, t0);
+      osc.connect(flt);
+      osc.start(t0); osc.stop(t0 + dur + 0.04);
+    }
+  }
+
+  function playDrum(kind, vol, t0) {
+    const c = ac; if (!c) return;
+    if (kind === "kick") {
+      const osc = c.createOscillator();
+      const g = c.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(145, t0);
+      osc.frequency.exponentialRampToValueAtTime(36, t0 + 0.13);
+      g.gain.setValueAtTime(vol, t0);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16);
+      osc.connect(g); g.connect(bgmBus);
+      osc.start(t0); osc.stop(t0 + 0.18);
+    } else if (kind === "snare" || kind === "rim") {
+      const osc = c.createOscillator();
+      const og = c.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(kind === "rim" ? 420 : 210, t0);
+      osc.frequency.exponentialRampToValueAtTime(kind === "rim" ? 180 : 95, t0 + 0.06);
+      og.gain.setValueAtTime(vol * (kind === "rim" ? 0.45 : 0.65), t0);
+      og.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.08);
+      osc.connect(og); og.connect(bgmBus);
+      osc.start(t0); osc.stop(t0 + 0.09);
+      if (noiseBuf) {
+        const src = c.createBufferSource();
+        src.buffer = noiseBuf;
+        const flt = c.createBiquadFilter();
+        flt.type = kind === "rim" ? "bandpass" : "highpass";
+        flt.frequency.setValueAtTime(kind === "rim" ? 2600 : 1850, t0);
+        const ng = c.createGain();
+        ng.gain.setValueAtTime(vol * (kind === "rim" ? 0.55 : 0.85), t0);
+        ng.gain.exponentialRampToValueAtTime(0.0001, t0 + (kind === "rim" ? 0.055 : 0.13));
+        src.connect(flt); flt.connect(ng); ng.connect(bgmBus);
+        src.start(t0, Math.random() * 0.5, 0.16);
+      }
+    } else if (kind === "hat" || kind === "ohat") {
+      if (!noiseBuf) return;
+      const src = c.createBufferSource();
+      src.buffer = noiseBuf;
+      const flt = c.createBiquadFilter();
+      flt.type = "highpass";
+      flt.frequency.setValueAtTime(7600, t0);
+      const ng = c.createGain();
+      const d = kind === "ohat" ? 0.15 : 0.038;
+      ng.gain.setValueAtTime(vol, t0);
+      ng.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+      src.connect(flt); flt.connect(ng); ng.connect(bgmBus);
+      src.start(t0, Math.random() * 0.5, d + 0.02);
+    }
+  }
+
+  function startRainAmbience(on) {
+    if (rainNode) { try { rainNode.stop(); } catch {} rainNode = null; }
+    if (rainGain) { try { rainGain.disconnect(); } catch {} rainGain = null; }
+    if (!on || !ac || !noiseBuf || !bgmBus) return;
+    const src = ac.createBufferSource();
+    src.buffer = noiseBuf;
+    src.loop = true;
+    const flt = ac.createBiquadFilter();
+    flt.type = "bandpass";
+    flt.frequency.value = 1400;
+    flt.Q.value = 0.7;
+    const g = ac.createGain();
+    g.gain.value = 0.024;
+    src.connect(flt); flt.connect(g); g.connect(bgmBus);
+    src.start();
+    rainNode = src;
+    rainGain = g;
+  }
+
+  // Full 64-step (4-bar) + A/B 8-bar Neo-Kurokawa Arcade Compositions
   const TRACKS = {
+    lobby: {
+      name: "Neo-Kurokawa Lobby",
+      sub: "118 BPM · Lo-Fi Rhodes & Neon Rain",
+      bpm: 118, swing: 0.16, rain: true, snareKind: "rim", bassGritty: false, leadStyle: "epiano",
+      // 4 bars (1 chord per bar, 16 steps each): Dm9 -> Bbmaj7 -> Gm9 -> A7#5
+      chords: [
+        [62, 65, 69, 72, 76], // Dm9
+        [58, 62, 65, 69, 72], // Bbmaj9
+        [55, 58, 62, 65, 69], // Gm9
+        [57, 61, 65, 67, 72], // A7#5#9
+      ],
+      chordHits: [0, 6, 12], // syncopated Rhodes comps per bar
+      bass: [
+        38,0,0,0, 0,0,41,0, 45,0,0,38, 0,0,43,0,
+        34,0,0,0, 0,0,38,0, 41,0,0,34, 0,0,36,0,
+        31,0,0,0, 0,0,34,0, 38,0,0,31, 0,0,33,0,
+        33,0,0,0, 0,0,37,0, 40,0,43,0, 41,0,40,0,
+      ],
+      // Cool nocturnal melody that enters on Phrase B (bars 5-8)
+      leadB: [
+        0,0,76,0, 74,0,72,0, 69,0,0,72, 74,0,0,0,
+        0,0,77,0, 76,0,74,0, 72,0,69,0, 65,0,0,0,
+        0,0,74,0, 72,0,70,0, 69,0,0,67, 65,0,67,0,
+        69,0,0,72, 76,0,74,0, 73,0,0,0, 0,0,0,0,
+      ],
+      arp: [76,0,72,0, 69,0,72,0, 74,0,72,0, 69,0,65,0],
+      kick: [1,0,0,0, 0,0,0,1, 0,0,1,0, 0,0,0,0],
+      snare:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+      hat:  [2,1,2,1, 2,1,3,1, 2,1,2,1, 2,1,3,1], // 1=ghost, 2=closed, 3=open
+    },
     rooftop: {
-      bpm: 128,
-      bass: [110, 0, 110, 130.81, 146.83, 0, 130.81, 98, 110, 0, 110, 146.83, 164.81, 0, 146.83, 130.81],
-      lead: [440, 0, 523.25, 0, 659.25, 587.33, 523.25, 0, 440, 0, 392, 440, 523.25, 0, 659.25, 587.33],
-      kick: [1,0,0,0, 1,0,0,0, 1,0,1,0, 1,0,0,0],
+      name: "Rain Over Cinder-Ward",
+      sub: "128 BPM · Streets of Rage Synthwave",
+      bpm: 128, swing: 0.06, rain: true, snareKind: "snare", bassGritty: true, leadStyle: "brass",
+      chords: [
+        [57, 60, 64, 67], // Am7
+        [53, 57, 60, 64], // Fmaj7
+        [50, 53, 57, 60], // Dm7
+        [52, 56, 59, 62], // E7
+      ],
+      chordHits: [0, 10],
+      bass: [
+        45,0,45,48, 45,0,52,0, 45,0,48,50, 45,0,43,0,
+        41,0,41,45, 41,0,48,0, 41,0,45,48, 41,0,40,0,
+        38,0,38,41, 38,0,45,0, 38,0,41,45, 38,0,36,0,
+        40,0,40,44, 40,0,47,0, 40,0,44,47, 50,0,47,44,
+      ],
+      leadB: [
+        69,0,72,0, 76,0,74,72, 69,0,0,67, 69,0,72,0,
+        69,0,72,0, 77,0,76,72, 69,0,0,0,  72,0,74,0,
+        76,0,74,0, 72,0,69,0,  65,0,69,0, 72,0,0,0,
+        71,0,76,0, 74,0,71,0,  68,0,71,0, 76,0,74,0,
+      ],
+      arp: [69,72,76,72, 69,72,76,81, 69,72,76,72, 74,72,69,67],
+      kick: [1,0,0,0, 1,0,0,1, 1,0,1,0, 1,0,0,0],
       snare:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,1],
+      hat:  [2,1,2,1, 2,1,3,1, 2,1,2,1, 2,1,3,1],
+    },
+    shrine: {
+      name: "Blossoms in the Ash",
+      sub: "132 BPM · Cyber-Shamisen & Taiko",
+      bpm: 132, swing: 0.04, rain: false, snareKind: "snare", bassGritty: true, leadStyle: "pluck",
+      chords: [
+        [52, 55, 59, 64], // Em
+        [48, 52, 55, 59], // Cmaj7
+        [50, 54, 57, 62], // D
+        [47, 51, 54, 59], // B7
+      ],
+      chordHits: [0, 8],
+      bass: [
+        40,0,40,0, 47,0,40,0, 40,43,47,0, 40,0,38,0,
+        36,0,36,0, 43,0,36,0, 36,40,43,0, 36,0,38,0,
+        38,0,38,0, 45,0,38,0, 38,42,45,0, 38,0,36,0,
+        35,0,35,0, 42,0,35,0, 35,39,42,0, 47,0,42,39,
+      ],
+      leadB: [
+        76,0,79,76, 72,0,71,0, 64,0,71,72, 76,0,0,0,
+        72,0,76,72, 71,0,67,0, 64,0,67,71, 72,0,0,0,
+        74,0,76,74, 71,0,69,0, 66,0,69,71, 74,0,76,0,
+        79,0,76,74, 71,0,66,0, 71,0,74,76, 79,0,0,0,
+      ],
+      arp: [64,71,72,76, 72,71,64,71, 64,71,72,79, 76,72,71,64],
+      kick: [1,0,1,0, 0,0,1,0, 1,0,0,1, 0,1,0,0],
+      snare:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,1],
+      hat:  [2,2,2,1, 2,2,3,1, 2,2,2,1, 2,1,3,2],
     },
     volcano: {
-      bpm: 134,
-      bass: [98, 98, 116.54, 98, 130.81, 0, 116.54, 87.31, 98, 98, 130.81, 146.83, 130.81, 116.54, 98, 87.31],
-      lead: [392, 0, 466.16, 523.25, 587.33, 0, 523.25, 466.16, 392, 0, 349.23, 392, 466.16, 523.25, 587.33, 0],
-      kick: [1,0,1,0, 1,0,0,1, 1,0,1,0, 1,0,0,0],
+      name: "Cinder Foundry Crucible",
+      sub: "136 BPM · Industrial Arcade Rock",
+      bpm: 136, swing: 0, rain: false, snareKind: "snare", bassGritty: true, leadStyle: "brass",
+      chords: [
+        [55, 58, 62], // Gm
+        [51, 55, 58], // Eb
+        [53, 57, 60], // F
+        [50, 54, 57], // D
+      ],
+      chordHits: [0, 6, 12],
+      bass: [
+        43,43,0,43, 46,0,43,41, 43,43,0,46, 48,0,46,43,
+        39,39,0,39, 43,0,39,38, 39,39,0,43, 46,0,43,39,
+        41,41,0,41, 45,0,41,39, 41,41,0,45, 48,0,45,41,
+        38,38,0,38, 42,0,45,0, 42,0,45,48, 50,0,45,42,
+      ],
+      leadB: [
+        67,0,70,72, 74,0,72,70, 67,0,65,67, 70,0,0,0,
+        75,0,74,72, 70,0,67,0,  70,0,72,74, 75,0,0,0,
+        77,0,74,72, 70,0,69,0,  65,0,69,72, 74,0,0,0,
+        74,0,72,70, 69,0,66,0,  69,0,72,74, 78,0,0,0,
+      ],
+      arp: [67,70,74,70, 67,70,74,79, 67,70,74,70, 72,70,67,65],
+      kick: [1,0,1,0, 1,0,0,1, 1,0,1,0, 1,0,1,0],
       snare:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,1,0],
+      hat:  [2,1,2,1, 2,1,2,1, 2,1,2,1, 2,1,3,1],
     },
     military: {
-      bpm: 124,
-      bass: [82.41, 0, 82.41, 98, 110, 0, 98, 82.41, 82.41, 0, 110, 123.47, 110, 98, 82.41, 73.42],
-      lead: [329.63, 329.63, 0, 392, 440, 0, 392, 329.63, 493.88, 0, 440, 392, 329.63, 0, 293.66, 0],
-      kick: [1,0,0,1, 1,0,0,0, 1,0,0,1, 1,0,1,0],
-      snare:[0,0,1,0, 1,0,0,1, 0,0,1,0, 1,0,0,1],
+      name: "The Time Scar",
+      sub: "140 BPM · Liquid Cyber DnB",
+      bpm: 140, swing: 0, rain: true, snareKind: "snare", bassGritty: true, leadStyle: "synth",
+      chords: [
+        [52, 55, 59, 62], // Em7
+        [57, 60, 64, 67], // Am7
+        [48, 52, 55, 59], // Cmaj7
+        [47, 51, 54, 57], // B7
+      ],
+      chordHits: [0, 10],
+      bass: [
+        40,0,0,40, 0,0,47,0, 40,0,43,0, 45,0,43,0,
+        45,0,0,45, 0,0,52,0, 45,0,48,0, 50,0,48,0,
+        36,0,0,36, 0,0,43,0, 36,0,40,0, 43,0,40,0,
+        35,0,0,35, 0,0,42,0, 35,0,39,0, 42,0,47,0,
+      ],
+      leadB: [
+        76,0,79,0, 83,0,79,76, 74,0,76,0, 79,0,0,0,
+        81,0,79,0, 76,0,72,0,  76,0,79,0, 81,0,0,0,
+        79,0,76,0, 72,0,71,0,  67,0,71,0, 76,0,0,0,
+        78,0,75,0, 71,0,66,0,  71,0,75,0, 78,0,83,0,
+      ],
+      arp: [76,79,83,79, 76,79,83,88, 76,79,83,79, 74,76,79,76],
+      kick: [1,0,0,0, 0,0,0,0, 0,0,1,0, 0,0,0,0],
+      snare:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,1],
+      hat:  [2,2,2,2, 2,2,3,2, 2,2,2,2, 2,2,3,2],
     },
     lab: {
-      bpm: 132,
-      bass: [123.47, 0, 146.83, 123.47, 164.81, 0, 146.83, 110, 123.47, 0, 164.81, 185, 164.81, 146.83, 123.47, 110],
-      lead: [493.88, 587.33, 659.25, 0, 739.99, 659.25, 587.33, 493.88, 440, 493.88, 587.33, 0, 659.25, 587.33, 493.88, 0],
+      name: "The Beacon Vault",
+      sub: "134 BPM · Dark Cyber-Gothic Pulse",
+      bpm: 134, swing: 0, rain: false, snareKind: "snare", bassGritty: true, leadStyle: "brass",
+      chords: [
+        [59, 62, 66], // Bm
+        [55, 59, 62], // G
+        [57, 61, 64], // A
+        [54, 58, 61], // F#
+      ],
+      chordHits: [0, 8],
+      bass: [
+        47,0,47,0, 50,0,47,0, 47,0,54,0, 50,0,47,45,
+        43,0,43,0, 47,0,43,0, 43,0,50,0, 47,0,43,42,
+        45,0,45,0, 49,0,45,0, 45,0,52,0, 49,0,45,43,
+        42,0,42,0, 46,0,42,0, 42,0,49,0, 54,0,49,46,
+      ],
+      leadB: [
+        71,0,74,0, 78,0,76,74, 71,0,69,71, 74,0,0,0,
+        79,0,78,74, 71,0,67,0, 71,0,74,0, 79,0,0,0,
+        76,0,73,0, 69,0,64,0,  69,0,73,0, 76,0,0,0,
+        78,0,76,73, 70,0,66,0, 70,0,73,0, 78,0,0,0,
+      ],
+      arp: [71,74,78,74, 71,74,78,83, 71,74,78,74, 76,74,71,69],
       kick: [1,0,0,0, 1,0,1,0, 1,0,0,0, 1,0,1,0],
       snare:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+      hat:  [2,1,2,1, 2,1,3,1, 2,1,2,1, 2,1,3,1],
     },
     boss: {
-      bpm: 146,
-      bass: [110, 110, 116.54, 110, 130.81, 110, 146.83, 130.81, 110, 110, 164.81, 146.83, 130.81, 116.54, 110, 98],
-      lead: [440, 466.16, 523.25, 466.16, 587.33, 0, 659.25, 587.33, 523.25, 466.16, 440, 523.25, 659.25, 0, 587.33, 523.25],
+      name: "Phase-Weave Clash (Boss)",
+      sub: "148 BPM · High-Voltage Rival Rock",
+      bpm: 148, swing: 0, rain: false, snareKind: "snare", bassGritty: true, leadStyle: "brass",
+      chords: [
+        [57, 60, 64], // Am
+        [58, 62, 65], // Bb (Phrygian tension!)
+        [55, 58, 62], // Gm
+        [52, 56, 59], // E
+      ],
+      chordHits: [0, 4, 10, 14],
+      bass: [
+        45,45,46,45, 48,45,52,45, 45,45,52,50, 48,46,45,43,
+        46,46,48,46, 50,46,53,46, 46,46,53,50, 48,46,45,43,
+        43,43,45,43, 46,43,50,43, 43,43,50,48, 46,45,43,41,
+        40,40,44,40, 47,40,52,40, 40,44,47,50, 52,50,47,44,
+      ],
+      leadB: [
+        69,70,72,70, 76,0,79,76, 72,70,69,72, 76,0,74,72,
+        74,76,77,76, 74,0,70,0,  74,76,77,79, 81,0,77,74,
+        79,77,74,72, 70,0,67,0,  70,72,74,77, 79,0,74,70,
+        76,0,74,71,  68,0,71,76, 80,0,76,71, 83,0,80,76,
+      ],
+      arp: [69,72,76,81, 76,72,69,70, 69,72,76,81, 82,81,76,72],
       kick: [1,1,0,1, 1,0,1,0, 1,1,0,1, 1,0,1,1],
       snare:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,1,0],
+      hat:  [2,2,2,2, 2,2,3,2, 2,2,2,2, 2,2,3,2],
+    },
+    voss: {
+      name: "Apex of The Loom (Final Boss)",
+      sub: "152 BPM · Gothic Cyber-Rock Finale",
+      bpm: 152, swing: 0, rain: false, snareKind: "snare", bassGritty: true, leadStyle: "brass",
+      chords: [
+        [50, 53, 57, 62], // Dm
+        [46, 50, 53, 58], // Bb
+        [48, 52, 55, 60], // C
+        [45, 49, 52, 57], // A7
+      ],
+      chordHits: [0, 6, 12],
+      bass: [
+        38,38,45,38, 41,38,45,38, 38,38,50,48, 45,41,38,36,
+        34,34,41,34, 38,34,41,34, 34,34,46,45, 41,38,34,36,
+        36,36,43,36, 40,36,43,36, 36,36,48,46, 43,40,36,34,
+        33,33,40,33, 37,33,40,33, 33,37,40,45, 49,45,40,37,
+      ],
+      leadB: [
+        74,0,77,76, 74,0,69,0, 74,76,77,81, 79,0,77,76,
+        74,0,70,0,  65,0,70,74, 77,0,74,70, 74,0,0,0,
+        72,0,76,74, 72,0,67,0,  72,74,76,79, 81,0,79,76,
+        73,0,76,79, 81,0,76,73, 69,0,73,76, 85,0,81,76,
+      ],
+      arp: [74,77,81,86, 81,77,74,69, 74,77,81,86, 85,81,77,74],
+      kick: [1,1,0,1, 1,1,0,1, 1,1,0,1, 1,0,1,1],
+      snare:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,1,0],
+      hat:  [2,2,3,2, 2,2,3,2, 2,2,3,2, 2,2,3,2],
     },
     brawl: {
-      bpm: 138,
-      bass: [110, 110, 130.81, 110, 146.83, 146.83, 130.81, 98, 110, 110, 130.81, 146.83, 164.81, 146.83, 130.81, 98],
-      lead: [440, 0, 523.25, 587.33, 659.25, 0, 587.33, 523.25, 440, 0, 392, 440, 523.25, 587.33, 493.88, 0],
+      name: "Beacon Arena (Fighter & Brawl)",
+      sub: "142 BPM · Capcom vs SNK Arcade Rock",
+      bpm: 142, swing: 0.04, rain: false, snareKind: "snare", bassGritty: true, leadStyle: "brass",
+      chords: [
+        [57, 60, 64], // Am
+        [53, 57, 60], // F
+        [55, 59, 62], // G
+        [52, 56, 59], // E
+      ],
+      chordHits: [0, 6, 12],
+      bass: [
+        45,0,45,48, 45,0,50,0, 45,0,48,52, 45,0,43,0,
+        41,0,41,45, 41,0,48,0, 41,0,45,48, 41,0,43,0,
+        43,0,43,47, 43,0,50,0, 43,0,47,50, 43,0,41,0,
+        40,0,40,44, 40,0,47,0, 40,44,47,52, 50,47,44,40,
+      ],
+      leadB: [
+        69,0,72,74, 76,0,74,72, 69,0,67,69, 72,0,76,0,
+        77,0,76,72, 69,0,65,0,  69,0,72,76, 77,0,0,0,
+        79,0,76,74, 71,0,67,0,  71,0,74,76, 79,0,0,0,
+        80,0,76,74, 71,0,68,0,  71,0,76,80, 83,0,0,0,
+      ],
+      arp: [69,72,76,72, 74,76,79,76, 69,72,76,81, 79,76,74,72],
       kick: [1,0,0,1, 1,0,0,0, 1,0,1,0, 1,0,0,0],
       snare:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,1],
+      hat:  [2,1,2,1, 2,1,3,1, 2,1,2,1, 2,1,3,1],
     },
     bomber: {
-      bpm: 132,
-      bass: [130.81, 196, 146.83, 196, 164.81, 196, 146.83, 196, 130.81, 196, 174.61, 196, 164.81, 146.83, 130.81, 98],
-      lead: [523.25, 659.25, 783.99, 659.25, 880, 0, 783.99, 0, 698.46, 659.25, 587.33, 659.25, 523.25, 0, 392, 0],
+      name: "Beacon Bombers Electro",
+      sub: "132 BPM · Retro-Arcade Electro Bounce",
+      bpm: 132, swing: 0.05, rain: false, snareKind: "snare", bassGritty: false, leadStyle: "synth",
+      chords: [
+        [60, 64, 67], // C
+        [57, 60, 64], // Am
+        [53, 57, 60], // F
+        [55, 59, 62], // G
+      ],
+      chordHits: [0, 8],
+      bass: [
+        48,0,55,0, 48,0,55,0, 48,0,52,55, 48,0,47,0,
+        45,0,52,0, 45,0,52,0, 45,0,48,52, 45,0,43,0,
+        41,0,48,0, 41,0,48,0, 41,0,45,48, 41,0,43,0,
+        43,0,50,0, 43,0,50,0, 43,0,47,50, 55,0,50,47,
+      ],
+      leadB: [
+        72,0,76,79, 76,0,72,0, 74,0,76,79, 84,0,0,0,
+        81,0,79,76, 72,0,69,0, 72,0,76,79, 81,0,0,0,
+        77,0,76,72, 69,0,65,0, 69,0,72,77, 79,0,0,0,
+        79,0,76,74, 71,0,67,0, 71,0,74,79, 83,0,0,0,
+      ],
+      arp: [72,76,79,84, 79,76,72,76, 72,76,79,84, 83,79,76,72],
       kick: [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,1,0],
       snare:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+      hat:  [2,1,2,1, 2,1,3,1, 2,1,2,1, 2,1,3,1],
     },
   };
 
-  function tickBgm() {
+  function scheduleStep(step, t0) {
+    const tr = TRACKS[bgmMode] || TRACKS.brawl;
+    const stepDur = (60 / tr.bpm) / 4;
+    const barStep = step % 16;
+    const barIdx = Math.floor(step / 16) % 4;
+    const phraseB = Math.floor(step / 64) % 2 === 1;
+    const chord = tr.chords[barIdx];
+    const step64 = step % 64;
+
+    // 1. Drums (+ subtle 4th-bar fill on last 2 steps)
+    if (tr.kick[barStep]) playDrum("kick", 0.34, t0);
+    if (tr.snare[barStep] || (barIdx === 3 && (barStep === 14 || barStep === 15))) {
+      playDrum(tr.snareKind || "snare", barStep >= 14 ? 0.16 : 0.22, t0);
+    }
+    const h = tr.hat[barStep];
+    if (h === 1) playDrum("hat", 0.04, t0);
+    else if (h === 2) playDrum("hat", 0.085, t0);
+    else if (h === 3) playDrum("ohat", 0.095, t0);
+
+    // 2. Warm Synth Pad on bar downbeat
+    if (barStep === 0 && chord) {
+      playPad(chord, stepDur * 15.5, bgmMode === "lobby" ? 0.11 : 0.085, t0);
+    }
+
+    // 3. Electric Piano / Brass Chord Comping
+    if (chord && tr.chordHits.includes(barStep)) {
+      const compDur = bgmMode === "lobby" ? stepDur * 5.5 : stepDur * 2.5;
+      chord.forEach((m, ci) => {
+        if (bgmMode === "lobby") playEpiano(m, compDur, 0.075, t0 + ci * 0.014);
+        else playLead(m, compDur, 0.042, t0, "brass");
+      });
+    }
+
+    // 4. Bassline
+    const bNote = tr.bass[step64];
+    if (bNote) playBass(bNote, stepDur * 1.9, 0.26, t0, !!tr.bassGritty);
+
+    // 5. Sparkling Arpeggio (subtle in phrase A, brighter in phrase B)
+    const aNote = tr.arp?.[barStep];
+    if (aNote && (bgmMode !== "lobby" || phraseB || barStep % 2 === 0)) {
+      playLead(aNote, stepDur * 0.85, bgmMode === "lobby" ? 0.032 : 0.045, t0, "pluck");
+    }
+
+    // 6. Lead Melody (always plays on action tracks; enters on phrase B for chill Lobby!)
+    const lNote = tr.leadB?.[step64];
+    if (lNote && (bgmMode !== "lobby" || phraseB)) {
+      if (tr.leadStyle === "epiano") playEpiano(lNote, stepDur * 2.4, 0.11, t0);
+      else playLead(lNote, stepDur * 2.0, 0.095, t0, tr.leadStyle || "brass");
+    }
+  }
+
+  function pumpScheduler() {
     if (muted || !bgmMode || bgmVol <= 0.01) return;
     const c = ensureCtx();
     if (!c || c.state !== "running") return;
     const tr = TRACKS[bgmMode] || TRACKS.brawl;
-    const idx = bgmStep % 16;
-    if (tr.kick[idx]) drumKick(0.24);
-    if (tr.snare[idx]) drumSnare(0.16);
-    drumHat(idx % 4 === 2, 0.055);
-    if (tr.bass[idx]) fmTone(tr.bass[idx], 1.0, 1.5, 0.14, 0.14, 0, "bgm");
-    if (tr.lead[idx]) fmTone(tr.lead[idx], 2.0, 0.9, 0.11, 0.08, 0, "bgm");
-    bgmStep++;
+    const stepDur = (60 / tr.bpm) / 4;
+    if (bgmNextTime < c.currentTime - 0.1) bgmNextTime = c.currentTime + 0.03;
+    while (bgmNextTime < c.currentTime + 0.14) {
+      const swingOff = (bgmStep % 2 === 1 && tr.swing) ? stepDur * tr.swing : 0;
+      scheduleStep(bgmStep, bgmNextTime + swingOff);
+      bgmNextTime += stepDur;
+      bgmStep++;
+    }
   }
 
   function startBgm(mode = "brawl") {
@@ -296,13 +797,15 @@
     stopBgm();
     bgmMode = target;
     bgmStep = 0;
-    const tr = TRACKS[target];
-    const stepMs = Math.round((60000 / tr.bpm) / 4);
-    bgmTimer = setInterval(tickBgm, stepMs);
+    const c = ensureCtx();
+    bgmNextTime = c ? c.currentTime + 0.04 : 0;
+    startRainAmbience(!!TRACKS[target].rain);
+    bgmTimer = setInterval(pumpScheduler, 25);
   }
 
   function stopBgm() {
     if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
+    startRainAmbience(false);
     bgmMode = null;
   }
 
@@ -381,5 +884,8 @@
     closeMixer,
     isMuted: () => muted,
     label: () => (muted ? "🔇" : "🔊"),
+    listTracks: () => Object.entries(TRACKS).map(([id, t]) => ({ id, name: t.name, sub: t.sub, bpm: t.bpm })),
+    getAnalyser: () => analyser,
+    currentTrack: () => bgmMode,
   };
 })();
