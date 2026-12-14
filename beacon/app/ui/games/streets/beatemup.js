@@ -494,6 +494,9 @@
     simTimer: null,
     save: loadSave(),
     phase: "lobby", // lobby | playing | stage_clear | victory | gameover
+    screen: "mode", // mode | char_select
+    playMode: "solo", // solo | coop
+    countdown: 0,
     shopOpen: false,
     startStage: 0,
     stageIdx: 0,
@@ -527,6 +530,7 @@
     keys: new Set(),
     justPressed: new Set(),
     joinedUsers: new Map(),
+    readyUsers: new Set(),
     spectators: new Set(),
     hostPlaying: true,
     remoteInputs: new Map(),
@@ -653,6 +657,8 @@
 
     state.phase = "playing";
     state.paused = false;
+    state.countdown = 3.4;
+    state.readyUsers.clear();
     state.banner = { text: st.name, sub: st.partA || "FIGHT THROUGH TO THE BOSS!", color: st.accent, timer: 2.6 };
     window.BeaconSfx?.play("start");
     window.BeaconSfx?.startBgm(st.key || "rooftop");
@@ -1418,6 +1424,12 @@
       return;
     }
 
+    if (state.countdown > 0) {
+      state.countdown = Math.max(0, state.countdown - dt);
+      state.justPressed.clear();
+      return;
+    }
+
     state.stageTimer += dt;
     if (state.banner.timer > 0) state.banner.timer = Math.max(0, state.banner.timer - dt);
     if (state.goTimer > 0) state.goTimer = Math.max(0, state.goTimer - dt);
@@ -2027,6 +2039,28 @@
     if (state.cutscene.active || state.cutscene.letterbox > 0.5) {
       drawCutsceneOverlay(ctx, now);
     }
+    // Pre-stage countdown (3 · 2 · 1 · GO!) after intro cutscene finishes
+    if (state.phase === "playing" && state.countdown > 0 && !state.cutscene.active && !state.transition?.active) {
+      const cd = state.countdown > 2.4 ? "3" : state.countdown > 1.4 ? "2" : state.countdown > 0.4 ? "1" : "GO!";
+      const isNum = cd !== "GO!";
+      ctx.save();
+      ctx.fillStyle = "rgba(6, 10, 22, 0.42)";
+      ctx.fillRect(0, 0, W, H);
+      ctx.textAlign = "center";
+      ctx.font = "900 18px system-ui, sans-serif";
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#05070e";
+      const sub = `${st.icon} ${st.name.toUpperCase()}`;
+      ctx.strokeText(sub, W / 2, H / 2 - 58);
+      ctx.fillStyle = st.accent || "#38bdf8";
+      ctx.fillText(sub, W / 2, H / 2 - 58);
+      ctx.font = `900 ${isNum ? 92 : 76}px system-ui, sans-serif`;
+      ctx.lineWidth = 10;
+      ctx.strokeText(cd, W / 2, H / 2 + 28);
+      ctx.fillStyle = isNum ? "#ffffff" : "#facc15";
+      ctx.fillText(cd, W / 2, H / 2 + 28);
+      ctx.restore();
+    }
     // 8. Smooth Cinema Fade Overlay (Part A -> Part B area transitions)
     if (state.transition?.alpha > 0.005) {
       const a = clamp(state.transition.alpha, 0, 1);
@@ -2427,24 +2461,112 @@
     if (state.phase === "lobby") {
       const ctx = state.ctx;
       const isHost = ctx?.isHost !== false;
+      // Screen 1: Clean Mode Lobby (no character select grid)
+      if (state.screen === "mode") {
+        ov.innerHTML = `
+          <div class="arcade-menu-card">
+            <h2 class="arcade-title">🥊 BEACON STREETS</h2>
+            <p class="arcade-sub">SEASON 1 · THE SHATTERED GRID · CHOOSE A MODE</p>
+            ${isHost ? `
+            <div class="arcade-mode-grid">
+              <button type="button" class="arcade-mode-btn" id="streets-mode-solo">
+                <b>🎯 Single Player</b>
+                <small>Play the 5-chapter Season 1 story campaign solo</small>
+              </button>
+              <button type="button" class="arcade-mode-btn accent-cyan" id="streets-mode-coop">
+                <b>🌐 Co-Op Multiplayer</b>
+                <small>Team up with up to 4 friends · pick heroes &amp; ready up</small>
+              </button>
+            </div>` : `
+            <div class="arcade-costume-bar"><span>⏳ Waiting for host to choose a mode...</span></div>`}
+            <div class="streets-row">
+              <button type="button" class="ghost" id="streets-open-shop">✦ ${window.BeaconCosmetics?.COSTUMES_ENABLED ? "Armory &amp; Costumes" : "Armory"}</button>
+              <button type="button" class="ghost" id="streets-open-controls"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
+              <button type="button" class="ghost" id="streets-open-audio"><img class="kit-ic" src="/menu/kit/icon_sound.png" alt="">Audio</button>
+            </div>
+          </div>`;
+        const soloBtn = ov.querySelector("#streets-mode-solo");
+        if (soloBtn) soloBtn.onclick = () => {
+          window.BeaconSfx?.play("click");
+          window.BeaconSfx?.startBgm("lobby");
+          state.playMode = "solo";
+          state.screen = "char_select";
+          state.hostPlaying = true;
+          state.readyUsers.clear();
+          broadcastLobby();
+          renderOverlay();
+        };
+        const coopBtn = ov.querySelector("#streets-mode-coop");
+        if (coopBtn) coopBtn.onclick = () => {
+          window.BeaconSfx?.play("click");
+          window.BeaconSfx?.startBgm("lobby");
+          state.playMode = "coop";
+          state.screen = "char_select";
+          state.readyUsers.clear();
+          broadcastLobby();
+          renderOverlay();
+        };
+        ov.querySelector("#streets-open-controls").onclick = () => window.BeaconInput?.openModal("streets", () => renderOverlay());
+        ov.querySelector("#streets-open-audio").onclick = () => window.BeaconSfx?.openMixer?.();
+        ov.querySelector("#streets-open-shop").onclick = () => {
+          if (window.BeaconCosmetics) {
+            window.BeaconCosmetics.openShop({ hero: state.save.streetsChar }, () => {
+              state.save = loadSave();
+              const btn = state.box?.querySelector("#streets-beacons");
+              if (btn) btn.textContent = `✦ ${state.save.beacons}`;
+              renderOverlay();
+            });
+          } else { state.shopOpen = true; renderOverlay(); }
+        };
+        return;
+      }
+
+      // Screen 2: Dedicated Live Character Select (NOT the shop)
       const cd = charDef(state.save.streetsChar);
       const eqCostume = window.BeaconCosmetics?.getEquippedCostume?.(cd.id) || "default";
       const spInfo = window.BeaconCosmetics?.getSprite?.(cd.id, eqCostume);
       const ownedTiers = (window.BeaconCosmetics?.COSTUME_TIERS || [{ id: "default" }]).filter(
         (t) => t.id === "default" || (window.BeaconCosmetics?.loadSave?.().ownedCostumes || []).includes(`${cd.id}_${t.id}`)
       );
-      const remoteSeated = [...state.joinedUsers.keys()].filter((u) => u !== ctx?.host);
-      const totalSeated = (state.hostPlaying ? 1 : 0) + remoteSeated.length;
+      const hostId = ctx?.host || ctx?.me || "Player";
+      const remoteSeated = [...state.joinedUsers.entries()].filter(([u]) => u !== hostId);
+      const seatedList = [];
+      if (state.hostPlaying) {
+        const hostPick = isHost ? state.save.streetsChar : (typeof state.joinedUsers.get(hostId) === "string" ? state.joinedUsers.get(hostId) : (state.joinedUsers.get(hostId)?.charId || "renji"));
+        seatedList.push({ id: hostId, name: ctx?.profileOf?.(hostId)?.name || hostId, charId: hostPick });
+      }
+      if (state.playMode === "coop") {
+        for (const [u, info] of remoteSeated) {
+          const cid = typeof info === "string" ? info : (info?.charId || "renji");
+          seatedList.push({ id: u, name: ctx?.profileOf?.(u)?.name || u, charId: cid });
+        }
+      }
+      const totalSeated = seatedList.length;
       const iAmSeated = isHost ? state.hostPlaying : state.joinedUsers.has(ctx?.me);
+      const iAmReady = state.readyUsers.has(ctx?.me);
+      const readyCount = seatedList.filter((p) => state.readyUsers.has(p.id)).length;
+      const allReady = totalSeated > 0 && seatedList.every((p) => state.readyUsers.has(p.id));
       const specCount = state.spectators.size + (state.hostPlaying ? 0 : 1);
-      const seatedNames = [
-        ...(state.hostPlaying && (ctx?.host || ctx?.me) ? [ctx?.profileOf?.(ctx?.host || ctx?.me)?.name || (ctx?.host || ctx?.me)] : []),
-        ...remoteSeated.map((u) => ctx?.profileOf?.(u)?.name || u),
-      ];
+      const esc = (s) => ctx?.esc ? ctx.esc(s) : String(s);
       ov.innerHTML = `
         <div class="arcade-menu-card">
-          <h2 class="arcade-title">🥊 BEACON STREETS</h2>
-          <p class="arcade-sub">32-BIT CO-OP BEAT 'EM UP · PLAYERS ${totalSeated}/4 · 👀 ${specCount} SPECTATOR${specCount === 1 ? "" : "S"}</p>
+          <h2 class="arcade-title">🥊 CHARACTER SELECT</h2>
+          <p class="arcade-sub">${state.playMode === "solo" ? "SINGLE PLAYER CAMPAIGN" : "CO-OP MULTIPLAYER"} · PLAYERS ${totalSeated}/4 · 👀 ${specCount} SPECTATOR${specCount === 1 ? "" : "S"}</p>
+          <div class="cs-slots">
+            ${seatedList.length ? seatedList.map((p) => {
+              const ch = charDef(p.charId);
+              const rdy = state.readyUsers.has(p.id);
+              const isMe = p.id === ctx?.me;
+              return `<div class="cs-slot ${rdy ? "ready" : ""} ${isMe ? "me" : ""}">
+                <img src="/portraits/${ch.id}.png" alt="${esc(ch.name)}">
+                <div class="cs-slot-info">
+                  <div class="cs-slot-name">${esc(p.name)}${isMe ? " (You)" : ""}</div>
+                  <div class="cs-slot-hero">${esc(ch.name)} · ${esc(ch.special)}</div>
+                </div>
+                <span class="cs-slot-badge">${rdy ? "✓ READY" : "PICKING"}</span>
+              </div>`;
+            }).join("") : `<div class="arcade-costume-bar"><span>No players seated yet — click Join Co-Op!</span></div>`}
+          </div>
           <div class="brawl-roster">
             ${visibleStreetsChars().map((c) => {
               const owned = state.save.unlocked.includes(c.id);
@@ -2458,10 +2580,9 @@
           </div>
           <div class="arcade-costume-bar">
             ${window.BeaconCosmetics?.COSTUMES_ENABLED ? `<button type="button" class="ghost" id="streets-cos-prev" title="Previous owned costume">◀</button>` : ""}
-            <span><b>${cd.name}</b> · ${spInfo?.label || "Signature"} · ⚡ <b>${spInfo?.specialName || cd.special}</b>${iAmSeated ? "" : " · 👀 Spectating"}</span>
+            <span><b>${cd.name}</b> · ${spInfo?.label || "Signature"} · ⚡ <b>${spInfo?.specialName || cd.special}</b>${iAmSeated ? (iAmReady ? " · ✓ READY" : " · Pick & Ready Up") : " · 👀 Spectating"}</span>
             ${window.BeaconCosmetics?.COSTUMES_ENABLED ? `<button type="button" class="ghost" id="streets-cos-next" title="Next owned costume">▶</button>` : ""}
           </div>
-          <p class="muted m-0" style="font-size:12px;">${seatedNames.length ? `Seated: ${seatedNames.map((n) => ctx?.esc ? ctx.esc(n) : n).join(", ")}` : "No players seated yet"}</p>
           <div class="streets-season-group">
             <div class="streets-season-head">
               <span>✦ SEASON 1 · THE SHATTERED GRID</span>
@@ -2473,16 +2594,12 @@
           </div>
           <p class="muted m-0 streets-keys">${window.BeaconInput ? window.BeaconInput.summaryHtml("streets") : "Move: WASD / Arrows · Light: J/Z · Heavy: K/X · Special: L/C · Jump: Space · Dash: Shift"}</p>
           <div class="streets-row">
-            ${isHost
-              ? `<button type="button" class="primary arcade-btn-start" id="streets-start" ${totalSeated >= 1 ? "" : "disabled"}>▶ START RUN</button>
-                 <button type="button" class="ghost" id="streets-toggle-seat">${state.hostPlaying ? "👀 Spectate" : "🎟️ Join Co-Op"}</button>`
-              : (iAmSeated
-                ? `<span class="muted">Seated · Waiting for host...</span>
-                   <button type="button" class="ghost" id="streets-toggle-seat">👀 Spectate</button>`
-                : `<button type="button" class="primary" id="streets-toggle-seat" ${totalSeated >= 4 ? "disabled" : ""}>${totalSeated >= 4 ? "Full (4/4)" : "🎟️ Join Co-Op"}</button>`)}
+            ${iAmSeated ? `<button type="button" class="${iAmReady ? "ghost" : "primary"}" id="streets-ready">${iAmReady ? "✓ Ready (Click to Unready)" : "✓ Ready Up"}</button>` : ""}
+            ${isHost ? `<button type="button" class="primary arcade-btn-start" id="streets-start" ${allReady ? "" : "disabled"}>${allReady ? "▶ LAUNCH RUN" : `Waiting (${readyCount}/${totalSeated} Ready)`}</button>` : ""}
+            ${state.playMode === "coop" ? `<button type="button" class="${iAmSeated ? "ghost" : "primary"}" id="streets-toggle-seat" ${!iAmSeated && totalSeated >= 4 ? "disabled" : ""}>${iAmSeated ? "👀 Spectate" : totalSeated >= 4 ? "Full (4/4)" : "🎟️ Join Co-Op"}</button>` : ""}
+            ${isHost ? `<button type="button" class="ghost" id="streets-back-mode">← Modes</button>` : ""}
             <button type="button" class="ghost" id="streets-open-shop">✦ ${window.BeaconCosmetics?.COSTUMES_ENABLED ? "Armory &amp; Costumes" : "Armory"}</button>
             <button type="button" class="ghost" id="streets-open-controls"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
-            <button type="button" class="ghost" id="streets-open-audio"><img class="kit-ic" src="/menu/kit/icon_sound.png" alt="">Audio</button>
           </div>
         </div>`;
 
@@ -2501,26 +2618,53 @@
       };
       ov.querySelector("#streets-cos-prev") && (ov.querySelector("#streets-cos-prev").onclick = () => cycleCostume(-1));
       ov.querySelector("#streets-cos-next") && (ov.querySelector("#streets-cos-next").onclick = () => cycleCostume(1));
-      ov.querySelector("#streets-open-audio").onclick = () => window.BeaconSfx?.openMixer?.();
 
       ov.querySelectorAll("[data-char]").forEach((b) => {
         b.onclick = () => {
           const cid = b.dataset.char;
           if (!state.save.unlocked.includes(cid)) { window.BeaconCosmetics?.openShop?.({ hero: cid }, () => { state.save = loadSave(); renderOverlay(); }); return; }
+          window.BeaconSfx?.play("click");
           state.save.streetsChar = cid;
           persistSave(state.save);
-          if (!isHost && iAmSeated) ctx?.sendApp?.({ app: "streets", action: "join", user: ctx.me, charId: cid });
+          if (isHost) {
+            broadcastLobby();
+          } else if (iAmSeated) {
+            state.joinedUsers.set(ctx.me, cid);
+            ctx?.sendApp?.({ app: "streets", action: "join", user: ctx.me, charId: cid });
+          }
           renderOverlay();
         };
       });
+      const readyBtn = ov.querySelector("#streets-ready");
+      if (readyBtn) readyBtn.onclick = () => {
+        const next = !state.readyUsers.has(ctx?.me);
+        if (next) state.readyUsers.add(ctx?.me); else state.readyUsers.delete(ctx?.me);
+        if (isHost) {
+          broadcastLobby();
+        } else {
+          ctx?.sendApp?.({ app: "streets", action: "ready", user: ctx.me, ready: next, charId: state.save.streetsChar });
+        }
+        window.BeaconSfx?.play("click");
+        renderOverlay();
+      };
+      const backBtn = ov.querySelector("#streets-back-mode");
+      if (backBtn) backBtn.onclick = () => {
+        window.BeaconSfx?.play("click");
+        state.screen = "mode";
+        state.readyUsers.clear();
+        broadcastLobby();
+        renderOverlay();
+      };
       const seatBtn = ov.querySelector("#streets-toggle-seat");
       if (seatBtn) seatBtn.onclick = () => {
         window.BeaconSfx?.play("click");
         if (isHost) {
           state.hostPlaying = !state.hostPlaying;
+          if (!state.hostPlaying) state.readyUsers.delete(ctx?.me);
           broadcastLobby();
         } else if (iAmSeated) {
           state.joinedUsers.delete(ctx.me);
+          state.readyUsers.delete(ctx.me);
           state.spectators.add(ctx.me);
           ctx?.sendApp?.({ app: "streets", action: "spectate", user: ctx.me });
         } else {
@@ -2586,7 +2730,7 @@
   function packSnapshot() {
     return {
       phase: state.phase, stageIdx: state.stageIdx, camX: Math.round(state.camX),
-      lockX: state.lockX, waveIdx: state.waveIdx, score: state.score, goTimer: state.goTimer,
+      lockX: state.lockX, waveIdx: state.waveIdx, score: state.score, goTimer: state.goTimer, countdown: state.countdown,
       players: state.players.map((p) => ({
         id: p.id, name: p.name, charId: p.charId, costumeId: p.costumeId || "default", color: p.color,
         x: Math.round(p.x), z: Math.round(p.z), y: Math.round(p.y),
@@ -2613,6 +2757,7 @@
     if (s.stageIdx !== state.stageIdx) initWeather(STAGES[s.stageIdx] || STAGES[0]);
     state.phase = s.phase; state.stageIdx = s.stageIdx; state.camX = s.camX;
     state.lockX = s.lockX; state.waveIdx = s.waveIdx; state.score = s.score; state.goTimer = s.goTimer;
+    if (s.countdown !== undefined) state.countdown = s.countdown;
     // Keep the objects we already show and only move their targets, so non-hosts see smooth
     // motion between snapshots instead of position jumps (see smoothRemote).
     state.players = mergeSmooth(state.players, s.players || [], "id");
@@ -2785,13 +2930,22 @@
 
   function broadcastLobby() {
     if (!state.ctx?.isHost) return;
+    const picks = {};
+    if (state.hostPlaying) picks[state.ctx.host] = state.save.streetsChar || "renji";
+    for (const [u, info] of state.joinedUsers.entries()) {
+      picks[u] = typeof info === "string" ? info : (info?.charId || "renji");
+    }
     state.ctx.sendApp?.({
       app: "streets",
       action: "lobby-sync",
       host: state.ctx.host,
       joined: [...state.joinedUsers.keys()],
+      picks,
+      ready: [...state.readyUsers],
       spectators: [...state.spectators],
       hostPlaying: state.hostPlaying,
+      screen: state.screen,
+      playMode: state.playMode,
     });
   }
 
@@ -2807,9 +2961,11 @@
   function reset() {
     unmount();
     state.phase = "lobby";
+    state.screen = "mode";
     state.players = [];
     state.enemies = [];
     state.joinedUsers.clear();
+    state.readyUsers.clear();
     state.spectators.clear();
     state.hostPlaying = true;
     state.remoteInputs.clear();
@@ -2843,7 +2999,16 @@
   function handleMessage(d, ctx) {
     if (d.action === "spectate" && d.user) {
       state.joinedUsers.delete(d.user);
+      state.readyUsers.delete(d.user);
       if (d.user !== ctx.host) state.spectators.add(d.user);
+      if (ctx.isHost) broadcastLobby();
+      if (state.phase === "lobby") renderOverlay();
+      return;
+    }
+    if (d.action === "ready" && d.user) {
+      state.spectators.delete(d.user);
+      if (d.charId) state.joinedUsers.set(d.user, d.charId);
+      if (d.ready) state.readyUsers.add(d.user); else state.readyUsers.delete(d.user);
       if (ctx.isHost) broadcastLobby();
       if (state.phase === "lobby") renderOverlay();
       return;
@@ -2864,8 +3029,14 @@
         for (const u of d.joined) if (!state.joinedUsers.has(u)) state.joinedUsers.set(u, "renji");
         for (const u of [...state.joinedUsers.keys()]) if (u !== ctx.host && !d.joined.includes(u)) state.joinedUsers.delete(u);
       }
+      if (d.picks && typeof d.picks === "object") {
+        for (const [u, cid] of Object.entries(d.picks)) state.joinedUsers.set(u, cid);
+      }
+      if (Array.isArray(d.ready)) state.readyUsers = new Set(d.ready);
       if (Array.isArray(d.spectators)) state.spectators = new Set(d.spectators);
       if (typeof d.hostPlaying === "boolean") state.hostPlaying = d.hostPlaying;
+      if (d.screen === "mode" || d.screen === "char_select") state.screen = d.screen;
+      if (d.playMode === "solo" || d.playMode === "coop") state.playMode = d.playMode;
       if (state.phase === "lobby") renderOverlay();
       return;
     }

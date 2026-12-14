@@ -210,6 +210,8 @@
     hazards: [],
     hazardTimer: 0,
     phase: "lobby", // "lobby" | "playing" | "round_end"
+    screen: "mode", // "mode" | "char_select"
+    playMode: "multi", // "solo" | "multi"
     roundTime: 120,
     introTimer: 0,
     suddenIdx: 0,
@@ -298,7 +300,7 @@
       ];
     }
     state.roundTime = 120;
-    state.introTimer = 2.6;
+    state.introTimer = 3.4;
     state.suddenIdx = 0;
     state.winner = null;
     state.awardedRound = false;
@@ -313,6 +315,7 @@
         x: sx + 0.5,
         y: sy + 0.5,
         dir: 2,
+        hasMoved: false,
         alive: true,
         flame: 2,
         maxBombs: 1,
@@ -669,12 +672,15 @@
         }
       }
     }
-    if (p.moving) p.anim += dt * 6;
+    if (p.moving) { p.hasMoved = true; p.anim += dt * 6; }
 
     p.passBombs = p.passBombs.filter((bid) => {
       const bm = state.bombs.find((b) => b.id === bid);
       return bm && Math.hypot(p.x - bm.x, p.y - bm.y) < 0.85;
     });
+
+    // Ignore all face button presses until the player has moved at least once (stops premature spawn-corner bombs!)
+    if (!p.isBot && !p.hasMoved) return;
 
     const curTx = Math.floor(p.x), curTy = Math.floor(p.y);
     if (inp.ability) triggerAbility(p);
@@ -939,6 +945,7 @@
     if (state.phase !== "playing") return;
     if (state.introTimer > 0) {
       state.introTimer = Math.max(0, state.introTimer - dt);
+      takeSimInput(); // flush any presses during countdown so nothing fires on frame 0
       return;
     }
     state.roundTime = Math.max(0, state.roundTime - dt);
@@ -1953,12 +1960,18 @@
           c.font = "bold 11px sans-serif"; c.fillStyle = ch.color;
           c.fillText(`${ch.name} · ${ch.title}`, px + cardW / 2, py + ph - 16);
         });
-        c.font = "900 36px sans-serif"; c.textAlign = "center";
+        c.font = "900 30px sans-serif"; c.textAlign = "center";
         c.lineWidth = 6; c.strokeStyle = "#0b0d17";
-        const bannerTxt = state.introTimer > 0.7 ? `${activeMap().icon} ${activeMap().name.toUpperCase()}` : "FIGHT!";
-        c.strokeText(bannerTxt, W / 2, H * 0.14);
-        c.fillStyle = state.introTimer > 0.7 ? "#5fd4ff" : "#fde047";
-        c.fillText(bannerTxt, W / 2, H * 0.14);
+        const mapTxt = `${activeMap().icon} ${activeMap().name.toUpperCase()}`;
+        c.strokeText(mapTxt, W / 2, H * 0.13);
+        c.fillStyle = "#5fd4ff";
+        c.fillText(mapTxt, W / 2, H * 0.13);
+        const cdTxt = state.introTimer > 2.4 ? "3" : state.introTimer > 1.4 ? "2" : state.introTimer > 0.55 ? "1" : "GO!";
+        c.font = "italic 900 72px sans-serif";
+        c.lineWidth = 9; c.strokeStyle = "#07090f";
+        c.strokeText(cdTxt, W / 2, H * 0.88);
+        c.fillStyle = cdTxt === "GO!" ? "#fde047" : "#ffffff";
+        c.fillText(cdTxt, W / 2, H * 0.88);
         c.restore();
       }
     }
@@ -1991,14 +2004,20 @@
 
   function broadcastLobby() {
     if (!state.ctx?.isHost) return;
+    const picks = {};
+    if (state.hostPlaying && state.ctx.host) picks[state.ctx.host] = equippedCosmetics(state.save);
+    for (const [u, cos] of state.joinedUsers.entries()) picks[u] = cos;
     state.ctx.sendApp({
       app: "bomber",
       action: "lobby-sync",
       host: state.ctx.host,
       joined: [...state.joinedUsers.keys()],
+      picks,
       ready: [...state.readyUsers],
       spectators: [...state.spectators],
       hostPlaying: state.hostPlaying,
+      screen: state.screen,
+      playMode: state.playMode,
     });
   }
 
@@ -2282,22 +2301,82 @@
     const selMap = MAPS.find((m) => m.id === state.selectedMap);
     const remoteHumans = [...state.joinedUsers.keys()].filter((u) => u !== ctx.host);
     const hostSeated = state.hostPlaying ? 1 : 0;
-    const readyCount = hostSeated + remoteHumans.filter((u) => state.readyUsers.has(u)).length;
+    const readyCount = (state.hostPlaying && state.readyUsers.has(ctx.host) ? 1 : 0) + remoteHumans.filter((u) => state.readyUsers.has(u)).length;
     const totalHumans = hostSeated + remoteHumans.length;
-    const allReady = remoteHumans.every((u) => state.readyUsers.has(u));
+    const allReady = state.playMode === "solo" || (totalHumans > 0 && (!state.hostPlaying || state.readyUsers.has(ctx.host)) && remoteHumans.every((u) => state.readyUsers.has(u)));
     const iAmSeated = ctx.isHost ? state.hostPlaying : state.joinedUsers.has(ctx.me);
     const iAmReady = state.readyUsers.has(ctx.me);
     const specCount = state.spectators.size + (state.hostPlaying ? 0 : 1);
-    const fmtPlayer = (p) => {
-      if (p.isBot) return ctx.esc(p.name);
-      const ok = p.username === ctx.host || state.readyUsers.has(p.username);
-      return `${ctx.esc(p.name)} ${ok ? "✓" : "⏳"}`;
-    };
     const ownedBm = (id) => state.save.unlockedChars.includes(id);
+
+    // SCREEN 1: Clean Mode Lobby (no character select grid here!)
+    if (state.screen === "mode") {
+      ov.innerHTML = `
+        <div class="arcade-menu-card">
+          <h2 class="arcade-title">💣 BEACON BOMBERS</h2>
+          <p class="arcade-sub">32-BIT ARENA DEATHMATCH · CHOOSE MODE</p>
+          <div class="arcade-mode-grid">
+            <button type="button" class="arcade-mode-btn" id="bomber-mode-solo" ${ctx.isHost ? "" : "disabled"}>
+              <b>🎮 Single Player</b>
+              <small>Battle AI bombers across 6 hazardous Neo-Kurokawa arenas.</small>
+            </button>
+            <button type="button" class="arcade-mode-btn accent-cyan" id="bomber-mode-multi">
+              <b>🌐 Multiplayer</b>
+              <small>${ctx.isHost ? "Open live Character Select for up to 8 players in this call." : "Join the host's live Character Select lobby."}</small>
+            </button>
+          </div>
+          <div class="streets-row">
+            <button type="button" class="ghost" id="bomber-open-shop">✦ Armory</button>
+            <button type="button" class="ghost" id="bomber-open-lb">🏆 Leaderboard</button>
+            <button type="button" class="ghost" id="bomber-open-controls"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
+            <button type="button" class="ghost" id="bomber-open-audio"><img class="kit-ic" src="/menu/kit/icon_sound.png" alt="">Audio</button>
+          </div>
+        </div>`;
+      ov.querySelector("#bomber-mode-solo")?.addEventListener("click", () => {
+        window.BeaconSfx?.play("click");
+        window.BeaconSfx?.startBgm("lobby");
+        state.playMode = "solo";
+        state.hostPlaying = true;
+        if (state.bots < 1) state.bots = 3;
+        state.screen = "char_select";
+        broadcastLobby();
+        renderOverlay();
+      });
+      ov.querySelector("#bomber-mode-multi")?.addEventListener("click", () => {
+        window.BeaconSfx?.play("click");
+        window.BeaconSfx?.startBgm("lobby");
+        state.playMode = "multi";
+        state.screen = "char_select";
+        if (ctx.isHost) broadcastLobby();
+        renderOverlay();
+      });
+      ov.querySelector("#bomber-open-shop").onclick = openSharedShop;
+      ov.querySelector("#bomber-open-lb").onclick = () => { state.lbOpen = true; renderOverlay(); };
+      ov.querySelector("#bomber-open-controls").onclick = () => window.BeaconInput?.openModal("bomber", () => renderOverlay());
+      ov.querySelector("#bomber-open-audio").onclick = () => window.BeaconSfx?.openMixer?.();
+      return;
+    }
+
+    // SCREEN 2: Dedicated Live Character Select & Ready-Up
     ov.innerHTML = `
       <div class="arcade-menu-card">
-        <h2 class="arcade-title">💣 BEACON BOMBERS</h2>
-        <p class="arcade-sub">DEATHMATCH · PLAYERS ${roster.length}/8 · 👀 ${specCount} SPECTATOR${specCount === 1 ? "" : "S"}</p>
+        <h2 class="arcade-title">💣 CHARACTER SELECT</h2>
+        <p class="arcade-sub">${state.playMode === "solo" ? "SINGLE PLAYER" : `MULTIPLAYER · ${readyCount}/${totalHumans} READY`} · PLAYERS ${roster.length}/8 · 👀 ${specCount} SPECTATOR${specCount === 1 ? "" : "S"}</p>
+        <div class="cs-slots">
+          ${roster.map((p) => {
+            const ch = CHARACTERS.find((c) => c.id === (p.cosmetics?.charId || "renji")) || CHARACTERS[0];
+            const isReady = p.isBot || state.readyUsers.has(p.username);
+            const isMe = p.username === ctx.me;
+            return `<div class="cs-slot ${isReady ? "ready" : ""} ${isMe ? "me" : ""} ${p.isBot ? "bot" : ""}">
+              <img src="/portraits/${ch.id}.png" alt="${ch.name}">
+              <div class="cs-slot-info">
+                <span class="cs-slot-name">${ctx.esc(p.name)}${isMe ? " (YOU)" : ""}</span>
+                <span class="cs-slot-hero">${ctx.esc(ch.name)} · ${ctx.esc(ch.ability)}</span>
+                <span class="cs-slot-badge">${p.isBot ? "AI BOT" : isReady ? "✓ READY" : "PICKING..."}</span>
+              </div>
+            </div>`;
+          }).join("") || `<p class="muted m-0">No players seated yet — click Join Match!</p>`}
+        </div>
         <div class="brawl-roster">
           ${visibleBomberChars().map((c) => `<button type="button" class="brawl-char ${state.save.charId === c.id ? "sel" : ""} ${ownedBm(c.id) ? "" : "locked"}" data-char="${c.id}">
             <img src="/portraits/${c.id}.png" alt="${c.name}">
@@ -2305,38 +2384,43 @@
             <small>${ownedBm(c.id) ? c.title : `🔒 ✦${c.cost}`}</small>
           </button>`).join("")}
         </div>
-        <div class="arcade-costume-bar"><span><b>${ctx.esc(myChar.name)}</b> · ⚡ <b>${ctx.esc(myChar.ability)}</b>${iAmSeated ? "" : " · 👀 Spectating"}</span></div>
-        <p class="muted m-0">${roster.length ? roster.map(fmtPlayer).join(", ") : "No players seated yet"}</p>
         ${ctx.isHost ? `<div class="streets-row">
           <button type="button" class="${state.selectedMap === "random" ? "primary" : "ghost"}" data-map="random">🎲 Random</button>
           ${MAPS.map((m) => `<button type="button" class="${state.selectedMap === m.id ? "primary" : "ghost"}" data-map="${m.id}">${m.icon} ${ctx.esc(m.name)}</button>`).join("")}
         </div>
         <div class="streets-row">
           ${Object.entries(BOT_DIFFS).map(([k, d]) => `<button type="button" class="${state.botDiff === k ? "primary" : "ghost"}" data-diff="${k}">AI: ${d.label}</button>`).join("")}
+          <button type="button" class="ghost" id="bomber-bot-add">+ Bot (${state.bots})</button>
+          <button type="button" class="ghost" id="bomber-bot-clr">0 Bots</button>
         </div>` : ""}
         <p class="muted m-0 streets-keys">${selMap ? `<b>${selMap.icon} ${ctx.esc(selMap.name)} (${ctx.esc(selMap.hazard)}):</b> ${ctx.esc(selMap.desc)}<br>` : ""}${window.BeaconInput ? window.BeaconInput.summaryHtml("bomber") : ""}</p>
         <div class="streets-row">
-          ${ctx.isHost ? `<button type="button" class="primary" id="bomber-start" ${allReady && roster.length >= 2 ? "" : "disabled"}>${remoteHumans.length ? (allReady ? `Start Match (${readyCount}/${totalHumans} Ready)` : `Waiting (${readyCount}/${totalHumans} Ready)`) : "Start Match"}</button>
-          <button type="button" class="ghost" id="bomber-toggle-seat">${state.hostPlaying ? "👀 Spectate" : "🎟️ Join Match"}</button>
-          <button type="button" class="ghost" id="bomber-bot-add">+ Bot (${state.bots})</button>
-          <button type="button" class="ghost" id="bomber-bot-clr">0 Bots</button>`
-          : (iAmSeated
-            ? `<button type="button" class="${iAmReady ? "ghost" : "primary"}" id="bomber-ready">${iAmReady ? "✓ Ready (Unready)" : "Ready to Play"}</button>
-               <button type="button" class="ghost" id="bomber-toggle-seat">👀 Spectate</button>`
-            : `<button type="button" class="primary" id="bomber-toggle-seat">🎟️ Join Match</button>`)}
-          <button type="button" class="ghost" id="bomber-open-shop">✦ Armory</button>
-          <button type="button" class="ghost" id="bomber-open-lb">🏆 Leaderboard</button>
-          <button type="button" class="ghost" id="bomber-open-controls"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
-          <button type="button" class="ghost" id="bomber-open-audio"><img class="kit-ic" src="/menu/kit/icon_sound.png" alt="">Audio</button>
+          <button type="button" class="ghost" id="bomber-back-mode">← Modes</button>
+          ${iAmSeated && state.playMode !== "solo"
+            ? `<button type="button" class="${iAmReady ? "ghost" : "primary"}" id="bomber-ready">${iAmReady ? "✓ Ready (Unready)" : "✓ Ready Up"}</button>` : ""}
+          ${ctx.isHost
+            ? `<button type="button" class="primary arcade-btn-start" id="bomber-start" ${allReady && roster.length >= 2 ? "" : "disabled"}>${state.playMode === "solo" ? "▶ START MATCH" : (allReady ? "▶ LAUNCH MATCH" : `Waiting (${readyCount}/${totalHumans} Ready)`)}</button>
+               ${state.playMode !== "solo" ? `<button type="button" class="ghost" id="bomber-toggle-seat">${state.hostPlaying ? "👀 Spectate" : "🎟️ Join Match"}</button>` : ""}`
+            : (iAmSeated
+              ? `<button type="button" class="ghost" id="bomber-toggle-seat">👀 Spectate</button>`
+              : `<button type="button" class="primary" id="bomber-toggle-seat">🎟️ Join Match</button>`)}
         </div>
       </div>`;
+    ov.querySelector("#bomber-back-mode").onclick = () => {
+      window.BeaconSfx?.play("click");
+      state.screen = "mode";
+      if (ctx.isHost) broadcastLobby();
+      renderOverlay();
+    };
     ov.querySelectorAll("[data-char]").forEach((b) => {
       b.onclick = () => {
         const cid = b.dataset.char;
         if (!ownedBm(cid)) return openSharedShop();
         state.save.charId = cid;
         writeSave(state.save);
-        if (!ctx.isHost && iAmSeated) ctx.sendApp({ app: "bomber", action: "join", user: ctx.me, cosmetics: equippedCosmetics(state.save) });
+        window.BeaconSfx?.play("click");
+        if (ctx.isHost) broadcastLobby();
+        else if (iAmSeated) ctx.sendApp({ app: "bomber", action: "join", user: ctx.me, cosmetics: equippedCosmetics(state.save) });
         renderOverlay();
       };
     });
@@ -2345,6 +2429,7 @@
       window.BeaconSfx?.play("click");
       if (ctx.isHost) {
         state.hostPlaying = !state.hostPlaying;
+        if (!state.hostPlaying) state.readyUsers.delete(ctx.me);
         broadcastLobby();
       } else if (iAmSeated) {
         state.joinedUsers.delete(ctx.me);
@@ -2362,13 +2447,12 @@
     ov.querySelectorAll("[data-diff]").forEach((b) => { b.onclick = () => { state.botDiff = b.dataset.diff; renderOverlay(); }; });
     const startBtn = ov.querySelector("#bomber-start");
     if (startBtn) startBtn.onclick = startMatch;
-    ov.querySelector("#bomber-open-controls").onclick = () => window.BeaconInput?.openModal("bomber", () => renderOverlay());
-    ov.querySelector("#bomber-open-audio").onclick = () => window.BeaconSfx?.openMixer?.();
     const readyBtn = ov.querySelector("#bomber-ready");
     if (readyBtn) readyBtn.onclick = () => {
       const next = !state.readyUsers.has(ctx.me);
       if (next) state.readyUsers.add(ctx.me); else state.readyUsers.delete(ctx.me);
-      ctx.sendApp({ app: "bomber", action: "ready", user: ctx.me, ready: next, cosmetics: equippedCosmetics(state.save) });
+      if (ctx.isHost) broadcastLobby();
+      else ctx.sendApp({ app: "bomber", action: "ready", user: ctx.me, ready: next, cosmetics: equippedCosmetics(state.save) });
       window.BeaconSfx?.play("click");
       renderOverlay();
     };
@@ -2376,8 +2460,6 @@
     if (addBot) addBot.onclick = () => { state.bots = Math.min(7, state.bots + 1); renderOverlay(); };
     const clrBot = ov.querySelector("#bomber-bot-clr");
     if (clrBot) clrBot.onclick = () => { state.bots = 0; renderOverlay(); };
-    ov.querySelector("#bomber-open-shop").onclick = openSharedShop;
-    ov.querySelector("#bomber-open-lb").onclick = () => { state.lbOpen = true; renderOverlay(); };
   }
 
   // A button press is an edge that the input poll hands out once. It used to be taken by the local
@@ -2619,12 +2701,19 @@
     }
     if (d.action === "lobby-sync") {
       if (Array.isArray(d.joined)) {
-        for (const u of d.joined) if (!state.joinedUsers.has(u)) state.joinedUsers.set(u, { charId: "renji", skin: "default", hat: "none", bomb: "beacon" });
+        for (const u of d.joined) {
+          const pk = d.picks?.[u];
+          if (pk) state.joinedUsers.set(u, pk);
+          else if (!state.joinedUsers.has(u)) state.joinedUsers.set(u, { charId: "renji", skin: "default", hat: "none", bomb: "beacon" });
+        }
         for (const u of [...state.joinedUsers.keys()]) if (u !== ctx.host && !d.joined.includes(u)) state.joinedUsers.delete(u);
       }
+      if (d.picks && ctx.host && d.picks[ctx.host]) state.joinedUsers.set(ctx.host, d.picks[ctx.host]);
       if (Array.isArray(d.ready)) state.readyUsers = new Set(d.ready);
       if (Array.isArray(d.spectators)) state.spectators = new Set(d.spectators);
       if (typeof d.hostPlaying === "boolean") state.hostPlaying = d.hostPlaying;
+      if (d.screen === "mode" || d.screen === "char_select") state.screen = d.screen;
+      if (d.playMode === "solo" || d.playMode === "multi") state.playMode = d.playMode;
       if (state.phase === "lobby") renderOverlay();
       return;
     }

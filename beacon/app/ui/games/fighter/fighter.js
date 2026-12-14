@@ -91,6 +91,7 @@
     raf: null,
     lastTs: 0,
     phase: "lobby", // lobby | intro | fighting | round_end | match_end
+    screen: "mode", // mode | char_select
     mode: "arcade", // arcade | vs_cpu | online | local_2p
     stageIdx: 0,
     arcadeStep: 0,
@@ -274,6 +275,7 @@
       app: "fighter",
       action: "lobby",
       host: state.ctx.host || state.ctx.me,
+      screen: state.screen,
       mode: state.mode,
       stageIdx: state.stageIdx,
       settings: { ...state.settings },
@@ -451,9 +453,9 @@
       f.hitStun = 0; f.knockTimer = 0; f.invuln = 0; f.comboCount = 0; f.comboTimer = 0;
     }
     state.phase = "intro";
-    state.bannerText = `ROUND ${state.round}`;
-    state.bannerSub = STAGES[state.stageIdx].name.toUpperCase();
-    state.bannerTimer = 1.5;
+    state.bannerText = "3";
+    state.bannerSub = `ROUND ${state.round} · ${STAGES[state.stageIdx].name.toUpperCase()}`;
+    state.bannerTimer = 3.4;
     window.BeaconSfx?.play?.("round");
   }
 
@@ -895,9 +897,12 @@
 
     if (state.bannerTimer > 0) {
       state.bannerTimer = Math.max(0, state.bannerTimer - dt);
-      if (state.phase === "intro" && state.bannerTimer <= 0.45 && state.bannerText !== "FIGHT!") {
-        state.bannerText = "FIGHT!";
-        state.bannerSub = "";
+      if (state.phase === "intro") {
+        const nextTxt = state.bannerTimer > 2.4 ? "3" : state.bannerTimer > 1.4 ? "2" : state.bannerTimer > 0.45 ? "1" : "FIGHT!";
+        if (state.bannerText !== nextTxt) {
+          state.bannerText = nextTxt;
+          if (nextTxt === "FIGHT!") state.bannerSub = "";
+        }
       }
       if (state.phase === "intro" && state.bannerTimer <= 0) {
         state.phase = "fighting";
@@ -1458,6 +1463,7 @@
       ov.querySelector("#ft-lobby")?.addEventListener("click", () => {
         if (wsoActive) rotateWinnerStaysOn(p1Won ? 0 : 1);
         state.phase = "lobby";
+        state.screen = "char_select";
         state.p1Ready = false;
         state.p2Ready = false;
         renderOverlay();
@@ -1466,7 +1472,68 @@
       return;
     }
 
-    // Lobby / Arcade Character & Stage Select
+    // Screen 1: Clean Mode Lobby (NO character select grid!)
+    if (state.screen === "mode") {
+      ov.innerHTML = `<div class="ft-shell">
+        <div class="ft-head">
+          <span class="ft-logo">BEACON FIGHTER</span>
+          <span class="ft-edition">NEO-KUROKAWA</span>
+          <span class="ft-spacer"></span>
+          <span class="ft-beacons" id="fighter-beacons">✦ ${s.beacons}</span>
+          <button type="button" class="ft-btn" id="ft-shop">✦ Armory</button>
+          <button type="button" class="ft-btn" id="ft-controls">Controls</button>
+          <button type="button" class="ft-btn" id="ft-audio">Audio</button>
+        </div>
+        ${isHost ? `
+        <div class="arcade-mode-grid">
+          <button type="button" class="arcade-mode-btn" data-ft-pick-mode="arcade">
+            <b>🏆 Season 1 Arcade</b>
+            <small>5-stage single player ladder ending against Kaelen Voss</small>
+          </button>
+          <button type="button" class="arcade-mode-btn" data-ft-pick-mode="vs_cpu">
+            <b>⚔️ Single Player VS CPU</b>
+            <small>Custom match rules, any stage &amp; CPU rival</small>
+          </button>
+          <button type="button" class="arcade-mode-btn accent-cyan" data-ft-pick-mode="online">
+            <b>🌐 2P Online Multiplayer</b>
+            <small>Live call cabinet · spectator queue &amp; Winner Stays On</small>
+          </button>
+          <button type="button" class="arcade-mode-btn accent-cyan" data-ft-pick-mode="local_2p">
+            <b>🎮 Local 2P Versus</b>
+            <small>Same-keyboard 2-player couch versus match</small>
+          </button>
+        </div>` : `
+        <div class="arcade-costume-bar"><span>⏳ Connected to ${esc(displayName(state.ctx?.host))}'s cabinet — waiting for host to choose a mode...</span></div>`}
+      </div>`;
+      ov.querySelectorAll("[data-ft-pick-mode]").forEach((b) => {
+        b.onclick = () => {
+          window.BeaconSfx?.play?.("click");
+          window.BeaconSfx?.startBgm?.("lobby");
+          state.mode = b.dataset.ftPickMode;
+          state.screen = "char_select";
+          state.p1Ready = false;
+          state.p2Ready = false;
+          if (state.mode === "arcade") state.arcadeStep = 0;
+          if (state.mode === "online" && !state.p1User && !state.settings.queueMode) {
+            joinQueueOrSeat(myUserId(), displayName(myUserId()), state.p1Char);
+          }
+          renderOverlay();
+          sendLobbyState();
+        };
+      });
+      ov.querySelector("#ft-shop")?.addEventListener("click", () => {
+        window.BeaconCosmetics?.openShop?.({ hero: state.p1Char }, () => renderOverlay());
+      });
+      ov.querySelector("#ft-controls")?.addEventListener("click", () => {
+        window.BeaconInput?.openModal?.("fighter");
+      });
+      ov.querySelector("#ft-audio")?.addEventListener("click", () => {
+        window.BeaconSfx?.openMixer?.();
+      });
+      return;
+    }
+
+    // Screen 2: Dedicated Live Character & Stage Select (NOT the shop)
     const myQueueEntry = qIdx >= 0 ? state.queue[qIdx] : null;
     const mySelectedChar = state.mode === "online"
       ? (isP1 ? state.p1Char : isP2 ? state.p2Char : (myQueueEntry?.charId || state.save.fighterChar || "renji"))
@@ -1606,24 +1673,19 @@
 
     ov.innerHTML = `<div class="ft-shell">
       <div class="ft-head">
-        <span class="ft-logo">BEACON FIGHTER</span>
-        <span class="ft-edition">NEO-KUROKAWA</span>
+        <span class="ft-logo">CHARACTER SELECT</span>
+        <span class="ft-edition">${state.mode === "arcade" ? "SEASON 1 ARCADE" : state.mode === "vs_cpu" ? "VS CPU" : state.mode === "local_2p" ? "LOCAL 2P" : "2P ONLINE"}</span>
         <span class="ft-spacer"></span>
+        ${isHost ? `<button type="button" class="ft-btn" id="ft-back-mode">← Modes</button>` : ""}
         <span class="ft-beacons" id="fighter-beacons">✦ ${s.beacons}</span>
-        <button type="button" class="ft-btn" id="ft-shop">Shop</button>
+        <button type="button" class="ft-btn" id="ft-shop">✦ Armory</button>
         <button type="button" class="ft-btn" id="ft-controls">Controls</button>
       </div>
 
-      ${isHost ? `
-      <div class="ft-modes">
-        <button type="button" class="ft-btn ${state.mode === "arcade" ? "active" : ""}" data-ft-mode="arcade">🏆 Season 1 Arcade</button>
-        <button type="button" class="ft-btn ${state.mode === "vs_cpu" ? "active" : ""}" data-ft-mode="vs_cpu">⚔️ VS CPU</button>
-        <button type="button" class="ft-btn ${state.mode === "online" ? "active" : ""}" data-ft-mode="online">🌐 2P Online${canStartOnline ? " (2/2)" : ""}</button>
-        <button type="button" class="ft-btn ${state.mode === "local_2p" ? "active" : ""}" data-ft-mode="local_2p">🎮 Local 2P</button>
-      </div>` : `
-      <div style="display:flex;justify-content:center;align-items:center;gap:10px;margin:8px 0 4px;font-size:12px;color:#94a3b8;">
-        <span>🌐 Online Cabinet · Hosted by <b style="color:#fff;">${esc(displayName(state.ctx?.host))}</b></span>
-      </div>`}
+      ${!isHost ? `
+      <div class="arcade-costume-bar">
+        <span>🌐 Online Cabinet · Hosted by <b>${esc(displayName(state.ctx?.host))}</b></span>
+      </div>` : ""}
 
       ${settingsBarHtml}
 
@@ -1680,16 +1742,13 @@
       </div>
     </div>`;
 
-    ov.querySelectorAll("[data-ft-mode]").forEach((b) => {
-      b.onclick = () => {
-        state.mode = b.dataset.ftMode;
-        if (state.mode === "arcade") state.arcadeStep = 0;
-        if (state.mode === "online" && !state.p1User && !state.settings.queueMode) {
-          joinQueueOrSeat(myUserId(), displayName(myUserId()), state.p1Char);
-        }
-        renderOverlay();
-        sendLobbyState();
-      };
+    ov.querySelector("#ft-back-mode")?.addEventListener("click", () => {
+      window.BeaconSfx?.play?.("click");
+      state.screen = "mode";
+      state.p1Ready = false;
+      state.p2Ready = false;
+      renderOverlay();
+      sendLobbyState();
     });
     ov.querySelectorAll("[data-ft-rounds]").forEach((b) => {
       b.onclick = () => { if (!isHost) return; state.settings.roundsToWin = Number(b.dataset.ftRounds); renderOverlay(); sendLobbyState(); };
@@ -1827,6 +1886,7 @@
     state.p1Ready = false;
     state.p2Ready = false;
     state.phase = "lobby";
+    state.screen = "mode";
     state.lastTs = 0;
 
     if (!amIHost()) {
@@ -1867,6 +1927,7 @@
     });
     box.querySelector("#ft-bar-lobby")?.addEventListener("click", () => {
       state.phase = "lobby";
+      state.screen = "char_select";
       state.p1Ready = false;
       state.p2Ready = false;
       renderOverlay();
@@ -1895,6 +1956,7 @@
 
   function reset() {
     unmount();
+    state.screen = "mode";
     state.p1User = null;
     state.p1Name = "Player 1";
     state.p1Streak = 0;
@@ -1976,6 +2038,7 @@
     // Guest / Spectator receives authoritative host updates
     if (d.action === "lobby") {
       state.phase = "lobby";
+      if (d.screen === "mode" || d.screen === "char_select") state.screen = d.screen;
       state.mode = "online";
       state.stageIdx = Number(d.stageIdx || 0);
       if (d.settings) state.settings = { ...state.settings, ...d.settings };
