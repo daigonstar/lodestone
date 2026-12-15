@@ -238,10 +238,13 @@
   }
 
   function addBurst(x, y, col, n = 14) {
+    const pack = window.BeaconCosmetics?.getVfxPack?.();
+    const palette = pack && pack.id !== "classic" ? pack.colors : [col];
+    const shape = pack ? pack.shape : "spark";
     for (let i = 0; i < n; i++) {
       const a = (Math.PI * 2 * i) / n + Math.random() * 0.4;
       const sp = 70 + Math.random() * 190;
-      state.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 3 + Math.random() * 4, col, life: 0.4, max: 0.4 });
+      state.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 3 + Math.random() * 4, col: palette[i % palette.length], life: 0.4, max: 0.4, vfxShape: shape, rot: Math.random() * Math.PI * 2 });
     }
   }
 
@@ -1152,8 +1155,12 @@
     }
 
     for (const pt of state.particles) {
-      c.save(); c.globalAlpha = Math.max(0, pt.life / pt.max);
-      c.fillStyle = pt.col; c.beginPath(); c.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); c.fill(); c.restore();
+      if (pt.vfxShape && pt.vfxShape !== "spark" && window.BeaconCosmetics?.drawVfxParticle) {
+        window.BeaconCosmetics.drawVfxParticle(c, { x: pt.x, y: pt.y, color: pt.col, size: pt.r * 1.15, life: pt.life, maxLife: pt.max, vfxShape: pt.vfxShape, rot: pt.rot });
+      } else {
+        c.save(); c.globalAlpha = Math.max(0, pt.life / pt.max);
+        c.fillStyle = pt.col; c.beginPath(); c.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); c.fill(); c.restore();
+      }
     }
     if (state.sparks) {
       for (let i = state.sparks.length - 1; i >= 0; i--) {

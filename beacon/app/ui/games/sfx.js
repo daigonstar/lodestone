@@ -1259,8 +1259,18 @@
     if (!bgmTimer) bgmTimer = setInterval(pumpScheduler, 25);
   }
 
-  function startBgm(mode = "brawl") {
-    const target = TRACKS[mode] ? mode : "brawl";
+  const JUKEBOX_BATTLE_MODES = new Set(["rooftop", "shrine", "volcano", "military", "lab", "brawl", "bomber"]);
+
+  function startBgm(mode = "brawl", opts = {}) {
+    let resolved = mode;
+    if (!opts?.raw) {
+      const jb = window.BeaconCosmetics?.getJukebox?.();
+      if (jb) {
+        if (mode === "lobby" && jb.lobby) resolved = jb.lobby;
+        else if (JUKEBOX_BATTLE_MODES.has(mode) && jb.battle) resolved = jb.battle;
+      }
+    }
+    const target = TRACKS[resolved] ? resolved : "brawl";
     const fileUrl = BGM_FILES[target];
     if (bgmMode === target && (bgmTimer || (bgmAudio && !bgmAudio.paused))) {
       fadeBgmTo(1, 0.45);

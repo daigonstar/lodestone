@@ -135,6 +135,58 @@
     backs:  { items: CARD_BACKS,  owned: "ownedBacks",  equipped: "cardBack" },
   };
 
+  // Hit-Spark & KO VFX Packs (rendered across Streets, Fighter, and Brawl)
+  const VFX_PACKS = [
+    { id: "classic",   name: "Arcade Sparks",   cost: 0,    icon: "⚡", colors: ["#fde047", "#fb923c", "#ffffff"], shape: "spark",   desc: "Crisp classic 32-bit hit sparks and KO bursts." },
+    { id: "sakura",    name: "Cherry Blossoms", cost: 350,  icon: "🌸", colors: ["#f9a8d4", "#f472b6", "#fbcfe8"], shape: "petal",   desc: "Drifting sakura petals bloom on every strike and KO." },
+    { id: "lightning", name: "Arc Voltage",     cost: 450,  icon: "🌩️", colors: ["#38bdf8", "#7dd3fc", "#e0f2fe"], shape: "bolt",    desc: "Jagged cyan plasma arcs crackle across impacts." },
+    { id: "glitch",    name: "Cyber Glitch",    cost: 600,  icon: "👾", colors: ["#22d3ee", "#f43f5e", "#a855f7"], shape: "glitch",  desc: "RGB scanline pixel-shards shatter on contact." },
+    { id: "solar",     name: "Solar Flare",     cost: 750,  icon: "🔥", colors: ["#facc15", "#f97316", "#ef4444"], shape: "ember",   desc: "Blazing golden embers and supernova shockwaves." },
+    { id: "starfall",  name: "Astral Starfall", cost: 950,  icon: "✨", colors: ["#c084fc", "#fde047", "#e9d5ff"], shape: "star",    desc: "Four-point cosmic starlight bursts on every hit." },
+    { id: "void",      name: "Hollow Rift",     cost: 1400, icon: "🌀", colors: ["#a855f7", "#e879f9", "#312e81"], shape: "rift",    desc: "Fractured violet Phase-Weave shards tear open on KO." },
+  ];
+
+  // Beacon Profile Titles (usable in Beacon Chat, Members List, Profile Card & Game Lobbies)
+  const TITLES = [
+    { id: "none",        name: "No Title",            cost: 0,    badge: "",                    tier: "base",   desc: "Clean name with no title badge." },
+    { id: "striker",     name: "Beacon Striker",      cost: 200,  badge: "Beacon Striker",      tier: "ember",  desc: "For fighters who keep the grid burning." },
+    { id: "rooftop",     name: "Ash-Veil Runner",     cost: 350,  badge: "Ash-Veil Runner",     tier: "sakura", desc: "Survived the neon rain above Cinder-Ward." },
+    { id: "choir_bane",  name: "Glass-Choir Bane",    cost: 500,  badge: "Glass-Choir Bane",    tier: "astral", desc: "Shattered the Choir beneath the Underground Temple." },
+    { id: "brawler",     name: "Arena Champion",      cost: 700,  badge: "Arena Champion",      tier: "cyber",  desc: "Proven across Beacon Brawl and Fighter." },
+    { id: "time_scar",   name: "Time-Scar Survivor",  cost: 900,  badge: "Time-Scar Survivor",  tier: "chrono", desc: "Walked out of the fractured highway intact." },
+    { id: "devoted",     name: "Hero Devotee",        cost: 600,  badge: "Hero Devotee",        tier: "cyber",  reqLoyalty: 5,  desc: "Reach Loyalty Lv.5 with any hero." },
+    { id: "legend",      name: "Season 1 Legend",     cost: 1200, badge: "Season 1 Legend",     tier: "gold",   reqS1: true,    desc: "Clear Season 1 in Streets or Fighter Arcade." },
+    { id: "boss_slayer", name: "Boss Rush Slayer",    cost: 1500, badge: "Boss Rush Slayer",    tier: "gold",   reqBossRush: true, desc: "Defeat all 8 bosses in Beacon Streets Boss Rush." },
+  ];
+
+  // Beacon Portrait Frames (CSS-animated rings usable in Beacon Chat & Game Lobbies)
+  const FRAMES = [
+    { id: "none",      name: "Standard",       cost: 0,    desc: "Clean default avatar border." },
+    { id: "ember",     name: "Ember Ring",     cost: 300,  desc: "Smoldering orange-gold pulse around your avatar." },
+    { id: "sakura",    name: "Blossom Glow",   cost: 400,  desc: "Soft pink sakura halo for Beacon Chat & lobbies." },
+    { id: "cyber",     name: "Cyber Neon",     cost: 550,  desc: "Electric cyan holographic ring." },
+    { id: "chrono",    name: "Chrono Pulse",   cost: 750,  desc: "Emerald temporal shimmer ring." },
+    { id: "astral",    name: "Astral Halo",    cost: 1000, desc: "Cosmic violet-gold starlight frame." },
+    { id: "sovereign", name: "Sovereign Gold", cost: 1500, reqS1: true, desc: "Prestige animated gold halo. Requires Season 1 Clear." },
+  ];
+
+  // Beacon Jukebox Music Discs (override Lobby or Battle BGM across Beacon Games)
+  const MUSIC_DISCS = [
+    { id: "lobby",    name: "Beacon Arcade Lobby",  cost: 0,   tag: "Lobby",   desc: "Upbeat neon arcade lounge groove." },
+    { id: "select",   name: "Hero Select",          cost: 0,   tag: "Menu",    desc: "High-energy fighter roster select theme." },
+    { id: "brawl",    name: "Arena Showdown",       cost: 0,   tag: "Battle",  desc: "Fast-paced Beacon Brawl & Fighter battle anthem." },
+    { id: "bomber",   name: "Blast Zone Groove",    cost: 250, tag: "Battle",  desc: "Bouncy retro-synth Beacon Bombers theme." },
+    { id: "cards",    name: "Midnight Velvet",      cost: 250, tag: "Lounge",  desc: "Smooth Beacon Cards neon lounge jazz." },
+    { id: "rooftop",  name: "Ash-Veil Rooftops",    cost: 300, tag: "Stage 1", desc: "Rain-soaked cyberpunk synthwave." },
+    { id: "shrine",   name: "Starlight Shrine",     cost: 350, tag: "Stage 1B", desc: "Mystic underground temple resonance." },
+    { id: "volcano",  name: "Foundry Crucible",     cost: 400, tag: "Stage 2", desc: "Heavy industrial bass and molten steel." },
+    { id: "military", name: "Time-Scar Highway",    cost: 450, tag: "Stage 4", desc: "Driving temporal synth-rock." },
+    { id: "lab",      name: "Beacon Vault",         cost: 500, tag: "Stage 5", desc: "High-stakes final fortress infiltration." },
+    { id: "boss",     name: "Rival Boss Clash",     cost: 550, tag: "Boss",    desc: "Relentless arcade boss encounter theme." },
+    { id: "victory",  name: "Champion Fanfare",     cost: 350, tag: "Victory", desc: "Triumphant stage clear celebration." },
+    { id: "voss",     name: "The Hollow Architect", cost: 800, tag: "Final Boss", reqS1: true, desc: "Kaelen Voss's sovereign theme. Requires Season 1 Clear." },
+  ];
+
   // The card table and card back the player has equipped.
   function cardLook() {
     const s = loadSave();
@@ -177,12 +229,27 @@
       const ownedBombs = Array.isArray(d.ownedBombs) && d.ownedBombs.length ? d.ownedBombs : ["beacon"];
       const ownedTables = Array.isArray(d.ownedTables) && d.ownedTables.length ? d.ownedTables : ["dealer"];
       const ownedBacks = Array.isArray(d.ownedBacks) && d.ownedBacks.length ? d.ownedBacks : ["crimson"];
+      const ownedVfx = Array.isArray(d.ownedVfx) && d.ownedVfx.length ? d.ownedVfx : ["classic"];
+      const ownedTitles = Array.isArray(d.ownedTitles) && d.ownedTitles.length ? d.ownedTitles : ["none"];
+      const ownedFrames = Array.isArray(d.ownedFrames) && d.ownedFrames.length ? d.ownedFrames : ["none"];
+      const ownedMusic = Array.isArray(d.ownedMusic) && d.ownedMusic.length ? d.ownedMusic : ["lobby", "select", "brawl"];
       const heroLoyalty = (d.heroLoyalty && typeof d.heroLoyalty === "object") ? d.heroLoyalty : {};
       return {
         ...d,
         heroLoyalty,
         ownedTables,
         ownedBacks,
+        ownedVfx,
+        vfxPack: ownedVfx.includes(d.vfxPack) ? d.vfxPack : "classic",
+        ownedTitles,
+        titleId: ownedTitles.includes(d.titleId) ? d.titleId : "none",
+        ownedFrames,
+        frameId: ownedFrames.includes(d.frameId) ? d.frameId : "none",
+        ownedMusic,
+        jukeboxLobby: d.jukeboxLobby && ownedMusic.includes(d.jukeboxLobby) ? d.jukeboxLobby : "",
+        jukeboxBattle: d.jukeboxBattle && ownedMusic.includes(d.jukeboxBattle) ? d.jukeboxBattle : "",
+        bossRushClear: !!d.bossRushClear,
+        bossRushBestMs: Number(d.bossRushBestMs || 0),
         cardTable: ownedTables.includes(d.cardTable) ? d.cardTable : "dealer",
         cardBack: ownedBacks.includes(d.cardBack) ? d.cardBack : "crimson",
         beacons: Number(d.beacons || 0),
@@ -194,7 +261,14 @@
         selectedHero: unlocked.includes(d.selectedHero) ? d.selectedHero : (unlocked.includes(d.brawlChar) ? d.brawlChar : "renji"),
       };
     } catch {
-      return { beacons: 0, heroLoyalty: {}, unlocked: ["renji", "sakura", "kuro"], ownedCostumes: [], equippedCostumes: {}, ownedBombs: ["beacon"], bomb: "beacon", selectedHero: "renji", ownedTables: ["dealer"], cardTable: "dealer", ownedBacks: ["crimson"], cardBack: "crimson" };
+      return {
+        beacons: 0, heroLoyalty: {}, unlocked: ["renji", "sakura", "kuro"], ownedCostumes: [], equippedCostumes: {},
+        ownedBombs: ["beacon"], bomb: "beacon", selectedHero: "renji",
+        ownedTables: ["dealer"], cardTable: "dealer", ownedBacks: ["crimson"], cardBack: "crimson",
+        ownedVfx: ["classic"], vfxPack: "classic", ownedTitles: ["none"], titleId: "none",
+        ownedFrames: ["none"], frameId: "none", ownedMusic: ["lobby", "select", "brawl"],
+        jukeboxLobby: "", jukeboxBattle: "", bossRushClear: false, bossRushBestMs: 0,
+      };
     }
   }
 
@@ -268,16 +342,63 @@
     return { ok: hasLevel && hasS1 && hasBeacons, reqLevel, reqS1, hasLevel, hasS1, hasBeacons, lockReason, loy };
   }
 
+  function hasAnyS1Clear(saveOpt) {
+    const s = saveOpt || loadSave();
+    return Object.values(s.heroLoyalty || {}).some((r) => r && r.s1Clear);
+  }
+  function maxLoyaltyLevel(saveOpt) {
+    const s = saveOpt || loadSave();
+    let best = 1;
+    for (const r of Object.values(s.heroLoyalty || {})) {
+      if (r && r.xp) best = Math.max(best, loyaltyLevelForXp(r.xp));
+    }
+    return best;
+  }
+  function checkUnlockReq(item, saveOpt) {
+    const s = saveOpt || loadSave();
+    if (item.reqS1 && !hasAnyS1Clear(s)) return { ok: false, reason: "Needs Season 1 Clear" };
+    if (item.reqBossRush && !s.bossRushClear) return { ok: false, reason: "Needs Boss Rush Clear" };
+    if (item.reqLoyalty && maxLoyaltyLevel(s) < item.reqLoyalty) return { ok: false, reason: `Needs Hero Loyalty Lv.${item.reqLoyalty}` };
+    return { ok: true, reason: "" };
+  }
+  function getProfileCosmetics(saveOpt) {
+    const s = saveOpt || loadSave();
+    const title = TITLES.find((t) => t.id === s.titleId) || TITLES[0];
+    const frame = FRAMES.find((f) => f.id === s.frameId) || FRAMES[0];
+    return { title, frame, frameClass: frame.id !== "none" ? `bc-frame-${frame.id}` : "" };
+  }
+  function getVfxPack(saveOpt) {
+    const s = saveOpt || loadSave();
+    return VFX_PACKS.find((v) => v.id === s.vfxPack) || VFX_PACKS[0];
+  }
+  function getJukebox(saveOpt) {
+    const s = saveOpt || loadSave();
+    return { lobby: s.jukeboxLobby || "", battle: s.jukeboxBattle || "" };
+  }
+  function recordBossRushClear(ms) {
+    const s = loadSave();
+    const cleanMs = Math.max(1000, Math.floor(Number(ms || 0)));
+    const isNewBest = !s.bossRushBestMs || cleanMs < s.bossRushBestMs;
+    s.bossRushClear = true;
+    if (isNewBest) s.bossRushBestMs = cleanMs;
+    saveState(s);
+    return { isNewBest, bestMs: s.bossRushBestMs };
+  }
+
   function saveState(s) {
     try {
       const cur = JSON.parse(localStorage.getItem(SAVE_KEY) || "{}");
-      localStorage.setItem(SAVE_KEY, JSON.stringify({
+      const next = {
         ...cur, ...s,
         brawlChar: s.selectedHero || cur.brawlChar || "renji",
         streetsChar: s.selectedHero || cur.streetsChar || "renji",
         charId: s.selectedHero || cur.charId || "renji",
         skin: COSTUMES_ENABLED ? ((s.equippedCostumes && s.equippedCostumes[s.selectedHero]) || cur.skin || "default") : "default",
-      }));
+      };
+      localStorage.setItem(SAVE_KEY, JSON.stringify(next));
+      try {
+        window.dispatchEvent(new CustomEvent("beacon:cosmetics-changed", { detail: getProfileCosmetics(next) }));
+      } catch {}
     } catch {}
   }
 
@@ -330,16 +451,112 @@
 
   // ---- Redesigned 32-Bit Arcade Showcase Shop Modal ----
   let modalEl = null;
-  let shopTab = "heroes"; // heroes | costumes | bombs | tables | backs
+  let shopTab = "heroes"; // heroes | costumes | vfx | profile | music | bombs | tables | backs
   let shopHero = "renji";
   let shopCostume = "default";
   let shopBomb = null;
+  let shopVfx = "classic";
+  let shopProfileKind = "frame"; // frame | title
+  let shopFrame = "none";
+  let shopTitle = "none";
+  let shopMusic = "lobby";
+  let jukeboxPreviewPlaying = null;
   let shopCard = { tables: null, backs: null }; // the table or back being looked at
   let previewAnim = "idle"; // idle | walk | light | heavy | special
   let shopRaf = null;
+  let shopVfxParticles = [];
+  let shopVfxLastBurst = 0;
+
+  // Procedural VFX Pack particle burst helpers (shared across Armory, Streets, Fighter, Brawl)
+  function spawnVfxBurst(list, x, y, opts = {}) {
+    if (!Array.isArray(list)) return;
+    const pack = opts.packId ? (VFX_PACKS.find((v) => v.id === opts.packId) || VFX_PACKS[0]) : getVfxPack();
+    const count = opts.count || 10;
+    const speed = opts.speed || 220;
+    const lifeBase = opts.life || 0.42;
+    const palette = pack.id === "classic" && opts.color ? [opts.color, "#ffffff", "#fde047"] : pack.colors;
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+      const spd = speed * (0.4 + Math.random() * 0.85);
+      list.push({
+        x: x + (Math.random() - 0.5) * 14,
+        y: y + (Math.random() - 0.5) * 14,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - (pack.shape === "ember" ? 65 : pack.shape === "petal" ? 30 : 20),
+        life: lifeBase * (0.7 + Math.random() * 0.6),
+        maxLife: lifeBase * 1.2,
+        color: palette[i % palette.length],
+        size: (opts.size || 4.5) * (0.7 + Math.random() * 0.7),
+        vfxShape: pack.shape,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 10,
+      });
+    }
+  }
+
+  function drawVfxParticle(ctx, p) {
+    const shape = p.vfxShape || "spark";
+    const alpha = Math.max(0, Math.min(1, p.life / (p.maxLife || 0.45)));
+    const sz = p.size || 4;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(p.x, p.y);
+    if (p.rot) ctx.rotate(p.rot);
+    ctx.fillStyle = p.color || "#fde047";
+    if (shape === "petal") {
+      ctx.beginPath();
+      ctx.ellipse(0, 0, sz * 1.35, sz * 0.65, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (shape === "bolt") {
+      ctx.strokeStyle = p.color || "#38bdf8";
+      ctx.lineWidth = Math.max(1.5, sz * 0.45);
+      ctx.beginPath();
+      ctx.moveTo(-sz * 1.4, -sz * 0.6);
+      ctx.lineTo(0, sz * 0.35);
+      ctx.lineTo(sz * 1.4, -sz * 0.4);
+      ctx.stroke();
+    } else if (shape === "glitch") {
+      ctx.fillRect(-sz * 1.5, -sz * 0.45, sz * 3, sz * 0.9);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(-sz * 0.5, -sz * 0.2, sz, sz * 0.4);
+    } else if (shape === "star") {
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const r = i % 2 === 0 ? sz * 1.5 : sz * 0.45;
+        const a = (i * Math.PI) / 4;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+    } else if (shape === "rift") {
+      ctx.beginPath();
+      ctx.moveTo(0, -sz * 1.7);
+      ctx.lineTo(sz * 0.85, 0);
+      ctx.lineTo(0, sz * 1.7);
+      ctx.lineTo(-sz * 0.85, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    } else if (shape === "ember") {
+      ctx.beginPath();
+      ctx.arc(0, 0, sz * 0.9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(0, 0, sz * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillRect(-sz * 0.6, -sz * 0.6, sz * 1.2, sz * 1.2);
+    }
+    ctx.restore();
+  }
 
   function closeShop() {
     if (shopRaf) { cancelAnimationFrame(shopRaf); shopRaf = null; }
+    jukeboxPreviewPlaying = null;
     if (modalEl) { modalEl.remove(); modalEl = null; }
   }
 
@@ -420,6 +637,24 @@
               c.drawImage(sp.img, sx, sy, sw, sh, -anchor * (2 - br), -dhB, dwB, dhB);
             }
             c.restore();
+          }
+        }
+
+        // Live VFX Pack preview bursts when on the VFX tab
+        if (shopTab === "vfx") {
+          if (now - shopVfxLastBurst > 850) {
+            shopVfxLastBurst = now;
+            spawnVfxBurst(shopVfxParticles, W / 2, H * 0.46, { packId: shopVfx, count: 16, speed: 120, life: 0.72, size: 5.5 });
+          }
+          for (let i = shopVfxParticles.length - 1; i >= 0; i--) {
+            const p = shopVfxParticles[i];
+            p.x += p.vx * 0.016;
+            p.y += p.vy * 0.016;
+            p.vy += (p.vfxShape === "petal" ? 30 : p.vfxShape === "ember" ? -20 : 120) * 0.016;
+            p.rot += (p.vrot || 0) * 0.016;
+            p.life -= 0.016;
+            if (p.life <= 0) shopVfxParticles.splice(i, 1);
+            else drawVfxParticle(c, p);
           }
         }
       }
@@ -508,10 +743,26 @@
 
     let ctaHtml = "";
     const bombTab = shopTab === "bombs";
+    const vfxTab = shopTab === "vfx";
+    const profileTab = shopTab === "profile";
+    const musicTab = shopTab === "music";
     const curBomb = BOMBS.find((b) => b.id === shopBomb) || BOMBS.find((b) => b.id === s.bomb) || BOMBS[0];
     shopBomb = curBomb.id;
     const bombOwned = curBomb.cost === 0 || s.ownedBombs.includes(curBomb.id);
     const bombEquipped = s.bomb === curBomb.id;
+
+    const curVfx = VFX_PACKS.find((v) => v.id === shopVfx) || VFX_PACKS.find((v) => v.id === s.vfxPack) || VFX_PACKS[0];
+    shopVfx = curVfx.id;
+    const vfxOwned = curVfx.cost === 0 || s.ownedVfx.includes(curVfx.id);
+    const vfxEquipped = s.vfxPack === curVfx.id;
+
+    const curFrame = FRAMES.find((f) => f.id === shopFrame) || FRAMES.find((f) => f.id === s.frameId) || FRAMES[0];
+    shopFrame = curFrame.id;
+    const curTitle = TITLES.find((t) => t.id === shopTitle) || TITLES.find((t) => t.id === s.titleId) || TITLES[0];
+    shopTitle = curTitle.id;
+
+    const curMusic = MUSIC_DISCS.find((m) => m.id === shopMusic) || MUSIC_DISCS[0];
+    shopMusic = curMusic.id;
 
     if (bombTab) {
       if (bombEquipped) {
@@ -520,6 +771,14 @@
         ctaHtml = `<button type="button" class="primary bc-cta" id="bc-cta-bomb">Equip ${curBomb.name}</button>`;
       } else {
         ctaHtml = `<button type="button" class="primary bc-cta" id="bc-cta-bomb" ${s.beacons >= curBomb.cost ? "" : "disabled"}>Purchase ${curBomb.name} · ✦ ${curBomb.cost.toLocaleString()}</button>`;
+      }
+    } else if (vfxTab) {
+      if (vfxEquipped) {
+        ctaHtml = `<button type="button" class="ghost bc-cta" disabled>✓ Equipped (${curVfx.name})</button>`;
+      } else if (vfxOwned) {
+        ctaHtml = `<button type="button" class="primary bc-cta" id="bc-cta-vfx">Equip ${curVfx.name}</button>`;
+      } else {
+        ctaHtml = `<button type="button" class="primary bc-cta" id="bc-cta-vfx" ${s.beacons >= curVfx.cost ? "" : "disabled"}>Purchase ${curVfx.name} · ✦ ${curVfx.cost.toLocaleString()}</button>`;
       }
     } else if (!heroOwned) {
       ctaHtml = `<button type="button" class="primary bc-cta" id="bc-cta-hero" ${s.beacons >= h.cost ? "" : "disabled"}>Purchase ${h.name} · ✦ ${h.cost.toLocaleString()}</button>`;
@@ -539,9 +798,146 @@
 
     const cardTab = !!CARD_KINDS[shopTab];
     const cardColumn = cardTab ? cardStage(s) : "";
+
+    let profileColumn = "";
+    if (profileTab) {
+      const activeItem = shopProfileKind === "frame" ? curFrame : curTitle;
+      const owned = shopProfileKind === "frame"
+        ? (curFrame.cost === 0 || s.ownedFrames.includes(curFrame.id))
+        : (curTitle.cost === 0 || s.ownedTitles.includes(curTitle.id));
+      const equipped = shopProfileKind === "frame" ? (s.frameId === curFrame.id) : (s.titleId === curTitle.id);
+      const req = checkUnlockReq(activeItem, s);
+      let profCta = "";
+      if (equipped) profCta = `<button type="button" class="ghost bc-cta" disabled>✓ Equipped on Beacon Profile</button>`;
+      else if (owned) profCta = `<button type="button" class="primary bc-cta" id="bc-cta-profile">Equip ${activeItem.name}</button>`;
+      else if (!req.ok) profCta = `<button type="button" class="ghost bc-cta" disabled>🔒 ${req.reason}</button>`;
+      else profCta = `<button type="button" class="primary bc-cta" id="bc-cta-profile" ${s.beacons >= activeItem.cost ? "" : "disabled"}>Purchase ${activeItem.name} · ✦ ${activeItem.cost.toLocaleString()}</button>`;
+      const prevFrameCls = curFrame.id !== "none" ? `bc-frame-${curFrame.id}` : "";
+      const prevTitleBadge = curTitle.badge
+        ? `<span class="bc-title-pill bc-title-${curTitle.tier || "base"}">${curTitle.badge}</span>`
+        : `<span class="muted">No title equipped</span>`;
+      profileColumn = `
+        <div class="bc-stage-box bc-profile-preview-box">
+          <div class="bc-profile-mock">
+            <span class="av-wrap av-lg ${prevFrameCls}">
+              <img class="av" src="/portraits/${h.id}.png" alt="${h.name}">
+              <span class="dot online"></span>
+            </span>
+            <div class="bc-profile-mock-meta">
+              <div class="bc-profile-mock-name"><b>You</b> ${prevTitleBadge}</div>
+              <small class="muted">Live preview · Shown in Beacon Chat, Members &amp; Game Lobbies</small>
+            </div>
+          </div>
+        </div>
+        <div class="bc-info-box">
+          <div class="bc-info-head"><b>${activeItem.name}</b><span class="muted">· ${shopProfileKind === "frame" ? "Portrait Frame" : "Beacon Title"}</span></div>
+          <div class="bc-perk">${activeItem.desc}</div>
+          ${profCta}
+        </div>`;
+    }
+
+    let musicColumn = "";
+    if (musicTab) {
+      const mOwned = curMusic.cost === 0 || s.ownedMusic.includes(curMusic.id);
+      const mReq = checkUnlockReq(curMusic, s);
+      const isLobby = s.jukeboxLobby === curMusic.id;
+      const isBattle = s.jukeboxBattle === curMusic.id;
+      const isPreview = jukeboxPreviewPlaying === curMusic.id;
+      let musicCta = "";
+      if (!mOwned) {
+        musicCta = !mReq.ok
+          ? `<button type="button" class="ghost bc-cta" disabled>🔒 ${mReq.reason}</button>`
+          : `<button type="button" class="primary bc-cta" id="bc-cta-music-buy" ${s.beacons >= curMusic.cost ? "" : "disabled"}>Purchase Disc · ✦ ${curMusic.cost.toLocaleString()}</button>`;
+      } else {
+        musicCta = `
+          <div class="bc-music-assign">
+            <button type="button" class="${isLobby ? "primary" : "ghost"}" id="bc-music-set-lobby">${isLobby ? "✓ Lobby BGM" : "Set Lobby BGM"}</button>
+            <button type="button" class="${isBattle ? "primary" : "ghost"}" id="bc-music-set-battle">${isBattle ? "✓ Battle BGM" : "Set Battle BGM"}</button>
+          </div>`;
+      }
+      const lobbyLbl = s.jukeboxLobby ? (MUSIC_DISCS.find((x) => x.id === s.jukeboxLobby)?.name || s.jukeboxLobby) : "Game Default";
+      const battleLbl = s.jukeboxBattle ? (MUSIC_DISCS.find((x) => x.id === s.jukeboxBattle)?.name || s.jukeboxBattle) : "Stage Default";
+      musicColumn = `
+        <div class="bc-stage-box bc-jukebox-box">
+          <div class="bc-disc-spin ${isPreview ? "spinning" : ""}">🎵</div>
+          <div class="bc-jukebox-title">${curMusic.name}</div>
+          <span class="bc-tag">${curMusic.tag}</span>
+          <div class="bc-anim-bar">
+            <button type="button" class="primary" id="bc-music-preview">${isPreview ? "■ Stop Preview" : "▶ Preview Track"}</button>
+          </div>
+        </div>
+        <div class="bc-info-box">
+          <div class="bc-info-head"><b>Beacon Jukebox</b></div>
+          <div class="bc-perk">${curMusic.desc}</div>
+          <div class="bc-jukebox-slots">
+            <div><small class="muted">Lobby Override:</small> <b>${lobbyLbl}</b></div>
+            <div><small class="muted">Battle Override:</small> <b>${battleLbl}</b></div>
+          </div>
+          ${musicCta}
+          ${(s.jukeboxLobby || s.jukeboxBattle) ? `<button type="button" class="ghost bc-cta" id="bc-music-reset">↺ Reset Jukebox to Defaults</button>` : ""}
+        </div>`;
+    }
+
     let rightPanel = "";
     if (cardTab) {
       rightPanel = cardGrid(s);
+    } else if (vfxTab) {
+      rightPanel = `
+        <div class="bc-costume-grid">${VFX_PACKS.map((vp) => {
+          const owned = vp.cost === 0 || s.ownedVfx.includes(vp.id);
+          const equipped = s.vfxPack === vp.id;
+          const selected = shopVfx === vp.id;
+          return `<button type="button" class="bc-card ${selected ? "sel" : ""} ${owned ? "" : "locked"}" data-preview-vfx="${vp.id}">
+            <span class="bc-vfx-ic">${vp.icon}</span>
+            <b>${vp.name}</b>
+            <span class="bc-tag">${equipped ? "✓ Equipped" : (owned ? "Owned" : `🔒 ✦ ${vp.cost.toLocaleString()}`)}</span>
+          </button>`;
+        }).join("")}</div>`;
+    } else if (profileTab) {
+      rightPanel = `
+        <div class="bc-subhead">Portrait Frames (Beacon Chat &amp; Lobbies)</div>
+        <div class="bc-costume-grid">${FRAMES.map((fr) => {
+          const owned = fr.cost === 0 || s.ownedFrames.includes(fr.id);
+          const equipped = s.frameId === fr.id;
+          const selected = shopProfileKind === "frame" && shopFrame === fr.id;
+          const req = checkUnlockReq(fr, s);
+          const tag = equipped ? "✓ Equipped" : owned ? "Owned" : (!req.ok ? `🔒 ${req.reason}` : `🔒 ✦ ${fr.cost.toLocaleString()}`);
+          return `<button type="button" class="bc-card ${selected ? "sel" : ""} ${owned ? "" : "locked"}" data-preview-frame="${fr.id}">
+            <span class="av-wrap ${fr.id !== "none" ? `bc-frame-${fr.id}` : ""}"><img class="av" src="/portraits/${h.id}.png" alt=""></span>
+            <b>${fr.name}</b>
+            <span class="bc-tag">${tag}</span>
+          </button>`;
+        }).join("")}</div>
+        <div class="bc-subhead">Titles (Beacon Chat &amp; Leaderboards)</div>
+        <div class="bc-costume-grid">${TITLES.map((tt) => {
+          const owned = tt.cost === 0 || s.ownedTitles.includes(tt.id);
+          const equipped = s.titleId === tt.id;
+          const selected = shopProfileKind === "title" && shopTitle === tt.id;
+          const req = checkUnlockReq(tt, s);
+          const tag = equipped ? "✓ Equipped" : owned ? "Owned" : (!req.ok ? `🔒 ${req.reason}` : `🔒 ✦ ${tt.cost.toLocaleString()}`);
+          return `<button type="button" class="bc-card ${selected ? "sel" : ""} ${owned ? "" : "locked"}" data-preview-title="${tt.id}">
+            ${tt.badge ? `<span class="bc-title-pill bc-title-${tt.tier || "base"}">${tt.badge}</span>` : `<span class="muted">—</span>`}
+            <b>${tt.name}</b>
+            <span class="bc-tag">${tag}</span>
+          </button>`;
+        }).join("")}</div>`;
+    } else if (musicTab) {
+      rightPanel = `
+        <div class="bc-costume-grid">${MUSIC_DISCS.map((md) => {
+          const owned = md.cost === 0 || s.ownedMusic.includes(md.id);
+          const selected = shopMusic === md.id;
+          const req = checkUnlockReq(md, s);
+          const isSet = s.jukeboxLobby === md.id || s.jukeboxBattle === md.id;
+          const tag = isSet
+            ? (s.jukeboxLobby === md.id && s.jukeboxBattle === md.id ? "✓ Lobby+Battle" : s.jukeboxLobby === md.id ? "✓ Lobby" : "✓ Battle")
+            : owned ? "Owned" : (!req.ok ? `🔒 ${req.reason}` : `🔒 ✦ ${md.cost.toLocaleString()}`);
+          return `<button type="button" class="bc-card ${selected ? "sel" : ""} ${owned ? "" : "locked"}" data-preview-music="${md.id}">
+            <span class="bc-vfx-ic">🎵</span>
+            <b>${md.name}</b>
+            <small class="muted">${md.tag}</small>
+            <span class="bc-tag">${tag}</span>
+          </button>`;
+        }).join("")}</div>`;
     } else if (shopTab === "costumes") {
       if (!COSTUME_HERO_SET.has(shopHero)) {
         shopHero = "renji";
@@ -618,16 +1014,19 @@
           <div class="bc-tabs">
             <button type="button" class="${shopTab === "heroes" ? "primary" : "ghost"}" data-bc-tab="heroes">⚔️ Heroes</button>
             ${COSTUMES_ENABLED ? `<button type="button" class="${shopTab === "costumes" ? "primary" : "ghost"}" data-bc-tab="costumes">👘 Costumes</button>` : ""}
+            <button type="button" class="${shopTab === "vfx" ? "primary" : "ghost"}" data-bc-tab="vfx">✨ VFX</button>
+            <button type="button" class="${shopTab === "profile" ? "primary" : "ghost"}" data-bc-tab="profile">🪪 Profile</button>
+            <button type="button" class="${shopTab === "music" ? "primary" : "ghost"}" data-bc-tab="music">🎵 Music</button>
             <button type="button" class="${shopTab === "bombs" ? "primary" : "ghost"}" data-bc-tab="bombs">💣 Bombs</button>
             <button type="button" class="${shopTab === "tables" ? "primary" : "ghost"}" data-bc-tab="tables">🃏 Tables</button>
-            <button type="button" class="${shopTab === "backs" ? "primary" : "ghost"}" data-bc-tab="backs">🂠 Card backs</button>
+            <button type="button" class="${shopTab === "backs" ? "primary" : "ghost"}" data-bc-tab="backs">🂠 Backs</button>
             <button type="button" class="ghost" id="bc-close">✕</button>
           </div>
         </div>
         <div class="bc-body">
           <div class="bc-stage-col">
-            ${cardTab ? cardColumn : `<div class="bc-stage-box">
-              <span class="bc-tier-pill bc-tier-${shopCostume}">${tier.name}</span>
+            ${cardTab ? cardColumn : profileTab ? profileColumn : musicTab ? musicColumn : `<div class="bc-stage-box">
+              <span class="bc-tier-pill bc-tier-${shopCostume}">${vfxTab ? `${curVfx.icon} ${curVfx.name}` : tier.name}</span>
               <canvas id="bc-stage-cv" width="240" height="210"></canvas>
               <div class="bc-anim-bar">
                 ${["idle", "walk", "light", "heavy", "special"].map((a) =>
@@ -637,9 +1036,10 @@
             </div>
             <div class="bc-info-box">
               <div class="bc-info-head">
-                <b>${h.name}</b>
-                <span class="muted">· ${cLabel}</span>
+                <b>${vfxTab ? curVfx.name : h.name}</b>
+                <span class="muted">· ${vfxTab ? "Combat VFX Pack" : cLabel}</span>
               </div>
+              ${vfxTab ? `<div class="bc-perk">${curVfx.desc}</div>` : `
               <div class="bc-loyalty-box">
                 <div class="bc-loyalty-row">
                   <span class="bc-loyalty-lv">★ Lv.${loy.level} ${loy.title}</span>
@@ -654,7 +1054,7 @@
                 ${statBar("ATK", Math.round((h.atk * mods.atkMult) * 4.2), "atk")}
                 ${statBar("SPD", Math.round((h.speed * mods.spdMult) / 3.4), "spd")}
                 ${statBar("SPC", Math.round(mods.specialMult * 75), "spc")}
-              </div>
+              </div>`}
               ${ctaHtml}
             </div>`}
           </div>
@@ -747,6 +1147,100 @@
       };
     });
 
+    // VFX Pack preview & purchase/equip
+    modalEl.querySelectorAll("[data-preview-vfx]").forEach((b) => {
+      b.onclick = () => {
+        shopVfx = b.dataset.previewVfx;
+        shopVfxParticles = [];
+        shopVfxLastBurst = 0;
+        window.BeaconSfx?.play("click");
+        renderShop(onChange);
+      };
+    });
+    const ctaVfx = modalEl.querySelector("#bc-cta-vfx");
+    if (ctaVfx) ctaVfx.onclick = () => {
+      const vp = VFX_PACKS.find((x) => x.id === shopVfx);
+      if (!vp) return;
+      if (vp.cost === 0 || s.ownedVfx.includes(vp.id)) {
+        s.vfxPack = vp.id; saveState(s); window.BeaconSfx?.play("pickup"); renderShop(onChange); onChange?.();
+      } else if (s.beacons >= vp.cost) {
+        s.beacons -= vp.cost; s.ownedVfx = [...s.ownedVfx, vp.id]; s.vfxPack = vp.id;
+        saveState(s); window.BeaconSfx?.play("win"); renderShop(onChange); onChange?.();
+      }
+    };
+
+    // Profile Frames & Titles preview & purchase/equip
+    modalEl.querySelectorAll("[data-preview-frame]").forEach((b) => {
+      b.onclick = () => { shopProfileKind = "frame"; shopFrame = b.dataset.previewFrame; window.BeaconSfx?.play("click"); renderShop(onChange); };
+    });
+    modalEl.querySelectorAll("[data-preview-title]").forEach((b) => {
+      b.onclick = () => { shopProfileKind = "title"; shopTitle = b.dataset.previewTitle; window.BeaconSfx?.play("click"); renderShop(onChange); };
+    });
+    const ctaProfile = modalEl.querySelector("#bc-cta-profile");
+    if (ctaProfile) ctaProfile.onclick = () => {
+      if (shopProfileKind === "frame") {
+        const fr = FRAMES.find((x) => x.id === shopFrame);
+        if (!fr) return;
+        const owned = fr.cost === 0 || s.ownedFrames.includes(fr.id);
+        if (owned) {
+          s.frameId = fr.id; saveState(s); window.BeaconSfx?.play("pickup"); renderShop(onChange); onChange?.();
+        } else if (checkUnlockReq(fr, s).ok && s.beacons >= fr.cost) {
+          s.beacons -= fr.cost; s.ownedFrames = [...s.ownedFrames, fr.id]; s.frameId = fr.id;
+          saveState(s); window.BeaconSfx?.play("win"); renderShop(onChange); onChange?.();
+        }
+      } else {
+        const tt = TITLES.find((x) => x.id === shopTitle);
+        if (!tt) return;
+        const owned = tt.cost === 0 || s.ownedTitles.includes(tt.id);
+        if (owned) {
+          s.titleId = tt.id; saveState(s); window.BeaconSfx?.play("pickup"); renderShop(onChange); onChange?.();
+        } else if (checkUnlockReq(tt, s).ok && s.beacons >= tt.cost) {
+          s.beacons -= tt.cost; s.ownedTitles = [...s.ownedTitles, tt.id]; s.titleId = tt.id;
+          saveState(s); window.BeaconSfx?.play("win"); renderShop(onChange); onChange?.();
+        }
+      }
+    };
+
+    // Jukebox preview, purchase, and Lobby/Battle override assignment
+    modalEl.querySelectorAll("[data-preview-music]").forEach((b) => {
+      b.onclick = () => { shopMusic = b.dataset.previewMusic; window.BeaconSfx?.play("click"); renderShop(onChange); };
+    });
+    const btnMusicPrev = modalEl.querySelector("#bc-music-preview");
+    if (btnMusicPrev) btnMusicPrev.onclick = () => {
+      if (jukeboxPreviewPlaying === shopMusic) {
+        jukeboxPreviewPlaying = null;
+        window.BeaconSfx?.stopBgm?.();
+      } else {
+        jukeboxPreviewPlaying = shopMusic;
+        window.BeaconSfx?.startBgm?.(shopMusic, { raw: true });
+      }
+      renderShop(onChange);
+    };
+    const ctaMusicBuy = modalEl.querySelector("#bc-cta-music-buy");
+    if (ctaMusicBuy) ctaMusicBuy.onclick = () => {
+      const md = MUSIC_DISCS.find((x) => x.id === shopMusic);
+      if (!md) return;
+      if (checkUnlockReq(md, s).ok && s.beacons >= md.cost && !s.ownedMusic.includes(md.id)) {
+        s.beacons -= md.cost; s.ownedMusic = [...s.ownedMusic, md.id];
+        saveState(s); window.BeaconSfx?.play("win"); renderShop(onChange); onChange?.();
+      }
+    };
+    const btnSetLobby = modalEl.querySelector("#bc-music-set-lobby");
+    if (btnSetLobby) btnSetLobby.onclick = () => {
+      s.jukeboxLobby = s.jukeboxLobby === shopMusic ? "" : shopMusic;
+      saveState(s); window.BeaconSfx?.play("pickup"); renderShop(onChange); onChange?.();
+    };
+    const btnSetBattle = modalEl.querySelector("#bc-music-set-battle");
+    if (btnSetBattle) btnSetBattle.onclick = () => {
+      s.jukeboxBattle = s.jukeboxBattle === shopMusic ? "" : shopMusic;
+      saveState(s); window.BeaconSfx?.play("pickup"); renderShop(onChange); onChange?.();
+    };
+    const btnMusicReset = modalEl.querySelector("#bc-music-reset");
+    if (btnMusicReset) btnMusicReset.onclick = () => {
+      s.jukeboxLobby = ""; s.jukeboxBattle = "";
+      saveState(s); window.BeaconSfx?.play("click"); renderShop(onChange); onChange?.();
+    };
+
     modalEl.querySelectorAll("[data-card-item]").forEach((b) => {
       b.onclick = () => { shopCard[shopTab] = b.dataset.cardItem; renderShop(onChange); };
     });
@@ -799,6 +1293,11 @@
       d.ownedTables = CARD_TABLES.map((t) => t.id);
       d.ownedBacks = CARD_BACKS.map((b) => b.id);
       d.ownedCostumes = heroes.flatMap((h) => COSTUME_TIERS.filter((t) => t.id !== "default").map((t) => `${h}_${t.id}`));
+      d.ownedVfx = VFX_PACKS.map((v) => v.id);
+      d.ownedTitles = TITLES.map((t) => t.id);
+      d.ownedFrames = FRAMES.map((f) => f.id);
+      d.ownedMusic = MUSIC_DISCS.map((m) => m.id);
+      d.bossRushClear = true;
       d.heroLoyalty = Object.fromEntries(heroes.map((h) => [h, { xp: 2500, matches: 20, wins: 15, s1Clear: true }]));
       localStorage.setItem(SAVE_KEY, JSON.stringify(d));
     } catch {}
@@ -851,7 +1350,10 @@
 
   window.BeaconCosmetics = {
     HEROES, CORE_HERO_IDS, allCoreUnlocked, isHeroVisible, visibleHeroes, COSTUME_TIERS, COSTUME_INFO, BOMBS, COSTUMES_ENABLED,
-    heroDef, tierDef, loadSave, saveState, getEquippedCostume, getSprite, getPortrait, getLoyalty, addLoyalty, canUnlockCostume, drawVfx, drawProjectile,
+    VFX_PACKS, TITLES, FRAMES, MUSIC_DISCS,
+    heroDef, tierDef, loadSave, saveState, getEquippedCostume, getSprite, getPortrait, getLoyalty, addLoyalty, canUnlockCostume,
+    hasAnyS1Clear, maxLoyaltyLevel, checkUnlockReq, getProfileCosmetics, getVfxPack, getJukebox, recordBossRushClear,
+    spawnVfxBurst, drawVfxParticle, drawVfx, drawProjectile,
     openShop, closeShop, isOpen: () => !!modalEl,
     CARD_TABLES, CARD_BACKS, cardLook,
   };

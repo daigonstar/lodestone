@@ -505,7 +505,8 @@
     save: loadSave(),
     phase: "lobby", // lobby | playing | stage_clear | victory | gameover
     screen: "mode", // mode | char_select
-    playMode: "solo", // solo | coop
+    playMode: "solo", // solo | coop | boss_rush
+    bossRush: { active: false, idx: 0, elapsedMs: 0, nextTimer: 0, isNewBest: false },
     countdown: 0,
     shopOpen: false,
     startStage: 0,
@@ -841,7 +842,60 @@
     btn.classList.toggle("hidden", !canDropIn);
   }
 
+  const BOSS_RUSH_ROSTER = [
+    { type: "s1_boss_shinobi", stageIdx: 0, stagePart: 0, bgm: "boss", label: "ASH-VEIL SHADOW CAPTAIN" },
+    { type: "s1_boss_choir",   stageIdx: 0, stagePart: 1, bgm: "boss", label: "GLASS CHOIR ARCH-CANTOR" },
+    { type: "boss_ignis",      stageIdx: 1, stagePart: 0, bgm: "boss", label: "IGNIS — EMBER BRAWLER" },
+    { type: "s1_boss_pyro",    stageIdx: 1, stagePart: 1, bgm: "boss", label: "FOUNDRY PYRO-JUGGERNAUT" },
+    { type: "s1_boss_vex",     stageIdx: 2, stagePart: 0, bgm: "boss", label: "ECHO-09 (VEX)" },
+    { type: "boss_chrono",     stageIdx: 3, stagePart: 0, bgm: "boss", label: "CHRONO — TIME KEEPER" },
+    { type: "s1_boss_takeda",  stageIdx: 4, stagePart: 0, bgm: "boss", label: "HOLLOWED MASTER TAKEDA" },
+    { type: "boss_voss",       stageIdx: 4, stagePart: 1, bgm: "voss", label: "KAELEN VOSS — WEAVE ARCHITECT" },
+  ];
+
+  function formatRushTime(ms) {
+    const t = Math.max(0, Math.floor(ms || 0));
+    const mins = Math.floor(t / 60000);
+    const secs = Math.floor((t % 60000) / 1000);
+    const tenths = Math.floor((t % 1000) / 100);
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${tenths}`;
+  }
+
+  function spawnBossRushBoss(idx) {
+    const entry = BOSS_RUSH_ROSTER[idx];
+    if (!entry) return;
+    state.stageIdx = entry.stageIdx;
+    state.stagePart = entry.stagePart;
+    state.camX = 0;
+    state.lockX = 0;
+    const st = STAGES[entry.stageIdx] || STAGES[0];
+    initWeather(st);
+    const scaleBoost = 1 + Math.max(0, state.players.length - 1) * 0.28;
+    const boss = makeEnemy(entry.type, W - 165, (Z_MIN + Z_MAX) * 0.5, scaleBoost);
+    state.enemies = [boss];
+    state.waveActive = true;
+    state.banner = { text: `BOSS ${idx + 1} / ${BOSS_RUSH_ROSTER.length}`, sub: entry.label, color: boss.color || "#fb7185", timer: 2.6 };
+    window.BeaconSfx?.startBgm(entry.bgm || "boss");
+  }
+
+  function startBossRush() {
+    state.score = 0;
+    state.maxCombo = 0;
+    state.beaconsEarned = 0;
+    state.awarded = false;
+    state.bossRush = { active: true, idx: 0, elapsedMs: 0, nextTimer: 0, isNewBest: false };
+    loadStage(0, false);
+    state.props = [];
+    state.lockX = 0;
+    state.camX = 0;
+    spawnBossRushBoss(0);
+    if (state.ctx?.isHost) {
+      state.ctx.sendApp({ app: "streets", action: "start", host: state.ctx.host, snapshot: packSnapshot() });
+    }
+  }
+
   function startRun(stageStart) {
+    state.bossRush = { active: false, idx: 0, elapsedMs: 0, nextTimer: 0, isNewBest: false };
     state.score = 0;
     state.maxCombo = 0;
     state.beaconsEarned = 0;
@@ -854,6 +908,9 @@
   }
 
   function addParticles(x, z, y, color, count, speed) {
+    const pack = window.BeaconCosmetics?.getVfxPack?.();
+    const palette = pack && pack.id !== "classic" ? pack.colors : [color];
+    const shape = pack ? pack.shape : "spark";
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = (0.3 + Math.random() * 0.9) * (speed || 180);
@@ -861,7 +918,10 @@
         x, z, y: y || 45,
         vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.7 + 90,
         life: 0.25 + Math.random() * 0.3, maxLife: 0.55,
-        size: 3 + Math.random() * 4, color,
+        size: 3 + Math.random() * 4,
+        color: palette[i % palette.length],
+        vfxShape: shape,
+        rot: Math.random() * Math.PI * 2,
       });
     }
   }
@@ -1531,6 +1591,45 @@
     }
 
     const st = STAGES[state.stageIdx];
+    if (state.bossRush.active) {
+      if (state.countdown <= 0 && state.enemies.length > 0) {
+        state.bossRush.elapsedMs += dt * 1000;
+      }
+      if (state.bossRush.nextTimer > 0) {
+        state.bossRush.nextTimer -= dt;
+        if (state.bossRush.nextTimer <= 0) {
+          state.bossRush.idx++;
+          spawnBossRushBoss(state.bossRush.idx);
+        }
+      } else if (state.waveActive && state.enemies.length === 0) {
+        state.waveActive = false;
+        if (state.bossRush.idx + 1 < BOSS_RUSH_ROSTER.length) {
+          const nextEntry = BOSS_RUSH_ROSTER[state.bossRush.idx + 1];
+          state.beaconsEarned += 20;
+          state.pickups.push({
+            id: state.nextId++,
+            kind: "food",
+            frameIdx: 0,
+            x: W * 0.5,
+            z: (Z_MIN + Z_MAX) * 0.5,
+            y: 12,
+          });
+          state.banner = { text: "BOSS DEFEATED!", sub: `NEXT: ${nextEntry.label}`, color: "#fde047", timer: 2.3 };
+          window.BeaconSfx?.play("pickup");
+          state.bossRush.nextTimer = 2.6;
+        } else {
+          state.beaconsEarned += 220;
+          const res = window.BeaconCosmetics?.recordBossRushClear?.(state.bossRush.elapsedMs);
+          state.bossRush.isNewBest = !!res?.isNewBest;
+          state.phase = "victory";
+          awardBeacons(true);
+          window.BeaconSfx?.startBgm("victory");
+          window.BeaconSfx?.play("win");
+          renderOverlay();
+        }
+      }
+      return;
+    }
     // Part A -> Part B: trigger smooth walk-off fade once player reaches the right side of the screen
     if (state.partExitReady && leadX >= state.partExitX) {
       state.partExitReady = false;
@@ -1610,7 +1709,7 @@
     state.save.beacons += total;
     if (state.score > state.save.bestScore) state.save.bestScore = state.score;
     persistSave(state.save);
-    const loyXp = won ? 140 : 25;
+    const loyXp = state.bossRush.active ? (won ? 200 : 45) : (won ? 140 : 25);
     const loy = window.BeaconCosmetics?.addLoyalty?.(state.save.streetsChar, {
       xp: loyXp,
       won: !!won,
@@ -2038,9 +2137,13 @@
 
     for (const pt of state.particles) {
       const sx = pt.x - state.camX;
-      ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
-      ctx.fillStyle = pt.color;
-      ctx.fillRect(sx - pt.size / 2, pt.z - pt.y - pt.size / 2, pt.size, pt.size);
+      if (pt.vfxShape && pt.vfxShape !== "spark" && window.BeaconCosmetics?.drawVfxParticle) {
+        window.BeaconCosmetics.drawVfxParticle(ctx, { ...pt, x: sx, y: pt.z - pt.y });
+      } else {
+        ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(sx - pt.size / 2, pt.z - pt.y - pt.size / 2, pt.size, pt.size);
+      }
     }
     ctx.globalAlpha = 1;
 
@@ -2351,10 +2454,14 @@
     ctx.textAlign = "right";
     ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.lineWidth = 3;
     ctx.font = "bold 10px system-ui, sans-serif";
-    const stl = `${st.icon} ${st.short.toUpperCase()}  (${state.stageIdx + 1}/${STAGES.length})`;
-    ctx.fillStyle = st.accent; ctx.strokeText(stl, W - 40, 29); ctx.fillText(stl, W - 40, 29);
+    const stl = state.bossRush.active
+      ? `🔥 BOSS RUSH  (${state.bossRush.idx + 1}/${BOSS_RUSH_ROSTER.length})`
+      : `${st.icon} ${st.short.toUpperCase()}  (${state.stageIdx + 1}/${STAGES.length})`;
+    ctx.fillStyle = state.bossRush.active ? "#fb7185" : st.accent; ctx.strokeText(stl, W - 40, 29); ctx.fillText(stl, W - 40, 29);
     ctx.font = "900 15px system-ui, sans-serif";
-    const scl = `SCORE ${String(state.score).padStart(6, "0")}`;
+    const scl = state.bossRush.active
+      ? `⏱ ${formatRushTime(state.bossRush.elapsedMs)}`
+      : `SCORE ${String(state.score).padStart(6, "0")}`;
     ctx.fillStyle = "#fff"; ctx.strokeText(scl, W - 40, 47); ctx.fillText(scl, W - 40, 47);
 
     // Classic flashing "GO ->" arrow (kit art, text if it has not loaded)
@@ -2492,6 +2599,8 @@
       const isHost = ctx?.isHost !== false;
       // Screen 1: Clean Mode Lobby (no character select grid)
       if (state.screen === "mode") {
+        const bestMs = window.BeaconCosmetics?.loadSave?.().bossRushBestMs || 0;
+        const bestTxt = bestMs ? ` · Best: ${formatRushTime(bestMs)}` : "";
         ov.innerHTML = `
           <div class="arcade-menu-card">
             <h2 class="arcade-title">🥊 BEACON STREETS</h2>
@@ -2505,6 +2614,10 @@
               <button type="button" class="arcade-mode-btn accent-cyan" id="streets-mode-coop">
                 <b>🌐 Co-Op Multiplayer</b>
                 <small>Team up with up to 4 friends · pick heroes &amp; ready up</small>
+              </button>
+              <button type="button" class="arcade-mode-btn accent-boss" id="streets-mode-bossrush">
+                <b>🔥 Boss Rush</b>
+                <small>All 8 Season 1 bosses back-to-back · speedrun timer &amp; massive XP${bestTxt}</small>
               </button>
             </div>` : `
             <div class="arcade-costume-bar"><span>⏳ Waiting for host to choose a mode...</span></div>`}
@@ -2531,6 +2644,17 @@
           window.BeaconSfx?.startBgm("select");
           state.playMode = "coop";
           state.screen = "char_select";
+          state.readyUsers.clear();
+          broadcastLobby();
+          renderOverlay();
+        };
+        const rushBtn = ov.querySelector("#streets-mode-bossrush");
+        if (rushBtn) rushBtn.onclick = () => {
+          window.BeaconSfx?.play("click");
+          window.BeaconSfx?.startBgm("select");
+          state.playMode = "boss_rush";
+          state.screen = "char_select";
+          state.hostPlaying = true;
           state.readyUsers.clear();
           broadcastLobby();
           renderOverlay();
@@ -2708,7 +2832,7 @@
         b.onclick = () => { state.startStage = Number(b.dataset.stage); renderOverlay(); };
       });
       const startBtn = ov.querySelector("#streets-start");
-      if (startBtn) startBtn.onclick = () => startRun(state.startStage);
+      if (startBtn) startBtn.onclick = () => state.playMode === "boss_rush" ? startBossRush() : startRun(state.startStage);
       ov.querySelector("#streets-open-controls").onclick = () => window.BeaconInput?.openModal("streets", () => renderOverlay());
       ov.querySelector("#streets-open-shop").onclick = () => {
         if (window.BeaconCosmetics) {
@@ -2741,18 +2865,22 @@
 
     if (state.phase === "victory" || state.phase === "gameover") {
       const won = state.phase === "victory";
+      const isRush = !!state.bossRush.active;
+      const headline = isRush
+        ? (won ? `🏆 BOSS RUSH CLEARED! (${formatRushTime(state.bossRush.elapsedMs)})${state.bossRush.isNewBest ? " ★ NEW BEST!" : ""}` : `💀 BOSS RUSH ENDED (BOSS ${state.bossRush.idx + 1}/${BOSS_RUSH_ROSTER.length})`)
+        : (won ? "🎉 MISSION COMPLETE! SEASON 1 CLEARED!" : "💀 GAME OVER");
       ov.innerHTML = `
         <div class="bomber-card">
-          <h3>${won ? "🎉 MISSION COMPLETE! DR. APEX DEFEATED!" : "💀 GAME OVER"}</h3>
+          <h3>${headline}</h3>
           <p class="muted">Final Score: <b>${state.score}</b> · Max Combo: <b>${state.maxCombo}</b> · Earned: <b>✦ ${state.beaconsEarned} Beacons</b></p>
           <div class="streets-row">
-            ${state.ctx?.isHost !== false ? `<button type="button" class="primary" id="streets-again">${won ? "Play Again" : "Retry Stage"}</button>` : ""}
+            ${state.ctx?.isHost !== false ? `<button type="button" class="primary" id="streets-again">${isRush ? "Retry Boss Rush" : (won ? "Play Again" : "Retry Stage")}</button>` : ""}
             <button type="button" class="ghost" id="streets-lobby">Back to Lobby</button>
           </div>
         </div>`;
       const ab = ov.querySelector("#streets-again");
-      if (ab) ab.onclick = () => won ? startRun(0) : loadStage(state.stageIdx, false);
-      ov.querySelector("#streets-lobby").onclick = () => { state.phase = "lobby"; renderOverlay(); };
+      if (ab) ab.onclick = () => isRush ? startBossRush() : (won ? startRun(0) : loadStage(state.stageIdx, false));
+      ov.querySelector("#streets-lobby").onclick = () => { state.phase = "lobby"; state.screen = "mode"; state.bossRush.active = false; renderOverlay(); };
     }
   }
 

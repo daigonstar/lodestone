@@ -383,6 +383,11 @@
 
   function addSpark(x, y, key, size = 76) {
     state.sparks.push({ x, y, key, size, life: 0.22, max: 0.22 });
+    if (!state.vfxParticles) state.vfxParticles = [];
+    const pack = window.BeaconCosmetics?.getVfxPack?.();
+    if (pack && pack.id !== "classic") {
+      window.BeaconCosmetics.spawnVfxBurst(state.vfxParticles, x, y, { count: size >= 90 ? 14 : 8, speed: 210, life: 0.36, size: 4.5 });
+    }
   }
 
   function addPopup(x, y, text, color, big = false) {
@@ -1105,12 +1110,24 @@
       window.BeaconCosmetics?.drawProjectile?.(c, pr.charId, pr.x, GROUND_Y - pr.y, pr.vx >= 0 ? 1 : -1, 110, now);
     }
 
-    // 4. 32-bit Hit & Block Sparks
+    // 4. 32-bit Hit & Block Sparks + Equipped VFX Pack Particles
     for (const sp of state.sparks) {
       c.save();
       c.globalAlpha = Math.min(1, (sp.life / sp.max) * 1.4);
       window.BeaconCosmetics?.drawVfx?.(c, sp.key, sp.x, sp.y, 1, sp.size, now);
       c.restore();
+    }
+    if (state.vfxParticles && state.vfxParticles.length) {
+      for (let i = state.vfxParticles.length - 1; i >= 0; i--) {
+        const p = state.vfxParticles[i];
+        p.x += p.vx * 0.016;
+        p.y += p.vy * 0.016;
+        p.vy += 260 * 0.016;
+        p.rot = (p.rot || 0) + (p.vrot || 0) * 0.016;
+        p.life -= 0.016;
+        if (p.life <= 0) state.vfxParticles.splice(i, 1);
+        else window.BeaconCosmetics?.drawVfxParticle?.(c, p);
+      }
     }
 
     // 5. Floating Damage & Combo Popups

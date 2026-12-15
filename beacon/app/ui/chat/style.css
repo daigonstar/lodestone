@@ -1018,8 +1018,8 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .bc-showcase .bi-head h3 { font-size: 16px; white-space: nowrap; }
 .bc-title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; flex-shrink: 0; }
 .bc-wallet { font-size: 12px; font-weight: 900; white-space: nowrap; flex-shrink: 0; padding: 4px 10px; background: rgba(253, 224, 71, 0.14); border: 1px solid rgba(253, 224, 71, 0.48); color: #fde047; clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
-.bc-tabs { display: flex; gap: 5px; flex-wrap: nowrap; align-items: center; margin-left: auto; flex-shrink: 0; }
-.bc-tabs button { padding: 5px 10px; font-size: 11px; white-space: nowrap; }
+.bc-tabs { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; align-items: center; margin-left: auto; }
+.bc-tabs button { padding: 4px 8px; font-size: 11px; white-space: nowrap; }
 .bc-body { display: grid; grid-template-columns: 270px 1fr; gap: 14px; align-items: start; }
 @media (max-width: 720px) { .bc-body { grid-template-columns: 1fr; } }
 .bc-stage-col { display: flex; flex-direction: column; gap: 10px; }
@@ -1685,3 +1685,57 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .bc-loyalty-lv { font-weight: 900; color: #fde047; letter-spacing: 0.3px; }
 .bc-loyalty-xp { font-weight: 700; color: #94a3b8; font-size: 10px; }
 .bc-bar-fill.loy { background: linear-gradient(90deg, #f59e0b, #fde047); }
+
+/* Armory VFX, Profile (Titles & Frames), Jukebox & Boss Rush */
+.bc-vfx-ic { font-size: 28px; line-height: 1; margin: 4px 0 2px; }
+.bc-subhead { font-size: 11px; font-weight: 800; letter-spacing: 0.7px; text-transform: uppercase; color: #94a3b8; margin: 10px 0 6px; }
+.bc-subhead:first-child { margin-top: 0; }
+
+.bc-profile-preview-box { min-height: 150px; display: flex; align-items: center; justify-content: center; padding: 14px; }
+.bc-profile-mock { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 10px; background: rgba(10, 15, 30, 0.85); border: 1px solid rgba(148, 163, 184, 0.25); width: 100%; }
+.bc-profile-mock-meta { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.bc-profile-mock-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 14px; color: #f8fafc; }
+
+/* Beacon Chat & Armory Profile Title Pills */
+.bc-title-pill {
+  display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px;
+  font-size: 10px; font-weight: 800; letter-spacing: 0.35px; line-height: 1.45;
+  vertical-align: middle; white-space: nowrap;
+  background: rgba(148, 163, 184, 0.16); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.35);
+}
+.bc-title-ember  { background: rgba(249, 115, 22, 0.18); color: #fdba74; border-color: rgba(251, 146, 60, 0.55); }
+.bc-title-sakura { background: rgba(244, 114, 182, 0.18); color: #fbcfe8; border-color: rgba(244, 114, 182, 0.55); }
+.bc-title-cyber  { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.55); }
+.bc-title-chrono { background: rgba(52, 211, 153, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.55); }
+.bc-title-astral { background: rgba(192, 132, 252, 0.18); color: #e9d5ff; border-color: rgba(192, 132, 252, 0.55); }
+.bc-title-gold   { background: linear-gradient(90deg, rgba(250, 204, 21, 0.25), rgba(249, 115, 22, 0.25)); color: #fef08a; border-color: rgba(250, 204, 21, 0.78); box-shadow: 0 0 8px rgba(250, 204, 21, 0.25); }
+
+/* Beacon Chat & Armory Animated Avatar Frames */
+.av-wrap.bc-frame-ember  .av { box-shadow: 0 0 0 2px #f97316, 0 0 10px rgba(249, 115, 22, 0.7); }
+.av-wrap.bc-frame-sakura .av { box-shadow: 0 0 0 2px #f472b6, 0 0 10px rgba(244, 114, 182, 0.7); }
+.av-wrap.bc-frame-cyber  .av { box-shadow: 0 0 0 2px #38bdf8, 0 0 10px rgba(56, 189, 248, 0.75); }
+.av-wrap.bc-frame-chrono .av { box-shadow: 0 0 0 2px #34d399, 0 0 10px rgba(52, 211, 153, 0.75); }
+.av-wrap.bc-frame-astral .av { box-shadow: 0 0 0 2px #c084fc, 0 0 12px rgba(192, 132, 252, 0.8); }
+.av-wrap.bc-frame-sovereign .av { box-shadow: 0 0 0 2.5px #fde047, 0 0 14px rgba(250, 204, 21, 0.85); animation: bc-gold-pulse 2.2s ease-in-out infinite; }
+@keyframes bc-gold-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px #fde047, 0 0 10px rgba(250, 204, 21, 0.7); }
+  50%      { box-shadow: 0 0 0 3px #fef08a, 0 0 18px rgba(249, 115, 22, 0.9); }
+}
+
+/* Beacon Jukebox Deck */
+.bc-jukebox-box { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 18px 12px; min-height: 195px; text-align: center; }
+.bc-disc-spin {
+  width: 76px; height: 76px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 32px; background: radial-gradient(circle at 35% 35%, #1e293b, #020617);
+  border: 3px solid rgba(56, 189, 248, 0.65); box-shadow: 0 0 20px rgba(56, 189, 248, 0.3);
+}
+.bc-disc-spin.spinning { animation: bc-spin 2.4s linear infinite; border-color: #fde047; box-shadow: 0 0 24px rgba(250, 204, 21, 0.55); }
+@keyframes bc-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.bc-jukebox-title { font-size: 15px; font-weight: 900; color: #f8fafc; }
+.bc-jukebox-slots { display: flex; flex-direction: column; gap: 3px; font-size: 11px; padding: 6px 8px; border-radius: 6px; background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(148, 163, 184, 0.2); margin: 4px 0 8px; }
+.bc-music-assign { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+
+/* Boss Rush Mode Button Accent */
+.arcade-mode-btn.accent-boss { border-color: rgba(244, 63, 94, 0.55); }
+.arcade-mode-btn.accent-boss b { color: #fb7185; }
+.arcade-mode-btn.accent-boss:hover:not(:disabled) { border-color: #f43f5e; box-shadow: 0 0 24px rgba(244, 63, 94, 0.38); }
