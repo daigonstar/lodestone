@@ -168,7 +168,7 @@ He wasn't their master anymore. He was Voss's puppet—and he knew every weaknes
 
 ![Renji and Ignis fighting in synchronized tandem against Takeda-0 inside the violet vault](images/ep10a-two-flames-one-blade.jpg)
 
-For three years they had fought alone, angry at the choices the other had made.
+For three years they had lived apart, angry at the choices the other had made.
 
 Now, with Master Takeda's hollow husk pressing them toward the vault walls, ten years of muscle memory snapped back into place without a single word spoken.
 

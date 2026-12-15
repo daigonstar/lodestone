@@ -154,7 +154,7 @@
   const TITLES = [
     { id: "none",        name: "No Title",            cost: 0,    badge: "",                    tier: "base",   desc: "Clean name with no title badge." },
     { id: "striker",     name: "Beacon Striker",      cost: 200,  badge: "Beacon Striker",      tier: "ember",  desc: "For fighters who keep the grid burning." },
-    { id: "rooftop",     name: "Ash-Veil Runner",     cost: 350,  badge: "Ash-Veil Runner",     tier: "sakura", desc: "Survived the neon rain above Cinder-Ward." },
+    { id: "rooftop",     name: "Ash-Veil Runner",     cost: 350,  badge: "Ash-Veil Runner",     tier: "sakura", desc: "Ran the rooftops of Neo-Kurokawa under Red Circuit fire." },
     { id: "choir_bane",  name: "Glass-Choir Bane",    cost: 500,  badge: "Glass-Choir Bane",    tier: "astral", desc: "Shattered the Choir beneath the Underground Temple." },
     { id: "brawler",     name: "Arena Champion",      cost: 700,  badge: "Arena Champion",      tier: "cyber",  desc: "Proven across Beacon Brawl and Fighter." },
     { id: "time_scar",   name: "Time-Scar Survivor",  cost: 900,  badge: "Time-Scar Survivor",  tier: "chrono", desc: "Walked out of the fractured highway intact." },

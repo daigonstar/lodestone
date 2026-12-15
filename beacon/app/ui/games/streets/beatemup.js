@@ -187,9 +187,9 @@
     s1_boss_pyro:          { name: "FOUNDRY PYRO-JUGGERNAUT",hp: 420, atk: 24, spd: 104, range: 118, scale: 1.42, score: 1500, boss: true, ranged: true, projColor: "#f97316", color: "#f97316", baseSprite: "s1_bruiser", tintFilter: "hue-rotate(-32deg) saturate(1.85) brightness(1.08)" },
     s1_boss_vex:           { name: "ECHO-09 (VEX)",          hp: 420, atk: 22, spd: 148, range: 112, scale: 1.24, score: 1500, boss: true, color: "#f43f5e" },
     s1_boss_takeda:        { name: "HOLLOWED MASTER TAKEDA", hp: 500, atk: 24, spd: 118, range: 124, scale: 1.28, score: 1900, boss: true, ranged: true, projColor: "#a855f7", color: "#c084fc" },
-    boss_ignis:            { name: "IGNIS — EMBER BRAWLER",  hp: 440, atk: 24, spd: 144, range: 112, scale: 1.18, score: 1650, boss: true, ranged: true, projColor: "#f97316", color: "#fbbf24", heroSprite: "ignis" },
-    boss_chrono:           { name: "CHRONO — TIME KEEPER",   hp: 520, atk: 25, spd: 156, range: 120, scale: 1.18, score: 2050, boss: true, ranged: true, projColor: "#34d399", color: "#34d399", heroSprite: "chrono" },
-    boss_voss:             { name: "KAELEN VOSS — WEAVE ARCHITECT", hp: 680, atk: 29, spd: 146, range: 132, scale: 1.24, score: 2900, boss: true, ranged: true, projColor: "#a855f7", color: "#c084fc", heroSprite: "voss" },
+    boss_ignis:            { name: "IGNIS — INFERNO BRAWLER",  hp: 440, atk: 24, spd: 144, range: 112, scale: 1.18, score: 1650, boss: true, ranged: true, projColor: "#f97316", color: "#fbbf24", heroSprite: "ignis" },
+    boss_chrono:           { name: "CHRONO — TIME PHANTOM",   hp: 520, atk: 25, spd: 156, range: 120, scale: 1.18, score: 2050, boss: true, ranged: true, projColor: "#34d399", color: "#34d399", heroSprite: "chrono" },
+    boss_voss:             { name: "KAELEN VOSS — THE HOLLOW ARCHITECT", hp: 680, atk: 29, spd: 146, range: 132, scale: 1.24, score: 2900, boss: true, ranged: true, projColor: "#a855f7", color: "#c084fc", heroSprite: "voss" },
     stage1_thug:           { name: "Rooftop Thug",     hp: 58,  atk: 9,  spd: 120, range: 64,  scale: 1.02, score: 120, boss: false },
     stage1_sprinter:       { name: "Knife Sprinter",   hp: 46,  atk: 11, spd: 175, range: 68,  scale: 0.98, score: 150, boss: false },
     stage1_boss_enforcer:  { name: "THE ENFORCER",     hp: 340, atk: 20, spd: 112, range: 96,  scale: 1.32, score: 1000, boss: true, color: "#ff5722" },
@@ -845,12 +845,12 @@
   const BOSS_RUSH_ROSTER = [
     { type: "s1_boss_shinobi", stageIdx: 0, stagePart: 0, bgm: "boss", label: "ASH-VEIL SHADOW CAPTAIN" },
     { type: "s1_boss_choir",   stageIdx: 0, stagePart: 1, bgm: "boss", label: "GLASS CHOIR ARCH-CANTOR" },
-    { type: "boss_ignis",      stageIdx: 1, stagePart: 0, bgm: "boss", label: "IGNIS — EMBER BRAWLER" },
+    { type: "boss_ignis",      stageIdx: 1, stagePart: 0, bgm: "boss", label: "IGNIS — INFERNO BRAWLER" },
     { type: "s1_boss_pyro",    stageIdx: 1, stagePart: 1, bgm: "boss", label: "FOUNDRY PYRO-JUGGERNAUT" },
     { type: "s1_boss_vex",     stageIdx: 2, stagePart: 0, bgm: "boss", label: "ECHO-09 (VEX)" },
-    { type: "boss_chrono",     stageIdx: 3, stagePart: 0, bgm: "boss", label: "CHRONO — TIME KEEPER" },
+    { type: "boss_chrono",     stageIdx: 3, stagePart: 0, bgm: "boss", label: "CHRONO — TIME PHANTOM" },
     { type: "s1_boss_takeda",  stageIdx: 4, stagePart: 0, bgm: "boss", label: "HOLLOWED MASTER TAKEDA" },
-    { type: "boss_voss",       stageIdx: 4, stagePart: 1, bgm: "voss", label: "KAELEN VOSS — WEAVE ARCHITECT" },
+    { type: "boss_voss",       stageIdx: 4, stagePart: 1, bgm: "voss", label: "KAELEN VOSS — THE HOLLOW ARCHITECT" },
   ];
 
   function formatRushTime(ms) {

@@ -1,84 +1,152 @@
-# Lodestone Beacon — World, Factions & Character Lore
+# Lodestone Beacon: World, Factions and Fighters (Canon, Season 1)
 
-## The Setting: Neo-Kurokawa & The Shattered Grid
-
-A rain-slicked, neon-choked cyberpunk era where neural implants, chrome limbs, and orbital relays rule daily life — yet **traditional blades and martial combat still reign supreme**.
-
-Why swords beat guns: military corporations perfected **Phase-Weave Aegis** fields that harden instantaneously against high-velocity ballistic projectiles. Bullets shatter into harmless sparks. The only reliable way through an Aegis field is **traditional close-quarters combat** — high-frequency katanas, plasma-forged edges, kinetic gauntlets, and Astral-infused strikes that slip under the velocity threshold or shear straight through the field.
+This is the single source of truth for the Beacon fighters. The in-game text, the chat bots in
+`beacon/server/src/bots.rs` and the comic all follow it. Later-season secrets live in
+[STORY-ROADMAP.md](STORY-ROADMAP.md), not here, so nothing below spoils them.
 
 ---
 
-## The Cataclysm: The Hollowing
+## The Setting: Neo-Kurokawa
 
-Three years ago, **Kaelen Voss** — known as **The Hollow Architect**, leader of the **Archon Syndicate** — activated an experimental neural-siphon engine called **The Loom** across the Outer Wards.
+A rain-slicked cyberpunk city of neural implants, chrome limbs and orbital relays, where blades
+still beat guns. Military corporations perfected **Phase-Weave Aegis** fields that harden against
+high-velocity projectiles, so bullets die as sparks. The only reliable answer is close combat:
+high-frequency katanas, plasma edges, kinetic gauntlets and Astral strikes that slip under the
+velocity threshold or shear through the field.
 
-Millions didn't simply die. Their memories, wills, and Astral resonance were stripped out to power the Loom, leaving behind **The Hollows**: living cybernetic husks wired into the Syndicate's grid that still wander the lower streets, muttering broken loops of their final words in the rain.
+**Timeline.** *Year 0* is the Hollowing. Season 1 takes place about three years later, over a few
+weeks.
 
----
+## The Hollowing
 
-## Who Is Behind the Team? — Dr. Mira Vance (*Lantern*)
+Kaelen Voss, **The Hollow Architect** and head of the **Archon Syndicate**, fired an experimental
+neural-siphon engine, **The Loom**, across the Outer Wards. Millions lost their memories, wills and
+Astral resonance to it. They became **Hollows**: living husks wired into the Syndicate grid who
+wander the lower streets, repeating the last words they spoke.
 
-Renji, Sakura, Volt, and Kuro don't operate in a vacuum. Quietly funding their safe-houses, blade maintenance, and encrypted comms is **Dr. Mira Vance (callsign: *Lantern*)** — a scarred former Archon neural architect who designed the original safety-limiter for The Loom before Voss ripped it out and fired the Hollowing.
+## The Beacon
 
-- She went underground and built **The Beacon** — an encrypted dead-drop network Voss can't trace.
-- She is the one who salvaged and freed **Volt** after an Archon corporate kill-switch nearly fried Volt's nervous system.
-- **Darker undertone:** None of the team knows the full truth of how much blood is on Mira's hands from building the Loom's foundation — and **Astrella** suspects Mira is keeping secrets.
+**Dr. Mira Vance, callsign *Lantern*,** is a former Archon neural architect with a gold-and-carbon
+prosthetic left hand. She built the equations that made the Loom possible, along with the safety
+limiter Voss ripped out before the Hollowing. She went underground and built **The Beacon**, an
+encrypted dead-drop network Voss cannot trace, and funds the team's safe-houses, blade upkeep and
+comms. She freed Volt from the Archon program. Since episode 7 the team knows what she built, and
+she is still paying for it.
 
----
+(In-world, "the Beacon" is Lantern's network and the team that works through it. The chat app is
+named after it on purpose.)
 
-## Factions & Bizarre Elements
+## Factions and hazards
 
-- **The Archon Syndicate:** Megacorp-turned-regime led by **Kaelen Voss**. Controls the upper spires, the Loom, and the city's neural grid.
-- **The Red Circuit:** Voss's elite cyber-samurai enforcers — rumored to run combat neural-ware stitched together from the harvested reflexes of **Kuro's slaughtered clan**.
-- **The Glass Choir:** A bizarre transhumanist cult that *worships* the Loom, willingly surrendering their memories for chrome bodies and speaking in overlapping synthetic voices and glitching prophecies.
-- **The Time Scars:** Eerie pockets across the city fractured by **Chrono's** reckless temporal experiments — alleys where neon rain falls upward, shadows move before their owners, and ruined blocks replay the final 10 seconds of the Hollowing on an eternal loop.
-
----
-
-## Training & Backstories
-
-### Core Allies (Backed by *Lantern* / Dr. Mira Vance)
-
-- **Renji — *Beacon Striker*** (`#ff8426`)
-  - **Training & Past:** Grew up as an orphan in the **Cinder-Ward** alongside **Ignis**. Both were taken in and trained in flame-blade and Aegis-breaking combat by **Master Takeda**. During the Hollowing, Takeda was hollowed out right in front of them (rumor says his husk still guards one of Voss's lower vaults). Renji lost everything — just like Chrono — but chose to carry the scars and fight to shatter the Loom and restore the world.
-  - **Personality:** Stoic, guarded, quietly damaged, speaks sparingly.
-
-- **Sakura — *Blossom Ronin*** (`#f472b6`)
-  - **Training & Past:** Youngest daughter of the respected **Kurogane Ronin House**, traditional blade-masters who refused to sell their dojo to the Syndicate. Trained from age six to master *Sakura Wave* (a high-frequency petal-shear cut), she left home to step out of her family's shadow and prove herself on the front lines.
-  - **Personality:** Bubbly, fiery, fiercely determined — stubborn warmth in a bleak city.
-
-- **Kuro — *Shadow Shinobi*** (`#f43f5e`)
-  - **Training & Past:** Raised from childhood in the brutal **Ash-Veil** ninja clan (stealth, blade precision, emotional erasure). Voss's Red Circuit exterminated the entire clan overnight. Kuro survived alone and reluctantly ended up teamed with Sakura only because their Syndicate targets overlapped.
-  - **Personality:** Laser-focused, cold, uninterested in small talk or drama.
-
-- **Volt — *Cyber Valkyrie*** (`#38bdf8`)
-  - **Training & Past:** Built and drilled in an Archon black-site combat program before *Lantern* freed her from her corporate leash. She ran the numbers and joined Renji, Sakura, and Kuro purely because her calculations showed they were the highest-probability asset to dismantle Voss's Loom.
-  - **Personality:** Tactical, analytical, methodical — treats combat like an equation.
-
-### Outside the Team
-
-- **Astrella — *Astral Mage*** (`#c084fc`)
-  - **Training & Past:** Trained in the hidden **Star-Spire Conclave** (now ash) in Astral harmonics that predate cyberpunk tech. As the **last surviving Astral Mage**, she is tasked with protecting the world itself from reality collapse. She pushes Renji's team to save the world, but will calmly turn against them if their choices ever threaten it.
-  - **Personality:** Very calm, collected, wise, serenely detached.
-
-- **Ignis — *Inferno Brawler*** (`#fbbf24`)
-  - **Training & Past:** Orphaned alongside **Renji** and trained with him under **Master Takeda**. After Takeda's hollowing, Ignis raged out, refused to take orders from anyone (especially *Lantern*), and walked away to hunt Voss on his own terms. Bumps into Renji from time to time as a fierce rival — and is **secretly in love with Sakura**.
-  - **Personality:** Hotheaded, loud, aggressive — yet genuinely good people underneath.
-
-- **Chrono — *Time Phantom*** (`#34d399`)
-  - **Training & Past:** Former child prodigy at the **Archon Temporal Institute** whose family was erased when Voss seized their research for the Loom. He stole the prototype Chronos-Fracture rig and wired it straight into his own spine — making him a genius of time manipulation at the cost of a splintering, erratic mind. Out for revenge by any means necessary; helps if goals align, and will gladly kill anyone who gets in his way.
-  - **Personality:** Erratic, arrogant, insufferable, dangerously volatile.
+- **The Archon Syndicate:** megacorp turned regime under Kaelen Voss. Holds the upper spires, the
+  Loom and the neural grid. Its rank and file are Troopers, Riot Captains and Pulse Marksmen. Its
+  contractors, such as the Enforcer, the Obsidian Golem, the Iron Commander and Dr. Apex, are
+  pre-Hollowing hired muscle and labs that Voss kept on retainer.
+- **The Red Circuit:** Voss's elite cyber-samurai. Their combat ware is stitched from the harvested
+  reflexes and memories of Kuro's slaughtered clan.
+- **The Glass Choir:** a transhumanist cult that worships the Loom and trades memories for chrome
+  bodies, speaking in overlapping synthetic voices.
+- **Time Scars:** pockets of the city fractured by Chrono's temporal rig. Neon rain falls upward,
+  shadows move before their owners, and blocks replay the moment the Hollowing hit on a loop.
 
 ---
 
-## Relationship Web (Who Likes / Dislikes Who & Why)
+## The Fighters
 
-| Character | Respects / Cares For | Complicated / Irritated By | Dislikes / Opposes |
+Core allies work through Lantern's Beacon: Renji, Sakura, Kuro, Volt. Ignis, Astrella and Chrono
+are outside it. Roster titles never change.
+
+### Renji, *Beacon Striker* `#ff8426`
+Raised in Cinder-Ward by **Master Takeda**, who taught one discipline, Cinder-Ward style, for
+breaking Aegis fields with heat and force. Renji took the blade, Ignis the fists. On the night of
+the Hollowing, collectors took Takeda while the two students were beaten down and unable to stop
+it. Renji never knew what became of him. He lost his ward and everything in it, and chose to carry
+the scars and fight. A thermal-core katana, the collar up, few words. Sakura's stubborn warmth is
+the first thing in three years to reach him. Ignis is the brother he cannot speak to, and Chrono
+is the man he fears he could have become.
+*Signature:* **Flame Dash.** *Voice:* few words, steady, dry, never loud.
+
+### Sakura, *Blossom Ronin* `#f472b6`
+Youngest daughter of the **Kurogane Ronin House**. The family refused to sell their dojo to the
+Syndicate and refused to fight, so they stayed defiant behind their walls while the city fell.
+Trained from age six in the petal-shear cut *Sakura Wave*, she left at nineteen to stop watching.
+She is graceful and very feminine in how she moves and dresses, bright, and fierce under it, with a
+pink scarf and ribbon. She is the first to make Kuro blink, and has no idea why Ignis goes red
+around her.
+*Signature:* **Sakura Wave.** *Voice:* warm, quick, a little teasing, always sincere.
+
+### Kuro, *Shadow Shinobi* `#f43f5e`
+The **Ash-Veil** clan taught him stillness, precision and how to bury feeling. The Red Circuit
+wiped them out in a night, and Voss missed one. Kuro moves low and silent, more animal than man,
+and is hunting the stolen reflex ware his enemies wear. He works with the team only because the
+targets overlap. Sakura's noise annoys him, and he quietly covers her blind side anyway.
+*Signature:* **Smoke Vanish** (Shuriken Fan in the games). *Voice:* cold, deadpan, minimal.
+
+### Volt, *Cyber Valkyrie* `#38bdf8`
+Built in an Archon black-site program and fitted with a kill-switch, then freed by Mira about six
+months before episode 2. She turns everything into probabilities, and ran 14,000 simulations to
+decide that Renji's cell was the best chance of breaking the Loom. Her armoured suit lets her fly,
+with thruster boots, a plasma gauntlet and a visor that reads the room. She is a person in a
+cyborg frame, not a machine, and is learning that Sakura's morale beats her math.
+*Signature:* **Plasma Beam** (Arc Pulse in the games). *Voice:* precise, calm, percentages, dry wit.
+
+### Ignis, *Inferno Brawler* `#fbbf24`
+The biggest man in any room, and he knows it. Takeda raised him beside Renji. After the
+Hollowing he took orders from nobody and set out to burn his way to Voss alone. He fights with
+magma-wrapped fists, heavy and loud, and frightens people on purpose. Underneath he still grieves
+his master and still checks on his brother's flank. He says he is not on anyone's team. He is
+quietly in love with Sakura, and Volt's sensors have already noticed.
+*Signature:* **Magma Ring** (Inferno Rush in the games). *Voice:* loud, blunt, flustered about Sakura.
+
+### Chrono, *Time Phantom* `#34d399`
+Born into a high house of the Archon Temporal Institute, whose estate stood on the upper terraces
+of Cinder-Ward, and sure he was the cleverest person alive. Voss erased his family for their
+research. He stole the Chronos-Fracture rig and wired it into his own spine, trading a stable mind
+for command of time. He is elegant, contemptuous and bored by lesser beings, and his Time Scars
+are tearing the city apart. He and Renji lost their families the same night in the same ward.
+He helps anyone whose aims line up with his revenge, and kills anyone who gets in the way.
+*Signature:* **Time Surge** (Time Rift in the games). *Voice:* smug, aristocratic, mocking, short.
+
+### Astrella, *Astral Mage* `#c084fc`
+The last of the **Star-Spire Conclave**, destroyed by Voss for its Astral research. She floats
+above the world instead of walking in it, and commands Astral harmonics older than any chrome. Her
+task is not to win the war but to keep reality from tearing, and there must always be an Astral
+Mage. Mira once consulted the Conclave for the harmonics her equations rely on, and Astrella
+warned her and was not heard. She has not forgiven it. She guides Renji's team because they are
+the best chance of stopping the Loom, and she will end them if that changes.
+*Signature:* **Starburst** (Astral Comet in the games). *Voice:* calm, measured, ancient, never raised.
+
+---
+
+## Supporting cast (Season 1)
+
+- **Kaelen Voss, The Hollow Architect.** Polite, surgical, certain. Calls the Hollowing the next
+  step of human evolution. Escapes at the end of Season 1 and says "come say hello yourself" to
+  Mira.
+- **Echo-09 (Vex).** A Red Circuit samurai rebuilt from Kuro's clan memories. Freed in episode 6
+  and travels with Kuro.
+- **Seraphine.** A Glass Choir apostate with one human eye and one memory ("the song on the roof").
+  Reveals the master relay beneath Cinder-Ward.
+- **Takeda-0.** Master Takeda's hollowed husk, guarding the Cinder-Ward vault. Dies for real in
+  episode 10.
+
+---
+
+## Relationship web
+
+| Character | Respects / cares for | Complicated | Opposes |
 | :--- | :--- | :--- | :--- |
-| **Renji** | **Sakura** (her fire reminds him what's worth saving), **Volt** (steady, doesn't pry), **Kuro** (quiet mutual respect) | **Ignis** (orphan training brother turned loud rival; grates on him, still trusts his heart), **Astrella** (heeds her wisdom, uneasy with her ultimatums) | **Chrono** (haunted by him — sees the monster he could have become) |
-| **Sakura** | **Renji** (determined to pull him out of his shell), **Astrella** (admires her serenity), **Volt** (respects her brains) | **Kuro** (tries to crack his stone face), **Ignis** (thinks he's just loud and weirdly awkward around her — totally oblivious to his crush!) | **Chrono** (refuses to let his revenge hurt innocents) |
-| **Kuro** | **Renji** (minimal words, solid), **Volt** (clean, logical, efficient) | **Sakura** (way too bubbly and loud, yet he quietly watches her blind spot), **Astrella** (wary of conditional allies) | **Ignis** (noisy, ruins stealth), **Chrono** (unstable liability — wants him eliminated) |
-| **Volt** | **Renji** (steady under fire), **Kuro** (optimal mission compliance), **Mira/*Lantern*** (freed her) | **Sakura** (chaotic morale boost that beats the math), **Ignis** (ignores plans; her biometric sensors *definitely* caught his heart-rate spiking around Sakura), **Astrella** (unpredictable power variable) | **Chrono** (walking temporal hazard, highest collateral-damage probability) |
-| **Astrella** | **Renji** (chose restoration over ruin), **Sakura** (rare uncorrupted spark) | **Volt**, **Kuro**, **Ignis** (respects their strength, stays detached), **Mira/*Lantern*** (suspects she hides her role in the Hollowing) | **Chrono** (his Time Scars tear at reality itself — she will end him if he crosses the final line) |
-| **Ignis** | **Sakura** (secretly head-over-heels — gets loud and flustered when she's mentioned) | **Renji** (orphan brother & fierce rival — throws hands on sight, secretly hates seeing Renji so closed off) | **Volt** (sick of her tactical lectures & terrified her sensors know about Sakura), **Kuro** (calls him a gloomy shadow), **Chrono** (despises him for hurting innocents for payback) |
-| **Chrono** | *(No one — genuinely wary only of **Astrella**, the one person who can disrupt his rifts)* | **Kuro** (mildly amused — at least he's quiet and knows how to kill) | **Renji** (bitter contempt — hates that Renji survived the same hell and still plays hero), **Ignis** (loud meathead), **Sakura** (naive kid), **Volt** (glorified toaster trying to calculate a god of time) |
+| **Renji** | Sakura, Volt, Kuro | Ignis (brother, rival), Astrella (heeds her, uneasy with her ultimatums) | Chrono (haunted by him) |
+| **Sakura** | Renji, Astrella, Volt | Kuro (tries to crack him), Ignis (finds him loud, oblivious to his crush) | Chrono |
+| **Kuro** | Renji, Volt | Sakura, Astrella (wary of conditional allies) | Ignis (noisy), Chrono (liability) |
+| **Volt** | Renji, Kuro, Mira | Sakura, Ignis (her sensors caught his heart rate), Astrella | Chrono (highest collateral risk) |
+| **Astrella** | Renji, Sakura | Volt, Kuro, Ignis, Mira (has not forgiven her) | Chrono (will end him if he crosses the line) |
+| **Ignis** | Sakura (secretly) | Renji (brother, rival) | Volt's lectures, Kuro's gloom, Chrono |
+| **Chrono** | Nobody, wary only of Astrella | Kuro (mildly amused) | Renji (bitter contempt), Ignis, Sakura, Volt |
+
+## Naming rules
+
+- Roster titles are fixed: Beacon Striker, Blossom Ronin, Shadow Shinobi, Cyber Valkyrie,
+  Inferno Brawler, Time Phantom, Astral Mage, The Hollow Architect.
+- Each hero has one canonical signature move (above). A game may rename it for flavour, but story
+  text uses the canonical name.
