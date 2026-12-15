@@ -128,6 +128,10 @@
         if (!Array.isArray(merged.unlockedBrawl)) merged.unlockedBrawl = ["renji", "sakura", "kuro"];
         merged.unlockedBrawl = merged.unlockedBrawl.filter((id) => !!CHAR_ROW[id] || id === "renji");
         for (const base of ["renji", "sakura", "kuro"]) if (!merged.unlockedBrawl.includes(base)) merged.unlockedBrawl.push(base);
+        // Heroes bought in the shared Armory (or unlocked by a Nightly) are owned in Brawl too.
+        if (Array.isArray(merged.unlocked)) {
+          for (const id of merged.unlocked) if (CHAR_ROW[id] && !merged.unlockedBrawl.includes(id)) merged.unlockedBrawl.push(id);
+        }
         if (!CHAR_ROW.hasOwnProperty(merged.brawlChar)) merged.brawlChar = "renji";
         return merged;
       }
@@ -1479,6 +1483,9 @@
             if (state.save.beacons < ch.cost) return ctx.toast(`Need ${ch.cost} ✦ Beacons!`, true);
             state.save.beacons -= ch.cost;
             state.save.unlockedBrawl.push(cid);
+            // Keep the shared Armory in step, so the other games see the purchase.
+            if (!Array.isArray(state.save.unlocked)) state.save.unlocked = ["renji", "sakura", "kuro"];
+            if (!state.save.unlocked.includes(cid)) state.save.unlocked.push(cid);
           }
           state.save.brawlChar = cid;
           writeSave(state.save);
