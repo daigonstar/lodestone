@@ -1505,6 +1505,19 @@
 
     // Screen 1: Clean Mode Lobby (NO character select grid!)
     if (state.screen === "mode") {
+      const lobbyList = [];
+      const seen = new Set();
+      const addLobbyP = (uid, name, cid) => {
+        if (!uid || seen.has(uid)) return;
+        seen.add(uid);
+        lobbyList.push({ id: uid, name: name || displayName(uid), charId: cid || "renji" });
+      };
+      if (state.p1User) addLobbyP(state.p1User, state.p1Name, state.p1Char);
+      if (state.p2User) addLobbyP(state.p2User, state.p2Name, state.p2Char);
+      for (const q of (state.queue || [])) addLobbyP(q.user, q.name, q.charId);
+      if (state.ctx?.host) addLobbyP(state.ctx.host, displayName(state.ctx.host), state.p1Char);
+      if (state.ctx?.me) addLobbyP(state.ctx.me, displayName(state.ctx.me), state.save.fighterChar || state.p1Char);
+      const rosterHtml = window.BeaconCosmetics?.renderLobbyRosterHtml?.(lobbyList, { me: state.ctx?.me, host: state.ctx?.host }) || "";
       ov.innerHTML = `<div class="ft-shell">
         <div class="ft-head">
           <span class="ft-logo">BEACON FIGHTER</span>
@@ -1515,6 +1528,7 @@
           <button type="button" class="ft-btn" id="ft-controls">Controls</button>
           <button type="button" class="ft-btn" id="ft-audio">Audio</button>
         </div>
+        ${rosterHtml}
         ${isHost ? `
         <div class="arcade-mode-grid">
           <button type="button" class="arcade-mode-btn" data-ft-pick-mode="arcade">

@@ -2319,10 +2319,24 @@
 
     // SCREEN 1: Clean Mode Lobby (no character select grid here!)
     if (state.screen === "mode") {
+      const lobbyList = [];
+      const seen = new Set();
+      const addLobbyP = (uid, cid) => {
+        if (!uid || seen.has(uid)) return;
+        seen.add(uid);
+        lobbyList.push({ id: uid, name: ctx?.profileOf?.(uid)?.name || uid, charId: cid || "renji" });
+      };
+      if (ctx?.host) addLobbyP(ctx.host, ctx.host === ctx.me ? state.save.charId : state.joinedUsers.get(ctx.host)?.charId);
+      if (ctx?.me) addLobbyP(ctx.me, state.save.charId);
+      for (const [uid, cos] of state.joinedUsers.entries()) {
+        addLobbyP(uid, cos?.charId);
+      }
+      const rosterHtml = window.BeaconCosmetics?.renderLobbyRosterHtml?.(lobbyList, { me: ctx?.me, host: ctx?.host }) || "";
       ov.innerHTML = `
         <div class="arcade-menu-card">
           <h2 class="arcade-title">💣 BEACON BOMBERS</h2>
           <p class="arcade-sub">32-BIT ARENA DEATHMATCH · CHOOSE MODE</p>
+          ${rosterHtml}
           <div class="arcade-mode-grid">
             <button type="button" class="arcade-mode-btn" id="bomber-mode-solo" ${ctx.isHost ? "" : "disabled"}>
               <b>🎮 Single Player</b>

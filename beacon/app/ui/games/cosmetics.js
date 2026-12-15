@@ -1428,11 +1428,42 @@
     return key ? drawVfx(ctx, key, x, y, dir, targetH, now) : false;
   }
 
+  function escHtml(s) {
+    return String(s || "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[m]));
+  }
+
+  // Shared live "In Lobby" player strip for Mode Lobbies across Streets, Brawl, Bombers & Fighter
+  function renderLobbyRosterHtml(players, opts = {}) {
+    const list = Array.isArray(players) ? players : [];
+    if (!list.length) return "";
+    const meId = opts.me || "";
+    const hostId = opts.host || "";
+    const myCos = getProfileCosmetics();
+    const pills = list.map((p) => {
+      const isMe = meId && p.id === meId;
+      const isHost = hostId && p.id === hostId;
+      const charId = heroDef(p.charId || "renji").id;
+      const fCls = isMe ? (myCos.frameClass || "") : "";
+      const tBadge = isMe && myCos.title?.badge
+        ? `<span class="bc-title-pill bc-title-${escHtml(myCos.title.tier || "base")}">${escHtml(myCos.title.badge)}</span>`
+        : "";
+      return `<div class="arcade-roster-pill ${isMe ? "me" : ""}">
+        <span class="av-wrap ${fCls}"><img class="av" src="/portraits/${charId}.png" alt=""><span class="dot online"></span></span>
+        <span class="arcade-roster-name">${escHtml(p.name || p.id)}${isHost ? ' <span class="arcade-host-tag">👑 Host</span>' : ""}${tBadge ? " " + tBadge : ""}</span>
+      </div>`;
+    }).join("");
+    return `<div class="arcade-lobby-roster">
+      <div class="arcade-roster-head"><span>👥 IN LOBBY (${list.length})</span><small class="muted">${list.length === 1 ? "Waiting for friends or ready to launch solo" : "All joined players ready for mode select"}</small></div>
+      <div class="arcade-roster-list">${pills}</div>
+    </div>`;
+  }
+
   window.BeaconCosmetics = {
     HEROES, CORE_HERO_IDS, allCoreUnlocked, isHeroVisible, visibleHeroes, COSTUME_TIERS, COSTUME_INFO, BOMBS, COSTUMES_ENABLED,
     VFX_PACKS, TITLES, FRAMES, MUSIC_DISCS,
     heroDef, tierDef, loadSave, saveState, getEquippedCostume, getSprite, getPortrait, getLoyalty, addLoyalty, canUnlockCostume,
     hasAnyS1Clear, maxLoyaltyLevel, checkUnlockReq, getProfileCosmetics, getVfxPack, getJukebox, recordBossRushClear, recordCardStat,
+    renderLobbyRosterHtml,
     spawnVfxBurst, drawVfxParticle, drawVfxImpact, drawVfx, drawProjectile,
     openShop, closeShop, isOpen: () => !!modalEl,
     CARD_TABLES, CARD_BACKS, cardLook,

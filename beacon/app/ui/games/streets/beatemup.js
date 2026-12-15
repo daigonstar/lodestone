@@ -2612,10 +2612,24 @@
       if (state.screen === "mode") {
         const bestMs = window.BeaconCosmetics?.loadSave?.().bossRushBestMs || 0;
         const bestTxt = bestMs ? ` · Best: ${formatRushTime(bestMs)}` : "";
+        const lobbyList = [];
+        const seen = new Set();
+        const addLobbyP = (uid, cid) => {
+          if (!uid || seen.has(uid)) return;
+          seen.add(uid);
+          lobbyList.push({ id: uid, name: ctx?.profileOf?.(uid)?.name || uid, charId: cid || "renji" });
+        };
+        if (ctx?.host) addLobbyP(ctx.host, ctx.host === ctx.me ? state.save.streetsChar : (typeof state.joinedUsers.get(ctx.host) === "string" ? state.joinedUsers.get(ctx.host) : state.joinedUsers.get(ctx.host)?.charId));
+        if (ctx?.me) addLobbyP(ctx.me, state.save.streetsChar);
+        for (const [uid, info] of state.joinedUsers.entries()) {
+          addLobbyP(uid, typeof info === "string" ? info : info?.charId);
+        }
+        const rosterHtml = window.BeaconCosmetics?.renderLobbyRosterHtml?.(lobbyList, { me: ctx?.me, host: ctx?.host }) || "";
         ov.innerHTML = `
           <div class="arcade-menu-card">
             <h2 class="arcade-title">🥊 BEACON STREETS</h2>
             <p class="arcade-sub">SEASON 1 · THE SHATTERED GRID · CHOOSE A MODE</p>
+            ${rosterHtml}
             ${isHost ? `
             <div class="arcade-mode-grid">
               <button type="button" class="arcade-mode-btn" id="streets-mode-solo">
