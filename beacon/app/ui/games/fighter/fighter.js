@@ -1969,7 +1969,7 @@
       </div>`;
 
     state.cv = box.querySelector("#fighter-cv");
-    window.BeaconSfx?.startBgm?.("select", { isLobby: true });
+    window.BeaconSfx?.startBgm?.("lobby_fighter", { isLobby: true });
     box.querySelector("#ft-bar-queue")?.addEventListener("click", () => {
       const qi = myQueueIndex();
       const myChar = state.save.fighterChar || "renji";

@@ -2437,7 +2437,7 @@
       </div>`;
     ov.querySelector("#bomber-back-mode").onclick = () => {
       window.BeaconSfx?.play("click");
-      window.BeaconSfx?.startBgm("bomber", { isLobby: true });
+      window.BeaconSfx?.startBgm("lobby_bomber", { isLobby: true });
       state.screen = "mode";
       if (ctx.isHost) broadcastLobby();
       renderOverlay();
@@ -2558,7 +2558,7 @@
       </div>`;
 
     state.canvas = box.querySelector("#bomber-canvas");
-    window.BeaconSfx?.startBgm("bomber", { isLobby: true });
+    window.BeaconSfx?.startBgm("lobby_bomber", { isLobby: true });
     box.querySelector("#bomber-next-match").onclick = () => {
       const queued = ctx.isHost ? state.hostPlaying : state.joinedUsers.has(ctx.me);
       if (ctx.isHost) {

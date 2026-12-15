@@ -2836,7 +2836,7 @@
       const backBtn = ov.querySelector("#streets-back-mode");
       if (backBtn) backBtn.onclick = () => {
         window.BeaconSfx?.play("click");
-        window.BeaconSfx?.startBgm("lobby");
+        window.BeaconSfx?.startBgm("lobby_streets", { isLobby: true });
         state.screen = "mode";
         state.readyUsers.clear();
         broadcastLobby();
@@ -3034,7 +3034,7 @@
       </div>`;
 
     state.canvas = box.querySelector("#streets-canvas");
-    window.BeaconSfx?.startBgm("lobby");
+    window.BeaconSfx?.startBgm("lobby_streets", { isLobby: true });
     state.canvas.addEventListener("click", () => { if (state.cutscene.active) advanceCutscene(); });
     box.querySelector("#streets-dropin").onclick = () => {
       const myCostume = window.BeaconCosmetics?.getEquippedCostume?.(state.save.streetsChar) || "default";

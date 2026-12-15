@@ -50,6 +50,10 @@
 
   const BGM_FILES = {
     lobby: "/bgm/bgm_lobby.mp3",
+    lobby_streets: "/bgm/bgm_lobby_streets.mp3",
+    lobby_fighter: "/bgm/bgm_lobby_fighter.mp3",
+    lobby_brawl: "/bgm/bgm_lobby_brawl.mp3",
+    lobby_bomber: "/bgm/bgm_lobby_bomber.mp3",
     select: "/bgm/bgm_select.mp3",
     cards: "/bgm/bgm_cards.mp3",
     victory: "/bgm/bgm_victory.mp3",
@@ -1280,11 +1284,11 @@
     if (!opts?.raw) {
       const jb = window.BeaconCosmetics?.getJukebox?.();
       if (jb) {
-        if ((mode === "lobby" || opts?.isLobby) && jb.lobby) resolved = jb.lobby;
-        else if (!opts?.isLobby && JUKEBOX_BATTLE_MODES.has(mode) && jb.battle) resolved = jb.battle;
+        if ((mode === "lobby" || mode.startsWith("lobby_") || opts?.isLobby) && jb.lobby) resolved = jb.lobby;
+        else if (!opts?.isLobby && !mode.startsWith("lobby_") && JUKEBOX_BATTLE_MODES.has(mode) && jb.battle) resolved = jb.battle;
       }
     }
-    const target = TRACKS[resolved] ? resolved : "brawl";
+    const target = (BGM_FILES[resolved] || TRACKS[resolved]) ? resolved : "brawl";
     const fileUrl = BGM_FILES[target];
     if (bgmMode === target && (bgmTimer || (bgmAudio && !bgmAudio.paused))) {
       fadeBgmTo(1, 0.45);

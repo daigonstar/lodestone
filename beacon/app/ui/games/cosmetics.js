@@ -186,8 +186,12 @@
 
   // Beacon Jukebox Music Discs (override Lobby or Battle BGM across Beacon Games)
   const MUSIC_DISCS = [
-    { id: "lobby",    name: "Beacon Arcade Lobby",  cost: 0,   tag: "Lobby",      art: "/cosmetics/disc_arcade.png",  desc: "Upbeat neon arcade lounge groove." },
-    { id: "select",   name: "Hero Select",          cost: 0,   tag: "Menu",       art: "/cosmetics/disc_arcade.png",  desc: "High-energy fighter roster select theme." },
+    { id: "lobby",         name: "Beacon Arcade Lobby",  cost: 0,   tag: "Lobby",      art: "/cosmetics/disc_arcade.png",  desc: "Upbeat neon arcade lounge groove." },
+    { id: "lobby_streets", name: "Streets Lobby Theme",  cost: 0,   tag: "Streets",    art: "/cosmetics/disc_sakura.png",  desc: "Rain-soaked Neo-Kurokawa beat-'em-up title theme." },
+    { id: "lobby_fighter", name: "Fighter Cabinet Theme",cost: 0,   tag: "Fighter",    art: "/cosmetics/disc_boss.png",    desc: "High-energy 32-bit arcade tournament cabinet groove." },
+    { id: "lobby_brawl",   name: "Brawl Arena Lobby",    cost: 0,   tag: "Brawl",      art: "/cosmetics/disc_cyber.png",   desc: "Bright upbeat platform-fighter lobby anthem." },
+    { id: "lobby_bomber",  name: "Bombers Party Lobby",  cost: 0,   tag: "Bombers",    art: "/cosmetics/disc_chrono.png",  desc: "Playful retro-synth Super Bomberman lobby theme." },
+    { id: "select",        name: "Hero Select",          cost: 0,   tag: "Menu",       art: "/cosmetics/disc_arcade.png",  desc: "High-energy fighter roster select theme." },
     { id: "brawl",    name: "Arena Showdown",       cost: 0,   tag: "Battle",     art: "/cosmetics/disc_cyber.png",   desc: "Fast-paced Beacon Brawl & Fighter battle anthem." },
     { id: "bomber",   name: "Blast Zone Groove",    cost: 250, tag: "Battle",     art: "/cosmetics/disc_cyber.png",   desc: "Bouncy retro-synth Beacon Bombers theme." },
     { id: "cards",    name: "Midnight Velvet",      cost: 250, tag: "Lounge",     art: "/cosmetics/disc_arcade.png",  desc: "Smooth Beacon Cards neon lounge jazz." },
@@ -246,7 +250,7 @@
       const ownedVfx = Array.isArray(d.ownedVfx) && d.ownedVfx.length ? d.ownedVfx : ["classic"];
       const ownedTitles = Array.isArray(d.ownedTitles) && d.ownedTitles.length ? d.ownedTitles : ["none"];
       const ownedFrames = Array.isArray(d.ownedFrames) && d.ownedFrames.length ? d.ownedFrames : ["none"];
-      const ownedMusic = Array.isArray(d.ownedMusic) && d.ownedMusic.length ? d.ownedMusic : ["lobby", "select", "brawl"];
+      const ownedMusic = Array.isArray(d.ownedMusic) && d.ownedMusic.length ? d.ownedMusic : ["lobby", "lobby_streets", "lobby_fighter", "lobby_brawl", "lobby_bomber", "select", "brawl"];
       const heroLoyalty = (d.heroLoyalty && typeof d.heroLoyalty === "object") ? d.heroLoyalty : {};
       return {
         ...d,

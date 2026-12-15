@@ -222,6 +222,10 @@ const BU_EN_4A: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage
 const BU_EN_4B: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage4_mutant.png");
 const BU_EN_4C: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage4_boss_dr_apex.png");
 const BGM_LOBBY: &[u8] = include_bytes!("../ui/games/bgm/bgm_lobby.mp3");
+const BGM_LOBBY_STREETS: &[u8] = include_bytes!("../ui/games/bgm/bgm_lobby_streets.mp3");
+const BGM_LOBBY_FIGHTER: &[u8] = include_bytes!("../ui/games/bgm/bgm_lobby_fighter.mp3");
+const BGM_LOBBY_BRAWL: &[u8] = include_bytes!("../ui/games/bgm/bgm_lobby_brawl.mp3");
+const BGM_LOBBY_BOMBER: &[u8] = include_bytes!("../ui/games/bgm/bgm_lobby_bomber.mp3");
 const BGM_CINDER: &[u8] = include_bytes!("../ui/games/bgm/bgm_cinder.mp3");
 const BGM_SHRINE: &[u8] = include_bytes!("../ui/games/bgm/bgm_shrine.mp3");
 const BGM_FOUNDRY: &[u8] = include_bytes!("../ui/games/bgm/bgm_foundry.mp3");
@@ -475,6 +479,10 @@ pub fn router(app: Shared) -> Router {
         .route("/portraits/kuro.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_KURO) }))
         .route("/portraits/volt.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_VOLT) }))
         .route("/bgm/bgm_lobby.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_LOBBY) }))
+        .route("/bgm/bgm_lobby_streets.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_LOBBY_STREETS) }))
+        .route("/bgm/bgm_lobby_fighter.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_LOBBY_FIGHTER) }))
+        .route("/bgm/bgm_lobby_brawl.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_LOBBY_BRAWL) }))
+        .route("/bgm/bgm_lobby_bomber.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_LOBBY_BOMBER) }))
         .route("/bgm/bgm_cinder.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_CINDER) }))
         .route("/bgm/bgm_shrine.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_SHRINE) }))
         .route("/bgm/bgm_foundry.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_FOUNDRY) }))
