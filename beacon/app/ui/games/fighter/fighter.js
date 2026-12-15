@@ -486,6 +486,8 @@
     }
     if (window.BeaconInput) {
       const p = window.BeaconInput.poll("fighter", state.keys, consume);
+      const superCombo = (p.pressed.heavy && p.held.special) || (p.pressed.special && p.held.heavy)
+        || (p.pressed.light && p.held.heavy) || (p.pressed.heavy && p.held.light);
       return {
         left: !!p.held.left,
         right: !!p.held.right,
@@ -493,10 +495,10 @@
         jump: !!p.pressed.up,
         down: !!p.held.down,
         block: !!p.held.block,
-        light: !!p.pressed.light,
-        heavy: !!p.pressed.heavy,
-        special: !!p.pressed.special,
-        super: !!p.pressed.super || (p.pressed.heavy && p.held.special) || (p.pressed.special && p.held.heavy),
+        light: !superCombo && !!p.pressed.light,
+        heavy: !superCombo && !!p.pressed.heavy,
+        special: !superCombo && !!p.pressed.special,
+        super: !!p.pressed.super || superCombo,
       };
     }
     const k = state.keys;
@@ -871,17 +873,34 @@
             f.crouching = false;
             f.action = "jump";
             window.BeaconSfx?.play?.("jump");
-          } else if (f.crouching || f.blocking) {
-            f.vx *= Math.pow(0.001, dt);
-            f.action = f.crouching ? "crouch" : "idle";
-          } else if (moveDir !== 0) {
-            f.vx = moveDir * spd;
-            f.action = "walk";
-            f.walkAnim += dt * 10;
-          } else {
-            f.vx *= Math.pow(0.001, dt);
+          } else if (f.blocking) {
+            f.vx = 0;
             f.action = "idle";
+          } else if (f.crouching) {
+            f.vx *= Math.pow(0.001, dt);
+            f.action = "crouch";
+          } else if (moveDir !== 0) {
+            // Ease up to walking speed (quicker when turning around) instead of snapping to it
+            const target = moveDir * spd;
+            const turning = Math.sign(f.vx) === -moveDir && Math.abs(f.vx) > 20;
+            const rate = (turning ? 5200 : 3000) * dt;
+            if (f.vx < target) f.vx = Math.min(target, f.vx + rate);
+            else if (f.vx > target) f.vx = Math.max(target, f.vx - rate);
+            f.action = "walk";
+            f.walkAnim += dt * 10 * Math.max(0.6, Math.min(1.1, Math.abs(f.vx) / spd));
+          } else {
+            // Short glide to a stop; stay in the walk pose while still moving fast
+            const rate = 2600 * dt;
+            f.vx = Math.abs(f.vx) <= rate ? 0 : f.vx - Math.sign(f.vx) * rate;
+            f.action = Math.abs(f.vx) > spd * 0.35 ? "walk" : "idle";
+            if (f.action === "walk") f.walkAnim += dt * 6;
           }
+        } else if (moveDir !== 0 && !f.blocking) {
+          // Light air control so jumps can be steered
+          const target = moveDir * spd * 0.92;
+          const rate = 1400 * dt;
+          if (f.vx < target) f.vx = Math.min(target, f.vx + rate);
+          else if (f.vx > target) f.vx = Math.max(target, f.vx - rate);
         }
       }
     }
@@ -2113,7 +2132,8 @@
       state.queue = Array.isArray(d.queue) ? d.queue : [];
       state.spectators = Array.isArray(d.spectators) ? d.spectators : [];
       state.awarded = false;
-      window.BeaconSfx?.stopBgm?.();
+      if (state.screen === "char_select") window.BeaconSfx?.startBgm?.("select");
+      else window.BeaconSfx?.startBgm?.("lobby_fighter", { isLobby: true });
       renderOverlay();
     } else if (d.action === "state") {
       const prevPhase = state.phase;
@@ -2153,9 +2173,12 @@
       } else if (state.phase === "match_end" && prevPhase !== "match_end") {
         const neededRounds = state.settings.roundsToWin || 2;
         const winner = state.fighters.find((f) => f.roundsWon >= neededRounds);
+        window.BeaconSfx?.startBgm?.("victory");
         if (amISeated()) awardMatchBeacons(winner);
         else renderOverlay();
       } else if (state.phase === "lobby" && prevPhase !== "lobby") {
+        if (state.screen === "char_select") window.BeaconSfx?.startBgm?.("select");
+        else window.BeaconSfx?.startBgm?.("lobby_fighter", { isLobby: true });
         renderOverlay();
       }
       syncBarQueueBtn();

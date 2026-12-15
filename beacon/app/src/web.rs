@@ -1060,35 +1060,47 @@ struct ServerQuery {
 async fn profiles(State(app): State<Shared>, Query(q): Query<ServerQuery>) -> R {
     let c = client(&app, &q.server)?;
     let (name, color, has_avatar) = c.my_profile();
+    let (my_frame, my_title) = c.my_profile_cosmetics();
+    let cosmetics = c.profile_cosmetics().unwrap_or_default();
     let playing = c.activities();
     let spotify = c.spotify_activities();
     let mut list: Vec<Value> = c
         .profiles()?
         .into_iter()
-        .map(|(user, name, color, has)| json!({ "user": user, "name": name, "color": color, "has_avatar": has, "playing": playing.get(&user), "spotify": spotify.get(&user) }))
+        .map(|(user, name, color, has)| {
+            let (frame, badge_title) = cosmetics.get(&user).cloned().unwrap_or_default();
+            json!({ "user": user, "name": name, "color": color, "has_avatar": has, "frame": frame, "badge_title": badge_title, "playing": playing.get(&user), "spotify": spotify.get(&user) })
+        })
         .collect();
     // People playing or listening who haven't set a profile.
     for (user, game) in &playing {
         if !list.iter().any(|p| p["user"] == json!(user)) {
-            list.push(json!({ "user": user, "name": "", "color": "", "has_avatar": false, "playing": game, "spotify": spotify.get(user) }));
+            list.push(json!({ "user": user, "name": "", "color": "", "has_avatar": false, "frame": "", "badge_title": "", "playing": game, "spotify": spotify.get(user) }));
         }
     }
     for (user, track) in &spotify {
         if !list.iter().any(|p| p["user"] == json!(user)) {
-            list.push(json!({ "user": user, "name": "", "color": "", "has_avatar": false, "playing": null, "spotify": track }));
+            list.push(json!({ "user": user, "name": "", "color": "", "has_avatar": false, "frame": "", "badge_title": "", "playing": null, "spotify": track }));
         }
     }
     let me = c.username().unwrap_or_default();
-    Ok(Json(json!({ "me": { "user": c.username(), "name": name, "color": color, "has_avatar": has_avatar, "playing": playing.get(&me), "spotify": spotify.get(&me) }, "profiles": list })))
+    Ok(Json(json!({ "me": { "user": c.username(), "name": name, "color": color, "has_avatar": has_avatar, "frame": my_frame, "badge_title": my_title, "playing": playing.get(&me), "spotify": spotify.get(&me) }, "profiles": list })))
 }
 
 #[derive(Deserialize)]
 struct ProfileReq {
-    name: String,
     #[serde(default)]
-    color: String,
+    name: Option<String>,
+    #[serde(default)]
+    color: Option<String>,
     /// base64 picture; "" removes it; missing keeps it.
     avatar: Option<String>,
+    /// Equipped portrait frame id (e.g. "ember", "sovereign", or "" / "none").
+    #[serde(default)]
+    frame: Option<String>,
+    /// Equipped title badge id (e.g. "champion", or "" / "none").
+    #[serde(default)]
+    badge_title: Option<String>,
 }
 
 /// Set your profile on every server you've joined (sent end-to-end encrypted to your communities).
@@ -1105,7 +1117,10 @@ async fn set_profile(State(app): State<Shared>, Json(r): Json<ProfileReq>) -> R 
         }
         let res = async {
             ensure_signed_in(&c).await?;
-            c.set_profile(&r.name, r.color.trim(), avatar.as_deref()).await?;
+            let (cur_name, cur_color, _) = c.my_profile();
+            let name = r.name.as_deref().unwrap_or(&cur_name);
+            let color = r.color.as_deref().map(str::trim).unwrap_or(&cur_color);
+            c.set_profile_full(name, color, avatar.as_deref(), r.frame.as_deref(), r.badge_title.as_deref()).await?;
             Ok::<_, Fail>(())
         }
         .await;

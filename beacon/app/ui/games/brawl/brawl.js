@@ -296,6 +296,10 @@
     if (p.hitStun > 0) p.hitStun = Math.max(0, p.hitStun - dt);
 
     p.shield = !!(inp.shield && p.grounded && p.hitStun <= 0 && p.atkTimer <= 0);
+    if (p.grounded) p.usedUpSpec = false;
+    if (p.shield) {
+      p.vx = 0;
+    }
 
     if (p.hitStun <= 0 && !p.shield) {
       const mx = inp.dx || 0;
@@ -320,8 +324,10 @@
         p.grounded = false;
       }
 
-      // Attacks (Light, Heavy, Low Sweep, Air Slash, Neutral Special, Up-Special Anti-Air, Super Art)
-      if (p.atkTimer <= 0) {
+      // Attacks (Light, Heavy, Low Sweep, Air Slash, On-Command Special, Up-Special Recovery, Ultimate Combo)
+      const canNormal = p.atkTimer <= 0;
+      const canSpecial = p.atkTimer <= 0 || (p.atkKind === "light" && p.atkTimer < 0.24);
+      if (canSpecial) {
         if (inp.super && (p.superMeter || 0) >= 100) {
           p.superMeter = 0;
           p.atkTimer = 0.72;
@@ -330,7 +336,7 @@
           p.vx = p.dir * 260;
           window.BeaconSfx?.play("special");
           addBurst(p.x, p.y - 32, ch.color, 26);
-          addCallout(p.x, p.y - 84, "⚡ SUPER ART!", "#fde047");
+          addCallout(p.x, p.y - 84, "⚡ ULTIMATE ART!", "#fde047");
           for (const o of state.players) {
             if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 72)) < 96 && Math.abs(o.y - p.y) < 72) {
               applyHit(o, p, 28, 490, p.dir > 0 ? -0.65 : Math.PI + 0.65);
@@ -339,63 +345,12 @@
           for (const cr of state.crates) {
             if (Math.abs(cr.x - (p.x + p.dir * 72)) < 96 && Math.abs(cr.y - p.y) < 72) { cr.hp -= 4; window.BeaconSfx?.play("crate"); }
           }
-        } else if (!p.grounded && (inp.light || inp.heavy)) {
-          // Aerial Slash (Row 6)
-          p.atkTimer = 0.38;
-          p.atkKind = "air";
-          p.vy = Math.min(p.vy, 120);
-          if (!p.isBot) window.BeaconSfx?.play("light");
-          for (const o of state.players) {
-            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 38)) < 44 && Math.abs(o.y - (p.y + 8)) < 46) {
-              applyHit(o, p, 13, 275, p.dir > 0 ? 0.35 : Math.PI - 0.35);
-            }
-          }
-          for (const cr of state.crates) {
-            if (Math.abs(cr.x - (p.x + p.dir * 38)) < 44 && Math.abs(cr.y - p.y) < 44) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
-          }
-        } else if (p.grounded && inp.down && (inp.light || inp.heavy)) {
-          // Crouching Low Sweep (Row 7 — pops opponent upward for aerial follow-ups!)
-          p.atkTimer = 0.44;
-          p.atkKind = "sweep";
-          p.vx = p.dir * 160;
-          if (!p.isBot) window.BeaconSfx?.play("heavy");
-          for (const o of state.players) {
-            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 42)) < 48 && Math.abs(o.y - p.y) < 36) {
-              applyHit(o, p, 12, 260, p.dir > 0 ? -1.25 : Math.PI + 1.25);
-            }
-          }
-          for (const cr of state.crates) {
-            if (Math.abs(cr.x - (p.x + p.dir * 42)) < 48 && Math.abs(cr.y - p.y) < 36) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
-          }
-        } else if (inp.light) {
-          p.atkTimer = 0.36;
-          p.atkKind = "light";
-          if (!p.isBot) window.BeaconSfx?.play("light");
-          for (const o of state.players) {
-            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 34)) < 36 && Math.abs(o.y - p.y) < 38) {
-              applyHit(o, p, 9, 210, p.dir > 0 ? -0.45 : Math.PI + 0.45);
-            }
-          }
-          for (const cr of state.crates) {
-            if (Math.abs(cr.x - (p.x + p.dir * 34)) < 36 && Math.abs(cr.y - p.y) < 36) { cr.hp -= 1; window.BeaconSfx?.play("crate"); }
-          }
-        } else if (inp.heavy) {
-          p.atkTimer = 0.6;
-          p.atkKind = "heavy";
-          if (!p.isBot) window.BeaconSfx?.play("heavy");
-          for (const o of state.players) {
-            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 40)) < 44 && Math.abs(o.y - p.y) < 44) {
-              applyHit(o, p, 18, 360, p.dir > 0 ? -0.6 : Math.PI + 0.6);
-            }
-          }
-          for (const cr of state.crates) {
-            if (Math.abs(cr.x - (p.x + p.dir * 40)) < 44 && Math.abs(cr.y - p.y) < 44) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
-          }
-        } else if (inp.special && p.specCd <= 0 && (inp.up || !p.grounded)) {
-          // Up-Special Anti-Air / Recovery (Row 8)
-          p.atkTimer = 0.52;
+        } else if (inp.special && p.specCd <= 0 && (inp.up || (!p.grounded && !p.usedUpSpec))) {
+          // Up-Special Anti-Air / Recovery (Row 8 — once per airtime, resets on landing)
+          p.atkTimer = 0.46;
           p.atkKind = "special2";
-          p.specCd = 2.8;
+          p.specCd = 0.35;
+          p.usedUpSpec = true;
           p.vy = -540;
           p.vx = p.dir * 175;
           p.grounded = false;
@@ -407,9 +362,10 @@
             }
           }
         } else if (inp.special && p.specCd <= 0) {
-          p.atkTimer = 0.5;
+          // On-command Neutral Special (Row 3)
+          p.atkTimer = 0.44;
           p.atkKind = "special";
-          p.specCd = 2.6;
+          p.specCd = 0.28;
           window.BeaconSfx?.play("special");
           if (p.charId === "renji" || p.charId === "ignis") {
             p.vx = p.dir * 520;
@@ -436,6 +392,58 @@
               owner: p.id, charId: p.charId, x: p.x + p.dir * 26, y: p.y - 24,
               vx: p.dir * 480, vy: 0, col: ch.color, dmg: 13, kb: 275, life: 1.4,
             });
+          }
+        } else if (canNormal && !p.grounded && (inp.light || inp.heavy)) {
+          // Aerial Slash (Row 6)
+          p.atkTimer = 0.38;
+          p.atkKind = "air";
+          p.vy = Math.min(p.vy, 120);
+          if (!p.isBot) window.BeaconSfx?.play("light");
+          for (const o of state.players) {
+            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 38)) < 44 && Math.abs(o.y - (p.y + 8)) < 46) {
+              applyHit(o, p, 13, 275, p.dir > 0 ? 0.35 : Math.PI - 0.35);
+            }
+          }
+          for (const cr of state.crates) {
+            if (Math.abs(cr.x - (p.x + p.dir * 38)) < 44 && Math.abs(cr.y - p.y) < 44) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
+          }
+        } else if (canNormal && p.grounded && inp.down && (inp.light || inp.heavy)) {
+          // Crouching Low Sweep (Row 7 — pops opponent upward for aerial follow-ups!)
+          p.atkTimer = 0.44;
+          p.atkKind = "sweep";
+          p.vx = p.dir * 160;
+          if (!p.isBot) window.BeaconSfx?.play("heavy");
+          for (const o of state.players) {
+            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 42)) < 48 && Math.abs(o.y - p.y) < 36) {
+              applyHit(o, p, 12, 260, p.dir > 0 ? -1.25 : Math.PI + 1.25);
+            }
+          }
+          for (const cr of state.crates) {
+            if (Math.abs(cr.x - (p.x + p.dir * 42)) < 48 && Math.abs(cr.y - p.y) < 36) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
+          }
+        } else if (canNormal && inp.light) {
+          p.atkTimer = 0.36;
+          p.atkKind = "light";
+          if (!p.isBot) window.BeaconSfx?.play("light");
+          for (const o of state.players) {
+            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 34)) < 36 && Math.abs(o.y - p.y) < 38) {
+              applyHit(o, p, 9, 210, p.dir > 0 ? -0.45 : Math.PI + 0.45);
+            }
+          }
+          for (const cr of state.crates) {
+            if (Math.abs(cr.x - (p.x + p.dir * 34)) < 36 && Math.abs(cr.y - p.y) < 36) { cr.hp -= 1; window.BeaconSfx?.play("crate"); }
+          }
+        } else if (canNormal && inp.heavy) {
+          p.atkTimer = 0.6;
+          p.atkKind = "heavy";
+          if (!p.isBot) window.BeaconSfx?.play("heavy");
+          for (const o of state.players) {
+            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 40)) < 44 && Math.abs(o.y - p.y) < 44) {
+              applyHit(o, p, 18, 360, p.dir > 0 ? -0.6 : Math.PI + 0.6);
+            }
+          }
+          for (const cr of state.crates) {
+            if (Math.abs(cr.x - (p.x + p.dir * 40)) < 44 && Math.abs(cr.y - p.y) < 44) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
           }
         }
       }
@@ -711,7 +719,9 @@
   function readLocalInput(consume = true) {
     if (window.BeaconInput) {
       const p = window.BeaconInput.poll("brawl", state.keys, consume);
-      const superPressed = state.keys.has("KeyF") || state.keys.has("KeyR") || (p.pressed.heavy && p.held.special) || (p.pressed.special && p.held.heavy);
+      const superCombo = (p.pressed.heavy && p.held.special) || (p.pressed.special && p.held.heavy)
+        || (p.pressed.light && p.held.heavy) || (p.pressed.heavy && p.held.light);
+      const superPressed = state.keys.has("KeyF") || state.keys.has("KeyR") || superCombo;
       if (consume) { state.keys.delete("KeyF"); state.keys.delete("KeyR"); }
       return {
         dx: (p.held.right ? 1 : 0) - (p.held.left ? 1 : 0),
@@ -719,9 +729,9 @@
         down: !!p.held.down,
         shield: !!p.held.shield,
         jump: !!p.pressed.jump,
-        light: !!p.pressed.light,
-        heavy: !!p.pressed.heavy,
-        special: !!p.pressed.special,
+        light: !superCombo && !!p.pressed.light,
+        heavy: !superCombo && !!p.pressed.heavy,
+        special: !superCombo && !!p.pressed.special,
         super: !!superPressed,
       };
     }
@@ -1922,9 +1932,16 @@
       if (Array.isArray(d.ready)) state.readyUsers = new Set(d.ready);
       if (Array.isArray(d.spectators)) state.spectators = new Set(d.spectators);
       if (typeof d.hostPlaying === "boolean") state.hostPlaying = d.hostPlaying;
+      const prevScreen = state.screen;
       if (d.screen === "mode" || d.screen === "char_select") state.screen = d.screen;
       if (d.playMode === "solo" || d.playMode === "multi") state.playMode = d.playMode;
-      if (state.phase === "lobby") renderOverlay();
+      if (state.phase === "lobby") {
+        if (state.screen !== prevScreen) {
+          if (state.screen === "char_select") window.BeaconSfx?.startBgm("select");
+          else window.BeaconSfx?.startBgm("lobby_brawl", { isLobby: true });
+        }
+        renderOverlay();
+      }
       return;
     }
     if (d.action === "input" && d.user && d.user !== ctx.me && d.inp) {
@@ -1937,7 +1954,8 @@
       state.phase = "lobby";
       state.readyUsers.clear();
       state.shopOpen = false;
-      window.BeaconSfx?.stopBgm();
+      if (state.screen === "char_select") window.BeaconSfx?.startBgm("select");
+      else window.BeaconSfx?.startBgm("lobby_brawl", { isLobby: true });
       renderOverlay();
     } else if (d.action === "start" && d.snapshot) {
       state.awarded = false;
@@ -1951,12 +1969,15 @@
       if (state.phase === "round_end" && d.snapshot.phase === "playing") return;
       const wasLobby = state.phase === "lobby";
       applySnapshot(d.snapshot);
-      if (wasLobby && state.phase !== "lobby") renderOverlay();
+      if (wasLobby && state.phase !== "lobby") {
+        window.BeaconSfx?.startBgm("brawl");
+        renderOverlay();
+      }
       syncNextMatchBtn();
     } else if (d.action === "round-end") {
       state.phase = "round_end";
       state.winner = d.winner || null;
-      window.BeaconSfx?.stopBgm();
+      window.BeaconSfx?.startBgm("victory");
       window.BeaconSfx?.play(state.winner && state.winner.id === ctx.me ? "win" : "lose");
       awardBeacons();
       renderOverlay();
