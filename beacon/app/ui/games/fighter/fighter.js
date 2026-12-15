@@ -1439,9 +1439,11 @@
     if (!ov) return;
     if (state.phase === "fighting" || state.phase === "intro" || state.phase === "round_end") {
       ov.classList.add("hidden");
+      ov.classList.remove("menu-bg-fighter");
       return;
     }
     ov.classList.remove("hidden");
+    ov.classList.toggle("menu-bg-fighter", state.phase === "lobby");
     const s = loadSave();
     state.save = s;
     const roster = visibleRoster(s.unlocked);
@@ -1505,6 +1507,7 @@
 
     // Screen 1: Clean Mode Lobby (NO character select grid!)
     if (state.screen === "mode") {
+      ov.classList.add("menu-bg-fighter");
       const lobbyList = [];
       const seen = new Set();
       const addLobbyP = (uid, name, cid) => {
@@ -1966,7 +1969,7 @@
       </div>`;
 
     state.cv = box.querySelector("#fighter-cv");
-    window.BeaconSfx?.startBgm?.("lobby");
+    window.BeaconSfx?.startBgm?.("select", { isLobby: true });
     box.querySelector("#ft-bar-queue")?.addEventListener("click", () => {
       const qi = myQueueIndex();
       const myChar = state.save.fighterChar || "renji";

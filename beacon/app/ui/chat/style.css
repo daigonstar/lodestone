@@ -1089,8 +1089,23 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .bm-row { display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
 .bm-row input[type="range"] { width: 100%; accent-color: #38bdf8; cursor: pointer; }
 .menu-bg-streets { background: linear-gradient(180deg, rgba(8, 10, 22, 0.32), rgba(8, 10, 22, 0.72)), url("/menu/menu_streets_bg.jpg") center/cover no-repeat !important; }
-.menu-bg-brawl { background: linear-gradient(180deg, rgba(8, 10, 22, 0.32), rgba(8, 10, 22, 0.72)), url("/menu/menu_brawl_bg.jpg") center/cover no-repeat !important; }
-.menu-bg-bomber { background: linear-gradient(180deg, rgba(8, 10, 22, 0.32), rgba(8, 10, 22, 0.72)), url("/menu/menu_bomber_bg.jpg") center/cover no-repeat !important; }
+.menu-bg-brawl { background: linear-gradient(180deg, rgba(6, 12, 28, 0.36), rgba(8, 10, 26, 0.78)), url("/menu/menu_brawl_bg.jpg") center/cover no-repeat !important; }
+.menu-bg-bomber { background: linear-gradient(180deg, rgba(6, 16, 18, 0.36), rgba(6, 12, 16, 0.78)), url("/menu/menu_bomber_bg.jpg") center/cover no-repeat !important; }
+.menu-bg-fighter { background: linear-gradient(180deg, rgba(20, 6, 14, 0.42), rgba(8, 6, 16, 0.84)), url("/fighter/stages/rooftop.jpg") center/cover no-repeat !important; }
+
+/* Per-game signature Lobby Card themes */
+.menu-bg-brawl .arcade-menu-card { border-color: rgba(56, 189, 248, 0.65); box-shadow: 0 0 42px rgba(56, 189, 248, 0.18), 0 0 42px rgba(0, 0, 0, 0.85); }
+.menu-bg-brawl .arcade-title { background: linear-gradient(180deg, #ffffff 10%, #38bdf8 55%, #c084fc 100%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 2px 10px rgba(56, 189, 248, 0.45)); }
+.menu-bg-brawl .arcade-stat-tile b { color: #38bdf8; }
+
+.menu-bg-bomber .arcade-menu-card { border-color: rgba(52, 211, 153, 0.65); box-shadow: 0 0 42px rgba(52, 211, 153, 0.16), 0 0 42px rgba(0, 0, 0, 0.85); }
+.menu-bg-bomber .arcade-title { background: linear-gradient(180deg, #ffffff 10%, #34d399 55%, #fbbf24 100%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 2px 10px rgba(52, 211, 153, 0.45)); }
+.menu-bg-bomber .arcade-stat-tile b { color: #34d399; }
+.menu-bg-bomber .arcade-roster-head { color: #34d399; }
+
+.menu-bg-fighter .ft-shell { border-color: rgba(244, 63, 94, 0.65); box-shadow: 0 0 42px rgba(244, 63, 94, 0.2), 0 0 42px rgba(0, 0, 0, 0.88); }
+.menu-bg-fighter .arcade-stat-tile b { color: #fb7185; }
+.menu-bg-fighter .arcade-roster-head { color: #fb7185; }
 .arcade-menu-card { position: relative; width: min(820px, 95%); max-height: 100%; overflow-y: auto; overflow-x: hidden; background: linear-gradient(165deg, rgba(14, 18, 34, 0.96) 0%, rgba(8, 10, 20, 0.98) 100%); backdrop-filter: blur(6px); border: 2px solid rgba(253, 224, 71, 0.55); clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px); padding: 18px 22px; box-shadow: 0 0 42px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.14); display: flex; flex-direction: column; gap: 11px; align-items: center; text-align: center; color: #f8fafc; }
 .arcade-title { margin: 0; font-size: 28px; font-weight: 900; font-style: italic; letter-spacing: 1.6px; text-transform: uppercase; background: linear-gradient(180deg, #ffffff 10%, #fde047 55%, #f97316 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 2px 10px rgba(249, 115, 22, 0.4)); }
 .arcade-sub { font-size: 12px; color: #94a3b8; margin: 0; letter-spacing: 0.04em; }

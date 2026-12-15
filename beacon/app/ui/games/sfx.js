@@ -1280,8 +1280,8 @@
     if (!opts?.raw) {
       const jb = window.BeaconCosmetics?.getJukebox?.();
       if (jb) {
-        if (mode === "lobby" && jb.lobby) resolved = jb.lobby;
-        else if (JUKEBOX_BATTLE_MODES.has(mode) && jb.battle) resolved = jb.battle;
+        if ((mode === "lobby" || opts?.isLobby) && jb.lobby) resolved = jb.lobby;
+        else if (!opts?.isLobby && JUKEBOX_BATTLE_MODES.has(mode) && jb.battle) resolved = jb.battle;
       }
     }
     const target = TRACKS[resolved] ? resolved : "brawl";

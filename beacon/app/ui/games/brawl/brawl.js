@@ -1660,7 +1660,7 @@
     const backBtn = ov.querySelector("#brawl-back-mode");
     if (backBtn) backBtn.onclick = () => {
       window.BeaconSfx?.play("click");
-      window.BeaconSfx?.startBgm("lobby");
+      window.BeaconSfx?.startBgm("brawl", { isLobby: true });
       state.screen = "mode";
       state.readyUsers.clear();
       broadcastLobby();
@@ -1756,7 +1756,7 @@
       </div>`;
 
     state.canvas = box.querySelector("#brawl-canvas");
-    window.BeaconSfx?.startBgm("lobby");
+    window.BeaconSfx?.startBgm("brawl", { isLobby: true });
     box.querySelector("#brawl-next-match").onclick = () => {
       const queued = ctx.isHost ? state.hostPlaying : state.joinedUsers.has(ctx.me);
       if (ctx.isHost) {
