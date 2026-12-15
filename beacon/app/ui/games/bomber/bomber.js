@@ -142,7 +142,7 @@
       wins: 0,
       kos: 0,
       matches: 0,
-      unlockedChars: ["renji"],
+      unlockedChars: ["renji", "sakura", "kuro"],
       unlockedSkins: ["default"],
       unlockedHats: ["none"],
       unlockedBombs: ["beacon"],
@@ -153,7 +153,15 @@
     };
     try {
       const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
-      if (raw && typeof raw === "object") return { ...def, ...raw };
+      if (raw && typeof raw === "object") {
+        const merged = { ...def, ...raw };
+        // Heroes and bombs owned in the shared Armory (or unlocked by a Nightly) are owned here too,
+        // as are the three free starter heroes.
+        const union = (...lists) => [...new Set(lists.flat().filter((x) => typeof x === "string"))];
+        merged.unlockedChars = union(merged.unlockedChars, raw.unlocked || [], ["renji", "sakura", "kuro"]);
+        merged.unlockedBombs = union(merged.unlockedBombs, raw.ownedBombs || []);
+        return merged;
+      }
     } catch {}
     return def;
   }
@@ -2259,6 +2267,12 @@
             if (state.save.beacons < it.cost) return ctx.toast(`Need ${it.cost} ✦ Beacons (win matches to earn more!)`, true);
             state.save.beacons -= it.cost;
             unlocked.push(id);
+            // Keep the shared Armory in step, so the other games see the purchase.
+            const shared = tab === "chars" ? "unlocked" : tab === "bombs" ? "ownedBombs" : "";
+            if (shared) {
+              if (!Array.isArray(state.save[shared])) state.save[shared] = shared === "unlocked" ? ["renji", "sakura", "kuro"] : ["beacon"];
+              if (!state.save[shared].includes(id)) state.save[shared].push(id);
+            }
           }
           if (tab === "chars") state.save.charId = id;
           else if (tab === "skins") state.save.skin = id;

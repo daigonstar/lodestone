@@ -128,6 +128,10 @@
         if (!Array.isArray(merged.unlockedBrawl)) merged.unlockedBrawl = ["renji", "sakura", "kuro"];
         merged.unlockedBrawl = merged.unlockedBrawl.filter((id) => !!CHAR_ROW[id] || id === "renji");
         for (const base of ["renji", "sakura", "kuro"]) if (!merged.unlockedBrawl.includes(base)) merged.unlockedBrawl.push(base);
+        // Heroes bought in the shared Armory (or unlocked by a Nightly) are owned in Brawl too.
+        if (Array.isArray(merged.unlocked)) {
+          for (const id of merged.unlocked) if (CHAR_ROW[id] && !merged.unlockedBrawl.includes(id)) merged.unlockedBrawl.push(id);
+        }
         if (!CHAR_ROW.hasOwnProperty(merged.brawlChar)) merged.brawlChar = "renji";
         return merged;
       }
@@ -400,12 +404,12 @@
           p.vy = Math.min(p.vy, 120);
           if (!p.isBot) window.BeaconSfx?.play("light");
           for (const o of state.players) {
-            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 38)) < 44 && Math.abs(o.y - (p.y + 8)) < 46) {
+            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 42)) < 60 && Math.abs(o.y - (p.y + 8)) < 62) {
               applyHit(o, p, 13, 275, p.dir > 0 ? 0.35 : Math.PI - 0.35);
             }
           }
           for (const cr of state.crates) {
-            if (Math.abs(cr.x - (p.x + p.dir * 38)) < 44 && Math.abs(cr.y - p.y) < 44) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
+            if (Math.abs(cr.x - (p.x + p.dir * 42)) < 60 && Math.abs(cr.y - p.y) < 60) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
           }
         } else if (canNormal && p.grounded && inp.down && (inp.light || inp.heavy)) {
           // Crouching Low Sweep (Row 7 — pops opponent upward for aerial follow-ups!)
@@ -414,36 +418,36 @@
           p.vx = p.dir * 160;
           if (!p.isBot) window.BeaconSfx?.play("heavy");
           for (const o of state.players) {
-            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 42)) < 48 && Math.abs(o.y - p.y) < 36) {
+            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 48)) < 62 && Math.abs(o.y - p.y) < 46) {
               applyHit(o, p, 12, 260, p.dir > 0 ? -1.25 : Math.PI + 1.25);
             }
           }
           for (const cr of state.crates) {
-            if (Math.abs(cr.x - (p.x + p.dir * 42)) < 48 && Math.abs(cr.y - p.y) < 36) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
+            if (Math.abs(cr.x - (p.x + p.dir * 48)) < 62 && Math.abs(cr.y - p.y) < 46) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
           }
         } else if (canNormal && inp.light) {
           p.atkTimer = 0.36;
           p.atkKind = "light";
           if (!p.isBot) window.BeaconSfx?.play("light");
           for (const o of state.players) {
-            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 34)) < 36 && Math.abs(o.y - p.y) < 38) {
+            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 40)) < 52 && Math.abs(o.y - p.y) < 56) {
               applyHit(o, p, 9, 210, p.dir > 0 ? -0.45 : Math.PI + 0.45);
             }
           }
           for (const cr of state.crates) {
-            if (Math.abs(cr.x - (p.x + p.dir * 34)) < 36 && Math.abs(cr.y - p.y) < 36) { cr.hp -= 1; window.BeaconSfx?.play("crate"); }
+            if (Math.abs(cr.x - (p.x + p.dir * 40)) < 52 && Math.abs(cr.y - p.y) < 52) { cr.hp -= 1; window.BeaconSfx?.play("crate"); }
           }
         } else if (canNormal && inp.heavy) {
           p.atkTimer = 0.6;
           p.atkKind = "heavy";
           if (!p.isBot) window.BeaconSfx?.play("heavy");
           for (const o of state.players) {
-            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 40)) < 44 && Math.abs(o.y - p.y) < 44) {
+            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 48)) < 62 && Math.abs(o.y - p.y) < 60) {
               applyHit(o, p, 18, 360, p.dir > 0 ? -0.6 : Math.PI + 0.6);
             }
           }
           for (const cr of state.crates) {
-            if (Math.abs(cr.x - (p.x + p.dir * 40)) < 44 && Math.abs(cr.y - p.y) < 44) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
+            if (Math.abs(cr.x - (p.x + p.dir * 48)) < 62 && Math.abs(cr.y - p.y) < 60) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
           }
         }
       }
@@ -673,7 +677,7 @@
       pr.life -= dt;
       let hit = false;
       for (const o of state.players) {
-        if (o.id !== pr.owner && o.stocks > 0 && Math.hypot(o.x - pr.x, o.y - 18 - pr.y) < 30) {
+        if (o.id !== pr.owner && o.stocks > 0 && Math.hypot(o.x - pr.x, o.y - 18 - pr.y) < 42) {
           const att = state.players.find((x) => x.id === pr.owner);
           applyHit(o, att, pr.dmg, pr.kb, pr.vx > 0 ? -0.45 : Math.PI + 0.45);
           hit = true;
@@ -1487,6 +1491,9 @@
             if (state.save.beacons < ch.cost) return ctx.toast(`Need ${ch.cost} ✦ Beacons!`, true);
             state.save.beacons -= ch.cost;
             state.save.unlockedBrawl.push(cid);
+            // Keep the shared Armory in step, so the other games see the purchase.
+            if (!Array.isArray(state.save.unlocked)) state.save.unlocked = ["renji", "sakura", "kuro"];
+            if (!state.save.unlocked.includes(cid)) state.save.unlocked.push(cid);
           }
           state.save.brawlChar = cid;
           writeSave(state.save);
