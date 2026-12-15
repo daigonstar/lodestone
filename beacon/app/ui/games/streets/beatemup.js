@@ -2625,11 +2625,19 @@
           addLobbyP(uid, typeof info === "string" ? info : info?.charId);
         }
         const rosterHtml = window.BeaconCosmetics?.renderLobbyRosterHtml?.(lobbyList, { me: ctx?.me, host: ctx?.host }) || "";
+        const s1Clears = Object.values(window.BeaconCosmetics?.loadSave?.().heroLoyalty || {}).filter((r) => r && r.s1Clear).length;
+        const statsHtml = window.BeaconCosmetics?.renderLobbyStatsHtml?.([
+          { label: "Best Score", value: (state.save.bestScore || 0).toLocaleString() },
+          { label: "Season 1 Clears", value: `${s1Clears} Hero${s1Clears === 1 ? "" : "es"}` },
+          { label: "Boss Rush Best", value: bestMs ? formatRushTime(bestMs) : "—" },
+          { label: "Beacons", value: `✦ ${(state.save.beacons || 0).toLocaleString()}` },
+        ]) || "";
         ov.innerHTML = `
           <div class="arcade-menu-card">
             <h2 class="arcade-title">🥊 BEACON STREETS</h2>
             <p class="arcade-sub">SEASON 1 · THE SHATTERED GRID · CHOOSE A MODE</p>
             ${rosterHtml}
+            ${statsHtml}
             ${isHost ? `
             <div class="arcade-mode-grid">
               <button type="button" class="arcade-mode-btn" id="streets-mode-solo">
@@ -3026,6 +3034,7 @@
       </div>`;
 
     state.canvas = box.querySelector("#streets-canvas");
+    window.BeaconSfx?.startBgm("lobby");
     state.canvas.addEventListener("click", () => { if (state.cutscene.active) advanceCutscene(); });
     box.querySelector("#streets-dropin").onclick = () => {
       const myCostume = window.BeaconCosmetics?.getEquippedCostume?.(state.save.streetsChar) || "default";

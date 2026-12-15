@@ -33,6 +33,20 @@
   let bgmMediaNode = null;
   let bgmFadeTimer = null;
   let bgmSwapSeq = 0;
+  let bgmPendingUnlock = false;
+
+  function unlockPendingAudio() {
+    if (muted) return;
+    if (ac && ac.state === "suspended") ac.resume().catch(() => {});
+    if (bgmPendingUnlock && bgmMode && bgmAudio && bgmAudio.paused) {
+      bgmPendingUnlock = false;
+      const p = bgmAudio.play();
+      if (p && typeof p.catch === "function") p.catch(() => { bgmPendingUnlock = true; });
+    }
+  }
+  for (const ev of ["pointerdown", "keydown", "touchstart"]) {
+    window.addEventListener(ev, unlockPendingAudio, { passive: true, capture: true });
+  }
 
   const BGM_FILES = {
     lobby: "/bgm/bgm_lobby.mp3",
@@ -1316,7 +1330,7 @@
           bgmFadeGain.gain.linearRampToValueAtTime(1, ctxNow.currentTime + 0.85);
         }
         const p = bgmAudio.play();
-        if (p && typeof p.catch === "function") p.catch(() => {});
+        if (p && typeof p.catch === "function") p.catch(() => { bgmPendingUnlock = true; });
         return;
       }
       startSynthFallback(target);

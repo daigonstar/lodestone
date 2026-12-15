@@ -2332,11 +2332,18 @@
         addLobbyP(uid, cos?.charId);
       }
       const rosterHtml = window.BeaconCosmetics?.renderLobbyRosterHtml?.(lobbyList, { me: ctx?.me, host: ctx?.host }) || "";
+      const statsHtml = window.BeaconCosmetics?.renderLobbyStatsHtml?.([
+        { label: "Bomber Wins", value: String(state.save.wins || 0) },
+        { label: "Total KOs", value: String(state.save.kos || 0) },
+        { label: "Matches", value: String(state.save.matches || 0) },
+        { label: "Beacons", value: `✦ ${(state.save.beacons || 0).toLocaleString()}` },
+      ]) || "";
       ov.innerHTML = `
         <div class="arcade-menu-card">
           <h2 class="arcade-title">💣 BEACON BOMBERS</h2>
           <p class="arcade-sub">32-BIT ARENA DEATHMATCH · CHOOSE MODE</p>
           ${rosterHtml}
+          ${statsHtml}
           <div class="arcade-mode-grid">
             <button type="button" class="arcade-mode-btn" id="bomber-mode-solo" ${ctx.isHost ? "" : "disabled"}>
               <b>🎮 Single Player</b>
@@ -2551,6 +2558,7 @@
       </div>`;
 
     state.canvas = box.querySelector("#bomber-canvas");
+    window.BeaconSfx?.startBgm("lobby");
     box.querySelector("#bomber-next-match").onclick = () => {
       const queued = ctx.isHost ? state.hostPlaying : state.joinedUsers.has(ctx.me);
       if (ctx.isHost) {

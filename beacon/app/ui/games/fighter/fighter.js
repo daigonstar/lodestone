@@ -1518,6 +1518,13 @@
       if (state.ctx?.host) addLobbyP(state.ctx.host, displayName(state.ctx.host), state.p1Char);
       if (state.ctx?.me) addLobbyP(state.ctx.me, displayName(state.ctx.me), state.save.fighterChar || state.p1Char);
       const rosterHtml = window.BeaconCosmetics?.renderLobbyRosterHtml?.(lobbyList, { me: state.ctx?.me, host: state.ctx?.host }) || "";
+      const maxLoy = window.BeaconCosmetics?.maxLoyaltyLevel?.() || 1;
+      const statsHtml = window.BeaconCosmetics?.renderLobbyStatsHtml?.([
+        { label: "Fighter Wins", value: String(s.fighterWins || 0) },
+        { label: "Arcade Clears", value: String(s.arcadeClears || 0) },
+        { label: "Max Loyalty", value: `★ Lv.${maxLoy}` },
+        { label: "Beacons", value: `✦ ${(s.beacons || 0).toLocaleString()}` },
+      ]) || "";
       ov.innerHTML = `<div class="ft-shell">
         <div class="ft-head">
           <span class="ft-logo">BEACON FIGHTER</span>
@@ -1529,6 +1536,7 @@
           <button type="button" class="ft-btn" id="ft-audio">Audio</button>
         </div>
         ${rosterHtml}
+        ${statsHtml}
         ${isHost ? `
         <div class="arcade-mode-grid">
           <button type="button" class="arcade-mode-btn" data-ft-pick-mode="arcade">
@@ -1958,6 +1966,7 @@
       </div>`;
 
     state.cv = box.querySelector("#fighter-cv");
+    window.BeaconSfx?.startBgm?.("lobby");
     box.querySelector("#ft-bar-queue")?.addEventListener("click", () => {
       const qi = myQueueIndex();
       const myChar = state.save.fighterChar || "renji";

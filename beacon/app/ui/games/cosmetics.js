@@ -1458,12 +1458,22 @@
     </div>`;
   }
 
+  function renderLobbyStatsHtml(items) {
+    const list = Array.isArray(items) ? items : [];
+    if (!list.length) return "";
+    return `<div class="arcade-stats-bar">${list.map((it) => `
+      <div class="arcade-stat-tile">
+        <small>${escHtml(it.label)}</small>
+        <b>${escHtml(it.value)}</b>
+      </div>`).join("")}</div>`;
+  }
+
   window.BeaconCosmetics = {
     HEROES, CORE_HERO_IDS, allCoreUnlocked, isHeroVisible, visibleHeroes, COSTUME_TIERS, COSTUME_INFO, BOMBS, COSTUMES_ENABLED,
     VFX_PACKS, TITLES, FRAMES, MUSIC_DISCS,
     heroDef, tierDef, loadSave, saveState, getEquippedCostume, getSprite, getPortrait, getLoyalty, addLoyalty, canUnlockCostume,
     hasAnyS1Clear, maxLoyaltyLevel, checkUnlockReq, getProfileCosmetics, getVfxPack, getJukebox, recordBossRushClear, recordCardStat,
-    renderLobbyRosterHtml,
+    renderLobbyRosterHtml, renderLobbyStatsHtml,
     spawnVfxBurst, drawVfxParticle, drawVfxImpact, drawVfx, drawProjectile,
     openShop, closeShop, isOpen: () => !!modalEl,
     CARD_TABLES, CARD_BACKS, cardLook,

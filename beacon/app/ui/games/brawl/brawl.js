@@ -1521,11 +1521,19 @@
         addLobbyP(uid, typeof info === "string" ? info : info?.charId);
       }
       const rosterHtml = window.BeaconCosmetics?.renderLobbyRosterHtml?.(lobbyList, { me: ctx?.me, host: ctx?.host }) || "";
+      const maxLoy = window.BeaconCosmetics?.maxLoyaltyLevel?.() || 1;
+      const statsHtml = window.BeaconCosmetics?.renderLobbyStatsHtml?.([
+        { label: "Brawl Wins", value: String(state.save.wins || 0) },
+        { label: "Total KOs", value: String(state.save.kos || 0) },
+        { label: "Max Loyalty", value: `★ Lv.${maxLoy}` },
+        { label: "Beacons", value: `✦ ${(state.save.beacons || 0).toLocaleString()}` },
+      ]) || "";
       ov.innerHTML = `
         <div class="arcade-menu-card">
           <h2 class="arcade-title">⚔️ BEACON BRAWL</h2>
           <p class="arcade-sub">32-BIT SMASH ARENA · CHOOSE A MODE</p>
           ${rosterHtml}
+          ${statsHtml}
           ${ctx.isHost ? `
           <div class="arcade-mode-grid">
             <button type="button" class="arcade-mode-btn" id="brawl-mode-solo">
@@ -1748,6 +1756,7 @@
       </div>`;
 
     state.canvas = box.querySelector("#brawl-canvas");
+    window.BeaconSfx?.startBgm("lobby");
     box.querySelector("#brawl-next-match").onclick = () => {
       const queued = ctx.isHost ? state.hostPlaying : state.joinedUsers.has(ctx.me);
       if (ctx.isHost) {
