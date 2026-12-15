@@ -2744,9 +2744,16 @@
       if (Array.isArray(d.ready)) state.readyUsers = new Set(d.ready);
       if (Array.isArray(d.spectators)) state.spectators = new Set(d.spectators);
       if (typeof d.hostPlaying === "boolean") state.hostPlaying = d.hostPlaying;
+      const prevScreen = state.screen;
       if (d.screen === "mode" || d.screen === "char_select") state.screen = d.screen;
       if (d.playMode === "solo" || d.playMode === "multi") state.playMode = d.playMode;
-      if (state.phase === "lobby") renderOverlay();
+      if (state.phase === "lobby") {
+        if (state.screen !== prevScreen) {
+          if (state.screen === "char_select") window.BeaconSfx?.startBgm("select");
+          else window.BeaconSfx?.startBgm("lobby_bomber", { isLobby: true });
+        }
+        renderOverlay();
+      }
       return;
     }
     if (d.action === "input" && d.user && d.user !== ctx.me && d.inp) {
@@ -2769,7 +2776,8 @@
       state.readyUsers.clear();
       state.shopOpen = false;
       state.lbOpen = false;
-      window.BeaconSfx?.stopBgm();
+      if (state.screen === "char_select") window.BeaconSfx?.startBgm("select");
+      else window.BeaconSfx?.startBgm("lobby_bomber", { isLobby: true });
       renderOverlay();
     } else if (d.action === "start" && d.snapshot) {
       state.awardedRound = false;
@@ -2784,12 +2792,15 @@
       if (state.phase === "round_end" && d.snapshot.phase === "playing") return;
       const wasLobby = state.phase === "lobby";
       applySnapshot(d.snapshot);
-      if (wasLobby && state.phase !== "lobby") renderOverlay();
+      if (wasLobby && state.phase !== "lobby") {
+        window.BeaconSfx?.startBgm("bomber");
+        renderOverlay();
+      }
       syncNextMatchBtn();
     } else if (d.action === "round-end") {
       state.phase = "round_end";
       state.winner = d.winner || null;
-      window.BeaconSfx?.stopBgm();
+      window.BeaconSfx?.startBgm("victory");
       window.BeaconSfx?.play(state.winner && state.winner.id === ctx.me ? "win" : "lose");
       if (d.board) mergeLeaderboard(serverId, d.board);
       if (Array.isArray(d.players)) {

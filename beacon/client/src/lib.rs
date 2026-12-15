@@ -109,6 +109,12 @@ struct Payload {
     /// `profile`: the name colour, as #rrggbb.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     color: Option<String>,
+    /// `profile`: equipped avatar portrait frame id (e.g. "ember", "sovereign").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    frame: Option<String>,
+    /// `profile`: equipped Beacon title id (e.g. "champion", "high_roller").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    badge_title: Option<String>,
     /// A reply in a forum channel: the sequence number of the post it answers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     thread: Option<i64>,
@@ -180,6 +186,11 @@ fn clean_title(t: &str) -> Option<String> {
 fn clean_display_name(n: &str) -> Option<String> {
     let n = n.trim();
     (n.chars().count() <= 32 && !n.chars().any(char::is_control)).then(|| n.to_string())
+}
+
+fn clean_cosmetic_id(id: &str) -> String {
+    let s: String = id.trim().to_ascii_lowercase().chars().filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '_' || *c == '-').take(32).collect();
+    if s == "none" { String::new() } else { s }
 }
 
 /// Largest attachment this client sends (the server may allow less).
@@ -798,6 +809,12 @@ impl Client {
     /// (#rrggbb or empty) and picture (PNG, JPEG, GIF or WebP up to 256 KiB; `None` keeps the current
     /// one, `Some(empty)` removes it). It's sent to your communities end-to-end encrypted.
     pub async fn set_profile(&self, name: &str, color: &str, avatar: Option<&[u8]>) -> Result<()> {
+        self.set_profile_full(name, color, avatar, None, None).await
+    }
+
+    /// Update your profile including optional equipped portrait frame and title badge ids.
+    /// Passing `None` for `frame` or `badge_title` preserves the currently stored value.
+    pub async fn set_profile_full(&self, name: &str, color: &str, avatar: Option<&[u8]>, frame: Option<&str>, badge_title: Option<&str>) -> Result<()> {
         let name = clean_display_name(name).ok_or_else(|| Error::Local("Display names can have at most 32 characters".into()))?;
         if !color.is_empty() && !valid_color(color) {
             return Err(Error::Local("Colours look like #7c5cff".into()));
@@ -810,14 +827,34 @@ impl Client {
             // Each community gets a fresh upload of the new picture.
             self.store.with(|c| c.execute("DELETE FROM settings WHERE k LIKE 'avatar_ref:%'", []).map(|_| ()))?;
         }
-        self.store.set("profile", &json!({ "name": name, "color": color }).to_string())?;
+        let (cur_frame, cur_title) = self.my_profile_cosmetics();
+        let frame_clean = frame.map(clean_cosmetic_id).unwrap_or(cur_frame);
+        let title_clean = badge_title.map(clean_cosmetic_id).unwrap_or(cur_title);
+        self.store.set("profile", &json!({ "name": name, "color": color, "frame": frame_clean, "badge_title": title_clean }).to_string())?;
         // Show it on this device straight away, and send it to every channel we're in.
         let me = self.username().unwrap_or_default();
-        self.store.set_profile(&me, &name, color, None, i64::MAX)?;
+        self.store.set_profile(&me, &name, color, None, &frame_clean, &title_clean, i64::MAX)?;
         let all: Vec<String> = self.store.channels()?.into_iter().map(|c| c.0).collect();
         self.announce.lock().unwrap().extend(all);
         let _g = self.op.lock().await;
         self.announce_profile().await
+    }
+
+    /// Your own equipped frame and title badge as stored on this device.
+    pub fn my_profile_cosmetics(&self) -> (String, String) {
+        if let Some(p) = self.store.get("profile").and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
+            return (
+                clean_cosmetic_id(p["frame"].as_str().unwrap_or_default()),
+                clean_cosmetic_id(p["badge_title"].as_str().unwrap_or_default()),
+            );
+        }
+        let me = self.username().unwrap_or_default();
+        self.store.profile_cosmetics().ok().and_then(|mut m| m.remove(&me)).unwrap_or_default()
+    }
+
+    /// Everyone's equipped frame and title badge: user -> (frame_id, badge_title_id).
+    pub fn profile_cosmetics(&self) -> Result<std::collections::HashMap<String, (String, String)>> {
+        Ok(self.store.profile_cosmetics()?)
     }
 
     /// Your own profile as stored on this device: (display name, colour, has a picture).
@@ -883,6 +920,8 @@ impl Client {
                 t: "profile".into(),
                 body: profile["name"].as_str().unwrap_or_default().to_string(),
                 color: profile["color"].as_str().filter(|c| !c.is_empty()).map(String::from),
+                frame: profile["frame"].as_str().map(clean_cosmetic_id).filter(|s| !s.is_empty()),
+                badge_title: profile["badge_title"].as_str().map(clean_cosmetic_id).filter(|s| !s.is_empty()),
                 file: avatar,
                 ..Default::default()
             };
@@ -1460,8 +1499,10 @@ impl Client {
                                         // Only a verified sender's own profile is kept (names marked ⚠ don't count).
                         let ok_avatar = p.file.as_ref().is_none_or(|f| valid_file(f) && f["size"].as_u64().is_some_and(|s| s as usize <= MAX_AVATAR));
                         let color = p.color.clone().filter(|c| valid_color(c)).unwrap_or_default();
+                        let frame = p.frame.as_deref().map(clean_cosmetic_id).unwrap_or_default();
+                        let badge_title = p.badge_title.as_deref().map(clean_cosmetic_id).unwrap_or_default();
                         if let (false, Some(display), true) = (name.starts_with('⚠'), clean_display_name(&p.body), ok_avatar) {
-                            if self.store.set_profile(&name, &display, &color, p.file.as_ref(), m["seq"].as_i64().unwrap_or(0) + m["sent_at"].as_i64().unwrap_or(0) * 1_000_000)? {
+                            if self.store.set_profile(&name, &display, &color, p.file.as_ref(), &frame, &badge_title, m["seq"].as_i64().unwrap_or(0) + m["sent_at"].as_i64().unwrap_or(0) * 1_000_000)? {
                                 let mut t = self.touched.lock().unwrap();
                                 if !t.iter().any(|c| c == "profiles") {
                                     t.push("profiles".to_string());

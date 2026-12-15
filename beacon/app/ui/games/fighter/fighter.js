@@ -2118,7 +2118,8 @@
       state.queue = Array.isArray(d.queue) ? d.queue : [];
       state.spectators = Array.isArray(d.spectators) ? d.spectators : [];
       state.awarded = false;
-      window.BeaconSfx?.stopBgm?.();
+      if (state.screen === "char_select") window.BeaconSfx?.startBgm?.("select");
+      else window.BeaconSfx?.startBgm?.("lobby_fighter", { isLobby: true });
       renderOverlay();
     } else if (d.action === "state") {
       const prevPhase = state.phase;
@@ -2158,9 +2159,12 @@
       } else if (state.phase === "match_end" && prevPhase !== "match_end") {
         const neededRounds = state.settings.roundsToWin || 2;
         const winner = state.fighters.find((f) => f.roundsWon >= neededRounds);
+        window.BeaconSfx?.startBgm?.("victory");
         if (amISeated()) awardMatchBeacons(winner);
         else renderOverlay();
       } else if (state.phase === "lobby" && prevPhase !== "lobby") {
+        if (state.screen === "char_select") window.BeaconSfx?.startBgm?.("select");
+        else window.BeaconSfx?.startBgm?.("lobby_fighter", { isLobby: true });
         renderOverlay();
       }
       syncBarQueueBtn();

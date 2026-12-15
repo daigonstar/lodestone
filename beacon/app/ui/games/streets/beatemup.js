@@ -3227,9 +3227,16 @@
       if (Array.isArray(d.ready)) state.readyUsers = new Set(d.ready);
       if (Array.isArray(d.spectators)) state.spectators = new Set(d.spectators);
       if (typeof d.hostPlaying === "boolean") state.hostPlaying = d.hostPlaying;
+      const prevScreen = state.screen;
       if (d.screen === "mode" || d.screen === "char_select") state.screen = d.screen;
       if (d.playMode === "solo" || d.playMode === "coop") state.playMode = d.playMode;
-      if (state.phase === "lobby") renderOverlay();
+      if (state.phase === "lobby") {
+        if (state.screen !== prevScreen) {
+          if (state.screen === "char_select") window.BeaconSfx?.startBgm("select");
+          else window.BeaconSfx?.startBgm("lobby_streets", { isLobby: true });
+        }
+        renderOverlay();
+      }
       return;
     }
     if (d.action === "leave" && d.user) {
@@ -3254,16 +3261,25 @@
     if (d.host === ctx.me) return;
     if (d.action === "lobby") {
       state.phase = "lobby"; state.shopOpen = false;
-      window.BeaconSfx?.stopBgm(); renderOverlay();
+      if (state.screen === "char_select") window.BeaconSfx?.startBgm("select");
+      else window.BeaconSfx?.startBgm("lobby_streets", { isLobby: true });
+      renderOverlay();
     } else if (d.action === "start" && d.snapshot) {
       state.awarded = false; state.shopOpen = false;
       applySnapshot(d.snapshot);
-      window.BeaconSfx?.play("start"); window.BeaconSfx?.startBgm("brawl");
+      window.BeaconSfx?.play("start");
+      window.BeaconSfx?.startBgm(STAGES[state.stageIdx]?.key || "rooftop");
       renderOverlay();
     } else if (d.action === "state" && d.snapshot) {
       const wasLobby = state.phase === "lobby";
+      const prevStage = state.stageIdx;
       applySnapshot(d.snapshot);
-      if (wasLobby && state.phase !== "lobby") renderOverlay();
+      if (wasLobby && state.phase !== "lobby") {
+        window.BeaconSfx?.startBgm(STAGES[state.stageIdx]?.key || "rooftop");
+        renderOverlay();
+      } else if (state.phase === "playing" && state.stageIdx !== prevStage) {
+        window.BeaconSfx?.startBgm(STAGES[state.stageIdx]?.key || "rooftop");
+      }
       syncDropInBtn();
     } else if (d.action === "cutscene") {
       const lines = STORY_SCENES[d.stageIdx]?.[d.beat];
@@ -3281,7 +3297,7 @@
       finishCutscene(true);
     } else if (d.action === "stage-clear") {
       state.phase = "stage_clear"; state.score = d.score || state.score; state.beaconsEarned = d.beaconsEarned || 0;
-      window.BeaconSfx?.play("win"); renderOverlay();
+      window.BeaconSfx?.startBgm("victory"); window.BeaconSfx?.play("win"); renderOverlay();
     } else if (d.action === "victory") {
       state.phase = "victory"; state.score = d.score || state.score; state.maxCombo = d.maxCombo || state.maxCombo;
       awardBeacons(true); window.BeaconSfx?.startBgm("victory"); window.BeaconSfx?.play("win"); renderOverlay();
