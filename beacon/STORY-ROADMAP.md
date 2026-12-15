@@ -1,62 +1,73 @@
-# Lodestone Beacon — Multi-Year Quarterly Story & Roster Roadmap
+# Lodestone Beacon: Five-Season Story and Roster Roadmap
 
-A living dark-cyberpunk story designed to expand **every quarter** with 1 new playable fighter (for Beacon Brawl, Beacon Bombers, and Beacon Streets) who also unlocks as an AI chat bot — advancing the shared Neo-Kurokawa canon and evolving how the bots talk about each other over time.
+**Contains spoilers.** Characters and canon are in [LORE.md](LORE.md). Each season adds new
+playable fighters, who also unlock as chat bots. The bots only know the chapter the server is
+set to (see the technical plan below), so this file's secrets never reach them early.
 
-See [LORE.md](LORE.md) for the core world, factions, and Launch Roster (Season 1, Q1).
+## The secret at the centre (Seasons 1 to 5)
 
----
+**Chrono and Kaelen Voss are the same person.** Voss is the older Chrono, looped back to the
+Hollowing to start the cycle. Young Chrono hunts Voss for erasing his family, not knowing it was
+himself. The past cannot be changed, only repeated, so killing Voss ends nothing. Only killing the
+Chrono who will become him ends the loop. The Season 1 Time Scars that replay the Hollowing are
+the loop's scars.
 
-## Year 1 — Season 1: *The Shattered Grid*
-
-*Theme: Surviving Neo-Kurokawa, uncovering what the Loom actually is, and testing fragile alliances.*
-
-- **Q1 — Chapter 1: *After the Hollowing* (Live)**
-  - **Roster:** Renji, Sakura, Kuro, Volt, Astrella, Ignis, Chrono.
-  - **Arc:** Establish Neo-Kurokawa, *Lantern*'s hidden Beacon network, the core team's uneasy trust, Ignis's solo war, and Chrono's dangerous Time Scars.
-
-- **Q2 — Chapter 2: *Ashes of the Veil***
-  - **New Character:** **Echo-09 (*Vex*)** — a rogue Red Circuit cyber-samurai whose neural-ware is glitching because it was stitched from the harvested combat memories of **Kuro's wiped-out clan**.
-  - **Story Beat:** Forces Kuro to confront the horror of what Voss did to his clan; Volt tries to stabilize Vex's memory core before the Syndicate remote-wipes it.
-
-- **Q3 — Chapter 3: *Choir of Static***
-  - **New Character:** **Seraphine** — a half-chrome apostate who escaped **The Glass Choir** with one intact human memory left. Speaks in eerie, glitching riddles.
-  - **Story Beat:** Reveals the hidden locations of the Loom's outer neural relays and hints that the Loom isn't just harvesting minds — it's *building something*.
-
-- **Q4 — Chapter 4: *The Vault Beneath Cinder-Ward***
-  - **New Character / Boss:** **Takeda-0** — the hollowed cyber-husk of **Master Takeda**, guarding one of Voss's lower vaults.
-  - **Story Beat:** Renji and Ignis are forced to fight side-by-side for the first time since they split as orphans — a brutal, emotional climax to Year 1.
+Clues already in Season 1: Voss calls Chrono "my favorite little thief of time" (ep 5, ep 12),
+and the Time Scars replay the Hollowing on a loop.
 
 ---
 
-## Year 2 — Season 2: *Fractured Mirrors*
+## Season 1: *The Shattered Grid* (Live, 12 episodes)
 
-*Theme: Secrets surface, loyalties break, and Chrono's time manipulation spirals out of control.*
+Renji, Sakura, Kuro, Volt, Astrella, Ignis and Chrono, plus Echo-09 (Vex), Seraphine and Takeda-0.
+The Loom's outer ring breaks, Voss escapes, Takeda dies, and Mira's guilt is out.
 
-- **Q1 — Chapter 5: *Lantern's Guilt***
-  - **New Character:** **Dr. Mira Vance (*Lantern*)** — tactical engineer fighting with orbiting blade-drones and EMP traps.
-  - **Story Beat:** The truth leaks about how much of the Loom's foundation Mira helped build. **Astrella** turns cold toward the team; **Volt** questions whether she was truly freed or just reassigned.
+## Season 2: *Fractured Mirrors* (Voss is pursued and killed)
 
-- **Q2 — Chapter 6: *Blood of the Kurogane***
-  - **New Character:** **Kenji** — Sakura's stern, traditionalist older brother and heir to the Kurogane Ronin House, sent to bring her home by force.
-  - **Story Beat:** Sakura proves she's surpassed her family's expectations — while Ignis loudly steps in to defend her and nearly blows his secret wide open.
+*Theme: hunting Voss while the team's secrets surface.*
 
-- **Q3 — Chapter 7: *Zero Hour***
-  - **New Character:** **Nyx** — a bizarre, unstable anomaly born *inside* one of Chrono's Time Scars; flickers between timelines and remembers events that haven't happened yet.
-  - **Story Beat:** Even Chrono is rattled by Nyx's existence — proof that his reckless revenge is tearing Neo-Kurokawa's reality apart.
+- **Ch 1, Lantern's Guilt.** Mira becomes playable (orbiting blade-drones, EMP traps). Astrella
+  turns cold toward her, and Volt questions whether she was freed or reassigned.
+- **Ch 2, Blood of the Kurogane.** Kenji, Sakura's stern older brother and heir to the house, arrives
+  to take her home. Ignis steps in and nearly gives away his secret.
+- **Ch 3, Zero Hour.** Nyx, a flickering anomaly born inside one of Chrono's Time Scars, remembers
+  events that have not happened yet. Even Chrono is rattled.
+- **Ch 4, The Architect's Gambit.** Voss destroys a Beacon safe-house. Chrono nearly kills one of
+  the team for a clean shot, and Astrella draws a hard line.
+- **Ch 5 to 8:** the chase. **Voss dies.** Everyone, Astrella included, believes it is over.
+- *Seed:* Dr. Apex works for "a second patron" he never names.
 
-- **Q4 — Chapter 8: *The Architect's Gambit***
-  - **Story Beat:** **Kaelen Voss** locates and destroys a Beacon safe-house. Chrono nearly kills one of the core team to get a clean shot at Voss, forcing **Astrella** to step in directly and draw a hard line.
+## Season 3: *The Third Patron* (Beacon cleans up the remnants)
 
----
+*Theme: the war's leftovers hide something worse.*
 
-## Year 3 — Season 3: *The Final Loom*
+- The Beacon dismantles what remains of the Red Circuit, the Glass Choir and Syndicate contractors.
+- They find **Dr. Apex**, a geneticist whose labs predate the Hollowing. Chrono, alone with him,
+  accepts a serum that amplifies his powers.
+- The serum shows Chrono horrific visions of the future: **an eldritch threat** from beyond
+  reality. It also makes him unreadable to Astrella, who can no longer track him.
+- Late in the season: Apex's orders came from Voss. **Voss planned this**, and the reveal that
+  Chrono is Voss comes as the season ends.
 
-*Theme: Endgame assault on the Upper Spires, Renji vs. Chrono, and the cost of saving a broken world.*
+## Season 4: *The Weight of Ash* (Chrono spirals)
 
-- **Q1 — Chapter 9: *Spirefall*** — New Syndicate defector or Astral relic-bearer joins as the assault on the Upper Spires begins.
-- **Q2 — Chapter 10: *The Red Circuit Breaks*** — Kuro and Echo-09 dismantle the Red Circuit; Ignis and Renji settle their rivalry before the final push.
-- **Q3 — Chapter 11: *Chrono's Choice*** — Chrono tears open a massive Time Scar to reach Voss; Renji and Chrono finally collide as dark mirrors of the exact same tragedy.
-- **Q4 — Chapter 12: *After the Hollowing*** — The Loom is shattered at a heavy cost, reshaping Neo-Kurokawa and setting up Year 4+ in a world trying to wake up.
+*Theme: rebuilding against a man becoming his enemy.*
+
+- Renji and the Beacon try to rebuild Cinder-Ward. Chrono keeps getting in the way.
+- Chrono takes up Voss's notes, his Loom plans and his coat. He becomes Voss, literally.
+- Astrella cannot hunt him unseen, and will not strike first: there must always be an Astral Mage,
+  and she cannot risk dying. Her restraint costs the team.
+- Ignis and Sakura get a real moment. It has to matter in Season 5.
+
+## Season 5: *The Last Loop* (Chrono becomes Voss)
+
+*Theme: ending the cycle, and what it costs.*
+
+- Chrono, now fully Voss, rebuilds the Loom to rewind to the day of the Hollowing and begin a new
+  cycle before the eldritch threat arrives.
+- **Chrono kills Ignis.** Renji leaves in a rage, then comes back.
+- **Renji kills Chrono**, one on one. The loop ends.
+- The season ends as the eldritch horror arrives anyway.
 
 ---
 

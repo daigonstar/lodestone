@@ -10,13 +10,13 @@
   const SAVE_KEY = "beacon_bomber_save_v1";
 
   const STAGES = [
-    { id: "cinder_ward",    name: "Cinder-Ward",         sub: "Ep. 1 · Renji's District",      file: "stage_cinder_ward.jpg",    opp: "renji" },
-    { id: "kurogane_dojo",  name: "Kurogane Courtyard",  sub: "Ep. 2 · Sakura's Dojo",         file: "stage_kurogane_dojo.jpg",  opp: "sakura" },
-    { id: "ash_veil_roofs", name: "Ash-Veil Skybridge",  sub: "Ep. 3 · Kuro's Territory",      file: "stage_ash_veil_roofs.jpg", opp: "kuro" },
-    { id: "lantern_bunker", name: "The Beacon Vault",    sub: "Ep. 5 · Volt's Sanctuary",      file: "stage_lantern_bunker.jpg", opp: "volt" },
-    { id: "foundry_pit",    name: "Cinder Foundry",      sub: "Ep. 6 · Ignis's Crucible",      file: "stage_foundry_pit.jpg",    opp: "ignis" },
-    { id: "time_scar",      name: "The Time Scar",       sub: "Ep. 8 · Chrono's Fracture",     file: "stage_time_scar.jpg",      opp: "chrono" },
-    { id: "the_loom",       name: "Apex of The Loom",    sub: "Ep. 12 · Final Boss",           file: "stage_the_loom.jpg",       opp: "voss" },
+    { id: "cinder_ward",    name: "Cinder-Ward",         sub: "Renji's District",      file: "stage_cinder_ward.jpg",    opp: "renji" },
+    { id: "kurogane_dojo",  name: "Kurogane Courtyard",  sub: "Sakura's Dojo",         file: "stage_kurogane_dojo.jpg",  opp: "sakura" },
+    { id: "ash_veil_roofs", name: "Ash-Veil Skybridge",  sub: "Kuro's Territory",      file: "stage_ash_veil_roofs.jpg", opp: "kuro" },
+    { id: "lantern_bunker", name: "The Beacon Vault",    sub: "Volt's Sanctuary",      file: "stage_lantern_bunker.jpg", opp: "volt" },
+    { id: "foundry_pit",    name: "Cinder Foundry",      sub: "Ignis's Crucible",      file: "stage_foundry_pit.jpg",    opp: "ignis" },
+    { id: "time_scar",      name: "The Time Scar",       sub: "Chrono's Fracture",     file: "stage_time_scar.jpg",      opp: "chrono" },
+    { id: "the_loom",       name: "Apex of The Loom",    sub: "Final Boss",           file: "stage_the_loom.jpg",       opp: "voss" },
   ];
 
   const SPECIAL2_NAMES = {

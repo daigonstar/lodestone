@@ -47,7 +47,7 @@ Renji stopped at the tunnel's exit, looking out at the towering black needle of 
 
 Sakura stepped directly into his path, her bubbly smile hardening into something fierce and unmovable.
 
-"My family hid behind dojo walls while Voss hollowed out half this city," she said. "I didn't carry this blade all the way down to Cinder-Ward to watch from the sidelines. You don't have to like me—just point me at the Syndicate."
+"My family stayed behind our dojo walls while Voss hollowed out half this city," she said. "I didn't carry this blade all the way down to Cinder-Ward to watch from the sidelines. You don't have to like me—just point me at the Syndicate."
 
 Renji studied her for a long, silent beat. For the first time in three years, something faint and unwelcome stirred behind his ribs.
 
@@ -103,7 +103,7 @@ Kuro sheathed his blade without looking at her. "Stay out of my line of fire."
 
 "Already calculated," Volt replied.
 
-Renji looked at the three of them—a ronin's daughter who refused to quit, a ghost of a dead clan, and a runaway cyborg who spoke in percentages. It wasn't a family. It wasn't even really a team.
+Renji looked at the three of them—a ronin's daughter who refused to quit, a ghost of a dead clan, and a freed cyborg who spoke in percentages. It wasn't a family. It wasn't even really a team.
 
 It was a weapon. And against Kaelen Voss, it might be the only one they had.
 
