@@ -1794,7 +1794,7 @@ function profileDialog() {
   };
   $("#pf-pic").onclick = () => $("#avatar-file").click();
   const pfCos = $("#pf-cosmetics");
-  if (pfCos) pfCos.onclick = () => window.BeaconCosmetics?.openShop?.({ tab: "profile" }, () => render());
+  if (pfCos) pfCos.onclick = () => { $("#dlg")?.close?.(); window.BeaconCosmetics?.openShop?.({ tab: "profile" }, () => render()); };
   $("#pf-rm").onclick = () => { pic = ""; $("#pf-preview").innerHTML = `<span class="av av-letter">${esc([...(h.username || "?")][0].toUpperCase())}</span>`; };
   $("#avatar-file").onchange = async (e) => {
     const file = e.target.files[0];
