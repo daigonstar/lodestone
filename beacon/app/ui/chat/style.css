@@ -152,10 +152,11 @@ button:disabled { opacity: .4; cursor: default; filter: none; }
 
 /* profiles */
 .av-wrap { position: relative; display: inline-flex; flex: none; vertical-align: middle; margin-right: 6px; }
-.av { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; display: inline-grid; place-items: center; }
+.av { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; display: inline-grid; place-items: center; }
 .av-letter { background: var(--bg-3); color: var(--text); font-weight: 700; font-size: 13px; }
 .icon-preview .av { width: 72px; height: 72px; font-size: 28px; }
-.member .av-wrap .dot { position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; box-shadow: 0 0 0 2px var(--bg-2); }
+.av-wrap .dot { position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; z-index: 5; box-shadow: 0 0 0 2px var(--bg-2, #0b1020); }
+.member .av-wrap .dot { position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; z-index: 5; box-shadow: 0 0 0 2px var(--bg-2); }
 .member .av-wrap .dot.offline { box-shadow: inset 0 0 0 2px #5b5f6a, 0 0 0 2px var(--bg-2); background: var(--bg-2); }
 .who .at { font-weight: 400; color: var(--muted); font-size: 11px; margin-left: 4px; }
 select { font: inherit; color: var(--text); background: var(--bg-3); border: 1px solid var(--line); border-radius: 8px; padding: 8px; width: 100%; }
@@ -405,10 +406,10 @@ button .i { width: 20px; height: 20px; }
 .channels .ch { border-radius: 10px; }
 .channels .ch.on { background: var(--bg-3); box-shadow: inset 3px 0 var(--accent); }
 .chhead { letter-spacing: .12em; }
-/* gem avatars */
-.av { border-radius: 0; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+/* square avatars (fits ornamental pixel-art portrait frames cleanly) */
+.av { border-radius: 6px; clip-path: none; }
 .av-letter { background: linear-gradient(135deg, #b8a6ff, #7c5cff); color: #0d0f14; }
-.icon-preview { clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); border-radius: 0; }
+.icon-preview { clip-path: none; border-radius: 8px; }
 .vc-person.speaking .av, .tile.speaking .av { box-shadow: none; filter: drop-shadow(0 0 5px #3ddc97); }
 /* full-width chat with centered composer */
 .chat header { padding-left: 24px; padding-right: 24px; }
@@ -1018,8 +1019,8 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .bc-showcase .bi-head h3 { font-size: 16px; white-space: nowrap; }
 .bc-title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; flex-shrink: 0; }
 .bc-wallet { font-size: 12px; font-weight: 900; white-space: nowrap; flex-shrink: 0; padding: 4px 10px; background: rgba(253, 224, 71, 0.14); border: 1px solid rgba(253, 224, 71, 0.48); color: #fde047; clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
-.bc-tabs { display: flex; gap: 5px; flex-wrap: nowrap; align-items: center; margin-left: auto; flex-shrink: 0; }
-.bc-tabs button { padding: 5px 10px; font-size: 11px; white-space: nowrap; }
+.bc-tabs { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; align-items: center; margin-left: auto; }
+.bc-tabs button { padding: 4px 8px; font-size: 11px; white-space: nowrap; }
 .bc-body { display: grid; grid-template-columns: 270px 1fr; gap: 14px; align-items: start; }
 @media (max-width: 720px) { .bc-body { grid-template-columns: 1fr; } }
 .bc-stage-col { display: flex; flex-direction: column; gap: 10px; }
@@ -1077,6 +1078,10 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .bomb-art-magma { background-image:url(/bombs/magma.png); }
 .bomb-art-void { background-image:url(/bombs/void.png); }
 .bomb-art-kunai { background-image:url(/bombs/kunai.png); }
+.bomb-art-chrono_bomb { background-image:url(/bombs/chrono_bomb.png); }
+.bomb-art-storm_bomb { background-image:url(/bombs/storm_bomb.png); }
+.bomb-art-voss_bomb { background-image:url(/bombs/voss_bomb.png); }
+.bomb-art-crown_bomb { background-image:url(/bombs/crown_bomb.png); }
 
 
 
@@ -1084,9 +1089,24 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .bm-row { display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
 .bm-row input[type="range"] { width: 100%; accent-color: #38bdf8; cursor: pointer; }
 .menu-bg-streets { background: linear-gradient(180deg, rgba(8, 10, 22, 0.32), rgba(8, 10, 22, 0.72)), url("/menu/menu_streets_bg.jpg") center/cover no-repeat !important; }
-.menu-bg-brawl { background: linear-gradient(180deg, rgba(8, 10, 22, 0.32), rgba(8, 10, 22, 0.72)), url("/menu/menu_brawl_bg.jpg") center/cover no-repeat !important; }
-.menu-bg-bomber { background: linear-gradient(180deg, rgba(8, 10, 22, 0.32), rgba(8, 10, 22, 0.72)), url("/menu/menu_bomber_bg.jpg") center/cover no-repeat !important; }
-.arcade-menu-card { position: relative; width: min(820px, 95%); max-height: 100%; overflow-y: auto; background: linear-gradient(165deg, rgba(14, 18, 34, 0.96) 0%, rgba(8, 10, 20, 0.98) 100%); backdrop-filter: blur(6px); border: 2px solid rgba(253, 224, 71, 0.55); clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px); padding: 18px 22px; box-shadow: 0 0 42px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.14); display: flex; flex-direction: column; gap: 11px; align-items: center; text-align: center; color: #f8fafc; }
+.menu-bg-brawl { background: linear-gradient(180deg, rgba(6, 12, 28, 0.36), rgba(8, 10, 26, 0.78)), url("/menu/menu_brawl_bg.jpg") center/cover no-repeat !important; }
+.menu-bg-bomber { background: linear-gradient(180deg, rgba(6, 16, 18, 0.36), rgba(6, 12, 16, 0.78)), url("/menu/menu_bomber_bg.jpg") center/cover no-repeat !important; }
+.menu-bg-fighter { background: linear-gradient(180deg, rgba(20, 6, 14, 0.42), rgba(8, 6, 16, 0.84)), url("/fighter/stages/rooftop.jpg") center/cover no-repeat !important; }
+
+/* Per-game signature Lobby Card themes */
+.menu-bg-brawl .arcade-menu-card { border-color: rgba(56, 189, 248, 0.65); box-shadow: 0 0 42px rgba(56, 189, 248, 0.18), 0 0 42px rgba(0, 0, 0, 0.85); }
+.menu-bg-brawl .arcade-title { background: linear-gradient(180deg, #ffffff 10%, #38bdf8 55%, #c084fc 100%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 2px 10px rgba(56, 189, 248, 0.45)); }
+.menu-bg-brawl .arcade-stat-tile b { color: #38bdf8; }
+
+.menu-bg-bomber .arcade-menu-card { border-color: rgba(52, 211, 153, 0.65); box-shadow: 0 0 42px rgba(52, 211, 153, 0.16), 0 0 42px rgba(0, 0, 0, 0.85); }
+.menu-bg-bomber .arcade-title { background: linear-gradient(180deg, #ffffff 10%, #34d399 55%, #fbbf24 100%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 2px 10px rgba(52, 211, 153, 0.45)); }
+.menu-bg-bomber .arcade-stat-tile b { color: #34d399; }
+.menu-bg-bomber .arcade-roster-head { color: #34d399; }
+
+.menu-bg-fighter .ft-shell { border-color: rgba(244, 63, 94, 0.65); box-shadow: 0 0 42px rgba(244, 63, 94, 0.2), 0 0 42px rgba(0, 0, 0, 0.88); }
+.menu-bg-fighter .arcade-stat-tile b { color: #fb7185; }
+.menu-bg-fighter .arcade-roster-head { color: #fb7185; }
+.arcade-menu-card { position: relative; width: min(820px, 95%); max-height: 100%; overflow-y: auto; overflow-x: hidden; background: linear-gradient(165deg, rgba(14, 18, 34, 0.96) 0%, rgba(8, 10, 20, 0.98) 100%); backdrop-filter: blur(6px); border: 2px solid rgba(253, 224, 71, 0.55); clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px); padding: 18px 22px; box-shadow: 0 0 42px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.14); display: flex; flex-direction: column; gap: 11px; align-items: center; text-align: center; color: #f8fafc; }
 .arcade-title { margin: 0; font-size: 28px; font-weight: 900; font-style: italic; letter-spacing: 1.6px; text-transform: uppercase; background: linear-gradient(180deg, #ffffff 10%, #fde047 55%, #f97316 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 2px 10px rgba(249, 115, 22, 0.4)); }
 .arcade-sub { font-size: 12px; color: #94a3b8; margin: 0; letter-spacing: 0.04em; }
 .arcade-costume-bar { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; background: rgba(15, 23, 42, 0.88); border: 1px solid rgba(253, 224, 71, 0.38); clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); font-size: 12px; }
@@ -1622,4 +1642,187 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 #fighter-overlay .ft-streak-pill {
   display: inline-block; font-size: 9px; font-weight: 900; padding: 1px 6px;
   background: linear-gradient(135deg, #f97316, #ef4444); color: #fff; letter-spacing: 0.6px;
+}
+
+/* Unified 2-Step Arcade Mode Lobby & Live Character Select (CSP-safe) */
+.arcade-mode-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+  gap: 12px; width: 100%; max-width: 760px; margin: 8px 0;
+}
+.arcade-menu-card .arcade-mode-btn, .ft-shell .arcade-mode-btn, .arcade-mode-btn {
+  display: flex !important; flex-direction: column !important; align-items: flex-start !important; justify-content: flex-start !important; gap: 5px;
+  padding: 13px 16px !important; text-align: left !important; cursor: pointer;
+  white-space: normal !important; min-width: 0; width: 100%; height: auto !important; min-height: 76px;
+  overflow: visible !important; text-transform: none !important; line-height: 1.3 !important;
+  background: linear-gradient(135deg, rgba(16, 23, 42, 0.94), rgba(10, 14, 28, 0.96)) !important;
+  border: 2px solid rgba(148, 163, 184, 0.35) !important; color: #f8fafc;
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+  transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.arcade-mode-btn b, .arcade-mode-btn small { display: block; width: 100%; white-space: normal !important; overflow-wrap: break-word; word-break: normal; }
+.arcade-mode-btn:hover:not(:disabled) {
+  transform: translateY(-2px); border-color: #fde047 !important;
+  box-shadow: 0 0 22px rgba(253, 224, 71, 0.28);
+}
+.arcade-mode-btn.accent-cyan:hover:not(:disabled) {
+  border-color: #38bdf8 !important; box-shadow: 0 0 22px rgba(56, 189, 248, 0.28);
+}
+.arcade-mode-btn b {
+  font-size: 14px; font-weight: 900; font-style: italic; letter-spacing: 0.6px;
+  color: #fde047; text-transform: uppercase;
+}
+.arcade-mode-btn.accent-cyan b { color: #38bdf8; }
+.arcade-mode-btn small { font-size: 11.5px; color: #94a3b8; line-height: 1.35; text-transform: none !important; }
+
+.cs-slots {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 8px; width: 100%; max-width: 780px; margin: 6px 0 8px;
+}
+.cs-slot {
+  display: flex; align-items: center; gap: 9px; padding: 7px 10px;
+  background: rgba(13, 19, 36, 0.92); border: 1.5px solid #2d3a58;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  text-align: left;
+}
+.cs-slot.ready { border-color: #22c55e; background: rgba(34, 197, 94, 0.12); box-shadow: 0 0 14px rgba(34, 197, 94, 0.22); }
+.cs-slot.me { border-color: #fde047; }
+.cs-slot.me.ready { border-color: #22c55e; }
+.cs-slot img {
+  width: 44px; height: 44px; object-fit: cover; flex-shrink: 0;
+  border: 1.5px solid rgba(253, 224, 71, 0.5); background: #090d1a;
+}
+.cs-slot-info { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.cs-slot-name { font-size: 12px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs-slot-hero { font-size: 11px; color: #fde047; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs-slot-badge {
+  display: inline-block; align-self: flex-start; font-size: 9px; font-weight: 900;
+  letter-spacing: 0.8px; text-transform: uppercase; padding: 1px 6px; margin-top: 1px;
+  background: rgba(250, 204, 21, 0.2); color: #fde047;
+}
+.cs-slot.ready .cs-slot-badge { background: #22c55e; color: #052e16; }
+.cs-slot.bot .cs-slot-badge { background: rgba(148, 163, 184, 0.22); color: #cbd5e1; }
+
+/* Hero Loyalty Rank Bar inside Armory Showcase */
+.bc-loyalty-box { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 6px; padding: 6px 8px; border-radius: 6px; background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(250, 204, 21, 0.28); }
+.bc-loyalty-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; }
+.bc-loyalty-lv { font-weight: 900; color: #fde047; letter-spacing: 0.3px; }
+.bc-loyalty-xp { font-weight: 700; color: #94a3b8; font-size: 10px; }
+.bc-bar-fill.loy { background: linear-gradient(90deg, #f59e0b, #fde047); }
+
+/* Armory VFX, Profile (Titles & Frames), Jukebox & Boss Rush */
+.bc-vfx-ic { font-size: 28px; line-height: 1; margin: 4px 0 2px; }
+.bc-vfx-art, .bc-disc-art { width: 58px; height: 58px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(0 0 8px rgba(0, 0, 0, 0.55)); }
+.bc-subhead { font-size: 11px; font-weight: 800; letter-spacing: 0.7px; text-transform: uppercase; color: #94a3b8; margin: 10px 0 6px; }
+.bc-subhead:first-child { margin-top: 0; }
+
+.bc-profile-preview-box { min-height: 150px; display: flex; align-items: center; justify-content: center; padding: 14px; }
+.bc-profile-mock { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: 10px; background: rgba(10, 15, 30, 0.85); border: 1px solid rgba(148, 163, 184, 0.25); width: 100%; }
+.bc-profile-mock-meta { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.bc-profile-mock-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 14px; color: #f8fafc; }
+
+/* Beacon Chat & Armory Profile Title Pills */
+.bc-title-pill {
+  display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px;
+  font-size: 10px; font-weight: 800; letter-spacing: 0.35px; line-height: 1.45;
+  vertical-align: middle; white-space: nowrap;
+  background: rgba(148, 163, 184, 0.16); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.35);
+}
+.bc-title-ember  { background: rgba(249, 115, 22, 0.18); color: #fdba74; border-color: rgba(251, 146, 60, 0.55); }
+.bc-title-sakura { background: rgba(244, 114, 182, 0.18); color: #fbcfe8; border-color: rgba(244, 114, 182, 0.55); }
+.bc-title-cyber  { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.55); }
+.bc-title-chrono { background: rgba(52, 211, 153, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.55); }
+.bc-title-astral { background: rgba(192, 132, 252, 0.18); color: #e9d5ff; border-color: rgba(192, 132, 252, 0.55); }
+.bc-title-gold   { background: linear-gradient(90deg, rgba(250, 204, 21, 0.25), rgba(249, 115, 22, 0.25)); color: #fef08a; border-color: rgba(250, 204, 21, 0.78); box-shadow: 0 0 8px rgba(250, 204, 21, 0.25); }
+
+/* Beacon Chat & Armory 32-Bit Pixel-Art Avatar Frame Overlays */
+.av-wrap[class*="bc-frame-"] { position: relative; overflow: visible !important; }
+.av-wrap[class*="bc-frame-"] .av { border-radius: 5px; clip-path: none; }
+.av-wrap[class*="bc-frame-"]::after {
+  content: ""; position: absolute; inset: -14%; pointer-events: none; z-index: 2;
+  background-size: contain; background-repeat: no-repeat; background-position: center;
+  image-rendering: pixelated;
+}
+.av-wrap.bc-frame-ember::after     { background-image: url("/cosmetics/frame_ember.png"); filter: drop-shadow(0 0 5px rgba(249, 115, 22, 0.65)); }
+.av-wrap.bc-frame-sakura::after    { background-image: url("/cosmetics/frame_sakura.png"); filter: drop-shadow(0 0 5px rgba(244, 114, 182, 0.65)); }
+.av-wrap.bc-frame-cyber::after     { background-image: url("/cosmetics/frame_cyber.png"); filter: drop-shadow(0 0 5px rgba(56, 189, 248, 0.7)); }
+.av-wrap.bc-frame-chrono::after    { background-image: url("/cosmetics/frame_chrono.png"); filter: drop-shadow(0 0 5px rgba(52, 211, 153, 0.7)); }
+.av-wrap.bc-frame-astral::after    { background-image: url("/cosmetics/frame_astral.png"); filter: drop-shadow(0 0 6px rgba(192, 132, 252, 0.75)); }
+.av-wrap.bc-frame-sovereign::after { background-image: url("/cosmetics/frame_sovereign.png"); animation: bc-gold-pulse 2.2s ease-in-out infinite; }
+.av-wrap.bc-frame-velvet::after    { background-image: url("/cosmetics/frame_velvet.png"); filter: drop-shadow(0 0 5px rgba(16, 185, 129, 0.65)); }
+.av-wrap.bc-frame-ace::after       { background-image: url("/cosmetics/frame_ace.png"); filter: drop-shadow(0 0 5px rgba(226, 232, 240, 0.7)); }
+.av-wrap.bc-frame-chip::after      { background-image: url("/cosmetics/frame_chip.png"); filter: drop-shadow(0 0 5px rgba(244, 63, 94, 0.7)); }
+.av-wrap.bc-frame-royal::after     { background-image: url("/cosmetics/frame_royal.png"); animation: bc-gold-pulse 2.2s ease-in-out infinite; }
+@keyframes bc-gold-pulse {
+  0%, 100% { filter: drop-shadow(0 0 5px rgba(250, 204, 21, 0.7)); }
+  50%      { filter: drop-shadow(0 0 12px rgba(249, 115, 22, 0.95)); }
+}
+
+/* Beacon Jukebox Deck */
+.bc-jukebox-box { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 18px 12px; min-height: 195px; text-align: center; }
+.bc-disc-spin {
+  width: 96px; height: 96px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  filter: drop-shadow(0 0 14px rgba(56, 189, 248, 0.35));
+}
+.bc-disc-spin img { width: 92px; height: 92px; object-fit: contain; image-rendering: pixelated; }
+.bc-disc-spin.spinning { animation: bc-spin 2.4s linear infinite; filter: drop-shadow(0 0 18px rgba(250, 204, 21, 0.65)); }
+@keyframes bc-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.bc-jukebox-title { font-size: 15px; font-weight: 900; color: #f8fafc; }
+.bc-jukebox-slots { display: flex; flex-direction: column; gap: 3px; font-size: 11px; padding: 6px 8px; border-radius: 6px; background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(148, 163, 184, 0.2); margin: 4px 0 8px; }
+.bc-music-assign { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; margin-bottom: 6px; width: 100%; }
+.bc-music-assign button { padding: 6px 6px !important; font-size: 10.5px !important; white-space: normal !important; min-width: 0; }
+
+/* Boss Rush Mode Button Accent */
+.arcade-mode-btn.accent-boss { border-color: rgba(244, 63, 94, 0.55); }
+.arcade-mode-btn.accent-boss b { color: #fb7185; }
+.arcade-mode-btn.accent-boss:hover:not(:disabled) { border-color: #f43f5e; box-shadow: 0 0 24px rgba(244, 63, 94, 0.38); }
+
+/* Live "In Lobby" Player Roster Bar on Mode Lobbies */
+.arcade-lobby-roster {
+  width: 100%; max-width: 760px; margin: 4px 0 2px; padding: 9px 12px;
+  background: rgba(11, 16, 32, 0.86); border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 8px; text-align: left;
+}
+.arcade-stats-bar {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px; width: 100%; max-width: 760px; margin: 2px 0 4px;
+}
+.arcade-stat-tile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 7px 11px; border-radius: 7px;
+  background: rgba(12, 18, 36, 0.82); border: 1px solid rgba(148, 163, 184, 0.22);
+}
+.arcade-stat-tile small { font-size: 10px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase; color: #94a3b8; }
+.arcade-stat-tile b { font-size: 14px; font-weight: 900; color: #fde047; }
+
+/* Floating Challenge Complete Celebration Banner */
+.bc-challenge-toast {
+  position: fixed; top: 18px; left: 50%; transform: translate(-50%, -20px); opacity: 0;
+  z-index: 9999; display: flex; align-items: center; gap: 11px; padding: 10px 18px;
+  background: linear-gradient(135deg, rgba(16, 22, 44, 0.97), rgba(10, 12, 24, 0.98));
+  border: 2px solid #fde047; border-radius: 10px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.7), 0 0 22px rgba(250, 204, 21, 0.35);
+  color: #f8fafc; pointer-events: none;
+  transition: transform 0.28s ease, opacity 0.28s ease;
+}
+.bc-challenge-toast.show { transform: translate(-50%, 0); opacity: 1; }
+.bc-challenge-toast .bc-ct-ic { font-size: 24px; line-height: 1; }
+.bc-challenge-toast b { display: block; font-size: 12px; font-weight: 900; letter-spacing: 0.9px; color: #fde047; }
+.bc-challenge-toast small { display: block; font-size: 12px; color: #e2e8f0; }
+.arcade-roster-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: 11px; font-weight: 900; letter-spacing: 0.7px; color: #38bdf8; margin-bottom: 7px;
+}
+.arcade-roster-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.arcade-roster-pill {
+  display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px 4px 6px;
+  border-radius: 8px; background: rgba(18, 26, 48, 0.92); border: 1px solid rgba(148, 163, 184, 0.28);
+  font-size: 12px; font-weight: 700; color: #f8fafc;
+}
+.arcade-roster-pill.me { border-color: rgba(250, 204, 21, 0.55); background: rgba(250, 204, 21, 0.08); }
+.arcade-roster-pill .av-wrap { margin-right: 0; }
+.arcade-roster-pill .av { width: 26px; height: 26px; }
+.arcade-roster-name { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.arcade-host-tag {
+  font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 999px;
+  background: rgba(250, 204, 21, 0.16); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.45);
 }

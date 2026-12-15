@@ -1,8 +1,9 @@
 //! Controllers, read by Beacon itself (gilrs). The page's web view often shows no controllers at all
 //! (Lodestone's embedded view on Linux), so the page asks `/api/pad` for them instead.
 //! Only Beacon's own local page can read it (same token as every other `/api` call). Nothing leaves the PC.
-use gilrs::{Axis, Button, Gilrs};
+use gilrs::{Axis, Button, EventType, GamepadId, Gilrs};
 use serde::Serialize;
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -38,25 +39,52 @@ pub fn start() -> Pads {
     let out = pads.0.clone();
     let _ = std::thread::Builder::new().name("beacon-pads".into()).spawn(move || {
         let Ok(mut gilrs) = Gilrs::new() else { return };
+        // Track raw Linux evdev ABS_HAT0X (0x10) / ABS_HAT0Y (0x11) for unmapped Xbox One / xpadneo / BT pads.
+        let mut raw_hats: HashMap<GamepadId, (f32, f32)> = HashMap::new();
         loop {
-            // Events keep gilrs' own picture of every pad up to date.
-            while gilrs.next_event().is_some() {}
+            // Drain events to keep gilrs state fresh and capture unmapped D-pad hat axes.
+            while let Some(ev) = gilrs.next_event() {
+                match ev.event {
+                    EventType::AxisChanged(Axis::Unknown, val, code) => {
+                        let ev_code = code.into_u32() & 0xFFFF;
+                        if ev_code == 0x10 {
+                            raw_hats.entry(ev.id).or_insert((0.0, 0.0)).0 = val;
+                        } else if ev_code == 0x11 {
+                            raw_hats.entry(ev.id).or_insert((0.0, 0.0)).1 = val;
+                        }
+                    }
+                    EventType::Disconnected => {
+                        raw_hats.remove(&ev.id);
+                    }
+                    _ => {}
+                }
+            }
             let mut now = Vec::new();
-            for (_, g) in gilrs.gamepads() {
+            for (gid, g) in gilrs.gamepads() {
                 if !g.is_connected() {
                     continue;
                 }
-                let buttons: Vec<f32> = ORDER
+                let mut buttons: Vec<f32> = ORDER
                     .iter()
-                    .map(|b| g.button_data(*b).map(|d| d.value()).unwrap_or(0.0))
+                    .map(|b| {
+                        if g.is_pressed(*b) {
+                            1.0
+                        } else {
+                            g.button_data(*b).map(|d| d.value()).unwrap_or(0.0)
+                        }
+                    })
                     .collect();
                 let axis = |a: Axis| g.axis_data(a).map(|d| d.value()).unwrap_or(0.0);
-                // Many Xbox pads (and Steam Input / DirectInput modes) report the D-pad as a hat, which gilrs
-                // gives as two axes instead of four buttons. Fold those into the same Up/Down/Left/Right
-                // buttons the page already reads. gilrs has "up" as positive on DPadY.
+                // Fold mapped DPadX/DPadY axes (gilrs: up is positive) AND raw evdev HAT0X/HAT0Y (evdev: up is negative)
+                // into standard browser buttons 12..15 (Up, Down, Left, Right).
                 let (hx, hy) = (axis(Axis::DPadX), axis(Axis::DPadY));
-                let mut buttons: Vec<f32> = buttons;
-                let hat = [(12, hy > 0.5), (13, hy < -0.5), (14, hx < -0.5), (15, hx > 0.5)];
+                let (rx, ry) = raw_hats.get(&gid).copied().unwrap_or((0.0, 0.0));
+                let hat = [
+                    (12, hy > 0.5 || ry < -0.5),
+                    (13, hy < -0.5 || ry > 0.5),
+                    (14, hx < -0.5 || rx < -0.5),
+                    (15, hx > 0.5 || rx > 0.5),
+                ];
                 for (i, on) in hat {
                     if on {
                         buttons[i] = 1.0;

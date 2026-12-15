@@ -42,14 +42,15 @@ SPECIAL2_KEY = {
 }
 
 
-def pack_hero(hero_id: str, fighter_dir: Path, out_dir: Path):
+def pack_hero(hero_id: str, fighter_dir: Path, out_dir: Path, sheet_dir: Path = None, out_name: str = None):
     meta = json.loads((fighter_dir / f"{hero_id}_frames.json").read_text())
     anims = meta["animations"]
     sheets = {}
+    src_dir = sheet_dir or fighter_dir
 
     def get_sheet(name: str):
         if name not in sheets:
-            sheets[name] = Image.open(fighter_dir / name).convert("RGBA")
+            sheets[name] = Image.open(src_dir / name).convert("RGBA")
         return sheets[name]
 
     def grab(anim_key: str):
@@ -95,20 +96,39 @@ def pack_hero(hero_id: str, fighter_dir: Path, out_dir: Path):
         frames_out.append(row_boxes)
         y_cur += rh + pad
 
-    out_path = out_dir / f"{hero_id}.png"
+    out_path = out_dir / f"{out_name or hero_id}.png"
     atlas.save(out_path, optimize=True)
-    print(f"[{hero_id}] packed {atlas_w}x{atlas_h} -> {out_path} (rows={[len(r) for r in frames_out]})")
+    print(f"[{out_name or hero_id}] packed {atlas_w}x{atlas_h} -> {out_path} (rows={[len(r) for r in frames_out]})")
     return frames_out
+
+
+SKIN_MAP = {
+    "streetwear": "street",
+    "beach": "beach",
+    "cyber": "cyber",
+    "festival": "yukata",
+    "ultimate": "legend",
+}
+COSTUME_HEROES = ["renji", "sakura", "kuro", "volt", "astrella", "ignis", "chrono"]
 
 
 def main():
     fighter_dir = Path("beacon/app/ui/games/fighter/sprites")
+    skins_dir = fighter_dir / "skins"
     out_dir = Path("beacon/app/ui/games/sprites")
     out_dir.mkdir(parents=True, exist_ok=True)
 
     all_frames = {}
     for hid in HERO_ORDER:
         all_frames[hid] = pack_hero(hid, fighter_dir, out_dir)
+
+    for folder, tier in SKIN_MAP.items():
+        sdir = skins_dir / folder
+        if not sdir.is_dir():
+            continue
+        for hid in COSTUME_HEROES:
+            if (sdir / f"{hid}_move.png").is_file():
+                pack_hero(hid, fighter_dir, out_dir, sheet_dir=sdir, out_name=f"{hid}_{tier}")
 
     out_json = Path("beacon/app/ui/games/sprites/base_frames_packed.json")
     out_json.write_text(json.dumps(all_frames, separators=(",", ":")))
