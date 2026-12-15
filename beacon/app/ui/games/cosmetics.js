@@ -155,19 +155,29 @@
     { id: "brawler",     name: "Arena Champion",      cost: 700,  badge: "Arena Champion",      tier: "cyber",  desc: "Proven across Beacon Brawl and Fighter." },
     { id: "time_scar",   name: "Time-Scar Survivor",  cost: 900,  badge: "Time-Scar Survivor",  tier: "chrono", desc: "Walked out of the fractured highway intact." },
     { id: "devoted",     name: "Hero Devotee",        cost: 600,  badge: "Hero Devotee",        tier: "cyber",  reqLoyalty: 5,  desc: "Reach Loyalty Lv.5 with any hero." },
-    { id: "legend",      name: "Season 1 Legend",     cost: 1200, badge: "Season 1 Legend",     tier: "gold",   reqS1: true,    desc: "Clear Season 1 in Streets or Fighter Arcade." },
-    { id: "boss_slayer", name: "Boss Rush Slayer",    cost: 1500, badge: "Boss Rush Slayer",    tier: "gold",   reqBossRush: true, desc: "Defeat all 8 bosses in Beacon Streets Boss Rush." },
+    { id: "legend",        name: "Season 1 Legend",     cost: 1200, badge: "Season 1 Legend",     tier: "gold",   reqS1: true,       desc: "Clear Season 1 in Streets or Fighter Arcade." },
+    { id: "boss_slayer",   name: "Boss Rush Slayer",    cost: 1500, badge: "Boss Rush Slayer",    tier: "gold",   reqBossRush: true, desc: "Defeat all 8 bosses in Beacon Streets Boss Rush." },
+    { id: "card_shark",    name: "Card Shark",          cost: 250,  badge: "Card Shark",          tier: "chrono", reqBjWins: 5,      desc: "Blackjack Challenge: Win 5 Blackjack hands." },
+    { id: "natural_21",    name: "Natural 21",          cost: 500,  badge: "Natural 21",          tier: "ember",  reqBjNaturals: 3,  desc: "Blackjack Challenge: Hit 3 Natural Blackjacks." },
+    { id: "house_breaker", name: "House Breaker",       cost: 850,  badge: "House Breaker",       tier: "gold",   reqBjWins: 25,     desc: "Blackjack Challenge: Win 25 Blackjack hands." },
+    { id: "bluff_master",  name: "Bluff Master",        cost: 450,  badge: "Bluff Master",        tier: "sakura", reqPokerHands: 10, desc: "Poker Challenge: Win 10 Texas Hold'em hands." },
+    { id: "all_in",        name: "All-In Ace",          cost: 750,  badge: "All-In Ace",          tier: "cyber",  reqPokerTables: 1, desc: "Poker Challenge: Win a full Texas Hold'em table." },
+    { id: "high_roller",   name: "High Roller",         cost: 1200, badge: "High Roller",         tier: "gold",   reqPokerBigHands: 3, desc: "Poker Challenge: Win 3 Poker hands with a Flush or better." },
   ];
 
   // Beacon Portrait Frames (CSS-animated rings usable in Beacon Chat & Game Lobbies)
   const FRAMES = [
-    { id: "none",      name: "Standard",       cost: 0,    desc: "Clean default avatar border." },
-    { id: "ember",     name: "Ember Ring",     cost: 300,  desc: "Smoldering orange-gold pulse around your avatar." },
-    { id: "sakura",    name: "Blossom Glow",   cost: 400,  desc: "Soft pink sakura halo for Beacon Chat & lobbies." },
-    { id: "cyber",     name: "Cyber Neon",     cost: 550,  desc: "Electric cyan holographic ring." },
-    { id: "chrono",    name: "Chrono Pulse",   cost: 750,  desc: "Emerald temporal shimmer ring." },
-    { id: "astral",    name: "Astral Halo",    cost: 1000, desc: "Cosmic violet-gold starlight frame." },
-    { id: "sovereign", name: "Sovereign Gold", cost: 1500, reqS1: true, desc: "Prestige animated gold halo. Requires Season 1 Clear." },
+    { id: "none",      name: "Standard",        cost: 0,    desc: "Clean default avatar border." },
+    { id: "ember",     name: "Ember Ring",      cost: 300,  desc: "Smoldering orange-gold pulse around your avatar." },
+    { id: "sakura",    name: "Blossom Glow",    cost: 400,  desc: "Soft pink sakura halo for Beacon Chat & lobbies." },
+    { id: "cyber",     name: "Cyber Neon",      cost: 550,  desc: "Electric cyan holographic ring." },
+    { id: "chrono",    name: "Chrono Pulse",    cost: 750,  desc: "Emerald temporal shimmer ring." },
+    { id: "astral",    name: "Astral Halo",     cost: 1000, desc: "Cosmic violet-gold starlight frame." },
+    { id: "sovereign", name: "Sovereign Gold",  cost: 1500, reqS1: true,       desc: "Prestige animated gold halo. Requires Season 1 Clear." },
+    { id: "velvet",    name: "Velvet Felt",     cost: 450,  reqBjWins: 10,     desc: "Blackjack Challenge: Emerald casino felt & gold suit trim. Win 10 Blackjack hands." },
+    { id: "ace",       name: "Ace of Spades",   cost: 750,  reqBjNaturals: 3,  desc: "Blackjack Challenge: Obsidian & platinum card frame. Hit 3 Natural Blackjacks." },
+    { id: "chip",      name: "High Roller Chip",cost: 950,  reqPokerHands: 15, desc: "Poker Challenge: Crimson & gold poker-chip border. Win 15 Texas Hold'em hands." },
+    { id: "royal",     name: "Royal Flush",     cost: 1400, reqPokerTables: 3, desc: "Poker Challenge: Royal ruby & gold crown frame. Win 3 full Texas Hold'em tables." },
   ];
 
   // Beacon Jukebox Music Discs (override Lobby or Battle BGM across Beacon Games)
@@ -250,6 +260,13 @@
         jukeboxBattle: d.jukeboxBattle && ownedMusic.includes(d.jukeboxBattle) ? d.jukeboxBattle : "",
         bossRushClear: !!d.bossRushClear,
         bossRushBestMs: Number(d.bossRushBestMs || 0),
+        cardStats: {
+          bjWins: Number(d.cardStats?.bjWins || 0),
+          bjNaturals: Number(d.cardStats?.bjNaturals || 0),
+          pokerHands: Number(d.cardStats?.pokerHands || 0),
+          pokerTables: Number(d.cardStats?.pokerTables || 0),
+          pokerBigHands: Number(d.cardStats?.pokerBigHands || 0),
+        },
         cardTable: ownedTables.includes(d.cardTable) ? d.cardTable : "dealer",
         cardBack: ownedBacks.includes(d.cardBack) ? d.cardBack : "crimson",
         beacons: Number(d.beacons || 0),
@@ -268,6 +285,7 @@
         ownedVfx: ["classic"], vfxPack: "classic", ownedTitles: ["none"], titleId: "none",
         ownedFrames: ["none"], frameId: "none", ownedMusic: ["lobby", "select", "brawl"],
         jukeboxLobby: "", jukeboxBattle: "", bossRushClear: false, bossRushBestMs: 0,
+        cardStats: { bjWins: 0, bjNaturals: 0, pokerHands: 0, pokerTables: 0, pokerBigHands: 0 },
       };
     }
   }
@@ -356,10 +374,27 @@
   }
   function checkUnlockReq(item, saveOpt) {
     const s = saveOpt || loadSave();
+    const cs = s.cardStats || {};
     if (item.reqS1 && !hasAnyS1Clear(s)) return { ok: false, reason: "Needs Season 1 Clear" };
     if (item.reqBossRush && !s.bossRushClear) return { ok: false, reason: "Needs Boss Rush Clear" };
     if (item.reqLoyalty && maxLoyaltyLevel(s) < item.reqLoyalty) return { ok: false, reason: `Needs Hero Loyalty Lv.${item.reqLoyalty}` };
+    if (item.reqBjWins && (cs.bjWins || 0) < item.reqBjWins) return { ok: false, reason: `Blackjack Wins (${cs.bjWins || 0}/${item.reqBjWins})` };
+    if (item.reqBjNaturals && (cs.bjNaturals || 0) < item.reqBjNaturals) return { ok: false, reason: `Natural 21s (${cs.bjNaturals || 0}/${item.reqBjNaturals})` };
+    if (item.reqPokerHands && (cs.pokerHands || 0) < item.reqPokerHands) return { ok: false, reason: `Poker Wins (${cs.pokerHands || 0}/${item.reqPokerHands})` };
+    if (item.reqPokerTables && (cs.pokerTables || 0) < item.reqPokerTables) return { ok: false, reason: `Poker Tables (${cs.pokerTables || 0}/${item.reqPokerTables})` };
+    if (item.reqPokerBigHands && (cs.pokerBigHands || 0) < item.reqPokerBigHands) return { ok: false, reason: `Flush+ Hands (${cs.pokerBigHands || 0}/${item.reqPokerBigHands})` };
     return { ok: true, reason: "" };
+  }
+  function recordCardStat(delta = {}) {
+    const s = loadSave();
+    const cs = { ...(s.cardStats || {}) };
+    for (const k of ["bjWins", "bjNaturals", "pokerHands", "pokerTables", "pokerBigHands"]) {
+      const add = Math.max(0, Math.floor(Number(delta[k] || 0)));
+      if (add > 0) cs[k] = (cs[k] || 0) + add;
+    }
+    s.cardStats = cs;
+    saveState(s);
+    return cs;
   }
   function getProfileCosmetics(saveOpt) {
     const s = saveOpt || loadSave();
@@ -1331,6 +1366,7 @@
       d.ownedFrames = FRAMES.map((f) => f.id);
       d.ownedMusic = MUSIC_DISCS.map((m) => m.id);
       d.bossRushClear = true;
+      d.cardStats = { bjWins: 30, bjNaturals: 5, pokerHands: 20, pokerTables: 5, pokerBigHands: 5 };
       d.heroLoyalty = Object.fromEntries(heroes.map((h) => [h, { xp: 2500, matches: 20, wins: 15, s1Clear: true }]));
       localStorage.setItem(SAVE_KEY, JSON.stringify(d));
     } catch {}
@@ -1385,7 +1421,7 @@
     HEROES, CORE_HERO_IDS, allCoreUnlocked, isHeroVisible, visibleHeroes, COSTUME_TIERS, COSTUME_INFO, BOMBS, COSTUMES_ENABLED,
     VFX_PACKS, TITLES, FRAMES, MUSIC_DISCS,
     heroDef, tierDef, loadSave, saveState, getEquippedCostume, getSprite, getPortrait, getLoyalty, addLoyalty, canUnlockCostume,
-    hasAnyS1Clear, maxLoyaltyLevel, checkUnlockReq, getProfileCosmetics, getVfxPack, getJukebox, recordBossRushClear,
+    hasAnyS1Clear, maxLoyaltyLevel, checkUnlockReq, getProfileCosmetics, getVfxPack, getJukebox, recordBossRushClear, recordCardStat,
     spawnVfxBurst, drawVfxParticle, drawVfxImpact, drawVfx, drawProjectile,
     openShop, closeShop, isOpen: () => !!modalEl,
     CARD_TABLES, CARD_BACKS, cardLook,

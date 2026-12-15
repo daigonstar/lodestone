@@ -1726,6 +1726,10 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .av-wrap.bc-frame-chrono::after    { background-image: url("/cosmetics/frame_chrono.png"); filter: drop-shadow(0 0 5px rgba(52, 211, 153, 0.7)); }
 .av-wrap.bc-frame-astral::after    { background-image: url("/cosmetics/frame_astral.png"); filter: drop-shadow(0 0 6px rgba(192, 132, 252, 0.75)); }
 .av-wrap.bc-frame-sovereign::after { background-image: url("/cosmetics/frame_sovereign.png"); animation: bc-gold-pulse 2.2s ease-in-out infinite; }
+.av-wrap.bc-frame-velvet::after    { background-image: url("/cosmetics/frame_velvet.png"); filter: drop-shadow(0 0 5px rgba(16, 185, 129, 0.65)); }
+.av-wrap.bc-frame-ace::after       { background-image: url("/cosmetics/frame_ace.png"); filter: drop-shadow(0 0 5px rgba(226, 232, 240, 0.7)); }
+.av-wrap.bc-frame-chip::after      { background-image: url("/cosmetics/frame_chip.png"); filter: drop-shadow(0 0 5px rgba(244, 63, 94, 0.7)); }
+.av-wrap.bc-frame-royal::after     { background-image: url("/cosmetics/frame_royal.png"); animation: bc-gold-pulse 2.2s ease-in-out infinite; }
 @keyframes bc-gold-pulse {
   0%, 100% { filter: drop-shadow(0 0 5px rgba(250, 204, 21, 0.7)); }
   50%      { filter: drop-shadow(0 0 12px rgba(249, 115, 22, 0.95)); }

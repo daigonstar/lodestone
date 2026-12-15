@@ -655,8 +655,10 @@
     else if (paid === staked && results.includes("push")) { showCallout("push", { burst: false }); sfx("click"); }
     else if (results.includes("bust")) { showCallout("bust", { burst: false }); sfx("bust"); }
     else { note("Dealer wins."); sfx("lose"); }
+    const wins = results.filter((r) => r === "win" || r === "blackjack").length;
+    const nats = results.filter((r) => r === "blackjack").length;
+    if (wins || nats) window.BeaconCosmetics?.recordCardStat?.({ bjWins: wins, bjNaturals: nats });
     if (!isBeaconsMode()) {
-      const wins = results.filter((r) => r === "win" || r === "blackjack").length;
       for (let i = 0; i < wins; i++) {
         state.save.bjWins += 1;
         if (state.save.bjWins % 10 === 0) awardBeacons(8, "10 Blackjack hands won");
@@ -938,6 +940,14 @@
     else if (pk.me && g.players[0].stack === 0) { showCallout("bust", { burst: false }); sfx("bust"); }
     else sfx(!pk.me || g.players[0].folded ? "click" : "lose");
     if (!pk.me) return;
+    const BIG_HANDS = new Set(["Flush", "Full House", "Four of a Kind", "Straight Flush", "Royal Flush"]);
+    if (iWon || pk.won) {
+      window.BeaconCosmetics?.recordCardStat?.({
+        pokerHands: iWon ? 1 : 0,
+        pokerTables: pk.won ? 1 : 0,
+        pokerBigHands: (iWon && BIG_HANDS.has(handName)) ? 1 : 0,
+      });
+    }
     // Bonus free Beacons are for beating fighters in Play Chips mode (Beacons mode settles directly).
     if (!isBeaconsMode()) {
       const knocked = g.players.filter((p, i) => i > 0 && !p.human && !p.out && p.stack === 0).length;

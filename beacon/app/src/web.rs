@@ -243,6 +243,10 @@ const COS_FRAME_CYBER: &[u8] = include_bytes!("../ui/games/cosmetics/frame_cyber
 const COS_FRAME_CHRONO: &[u8] = include_bytes!("../ui/games/cosmetics/frame_chrono.png");
 const COS_FRAME_ASTRAL: &[u8] = include_bytes!("../ui/games/cosmetics/frame_astral.png");
 const COS_FRAME_SOVEREIGN: &[u8] = include_bytes!("../ui/games/cosmetics/frame_sovereign.png");
+const COS_FRAME_VELVET: &[u8] = include_bytes!("../ui/games/cosmetics/frame_velvet.png");
+const COS_FRAME_ACE: &[u8] = include_bytes!("../ui/games/cosmetics/frame_ace.png");
+const COS_FRAME_CHIP: &[u8] = include_bytes!("../ui/games/cosmetics/frame_chip.png");
+const COS_FRAME_ROYAL: &[u8] = include_bytes!("../ui/games/cosmetics/frame_royal.png");
 const COS_DISC_ARCADE: &[u8] = include_bytes!("../ui/games/cosmetics/disc_arcade.png");
 const COS_DISC_CYBER: &[u8] = include_bytes!("../ui/games/cosmetics/disc_cyber.png");
 const COS_DISC_SAKURA: &[u8] = include_bytes!("../ui/games/cosmetics/disc_sakura.png");
@@ -488,6 +492,10 @@ pub fn router(app: Shared) -> Router {
         .route("/cosmetics/frame_chrono.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_CHRONO) }))
         .route("/cosmetics/frame_astral.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_ASTRAL) }))
         .route("/cosmetics/frame_sovereign.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_SOVEREIGN) }))
+        .route("/cosmetics/frame_velvet.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_VELVET) }))
+        .route("/cosmetics/frame_ace.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_ACE) }))
+        .route("/cosmetics/frame_chip.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_CHIP) }))
+        .route("/cosmetics/frame_royal.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_ROYAL) }))
         .route("/cosmetics/disc_arcade.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_DISC_ARCADE) }))
         .route("/cosmetics/disc_cyber.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_DISC_CYBER) }))
         .route("/cosmetics/disc_sakura.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_DISC_SAKURA) }))
