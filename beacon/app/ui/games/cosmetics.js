@@ -167,6 +167,10 @@
     { id: "bluff_master",  name: "Bluff Master",        cost: 450,  badge: "Bluff Master",        tier: "sakura", reqPokerHands: 10, desc: "Poker Challenge: Win 10 Texas Hold'em hands." },
     { id: "all_in",        name: "All-In Ace",          cost: 750,  badge: "All-In Ace",          tier: "cyber",  reqPokerTables: 1, desc: "Poker Challenge: Win a full Texas Hold'em table." },
     { id: "high_roller",   name: "High Roller",         cost: 1200, badge: "High Roller",         tier: "gold",   reqPokerBigHands: 3, desc: "Poker Challenge: Win 3 Poker hands with a Flush or better." },
+    { id: "ring_out",      name: "Ring-Out King",       cost: 500,  badge: "Ring-Out King",       tier: "cyber",  reqBrawlKos: 20,   desc: "Brawl Challenge: Score 20 KOs in Beacon Brawl." },
+    { id: "brawl_champ",   name: "Smash Sovereign",     cost: 900,  badge: "Smash Sovereign",     tier: "astral", reqBrawlWins: 10,  desc: "Brawl Challenge: Win 10 Beacon Brawl matches." },
+    { id: "duelist",       name: "Arcade Duelist",      cost: 550,  badge: "Arcade Duelist",      tier: "ember",  reqFighterWins: 10, desc: "Fighter Challenge: Win 10 Beacon Fighter matches." },
+    { id: "grandmaster",   name: "Grid Grandmaster",    cost: 1100, badge: "Grid Grandmaster",    tier: "gold",   reqArcadeClears: 1, desc: "Fighter Challenge: Clear Season 1 Arcade in Beacon Fighter." },
   ];
 
   // Beacon Portrait Frames (CSS-animated rings usable in Beacon Chat & Game Lobbies)
@@ -275,6 +279,11 @@
           pokerTables: Number(d.cardStats?.pokerTables || 0),
           pokerBigHands: Number(d.cardStats?.pokerBigHands || 0),
         },
+        brawlStats: {
+          wins: Number(d.brawlStats?.wins || 0),
+          kos: Number(d.brawlStats?.kos || 0),
+        },
+        announcedChallenges: Array.isArray(d.announcedChallenges) ? d.announcedChallenges : [],
         cardTable: ownedTables.includes(d.cardTable) ? d.cardTable : "dealer",
         cardBack: ownedBacks.includes(d.cardBack) ? d.cardBack : "crimson",
         beacons: Number(d.beacons || 0),
@@ -294,6 +303,8 @@
         ownedFrames: ["none"], frameId: "none", ownedMusic: ["lobby", "select", "brawl"],
         jukeboxLobby: "", jukeboxBattle: "", bossRushClear: false, bossRushBestMs: 0,
         cardStats: { bjWins: 0, bjNaturals: 0, pokerHands: 0, pokerTables: 0, pokerBigHands: 0 },
+        brawlStats: { wins: 0, kos: 0 },
+        announcedChallenges: [],
       };
     }
   }
@@ -348,6 +359,7 @@
     saveState(s);
     if (newLevel > oldLevel || s1NewlyCleared) {
       window.BeaconSfx?.play?.("unlock");
+      checkChallengeProgress();
     }
     return { leveledUp: newLevel > oldLevel, oldLevel, newLevel, s1NewlyCleared, xpAdded: xpAdd };
   }
@@ -393,8 +405,74 @@
     if (item.reqPokerBigHands && (cs.pokerBigHands || 0) < item.reqPokerBigHands) return { ok: false, reason: `Flush+ Hands (${cs.pokerBigHands || 0}/${item.reqPokerBigHands})` };
     if (item.reqBomberWins && (s.wins || 0) < item.reqBomberWins) return { ok: false, reason: `Bomber Wins (${s.wins || 0}/${item.reqBomberWins})` };
     if (item.reqBomberKos && (s.kos || 0) < item.reqBomberKos) return { ok: false, reason: `Bomber KOs (${s.kos || 0}/${item.reqBomberKos})` };
+    if (item.reqBrawlWins && (s.brawlStats?.wins || 0) < item.reqBrawlWins) return { ok: false, reason: `Brawl Wins (${s.brawlStats?.wins || 0}/${item.reqBrawlWins})` };
+    if (item.reqBrawlKos && (s.brawlStats?.kos || 0) < item.reqBrawlKos) return { ok: false, reason: `Brawl KOs (${s.brawlStats?.kos || 0}/${item.reqBrawlKos})` };
+    if (item.reqFighterWins && (s.fighterWins || 0) < item.reqFighterWins) return { ok: false, reason: `Fighter Wins (${s.fighterWins || 0}/${item.reqFighterWins})` };
+    if (item.reqArcadeClears && (s.arcadeClears || 0) < item.reqArcadeClears) return { ok: false, reason: `Arcade Clears (${s.arcadeClears || 0}/${item.reqArcadeClears})` };
     return { ok: true, reason: "" };
   }
+
+  function hasChallengeGate(item) {
+    return !!(item.reqS1 || item.reqBossRush || item.reqLoyalty || item.reqBjWins || item.reqBjNaturals
+      || item.reqPokerHands || item.reqPokerTables || item.reqPokerBigHands
+      || item.reqBomberWins || item.reqBomberKos || item.reqBrawlWins || item.reqBrawlKos
+      || item.reqFighterWins || item.reqArcadeClears);
+  }
+
+  function showChallengeBanner(label, kind) {
+    try {
+      const el = document.createElement("div");
+      el.className = "bc-challenge-toast";
+      el.innerHTML = `<span class="bc-ct-ic">🏆</span><div><b>CHALLENGE COMPLETE!</b><small>${escHtml(label)} (${escHtml(kind)}) unlocked in Armory</small></div>`;
+      document.body.appendChild(el);
+      setTimeout(() => el.classList.add("show"), 20);
+      setTimeout(() => { el.classList.remove("show"); setTimeout(() => el.remove(), 350); }, 4200);
+    } catch {}
+  }
+
+  function checkChallengeProgress() {
+    const s = loadSave();
+    const seen = new Set(s.announcedChallenges || []);
+    const newly = [];
+    const pools = [
+      { kind: "Frame", items: FRAMES },
+      { kind: "Title", items: TITLES },
+      { kind: "Bomb", items: BOMBS },
+      { kind: "Music Disc", items: MUSIC_DISCS },
+    ];
+    for (const pool of pools) {
+      for (const it of pool.items) {
+        if (!hasChallengeGate(it)) continue;
+        const key = `${pool.kind}:${it.id}`;
+        if (seen.has(key)) continue;
+        if (checkUnlockReq(it, s).ok) {
+          seen.add(key);
+          newly.push({ name: it.name, kind: pool.kind });
+        }
+      }
+    }
+    if (newly.length) {
+      s.announcedChallenges = [...seen];
+      saveState(s);
+      window.BeaconSfx?.play?.("unlock");
+      newly.slice(0, 2).forEach((item, idx) => {
+        setTimeout(() => showChallengeBanner(item.name, item.kind), idx * 900);
+      });
+    }
+    return newly;
+  }
+
+  function recordBrawlStat(delta = {}) {
+    const s = loadSave();
+    const bs = { ...(s.brawlStats || { wins: 0, kos: 0 }) };
+    bs.wins = (bs.wins || 0) + Math.max(0, Math.floor(Number(delta.wins || 0)));
+    bs.kos = (bs.kos || 0) + Math.max(0, Math.floor(Number(delta.kos || 0)));
+    s.brawlStats = bs;
+    saveState(s);
+    checkChallengeProgress();
+    return bs;
+  }
+
   function recordCardStat(delta = {}) {
     const s = loadSave();
     const cs = { ...(s.cardStats || {}) };
@@ -404,6 +482,7 @@
     }
     s.cardStats = cs;
     saveState(s);
+    checkChallengeProgress();
     return cs;
   }
   function getProfileCosmetics(saveOpt) {
@@ -427,6 +506,7 @@
     s.bossRushClear = true;
     if (isNewBest) s.bossRushBestMs = cleanMs;
     saveState(s);
+    checkChallengeProgress();
     return { isNewBest, bestMs: s.bossRushBestMs };
   }
 
@@ -1476,7 +1556,7 @@
     HEROES, CORE_HERO_IDS, allCoreUnlocked, isHeroVisible, visibleHeroes, COSTUME_TIERS, COSTUME_INFO, BOMBS, COSTUMES_ENABLED,
     VFX_PACKS, TITLES, FRAMES, MUSIC_DISCS,
     heroDef, tierDef, loadSave, saveState, getEquippedCostume, getSprite, getPortrait, getLoyalty, addLoyalty, canUnlockCostume,
-    hasAnyS1Clear, maxLoyaltyLevel, checkUnlockReq, getProfileCosmetics, getVfxPack, getJukebox, recordBossRushClear, recordCardStat,
+    hasAnyS1Clear, maxLoyaltyLevel, checkUnlockReq, getProfileCosmetics, getVfxPack, getJukebox, recordBossRushClear, recordCardStat, recordBrawlStat, checkChallengeProgress,
     renderLobbyRosterHtml, renderLobbyStatsHtml,
     spawnVfxBurst, drawVfxParticle, drawVfxImpact, drawVfx, drawProjectile,
     openShop, closeShop, isOpen: () => !!modalEl,

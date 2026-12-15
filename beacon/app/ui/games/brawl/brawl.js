@@ -701,6 +701,7 @@
     const loyHero = myP.charId || state.save.brawlChar || "renji";
     const loyXp = (won ? 65 : 30) + (myP.kos || 0) * 8;
     const loy = window.BeaconCosmetics?.addLoyalty?.(loyHero, { xp: loyXp, won: !!won });
+    window.BeaconCosmetics?.recordBrawlStat?.({ wins: won ? 1 : 0, kos: myP.kos || 0 });
     const badge = state.box?.querySelector("#brawl-beacons");
     if (badge) badge.textContent = `✦ ${state.save.beacons}`;
     const loyNote = loy?.leveledUp ? ` · ★ Loyalty Lv.${loy.level}!` : (loy ? ` · +${loyXp} Loyalty XP` : "");

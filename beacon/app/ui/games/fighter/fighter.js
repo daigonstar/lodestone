@@ -733,6 +733,7 @@
       won: !!iWon,
       s1Clear: !!(iWon && isBoss),
     });
+    window.BeaconCosmetics?.checkChallengeProgress?.();
     const badge = state.box?.querySelector("#fighter-beacons");
     if (badge) badge.textContent = `✦ ${state.save.beacons}`;
     const loyNote = loy?.leveledUp ? ` · ★ Loyalty Lv.${loy.level}!` : (loy ? ` · +${loyXp} Loyalty XP` : "");
@@ -1800,7 +1801,7 @@
 
     ov.querySelector("#ft-back-mode")?.addEventListener("click", () => {
       window.BeaconSfx?.play?.("click");
-      window.BeaconSfx?.startBgm?.("lobby");
+      window.BeaconSfx?.startBgm?.("lobby_fighter", { isLobby: true });
       state.screen = "mode";
       state.p1Ready = false;
       state.p2Ready = false;
