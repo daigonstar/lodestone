@@ -1535,9 +1535,11 @@
       const isMe = meId && p.id === meId;
       const isHost = hostId && p.id === hostId;
       const charId = heroDef(p.charId || "renji").id;
-      const fCls = isMe ? (myCos.frameClass || "") : "";
-      const tBadge = isMe && myCos.title?.badge
-        ? `<span class="bc-title-pill bc-title-${escHtml(myCos.title.tier || "base")}">${escHtml(myCos.title.badge)}</span>`
+      const remoteCos = !isMe && window.BeaconProfileCosmetics ? window.BeaconProfileCosmetics(p.id) : null;
+      const fCls = isMe ? (myCos.frameClass || "") : (remoteCos?.frameClass || "");
+      const titleObj = isMe ? myCos.title : remoteCos?.title;
+      const tBadge = titleObj?.badge
+        ? `<span class="bc-title-pill bc-title-${escHtml(titleObj.tier || "base")}">${escHtml(titleObj.badge)}</span>`
         : "";
       return `<div class="arcade-roster-pill ${isMe ? "me" : ""}">
         <span class="av-wrap ${fCls}"><img class="av" src="/portraits/${charId}.png" alt=""><span class="dot online"></span></span>

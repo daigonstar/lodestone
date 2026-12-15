@@ -25,7 +25,9 @@ CREATE TABLE IF NOT EXISTS profiles (
     name TEXT NOT NULL,
     color TEXT NOT NULL,
     avatar TEXT,
-    sent_at INTEGER NOT NULL
+    sent_at INTEGER NOT NULL,
+    frame TEXT NOT NULL DEFAULT '',
+    badge_title TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS reactions (
     channel TEXT NOT NULL,
@@ -68,6 +70,10 @@ fn migrate(c: &Connection) -> rusqlite::Result<()> {
     let has: bool = c.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'reply_to'")?.exists([])?;
     if !has {
         c.execute_batch("ALTER TABLE messages ADD COLUMN reply_to INTEGER")?;
+    }
+    let has: bool = c.prepare("SELECT 1 FROM pragma_table_info('profiles') WHERE name = 'frame'")?.exists([])?;
+    if !has {
+        c.execute_batch("ALTER TABLE profiles ADD COLUMN frame TEXT NOT NULL DEFAULT ''; ALTER TABLE profiles ADD COLUMN badge_title TEXT NOT NULL DEFAULT ''")?;
     }
     Ok(())
 }
@@ -199,13 +205,13 @@ impl Store {
     }
 
     /// Save someone's profile if it's newer than the one we have.
-    pub fn set_profile(&self, user: &str, name: &str, color: &str, avatar: Option<&serde_json::Value>, sent_at: i64) -> rusqlite::Result<bool> {
+    pub fn set_profile(&self, user: &str, name: &str, color: &str, avatar: Option<&serde_json::Value>, frame: &str, badge_title: &str, sent_at: i64) -> rusqlite::Result<bool> {
         self.with(|c| {
             let n = c.execute(
-                "INSERT INTO profiles (user, name, color, avatar, sent_at) VALUES (?1, ?2, ?3, ?4, ?5)
-                 ON CONFLICT(user) DO UPDATE SET name = excluded.name, color = excluded.color, avatar = excluded.avatar, sent_at = excluded.sent_at
+                "INSERT INTO profiles (user, name, color, avatar, frame, badge_title, sent_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                 ON CONFLICT(user) DO UPDATE SET name = excluded.name, color = excluded.color, avatar = excluded.avatar, frame = excluded.frame, badge_title = excluded.badge_title, sent_at = excluded.sent_at
                  WHERE excluded.sent_at >= profiles.sent_at",
-                params![user, name, color, avatar.map(|a| a.to_string()), sent_at],
+                params![user, name, color, avatar.map(|a| a.to_string()), frame, badge_title, sent_at],
             )?;
             Ok(n > 0)
         })
@@ -219,6 +225,15 @@ impl Store {
                     let a: Option<String> = r.get(3)?;
                     Ok((r.get(0)?, r.get(1)?, r.get(2)?, a.and_then(|x| serde_json::from_str(&x).ok())))
                 })?
+                .collect()
+        })
+    }
+
+    /// Everyone's equipped frame and title badge: user -> (frame_id, badge_title_id).
+    pub fn profile_cosmetics(&self) -> rusqlite::Result<HashMap<String, (String, String)>> {
+        self.with(|c| {
+            c.prepare("SELECT user, frame, badge_title FROM profiles")?
+                .query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get::<_, String>(1)?, r.get::<_, String>(2)?))))?
                 .collect()
         })
     }

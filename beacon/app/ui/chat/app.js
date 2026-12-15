@@ -1700,8 +1700,18 @@ async function loadProfiles(server) {
     const r = await api(`/api/profiles?server=${encodeURIComponent(server)}`);
     const map = {};
     for (const p of r.profiles) map[p.user] = p;
-    if (r.me.user) map[r.me.user] = { ...(map[r.me.user] || {}), user: r.me.user, name: r.me.name, color: r.me.color, has_avatar: r.me.has_avatar, playing: r.me.playing };
+    if (r.me.user) map[r.me.user] = { ...(map[r.me.user] || {}), user: r.me.user, name: r.me.name, color: r.me.color, has_avatar: r.me.has_avatar, frame: r.me.frame || "", badge_title: r.me.badge_title || "", playing: r.me.playing };
     state.profiles[server] = map;
+    if (r.me.user && !state._syncedCosmeticsServers?.has(server)) {
+      if (!state._syncedCosmeticsServers) state._syncedCosmeticsServers = new Set();
+      state._syncedCosmeticsServers.add(server);
+      const localCos = localCosmeticIds();
+      const srvFrame = (r.me.frame || "").trim();
+      const srvTitle = (r.me.badge_title || "").trim();
+      if (localCos.frame !== srvFrame || localCos.badge_title !== srvTitle) {
+        syncProfileCosmetics(true);
+      }
+    }
   } catch {}
 }
 function profileOf(user, server = state.sel.server) {
@@ -1722,17 +1732,54 @@ function isLocalUser(user) {
   const srv = typeof myServer === "function" ? myServer() : null;
   return user === state.me || (srv && user === srv.username);
 }
+function localCosmeticIds() {
+  const cos = window.BeaconCosmetics?.getProfileCosmetics?.();
+  const fid = cos?.frame?.id && cos.frame.id !== "none" ? String(cos.frame.id) : "";
+  const tid = cos?.title?.id && cos.title.id !== "none" ? String(cos.title.id) : "";
+  return { frame: fid, badge_title: tid };
+}
+let _lastSyncedCosKey = "";
+let _cosSyncTimer = null;
+function syncProfileCosmetics(force = false) {
+  const { frame, badge_title } = localCosmeticIds();
+  const key = `${frame}|${badge_title}`;
+  if (!force && key === _lastSyncedCosKey) return;
+  _lastSyncedCosKey = key;
+  clearTimeout(_cosSyncTimer);
+  _cosSyncTimer = setTimeout(() => {
+    api("/api/profile", { frame, badge_title }).catch(() => {});
+  }, 120);
+}
 function profileFrameClass(user) {
-  if (!isLocalUser(user)) return "";
-  return window.BeaconCosmetics?.getProfileCosmetics?.().frameClass || "";
+  if (isLocalUser(user) && window.BeaconCosmetics?.getProfileCosmetics) {
+    return window.BeaconCosmetics.getProfileCosmetics().frameClass || "";
+  }
+  const fid = String(profileOf(user).frame || "").trim().toLowerCase();
+  if (!fid || fid === "none" || !/^[a-z0-9_-]{1,32}$/.test(fid)) return "";
+  return `bc-frame-${fid}`;
+}
+function profileTitleDef(user) {
+  if (isLocalUser(user) && window.BeaconCosmetics?.getProfileCosmetics) {
+    const t = window.BeaconCosmetics.getProfileCosmetics().title;
+    return t && t.badge ? t : null;
+  }
+  const tid = String(profileOf(user).badge_title || "").trim().toLowerCase();
+  if (!tid || tid === "none") return null;
+  const titles = window.BeaconCosmetics?.TITLES || [];
+  const t = titles.find((x) => x.id === tid);
+  return t && t.badge ? t : null;
 }
 function profileTitleBadgeHTML(user) {
-  if (!isLocalUser(user)) return "";
-  const t = window.BeaconCosmetics?.getProfileCosmetics?.().title;
+  const t = profileTitleDef(user);
   if (!t || !t.badge) return "";
   return `<span class="bc-title-pill bc-title-${esc(t.tier || "base")}">${esc(t.badge)}</span>`;
 }
+window.BeaconProfileCosmetics = (user) => ({
+  frameClass: profileFrameClass(user),
+  title: profileTitleDef(user),
+});
 window.addEventListener("beacon:cosmetics-changed", () => {
+  syncProfileCosmetics(false);
   try { if (typeof render === "function") render(); } catch {}
 });
 
