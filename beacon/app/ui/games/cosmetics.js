@@ -251,9 +251,10 @@
 
   // ---- Redesigned 32-Bit Arcade Showcase Shop Modal ----
   let modalEl = null;
-  let shopTab = COSTUMES_ENABLED ? "costumes" : "heroes"; // costumes | heroes | bombs
+  let shopTab = "heroes"; // heroes | costumes | bombs | tables | backs
   let shopHero = "renji";
   let shopCostume = "default";
+  let shopBomb = null;
   let shopCard = { tables: null, backs: null }; // the table or back being looked at
   let previewAnim = "idle"; // idle | walk | light | heavy | special
   let shopRaf = null;
@@ -425,14 +426,32 @@
       </div>`;
 
     let ctaHtml = "";
-    if (!heroOwned) {
-      ctaHtml = `<button type="button" class="primary bc-cta" id="bc-cta-hero">Unlock ${h.name} · ✦ ${h.cost}</button>`;
+    const bombTab = shopTab === "bombs";
+    const curBomb = BOMBS.find((b) => b.id === shopBomb) || BOMBS.find((b) => b.id === s.bomb) || BOMBS[0];
+    shopBomb = curBomb.id;
+    const bombOwned = curBomb.cost === 0 || s.ownedBombs.includes(curBomb.id);
+    const bombEquipped = s.bomb === curBomb.id;
+
+    if (bombTab) {
+      if (bombEquipped) {
+        ctaHtml = `<button type="button" class="ghost bc-cta" disabled>✓ Equipped (${curBomb.name})</button>`;
+      } else if (bombOwned) {
+        ctaHtml = `<button type="button" class="primary bc-cta" id="bc-cta-bomb">Equip ${curBomb.name}</button>`;
+      } else {
+        ctaHtml = `<button type="button" class="primary bc-cta" id="bc-cta-bomb" ${s.beacons >= curBomb.cost ? "" : "disabled"}>Purchase ${curBomb.name} · ✦ ${curBomb.cost.toLocaleString()}</button>`;
+      }
+    } else if (!heroOwned) {
+      ctaHtml = `<button type="button" class="primary bc-cta" id="bc-cta-hero" ${s.beacons >= h.cost ? "" : "disabled"}>Purchase ${h.name} · ✦ ${h.cost.toLocaleString()}</button>`;
+    } else if (shopTab === "heroes") {
+      ctaHtml = s.selectedHero === shopHero
+        ? `<button type="button" class="ghost bc-cta" disabled>✓ Active Fighter (${h.name})</button>`
+        : `<button type="button" class="primary bc-cta" id="bc-cta-select-hero">Set Active: ${h.name}</button>`;
     } else if (costumeEquipped) {
       ctaHtml = `<button type="button" class="ghost bc-cta" disabled>✓ Equipped on ${h.name}</button>`;
     } else if (costumeOwned) {
       ctaHtml = `<button type="button" class="primary bc-cta" id="bc-cta-equip">Equip ${cLabel}</button>`;
     } else {
-      ctaHtml = `<button type="button" class="primary bc-cta" id="bc-cta-buy">Unlock ${cLabel} · ✦ ${tier.cost}</button>`;
+      ctaHtml = `<button type="button" class="primary bc-cta" id="bc-cta-buy" ${s.beacons >= tier.cost ? "" : "disabled"}>Purchase ${cLabel} · ✦ ${tier.cost.toLocaleString()}</button>`;
     }
 
     const cardTab = !!CARD_KINDS[shopTab];
@@ -475,12 +494,13 @@
       rightPanel = `
         <div class="bc-costume-grid">${visibleHeroes(s.unlocked).map((ch) => {
           const owned = s.unlocked.includes(ch.id);
-          const sel = s.selectedHero === ch.id;
-          return `<button type="button" class="bc-card ${sel ? "sel" : ""} ${owned ? "" : "locked"}" data-buy-hero="${ch.id}">
+          const previewed = shopHero === ch.id;
+          const active = s.selectedHero === ch.id;
+          return `<button type="button" class="bc-card ${previewed ? "sel" : ""} ${owned ? "" : "locked"}" data-buy-hero="${ch.id}">
             <img src="/portraits/${ch.id}.png" alt="${ch.name}">
             <b>${ch.secret ? "👑 " : ""}${ch.name}</b>
             <small class="muted">${ch.title}</small>
-            <span class="bc-tag">${owned ? (sel ? "✓ Active" : "Select") : `🔒 ✦ ${ch.cost.toLocaleString()}`}</span>
+            <span class="bc-tag">${owned ? (active ? "✓ Active" : "Owned") : `🔒 ✦ ${ch.cost.toLocaleString()}`}</span>
           </button>`;
         }).join("")}</div>`;
     } else {
@@ -488,10 +508,11 @@
         <div class="bc-costume-grid">${BOMBS.map((bm) => {
           const owned = bm.cost === 0 || s.ownedBombs.includes(bm.id);
           const equipped = s.bomb === bm.id;
-          return `<button type="button" class="bc-card ${equipped ? "sel" : ""} ${owned ? "" : "locked"}" data-buy-bomb="${bm.id}">
+          const previewed = shopBomb === bm.id;
+          return `<button type="button" class="bc-card ${previewed ? "sel" : ""} ${owned ? "" : "locked"}" data-buy-bomb="${bm.id}">
             <span class="bc-bomb-ic ${bm.art ? `bomb-art bomb-art-${bm.id}` : ""}">${bm.art ? "" : "💣"}</span>
             <b>${bm.name}</b>
-            <span class="bc-tag">${equipped ? "✓ Equipped" : (owned ? "Equip" : `✦ ${bm.cost}`)}</span>
+            <span class="bc-tag">${equipped ? "✓ Equipped" : (owned ? "Owned" : `🔒 ✦ ${bm.cost.toLocaleString()}`)}</span>
           </button>`;
         }).join("")}</div>`;
     }
@@ -501,11 +522,11 @@
         <div class="bi-head">
           <div class="bc-title-wrap">
             <h3>✦ Beacon Armory &amp; Shop</h3>
-            <span class="bc-wallet">✦ ${s.beacons} Beacons</span>
+            <span class="bc-wallet">✦ ${s.beacons.toLocaleString()} Beacons</span>
           </div>
           <div class="bc-tabs">
-            ${COSTUMES_ENABLED ? `<button type="button" class="${shopTab === "costumes" ? "primary" : "ghost"}" data-bc-tab="costumes">👘 Costumes</button>` : ""}
             <button type="button" class="${shopTab === "heroes" ? "primary" : "ghost"}" data-bc-tab="heroes">⚔️ Heroes</button>
+            ${COSTUMES_ENABLED ? `<button type="button" class="${shopTab === "costumes" ? "primary" : "ghost"}" data-bc-tab="costumes">👘 Costumes</button>` : ""}
             <button type="button" class="${shopTab === "bombs" ? "primary" : "ghost"}" data-bc-tab="bombs">💣 Bombs</button>
             <button type="button" class="${shopTab === "tables" ? "primary" : "ghost"}" data-bc-tab="tables">🃏 Tables</button>
             <button type="button" class="${shopTab === "backs" ? "primary" : "ghost"}" data-bc-tab="backs">🂠 Card backs</button>
@@ -571,8 +592,26 @@
 
     const ctaHero = modalEl.querySelector("#bc-cta-hero");
     if (ctaHero) ctaHero.onclick = () => {
-      if (s.beacons >= h.cost) {
+      if (s.beacons >= h.cost && !s.unlocked.includes(h.id)) {
         s.beacons -= h.cost; s.unlocked.push(h.id); s.selectedHero = h.id;
+        saveState(s); window.BeaconSfx?.play("win"); renderShop(onChange); onChange?.();
+      }
+    };
+    const ctaSelectHero = modalEl.querySelector("#bc-cta-select-hero");
+    if (ctaSelectHero) ctaSelectHero.onclick = () => {
+      if (s.unlocked.includes(shopHero)) {
+        s.selectedHero = shopHero;
+        saveState(s); window.BeaconSfx?.play("pickup"); renderShop(onChange); onChange?.();
+      }
+    };
+    const ctaBomb = modalEl.querySelector("#bc-cta-bomb");
+    if (ctaBomb) ctaBomb.onclick = () => {
+      const bm = BOMBS.find((x) => x.id === shopBomb);
+      if (!bm) return;
+      if (bm.cost === 0 || s.ownedBombs.includes(bm.id)) {
+        s.bomb = bm.id; saveState(s); window.BeaconSfx?.play("pickup"); renderShop(onChange); onChange?.();
+      } else if (s.beacons >= bm.cost) {
+        s.beacons -= bm.cost; s.ownedBombs.push(bm.id); s.bomb = bm.id;
         saveState(s); window.BeaconSfx?.play("win"); renderShop(onChange); onChange?.();
       }
     };
@@ -584,38 +623,28 @@
     };
     const ctaBuy = modalEl.querySelector("#bc-cta-buy");
     if (ctaBuy) ctaBuy.onclick = () => {
-      if (s.beacons >= tier.cost) {
+      if (s.beacons >= tier.cost && !s.ownedCostumes.includes(cKey)) {
         s.beacons -= tier.cost; s.ownedCostumes.push(cKey);
         s.selectedHero = shopHero; s.equippedCostumes[shopHero] = shopCostume;
         saveState(s); window.BeaconSfx?.play("win"); renderShop(onChange); onChange?.();
       }
     };
 
+    // Clicking a hero or bomb card only previews it; purchasing requires clicking the Purchase CTA button!
     modalEl.querySelectorAll("[data-buy-hero]").forEach((b) => {
       b.onclick = () => {
         const ch = heroDef(b.dataset.buyHero);
         shopHero = ch.id;
         shopCostume = (s.equippedCostumes && s.equippedCostumes[ch.id]) || "default";
-        if (s.unlocked.includes(ch.id)) {
-          s.selectedHero = ch.id; saveState(s); renderShop(onChange); onChange?.();
-        } else if (s.beacons >= ch.cost) {
-          s.beacons -= ch.cost; s.unlocked.push(ch.id); s.selectedHero = ch.id;
-          saveState(s); window.BeaconSfx?.play("win"); renderShop(onChange); onChange?.();
-        } else {
-          renderShop(onChange);
-        }
+        window.BeaconSfx?.play("click");
+        renderShop(onChange);
       };
     });
     modalEl.querySelectorAll("[data-buy-bomb]").forEach((b) => {
       b.onclick = () => {
-        const bm = BOMBS.find((x) => x.id === b.dataset.buyBomb);
-        if (!bm) return;
-        if (bm.cost === 0 || s.ownedBombs.includes(bm.id)) {
-          s.bomb = bm.id; saveState(s); renderShop(onChange); onChange?.();
-        } else if (s.beacons >= bm.cost) {
-          s.beacons -= bm.cost; s.ownedBombs.push(bm.id); s.bomb = bm.id;
-          saveState(s); window.BeaconSfx?.play("pickup"); renderShop(onChange); onChange?.();
-        }
+        shopBomb = b.dataset.buyBomb;
+        window.BeaconSfx?.play("click");
+        renderShop(onChange);
       };
     });
 
