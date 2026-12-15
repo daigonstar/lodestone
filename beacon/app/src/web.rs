@@ -225,6 +225,11 @@ const BGM_TIMESCAR: &[u8] = include_bytes!("../ui/games/bgm/bgm_timescar.mp3");
 const BGM_BOSS: &[u8] = include_bytes!("../ui/games/bgm/bgm_boss.mp3");
 const BGM_VOSS: &[u8] = include_bytes!("../ui/games/bgm/bgm_voss.mp3");
 const BGM_ARENA: &[u8] = include_bytes!("../ui/games/bgm/bgm_arena.mp3");
+const BGM_BOMBER: &[u8] = include_bytes!("../ui/games/bgm/bgm_bomber.mp3");
+const BGM_CARDS: &[u8] = include_bytes!("../ui/games/bgm/bgm_cards.mp3");
+const BGM_SELECT: &[u8] = include_bytes!("../ui/games/bgm/bgm_select.mp3");
+const BGM_VAULT: &[u8] = include_bytes!("../ui/games/bgm/bgm_vault.mp3");
+const BGM_VICTORY: &[u8] = include_bytes!("../ui/games/bgm/bgm_victory.mp3");
 
 /// Only this page's own code runs, it only talks to its own plug-in, and only Lodestone may frame it.
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' https: data: blob:; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://www.youtube.com; base-uri 'none'; form-action 'none'; frame-ancestors tauri://localhost http://tauri.localhost";
@@ -444,6 +449,11 @@ pub fn router(app: Shared) -> Router {
         .route("/bgm/bgm_boss.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_BOSS) }))
         .route("/bgm/bgm_voss.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_VOSS) }))
         .route("/bgm/bgm_arena.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_ARENA) }))
+        .route("/bgm/bgm_bomber.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_BOMBER) }))
+        .route("/bgm/bgm_cards.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_CARDS) }))
+        .route("/bgm/bgm_select.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_SELECT) }))
+        .route("/bgm/bgm_vault.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_VAULT) }))
+        .route("/bgm/bgm_victory.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_VICTORY) }))
         .route("/portraits/astrella.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_ASTRELLA) }))
         .route("/portraits/ignis.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_IGNIS) }))
         .route("/portraits/chrono.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_CHRONO) }))

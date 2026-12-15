@@ -1508,7 +1508,7 @@
       ov.querySelectorAll("[data-ft-pick-mode]").forEach((b) => {
         b.onclick = () => {
           window.BeaconSfx?.play?.("click");
-          window.BeaconSfx?.startBgm?.("lobby");
+          window.BeaconSfx?.startBgm?.("select");
           state.mode = b.dataset.ftPickMode;
           state.screen = "char_select";
           state.p1Ready = false;
@@ -1744,6 +1744,7 @@
 
     ov.querySelector("#ft-back-mode")?.addEventListener("click", () => {
       window.BeaconSfx?.play?.("click");
+      window.BeaconSfx?.startBgm?.("lobby");
       state.screen = "mode";
       state.p1Ready = false;
       state.p2Ready = false;

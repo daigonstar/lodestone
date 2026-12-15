@@ -1044,7 +1044,7 @@
   function finishRound(winner) {
     state.phase = "round_end";
     state.winner = winner ? { id: winner.id, name: winner.name, isBot: winner.isBot, kos: winner.kos } : null;
-    window.BeaconSfx?.stopBgm();
+    window.BeaconSfx?.startBgm("victory");
     window.BeaconSfx?.play(state.winner && state.winner.id === state.ctx?.me ? "win" : "lose");
     awardMatchBeacons();
     if (state.ctx?.isHost) {
@@ -2334,7 +2334,7 @@
         </div>`;
       ov.querySelector("#bomber-mode-solo")?.addEventListener("click", () => {
         window.BeaconSfx?.play("click");
-        window.BeaconSfx?.startBgm("lobby");
+        window.BeaconSfx?.startBgm("select");
         state.playMode = "solo";
         state.hostPlaying = true;
         if (state.bots < 1) state.bots = 3;
@@ -2344,7 +2344,7 @@
       });
       ov.querySelector("#bomber-mode-multi")?.addEventListener("click", () => {
         window.BeaconSfx?.play("click");
-        window.BeaconSfx?.startBgm("lobby");
+        window.BeaconSfx?.startBgm("select");
         state.playMode = "multi";
         state.screen = "char_select";
         if (ctx.isHost) broadcastLobby();
@@ -2408,6 +2408,7 @@
       </div>`;
     ov.querySelector("#bomber-back-mode").onclick = () => {
       window.BeaconSfx?.play("click");
+      window.BeaconSfx?.startBgm("lobby");
       state.screen = "mode";
       if (ctx.isHost) broadcastLobby();
       renderOverlay();

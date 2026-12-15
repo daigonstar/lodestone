@@ -674,7 +674,7 @@
   function finishRound(winner) {
     state.phase = "round_end";
     state.winner = winner ? { id: winner.id, name: winner.name, kos: winner.kos } : null;
-    window.BeaconSfx?.stopBgm();
+    window.BeaconSfx?.startBgm("victory");
     window.BeaconSfx?.play(state.winner && state.winner.id === state.ctx?.me ? "win" : "lose");
     awardBeacons();
     if (state.ctx?.isHost) {
@@ -1518,7 +1518,7 @@
       const soloBtn = ov.querySelector("#brawl-mode-solo");
       if (soloBtn) soloBtn.onclick = () => {
         window.BeaconSfx?.play("click");
-        window.BeaconSfx?.startBgm("lobby");
+        window.BeaconSfx?.startBgm("select");
         state.playMode = "solo";
         state.screen = "char_select";
         state.hostPlaying = true;
@@ -1530,7 +1530,7 @@
       const multiBtn = ov.querySelector("#brawl-mode-multi");
       if (multiBtn) multiBtn.onclick = () => {
         window.BeaconSfx?.play("click");
-        window.BeaconSfx?.startBgm("lobby");
+        window.BeaconSfx?.startBgm("select");
         state.playMode = "multi";
         state.screen = "char_select";
         state.readyUsers.clear();
@@ -1623,6 +1623,7 @@
     const backBtn = ov.querySelector("#brawl-back-mode");
     if (backBtn) backBtn.onclick = () => {
       window.BeaconSfx?.play("click");
+      window.BeaconSfx?.startBgm("lobby");
       state.screen = "mode";
       state.readyUsers.clear();
       broadcastLobby();

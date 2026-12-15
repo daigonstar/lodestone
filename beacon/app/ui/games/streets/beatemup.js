@@ -2488,7 +2488,7 @@
         const soloBtn = ov.querySelector("#streets-mode-solo");
         if (soloBtn) soloBtn.onclick = () => {
           window.BeaconSfx?.play("click");
-          window.BeaconSfx?.startBgm("lobby");
+          window.BeaconSfx?.startBgm("select");
           state.playMode = "solo";
           state.screen = "char_select";
           state.hostPlaying = true;
@@ -2499,7 +2499,7 @@
         const coopBtn = ov.querySelector("#streets-mode-coop");
         if (coopBtn) coopBtn.onclick = () => {
           window.BeaconSfx?.play("click");
-          window.BeaconSfx?.startBgm("lobby");
+          window.BeaconSfx?.startBgm("select");
           state.playMode = "coop";
           state.screen = "char_select";
           state.readyUsers.clear();
@@ -2650,6 +2650,7 @@
       const backBtn = ov.querySelector("#streets-back-mode");
       if (backBtn) backBtn.onclick = () => {
         window.BeaconSfx?.play("click");
+        window.BeaconSfx?.startBgm("lobby");
         state.screen = "mode";
         state.readyUsers.clear();
         broadcastLobby();
@@ -3092,7 +3093,7 @@
       window.BeaconSfx?.play("win"); renderOverlay();
     } else if (d.action === "victory") {
       state.phase = "victory"; state.score = d.score || state.score; state.maxCombo = d.maxCombo || state.maxCombo;
-      awardBeacons(true); window.BeaconSfx?.stopBgm(); window.BeaconSfx?.play("win"); renderOverlay();
+      awardBeacons(true); window.BeaconSfx?.startBgm("victory"); window.BeaconSfx?.play("win"); renderOverlay();
     }
   }
 

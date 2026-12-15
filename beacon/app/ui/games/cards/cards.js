@@ -1439,10 +1439,14 @@
     on("#cards-leave", () => ctx.onLeave?.());
     on("#app-hide", () => ctx.onHide?.());
     box.querySelector("#app-hide-ctrls").onclick = (e) => { e.currentTarget.blur(); ctx.onHideControls?.(); };
-    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointerdown", (e) => {
+      window.BeaconSfx?.startBgm("cards");
+      onPointerDown(e);
+    });
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerup", onPointerUp);
     window.addEventListener("keydown", onKeyDown);
+    window.BeaconSfx?.startBgm("cards");
     state.error = "";
     if (!state.art) {
       window.BeaconCardArt.load((p) => { state.loading = p; })
@@ -1457,6 +1461,7 @@
   function unmount() {
     if (!state.mounted) return;
     state.mounted = false;
+    window.BeaconSfx?.stopBgm();
     cancelAnimationFrame(state.raf);
     window.removeEventListener("keydown", onKeyDown);
     state.press = null;
