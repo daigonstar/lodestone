@@ -221,6 +221,51 @@ const BU_EN_3C: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage
 const BU_EN_4A: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage4_hazmat.png");
 const BU_EN_4B: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage4_mutant.png");
 const BU_EN_4C: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage4_boss_dr_apex.png");
+/// Serves a built-in music file with byte-range support. WebKitGTK/GStreamer can only seek (and so
+/// loop) a track when the server answers `Range` requests; without it the music plays once and stops.
+fn bgm_response(headers: &axum::http::HeaderMap, data: &'static [u8]) -> Response {
+    let total = data.len();
+    let range = headers
+        .get(header::RANGE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("bytes="))
+        .and_then(|v| v.split(',').next())
+        .and_then(|v| {
+            let (a, b) = v.split_once('-')?;
+            if a.is_empty() {
+                // "-N": the last N bytes
+                let n: usize = b.parse().ok()?;
+                Some((total.saturating_sub(n), total.saturating_sub(1)))
+            } else {
+                let start: usize = a.parse().ok()?;
+                let end: usize = if b.is_empty() { total.saturating_sub(1) } else { b.parse().ok()? };
+                Some((start, end.min(total.saturating_sub(1))))
+            }
+        });
+    let mut res = match range {
+        Some((start, end)) if start <= end && end < total => {
+            let mut r = Response::new(Body::from(&data[start..=end]));
+            *r.status_mut() = StatusCode::PARTIAL_CONTENT;
+            if let Ok(v) = HeaderValue::from_str(&format!("bytes {start}-{end}/{total}")) {
+                r.headers_mut().insert(header::CONTENT_RANGE, v);
+            }
+            r
+        }
+        Some(_) => {
+            let mut r = Response::new(Body::empty());
+            *r.status_mut() = StatusCode::RANGE_NOT_SATISFIABLE;
+            if let Ok(v) = HeaderValue::from_str(&format!("bytes */{total}")) {
+                r.headers_mut().insert(header::CONTENT_RANGE, v);
+            }
+            return r;
+        }
+        None => Response::new(Body::from(data)),
+    };
+    res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("audio/mpeg"));
+    res.headers_mut().insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    res
+}
+
 const BGM_LOBBY: &[u8] = include_bytes!("../ui/games/bgm/bgm_lobby.mp3");
 const BGM_LOBBY_STREETS: &[u8] = include_bytes!("../ui/games/bgm/bgm_lobby_streets.mp3");
 const BGM_LOBBY_FIGHTER: &[u8] = include_bytes!("../ui/games/bgm/bgm_lobby_fighter.mp3");
@@ -478,23 +523,23 @@ pub fn router(app: Shared) -> Router {
         .route("/portraits/sakura.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_SAKURA) }))
         .route("/portraits/kuro.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_KURO) }))
         .route("/portraits/volt.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_VOLT) }))
-        .route("/bgm/bgm_lobby.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_LOBBY) }))
-        .route("/bgm/bgm_lobby_streets.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_LOBBY_STREETS) }))
-        .route("/bgm/bgm_lobby_fighter.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_LOBBY_FIGHTER) }))
-        .route("/bgm/bgm_lobby_brawl.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_LOBBY_BRAWL) }))
-        .route("/bgm/bgm_lobby_bomber.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_LOBBY_BOMBER) }))
-        .route("/bgm/bgm_cinder.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_CINDER) }))
-        .route("/bgm/bgm_shrine.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_SHRINE) }))
-        .route("/bgm/bgm_foundry.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_FOUNDRY) }))
-        .route("/bgm/bgm_timescar.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_TIMESCAR) }))
-        .route("/bgm/bgm_boss.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_BOSS) }))
-        .route("/bgm/bgm_voss.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_VOSS) }))
-        .route("/bgm/bgm_arena.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_ARENA) }))
-        .route("/bgm/bgm_bomber.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_BOMBER) }))
-        .route("/bgm/bgm_cards.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_CARDS) }))
-        .route("/bgm/bgm_select.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_SELECT) }))
-        .route("/bgm/bgm_vault.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_VAULT) }))
-        .route("/bgm/bgm_victory.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_VICTORY) }))
+        .route("/bgm/bgm_lobby.mp3", get(|h: axum::http::HeaderMap| async move { bgm_response(&h, BGM_LOBBY) }))
+        .route("/bgm/bgm_lobby_streets.mp3", get(|h: axum::http::HeaderMap| async move { bgm_response(&h, BGM_LOBBY_STREETS) }))
+        .route("/bgm/bgm_lobby_fighter.mp3", get(|h: axum::http::HeaderMap| async move { bgm_response(&h, BGM_LOBBY_FIGHTER) }))
+        .route("/bgm/bgm_lobby_brawl.mp3", get(|h: axum::http::HeaderMap| async move { bgm_response(&h, BGM_LOBBY_BRAWL) }))
+        .route("/bgm/bgm_lobby_bomber.mp3", get(|h: axum::http::HeaderMap| async move { bgm_response(&h, BGM_LOBBY_BOMBER) }))
+        .route("/bgm/bgm_cinder.mp3", get(|h: axum::http::HeaderMap| async move { bgm_response(&h, BGM_CINDER) }))
+        .route("/bgm/bgm_shrine.mp3", get(|h: axum::http::HeaderMap| async move { bgm_response(&h, BGM_SHRINE) }))
+        .route("/bgm/bgm_foundry.mp3", get(|h: axum::http::HeaderMap| async move { bgm_response(&h, BGM_FOUNDRY) }))
+        .route("/bgm/bgm_timescar.mp3", get(|h: axum::http::HeaderMap| async move { bgm_response(&h, BGM_TIMESCAR) }))
+        .route("/bgm/bgm_boss.mp3", get(|h: axum::http::HeaderMap| async move { bgm_response(&h, BGM_BOSS) }))
+        .route("/bgm/bgm_voss.mp3", get(|h: axum::http::HeaderMap| async move { bgm_response(&h, BGM_VOSS) }))
+        .route("/bgm/bgm_arena.mp3", get(|h: axum::http::HeaderMap| async move { bgm_response(&h, BGM_ARENA) }))
+        .route("/bgm/bgm_bomber.mp3", get(|h: axum::http::HeaderMap| async move { bgm_response(&h, BGM_BOMBER) }))
+        .route("/bgm/bgm_cards.mp3", get(|h: axum::http::HeaderMap| async move { bgm_response(&h, BGM_CARDS) }))
+        .route("/bgm/bgm_select.mp3", get(|h: axum::http::HeaderMap| async move { bgm_response(&h, BGM_SELECT) }))
+        .route("/bgm/bgm_vault.mp3", get(|h: axum::http::HeaderMap| async move { bgm_response(&h, BGM_VAULT) }))
+        .route("/bgm/bgm_victory.mp3", get(|h: axum::http::HeaderMap| async move { bgm_response(&h, BGM_VICTORY) }))
         .route("/cosmetics/vfx_classic.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_VFX_CLASSIC) }))
         .route("/cosmetics/vfx_sakura.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_VFX_SAKURA) }))
         .route("/cosmetics/vfx_lightning.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_VFX_LIGHTNING) }))
@@ -2963,4 +3008,42 @@ async fn typing(State(app): State<Shared>, Json(r): Json<ChannelRef>) -> R {
     let c = app.servers.get(&r.server).ok_or_else(|| Fail("Unknown server".into()))?;
     let _ = c.typing(&r.channel).await;
     Ok(Json(json!({ "ok": true })))
+}
+
+#[cfg(test)]
+mod bgm_range_tests {
+    use super::*;
+
+    static DATA: [u8; 10] = *b"0123456789";
+
+    fn with_range(r: &str) -> Response {
+        let mut h = axum::http::HeaderMap::new();
+        h.insert(header::RANGE, HeaderValue::from_str(r).unwrap());
+        bgm_response(&h, &DATA)
+    }
+
+    #[test]
+    fn whole_file_advertises_ranges() {
+        let r = bgm_response(&axum::http::HeaderMap::new(), &DATA);
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(r.headers()[header::ACCEPT_RANGES], "bytes");
+    }
+
+    #[test]
+    fn range_requests_get_partial_content() {
+        let r = with_range("bytes=2-5");
+        assert_eq!(r.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(r.headers()[header::CONTENT_RANGE], "bytes 2-5/10");
+        let r = with_range("bytes=0-");
+        assert_eq!(r.headers()[header::CONTENT_RANGE], "bytes 0-9/10");
+        let r = with_range("bytes=-3");
+        assert_eq!(r.headers()[header::CONTENT_RANGE], "bytes 7-9/10");
+        let r = with_range("bytes=4-99");
+        assert_eq!(r.headers()[header::CONTENT_RANGE], "bytes 4-9/10");
+    }
+
+    #[test]
+    fn out_of_range_is_refused() {
+        assert_eq!(with_range("bytes=20-30").status(), StatusCode::RANGE_NOT_SATISFIABLE);
+    }
 }
