@@ -33,14 +33,21 @@
     return HEROES.filter((h) => isHeroVisible(h.id, list));
   }
 
-  // Costume tiers & shared gameplay/ability modifiers
+  // Hero Loyalty Ranks (Levels 1-10) + Ultimate Season 1 Prestige Feat
+  const LOYALTY_XP = [0, 0, 80, 200, 360, 560, 820, 1140, 1520, 1980, 2500];
+  const LOYALTY_TITLES = [
+    "", "Rookie", "Initiate", "Regular", "Adept", "Veteran",
+    "Specialist", "Champion", "Master", "Legend", "MAX LOYALTY",
+  ];
+
+  // Costume tiers & shared gameplay/ability modifiers + Loyalty requirements
   const COSTUME_TIERS = [
-    { id: "default", name: "Signature",       cost: 0,    perk: "Balanced baseline abilities",             mods: { spdMult: 1.00, hpMult: 1.00, atkMult: 1.00, specialMult: 1.00, projScale: 1.00, projSpeed: 1.00, spMult: 1.00, cdMult: 1.00 } },
-    { id: "street",  name: "Streetwear",      cost: 600,  perk: "+10% Speed & faster ability cooldown",    mods: { spdMult: 1.10, hpMult: 1.00, atkMult: 1.00, specialMult: 1.00, projScale: 1.00, projSpeed: 1.08, spMult: 1.05, cdMult: 0.86 } },
-    { id: "beach",   name: "Beachwear",       cost: 900,  perk: "+15% Max HP & cool summer poise",         mods: { spdMult: 1.02, hpMult: 1.15, atkMult: 1.04, specialMult: 1.05, projScale: 1.05, projSpeed: 1.04, spMult: 1.05, cdMult: 0.96 } },
-    { id: "yukata",  name: "Festival",        cost: 1400, perk: "+25% Special Wave size & +18% SP gain",   mods: { spdMult: 1.02, hpMult: 1.00, atkMult: 1.02, specialMult: 1.08, projScale: 1.25, projSpeed: 1.05, spMult: 1.18, cdMult: 0.94 } },
-    { id: "cyber",   name: "Cyber Suit",      cost: 2000, perk: "+10% Attack & +25% Projectile velocity",  mods: { spdMult: 1.04, hpMult: 1.00, atkMult: 1.10, specialMult: 1.10, projScale: 1.08, projSpeed: 1.25, spMult: 1.08, cdMult: 0.92 } },
-    { id: "legend",  name: "Ultimate",        cost: 3500, perk: "Awakened Form + 20% Special Power",       mods: { spdMult: 1.06, hpMult: 1.10, atkMult: 1.12, specialMult: 1.20, projScale: 1.20, projSpeed: 1.15, spMult: 1.15, cdMult: 0.88 } },
+    { id: "default", name: "Signature",       cost: 0,    reqLevel: 1,  reqS1: false, perk: "Balanced baseline abilities",             mods: { spdMult: 1.00, hpMult: 1.00, atkMult: 1.00, specialMult: 1.00, projScale: 1.00, projSpeed: 1.00, spMult: 1.00, cdMult: 1.00 } },
+    { id: "street",  name: "Streetwear",      cost: 600,  reqLevel: 2,  reqS1: false, perk: "+10% Speed & faster ability cooldown",    mods: { spdMult: 1.10, hpMult: 1.00, atkMult: 1.00, specialMult: 1.00, projScale: 1.00, projSpeed: 1.08, spMult: 1.05, cdMult: 0.86 } },
+    { id: "beach",   name: "Beachwear",       cost: 900,  reqLevel: 4,  reqS1: false, perk: "+15% Max HP & cool summer poise",         mods: { spdMult: 1.02, hpMult: 1.15, atkMult: 1.04, specialMult: 1.05, projScale: 1.05, projSpeed: 1.04, spMult: 1.05, cdMult: 0.96 } },
+    { id: "yukata",  name: "Festival",        cost: 1400, reqLevel: 6,  reqS1: false, perk: "+25% Special Wave size & +18% SP gain",   mods: { spdMult: 1.02, hpMult: 1.00, atkMult: 1.02, specialMult: 1.08, projScale: 1.25, projSpeed: 1.05, spMult: 1.18, cdMult: 0.94 } },
+    { id: "cyber",   name: "Cyber Suit",      cost: 2000, reqLevel: 8,  reqS1: false, perk: "+10% Attack & +25% Projectile velocity",  mods: { spdMult: 1.04, hpMult: 1.00, atkMult: 1.10, specialMult: 1.10, projScale: 1.08, projSpeed: 1.25, spMult: 1.08, cdMult: 0.92 } },
+    { id: "legend",  name: "Ultimate",        cost: 3500, reqLevel: 10, reqS1: true,  perk: "Awakened Form + 20% Special Power",       mods: { spdMult: 1.06, hpMult: 1.10, atkMult: 1.12, specialMult: 1.20, projScale: 1.20, projSpeed: 1.15, spMult: 1.15, cdMult: 0.88 } },
   ];
 
   // Per-hero costume display names, elemental FX colors, and modified Special names
@@ -170,8 +177,10 @@
       const ownedBombs = Array.isArray(d.ownedBombs) && d.ownedBombs.length ? d.ownedBombs : ["beacon"];
       const ownedTables = Array.isArray(d.ownedTables) && d.ownedTables.length ? d.ownedTables : ["dealer"];
       const ownedBacks = Array.isArray(d.ownedBacks) && d.ownedBacks.length ? d.ownedBacks : ["crimson"];
+      const heroLoyalty = (d.heroLoyalty && typeof d.heroLoyalty === "object") ? d.heroLoyalty : {};
       return {
         ...d,
+        heroLoyalty,
         ownedTables,
         ownedBacks,
         cardTable: ownedTables.includes(d.cardTable) ? d.cardTable : "dealer",
@@ -185,8 +194,78 @@
         selectedHero: unlocked.includes(d.selectedHero) ? d.selectedHero : (unlocked.includes(d.brawlChar) ? d.brawlChar : "renji"),
       };
     } catch {
-      return { beacons: 0, unlocked: ["renji", "sakura", "kuro"], ownedCostumes: [], equippedCostumes: {}, ownedBombs: ["beacon"], bomb: "beacon", selectedHero: "renji", ownedTables: ["dealer"], cardTable: "dealer", ownedBacks: ["crimson"], cardBack: "crimson" };
+      return { beacons: 0, heroLoyalty: {}, unlocked: ["renji", "sakura", "kuro"], ownedCostumes: [], equippedCostumes: {}, ownedBombs: ["beacon"], bomb: "beacon", selectedHero: "renji", ownedTables: ["dealer"], cardTable: "dealer", ownedBacks: ["crimson"], cardBack: "crimson" };
     }
+  }
+
+  function loyaltyLevelForXp(xp) {
+    let lv = 1;
+    for (let i = 2; i < LOYALTY_XP.length; i++) {
+      if (xp >= LOYALTY_XP[i]) lv = i;
+    }
+    return lv;
+  }
+
+  function getLoyalty(heroId, saveOpt) {
+    const s = saveOpt || loadSave();
+    const rec = (s.heroLoyalty && s.heroLoyalty[heroId]) || {};
+    const xp = Math.max(0, Math.floor(Number(rec.xp || 0)));
+    const level = loyaltyLevelForXp(xp);
+    const prevXp = LOYALTY_XP[level] || 0;
+    const nextXp = level < 10 ? LOYALTY_XP[level + 1] : LOYALTY_XP[10];
+    const pct = level >= 10 ? 100 : Math.max(0, Math.min(100, Math.round(((xp - prevXp) / Math.max(1, nextXp - prevXp)) * 100)));
+    return {
+      xp,
+      level,
+      prevXp,
+      nextXp,
+      pct,
+      title: LOYALTY_TITLES[level] || "Rookie",
+      matches: Math.max(0, Math.floor(Number(rec.matches || 0))),
+      wins: Math.max(0, Math.floor(Number(rec.wins || 0))),
+      s1Clear: !!rec.s1Clear,
+    };
+  }
+
+  function addLoyalty(heroId, opts = {}) {
+    if (!heroId || !HEROES.some((h) => h.id === heroId)) return null;
+    const s = loadSave();
+    const cur = (s.heroLoyalty && s.heroLoyalty[heroId]) || { xp: 0, matches: 0, wins: 0, s1Clear: false };
+    const oldLevel = loyaltyLevelForXp(cur.xp || 0);
+    const xpAdd = Math.max(0, Math.floor(Number(opts.xp || 0)));
+    const nextXp = Math.min(99999, (cur.xp || 0) + xpAdd);
+    const newLevel = loyaltyLevelForXp(nextXp);
+    const s1NewlyCleared = !!opts.s1Clear && !cur.s1Clear;
+    s.heroLoyalty = {
+      ...(s.heroLoyalty || {}),
+      [heroId]: {
+        xp: nextXp,
+        matches: (cur.matches || 0) + (opts.countMatch === false ? 0 : 1),
+        wins: (cur.wins || 0) + (opts.won ? 1 : 0),
+        s1Clear: !!cur.s1Clear || !!opts.s1Clear,
+      },
+    };
+    saveState(s);
+    if (newLevel > oldLevel || s1NewlyCleared) {
+      window.BeaconSfx?.play?.("unlock");
+    }
+    return { leveledUp: newLevel > oldLevel, oldLevel, newLevel, s1NewlyCleared, xpAdded: xpAdd };
+  }
+
+  function canUnlockCostume(heroId, tierId, saveOpt) {
+    const s = saveOpt || loadSave();
+    const tier = tierDef(tierId);
+    const loy = getLoyalty(heroId, s);
+    const reqLevel = tier.reqLevel || 1;
+    const reqS1 = !!tier.reqS1;
+    const hasLevel = loy.level >= reqLevel;
+    const hasS1 = !reqS1 || loy.s1Clear;
+    const hasBeacons = s.beacons >= tier.cost;
+    let lockReason = "";
+    if (!hasLevel && !hasS1) lockReason = `Needs Lv.${reqLevel} & Season 1 Clear`;
+    else if (!hasLevel) lockReason = `Needs Lv.${reqLevel} Loyalty (Now Lv.${loy.level})`;
+    else if (!hasS1) lockReason = `Needs Season 1 Clear with ${heroDef(heroId).name}`;
+    return { ok: hasLevel && hasS1 && hasBeacons, reqLevel, reqS1, hasLevel, hasS1, hasBeacons, lockReason, loy };
   }
 
   function saveState(s) {
@@ -418,6 +497,8 @@
     const costumeOwned = shopCostume === "default" || s.ownedCostumes.includes(cKey);
     const costumeEquipped = eq === shopCostume;
     const mods = tier.mods;
+    const loy = getLoyalty(shopHero, s);
+    const cCheck = canUnlockCostume(shopHero, shopCostume, s);
 
     const statBar = (lbl, pct, cls) => `
       <div class="bc-stat">
@@ -450,8 +531,10 @@
       ctaHtml = `<button type="button" class="ghost bc-cta" disabled>✓ Equipped on ${h.name}</button>`;
     } else if (costumeOwned) {
       ctaHtml = `<button type="button" class="primary bc-cta" id="bc-cta-equip">Equip ${cLabel}</button>`;
+    } else if (!cCheck.hasLevel || !cCheck.hasS1) {
+      ctaHtml = `<button type="button" class="ghost bc-cta" disabled>🔒 ${cCheck.lockReason}</button>`;
     } else {
-      ctaHtml = `<button type="button" class="primary bc-cta" id="bc-cta-buy" ${s.beacons >= tier.cost ? "" : "disabled"}>Purchase ${cLabel} · ✦ ${tier.cost.toLocaleString()}</button>`;
+      ctaHtml = `<button type="button" class="primary bc-cta" id="bc-cta-buy" ${cCheck.hasBeacons ? "" : "disabled"}>Purchase ${cLabel} · ✦ ${tier.cost.toLocaleString()}</button>`;
     }
 
     const cardTab = !!CARD_KINDS[shopTab];
@@ -483,10 +566,18 @@
             const selected = shopCostume === t.id;
             const info = COSTUME_INFO[shopHero]?.[t.id];
             const label = info ? info.label : t.name;
+            const chk = canUnlockCostume(shopHero, t.id, s);
+            const tagText = equipped
+              ? "✓ Equipped"
+              : owned
+                ? "Owned"
+                : (!chk.hasLevel || !chk.hasS1)
+                  ? (t.reqS1 ? `🔒 Lv.${t.reqLevel} + S1` : `🔒 Lv.${t.reqLevel} · ✦ ${t.cost.toLocaleString()}`)
+                  : `✦ ${t.cost.toLocaleString()}`;
             return `<button type="button" class="bc-card bc-tier-${t.id} ${selected ? "sel" : ""} ${owned ? "" : "locked"}" data-preview-costume="${t.id}">
               <canvas width="78" height="78" data-prev-hero="${shopHero}" data-prev-costume="${t.id}"></canvas>
               <b>${label}</b>
-              <span class="bc-tag">${equipped ? "✓ Equipped" : (owned ? "Owned" : `✦ ${t.cost.toLocaleString()}`)}</span>
+              <span class="bc-tag">${tagText}</span>
             </button>`;
           }).join("")}
         </div>`;
@@ -548,6 +639,13 @@
               <div class="bc-info-head">
                 <b>${h.name}</b>
                 <span class="muted">· ${cLabel}</span>
+              </div>
+              <div class="bc-loyalty-box">
+                <div class="bc-loyalty-row">
+                  <span class="bc-loyalty-lv">★ Lv.${loy.level} ${loy.title}</span>
+                  <span class="bc-loyalty-xp">${loy.level >= 10 ? "MAX XP" : `${loy.xp}/${loy.nextXp} XP`}${loy.s1Clear ? " · 👑 S1 Clear" : ""}</span>
+                </div>
+                <div class="bc-bar"><div class="bc-bar-fill loy" data-pct="${Math.max(5, loy.pct)}"></div></div>
               </div>
               <div class="bc-spec-line">⚡ <b>${cSpec}</b></div>
               <div class="bc-perk">${tier.perk}</div>
@@ -623,7 +721,8 @@
     };
     const ctaBuy = modalEl.querySelector("#bc-cta-buy");
     if (ctaBuy) ctaBuy.onclick = () => {
-      if (s.beacons >= tier.cost && !s.ownedCostumes.includes(cKey)) {
+      const check = canUnlockCostume(shopHero, shopCostume, s);
+      if (check.ok && !s.ownedCostumes.includes(cKey)) {
         s.beacons -= tier.cost; s.ownedCostumes.push(cKey);
         s.selectedHero = shopHero; s.equippedCostumes[shopHero] = shopCostume;
         saveState(s); window.BeaconSfx?.play("win"); renderShop(onChange); onChange?.();
@@ -700,6 +799,7 @@
       d.ownedTables = CARD_TABLES.map((t) => t.id);
       d.ownedBacks = CARD_BACKS.map((b) => b.id);
       d.ownedCostumes = heroes.flatMap((h) => COSTUME_TIERS.filter((t) => t.id !== "default").map((t) => `${h}_${t.id}`));
+      d.heroLoyalty = Object.fromEntries(heroes.map((h) => [h, { xp: 2500, matches: 20, wins: 15, s1Clear: true }]));
       localStorage.setItem(SAVE_KEY, JSON.stringify(d));
     } catch {}
   }
@@ -751,7 +851,7 @@
 
   window.BeaconCosmetics = {
     HEROES, CORE_HERO_IDS, allCoreUnlocked, isHeroVisible, visibleHeroes, COSTUME_TIERS, COSTUME_INFO, BOMBS, COSTUMES_ENABLED,
-    heroDef, tierDef, loadSave, saveState, getEquippedCostume, getSprite, getPortrait, drawVfx, drawProjectile,
+    heroDef, tierDef, loadSave, saveState, getEquippedCostume, getSprite, getPortrait, getLoyalty, addLoyalty, canUnlockCostume, drawVfx, drawProjectile,
     openShop, closeShop, isOpen: () => !!modalEl,
     CARD_TABLES, CARD_BACKS, cardLook,
   };

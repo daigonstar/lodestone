@@ -120,7 +120,8 @@
     const cos = window.BeaconCosmetics;
     if (!cos) return;
     setBeacons(getBeacons() + amount);
-    note(`✦ +${amount} Beacons: ${why}`);
+    const loy = state.save?.me ? cos.addLoyalty?.(state.save.me, { xp: 12, won: true }) : null;
+    note(`✦ +${amount} Beacons: ${why}${loy?.leveledUp ? ` · ★ Loyalty Lv.${loy.level}!` : ""}`);
   }
 
   const activeCurrency = () => view()?.currency || state.net?.lobbyConfig?.currency || (hosting() ? state.save?.currency : "chips") || "chips";

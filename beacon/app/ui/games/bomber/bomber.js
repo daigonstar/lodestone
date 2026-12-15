@@ -1089,9 +1089,13 @@
     saveServerLeaderboard(serverId, board);
     state.ctx?.sendApp?.({ app: "bomber", action: "lb-sync", board });
 
+    const loyHero = myP.cosmetics?.charId || state.save.charId || "renji";
+    const loyXp = (won ? 65 : 30) + (myP.kos || 0) * 8;
+    const loy = window.BeaconCosmetics?.addLoyalty?.(loyHero, { xp: loyXp, won: !!won });
     const badge = state.box?.querySelector("#bomber-beacons");
     if (badge) badge.textContent = `✦ ${state.save.beacons}`;
-    state.ctx?.toast?.(`+${earned} ✦ Beacons earned${won ? " (Victory!)" : ""}!`);
+    const loyNote = loy?.leveledUp ? ` · ★ Loyalty Lv.${loy.level}!` : (loy ? ` · +${loyXp} Loyalty XP` : "");
+    state.ctx?.toast?.(`+${earned} ✦ Beacons${won ? " (Victory!)" : ""}${loyNote}`);
   }
 
   function readLocalInput(consume = true) {

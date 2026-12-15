@@ -719,9 +719,19 @@
     if (iWon) state.save.fighterWins = (state.save.fighterWins || 0) + 1;
     if (iWon && isBoss) state.save.arcadeClears = (state.save.arcadeClears || 0) + 1;
     writeSave({ beacons: state.save.beacons, fighterWins: state.save.fighterWins, arcadeClears: state.save.arcadeClears });
+    const myChar = state.mode === "online"
+      ? (amIP1() ? state.p1Char : (amIP2() ? state.p2Char : (state.save.fighterChar || "renji")))
+      : state.p1Char;
+    const loyXp = iWon ? (isBoss ? 140 : 75) : 35;
+    const loy = window.BeaconCosmetics?.addLoyalty?.(myChar, {
+      xp: loyXp,
+      won: !!iWon,
+      s1Clear: !!(iWon && isBoss),
+    });
     const badge = state.box?.querySelector("#fighter-beacons");
     if (badge) badge.textContent = `✦ ${state.save.beacons}`;
-    state.ctx?.toast?.(`+${earned} ✦ Beacons earned${iWon ? " (Victory!)" : ""}!`);
+    const loyNote = loy?.leveledUp ? ` · ★ Loyalty Lv.${loy.level}!` : (loy ? ` · +${loyXp} Loyalty XP` : "");
+    state.ctx?.toast?.(`+${earned} ✦ Beacons${iWon ? " (Victory!)" : ""}${loyNote}`);
     renderOverlay();
   }
 

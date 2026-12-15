@@ -1553,6 +1553,10 @@
           const bonus = (state.stageIdx + 1) * 10;
           state.beaconsEarned += bonus;
           if (state.stageIdx + 1 < STAGES.length) {
+            const loy = window.BeaconCosmetics?.addLoyalty?.(state.save.streetsChar, { xp: 55, countMatch: false });
+            if (loy?.leveledUp) {
+              state.ctx?.toast?.(`★ ${state.save.streetsChar.toUpperCase()} Loyalty Lv.${loy.level} (${loy.title})!`);
+            }
             state.phase = "stage_clear";
             window.BeaconSfx?.startBgm("victory");
             window.BeaconSfx?.play("win");
@@ -1606,8 +1610,19 @@
     state.save.beacons += total;
     if (state.score > state.save.bestScore) state.save.bestScore = state.score;
     persistSave(state.save);
+    const loyXp = won ? 140 : 25;
+    const loy = window.BeaconCosmetics?.addLoyalty?.(state.save.streetsChar, {
+      xp: loyXp,
+      won: !!won,
+      s1Clear: !!won,
+    });
     const btn = state.box?.querySelector("#streets-beacons");
     if (btn) btn.textContent = `✦ ${state.save.beacons}`;
+    if (loy?.leveledUp) {
+      state.ctx?.toast?.(`★ ${state.save.streetsChar.toUpperCase()} Loyalty Lv.${loy.level} (${loy.title})!`);
+    } else if (won && loy) {
+      state.ctx?.toast?.(`👑 Season 1 Clear! +${loyXp} Loyalty XP for ${state.save.streetsChar.toUpperCase()}`);
+    }
   }
 
   // ---- Rendering ----
