@@ -2180,6 +2180,12 @@
         if (state.screen === "char_select") window.BeaconSfx?.startBgm?.("select");
         else window.BeaconSfx?.startBgm?.("lobby_fighter", { isLobby: true });
         renderOverlay();
+      } else if (prevPhase === "match_end" && state.phase !== "match_end") {
+        // Rematch / next challenger goes straight from the result card to a new match: clear the
+        // Victory/Defeated card and switch back from the victory music to the fight music.
+        state.awarded = false;
+        window.BeaconSfx?.startBgm?.("brawl");
+        renderOverlay();
       }
       syncBarQueueBtn();
     }
