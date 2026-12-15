@@ -12,6 +12,11 @@ to the AUR. The packaging work is done and kept up to date in the repository, so
 again as soon as an account exists. Meanwhile, the release channels below that don't need the AUR
 carry on.
 
+**Beacon games polish (2026-12-15, in progress).** Done in code, not yet run in the real app: Fighter
+movement now accelerates and decelerates smoothly (with light air control), and the music loop
+watchdog restarts a track that ends, stalls or is left paused (all games share it). Still open: the
+errors Robb saw in the test build (waiting for the exact errors or screenshots).
+
 ## Roadmap
 
 In priority order, set by Robb on 2026-11-26. A longer feature list lives on Robb's home PC and isn't

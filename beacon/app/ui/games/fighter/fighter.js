@@ -880,13 +880,27 @@
             f.vx *= Math.pow(0.001, dt);
             f.action = "crouch";
           } else if (moveDir !== 0) {
-            f.vx = moveDir * spd;
+            // Ease up to walking speed (quicker when turning around) instead of snapping to it
+            const target = moveDir * spd;
+            const turning = Math.sign(f.vx) === -moveDir && Math.abs(f.vx) > 20;
+            const rate = (turning ? 5200 : 3000) * dt;
+            if (f.vx < target) f.vx = Math.min(target, f.vx + rate);
+            else if (f.vx > target) f.vx = Math.max(target, f.vx - rate);
             f.action = "walk";
-            f.walkAnim += dt * 10;
+            f.walkAnim += dt * 10 * Math.max(0.6, Math.min(1.1, Math.abs(f.vx) / spd));
           } else {
-            f.vx *= Math.pow(0.001, dt);
-            f.action = "idle";
+            // Short glide to a stop; stay in the walk pose while still moving fast
+            const rate = 2600 * dt;
+            f.vx = Math.abs(f.vx) <= rate ? 0 : f.vx - Math.sign(f.vx) * rate;
+            f.action = Math.abs(f.vx) > spd * 0.35 ? "walk" : "idle";
+            if (f.action === "walk") f.walkAnim += dt * 6;
           }
+        } else if (moveDir !== 0 && !f.blocking) {
+          // Light air control so jumps can be steered
+          const target = moveDir * spd * 0.92;
+          const rate = 1400 * dt;
+          if (f.vx < target) f.vx = Math.min(target, f.vx + rate);
+          else if (f.vx > target) f.vx = Math.max(target, f.vx - rate);
         }
       }
     }

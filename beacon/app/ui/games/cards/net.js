@@ -63,6 +63,7 @@
       this.atRisk = 0;
       this.sentV = -1;
       this.sentAt = 0;
+      this.heardAt = 0;
       this.lastBeat = 0;
       this.lastAsk = 0;
       this.outbox = Promise.resolve();
@@ -256,6 +257,8 @@
       } else {
         this.sentV = this.view?.v;
         this.sentAt = Date.now();
+        this.sentMsg = msg;
+        this.resent = false;
         this.send("req", { user: this.me, msg });
       }
       return true;
@@ -269,9 +272,16 @@
         if (changed || now - this.lastBeat > HEARTBEAT) this.publish();
       } else {
         if (this.wantSeat && !this.confirmed && now - this.lastAsk > RESEND) this.sendJoin();
+        // The call's data channel can drop a message: ask once more if the table hasn't moved.
+        // A repeat is harmless, the host ignores a move that isn't for the player whose turn it is.
+        if (this.sentAt && !this.resent && this.sentMsg && now - this.sentAt > 1200 && this.view?.v === this.sentV) {
+          this.resent = true;
+          this.send("req", { user: this.me, msg: this.sentMsg });
+        }
         // Something we asked for never changed the table: say so, rather than leave a dead button.
         if (this.sentAt && now - this.sentAt > RESEND) {
-          if (this.view?.v === this.sentV) this.hooks.note("No answer from the host. Try again.");
+          // Only complain if nothing at all came back from the host since we asked.
+          if (this.view?.v === this.sentV && this.heardAt < this.sentAt) this.hooks.note("No answer from the host. Try again.");
           this.sentAt = 0;
         }
       }
@@ -368,6 +378,8 @@
           this.lobby?.join(d.user, { role: "player", name: d.name || d.user });
           this.table?.join(d.user, d);
         } else if (d.action === "req" && d.msg) {
+          // Publish even when the request was refused (stale click, not their turn), so the sender
+          // gets a fresh table back instead of silence.
           this.table?.request(d.user, d.msg, Date.now());
         } else if (d.action === "stand") {
           this.table?.leave(d.user);
@@ -381,6 +393,7 @@
         return;
       }
       if (d.action !== "state" || d.host !== ctx.host) return;
+      this.heardAt = Date.now();
       this.departed.clear(); // only needed if we take over before the next table arrives
       if (d.lobby && this.lobby) this.lobby.applySync(d.lobby);
       if (d.config !== undefined) this.lobbyConfig = d.config;

@@ -78,16 +78,25 @@
   for (const ev of ["pointerdown", "keydown", "touchstart"]) {
     window.addEventListener(ev, unlockPendingAudio, { passive: true, capture: true });
   }
-  // Belt-and-suspenders loop watchdog for Linux WebKitGTK/GStreamer
+  // Loop watchdog for Linux WebKitGTK/GStreamer, which can ignore HTMLAudioElement.loop and
+  // sometimes leaves a track paused or stalled at the end instead of firing "ended".
+  // It restarts the track when it has ended, is about to end, or has been paused without us asking.
+  function restartBgmTrack() {
+    if (!bgmAudio) return;
+    try { bgmAudio.currentTime = 0; } catch {}
+    bgmAudio.volume = bgmTargetVol();
+    const lp = bgmAudio.play();
+    if (lp && typeof lp.catch === "function") lp.catch(() => { bgmPendingUnlock = true; });
+  }
   setInterval(() => {
-    if (!bgmMode || muted || bgmPendingUnlock || !bgmAudio) return;
-    if (bgmAudio.ended || (bgmAudio.duration > 1 && bgmAudio.currentTime >= bgmAudio.duration - 0.15)) {
-      bgmAudio.currentTime = 0;
-      bgmAudio.volume = bgmTargetVol();
-      const lp = bgmAudio.play();
-      if (lp && typeof lp.catch === "function") lp.catch(() => { bgmPendingUnlock = true; });
+    if (!bgmMode || muted || bgmPendingUnlock || !bgmAudio || !bgmAudio.src) return;
+    const nearEnd = bgmAudio.duration > 1 && bgmAudio.currentTime >= bgmAudio.duration - 0.35;
+    if (bgmAudio.ended || nearEnd) restartBgmTrack();
+    else if (bgmAudio.paused && !bgmVolRaf && !bgmFadeTimer) {
+      const p = bgmAudio.play();
+      if (p && typeof p.catch === "function") p.catch(() => { bgmPendingUnlock = true; });
     }
-  }, 1500);
+  }, 300);
 
   const BGM_FILES = {
     lobby: "/bgm/bgm_lobby.mp3",
@@ -1363,10 +1372,7 @@
           // Explicit onended loop handler (WebKitGTK/GStreamer often ignores HTMLAudioElement.loop)
           bgmAudio.onended = () => {
             if (!bgmMode || muted) return;
-            bgmAudio.currentTime = 0;
-            bgmAudio.volume = bgmTargetVol();
-            const lp = bgmAudio.play();
-            if (lp && typeof lp.catch === "function") lp.catch(() => { bgmPendingUnlock = true; });
+            restartBgmTrack();
           };
         }
         bgmAudio.onerror = () => startSynthFallback(target);
