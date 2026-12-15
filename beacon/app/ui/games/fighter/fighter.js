@@ -486,6 +486,8 @@
     }
     if (window.BeaconInput) {
       const p = window.BeaconInput.poll("fighter", state.keys, consume);
+      const superCombo = (p.pressed.heavy && p.held.special) || (p.pressed.special && p.held.heavy)
+        || (p.pressed.light && p.held.heavy) || (p.pressed.heavy && p.held.light);
       return {
         left: !!p.held.left,
         right: !!p.held.right,
@@ -493,10 +495,10 @@
         jump: !!p.pressed.up,
         down: !!p.held.down,
         block: !!p.held.block,
-        light: !!p.pressed.light,
-        heavy: !!p.pressed.heavy,
-        special: !!p.pressed.special,
-        super: !!p.pressed.super || (p.pressed.heavy && p.held.special) || (p.pressed.special && p.held.heavy),
+        light: !superCombo && !!p.pressed.light,
+        heavy: !superCombo && !!p.pressed.heavy,
+        special: !superCombo && !!p.pressed.special,
+        super: !!p.pressed.super || superCombo,
       };
     }
     const k = state.keys;
@@ -871,9 +873,12 @@
             f.crouching = false;
             f.action = "jump";
             window.BeaconSfx?.play?.("jump");
-          } else if (f.crouching || f.blocking) {
+          } else if (f.blocking) {
+            f.vx = 0;
+            f.action = "idle";
+          } else if (f.crouching) {
             f.vx *= Math.pow(0.001, dt);
-            f.action = f.crouching ? "crouch" : "idle";
+            f.action = "crouch";
           } else if (moveDir !== 0) {
             f.vx = moveDir * spd;
             f.action = "walk";

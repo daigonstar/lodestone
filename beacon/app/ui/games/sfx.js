@@ -78,6 +78,16 @@
   for (const ev of ["pointerdown", "keydown", "touchstart"]) {
     window.addEventListener(ev, unlockPendingAudio, { passive: true, capture: true });
   }
+  // Belt-and-suspenders loop watchdog for Linux WebKitGTK/GStreamer
+  setInterval(() => {
+    if (!bgmMode || muted || bgmPendingUnlock || !bgmAudio) return;
+    if (bgmAudio.ended || (bgmAudio.duration > 1 && bgmAudio.currentTime >= bgmAudio.duration - 0.15)) {
+      bgmAudio.currentTime = 0;
+      bgmAudio.volume = bgmTargetVol();
+      const lp = bgmAudio.play();
+      if (lp && typeof lp.catch === "function") lp.catch(() => { bgmPendingUnlock = true; });
+    }
+  }, 1500);
 
   const BGM_FILES = {
     lobby: "/bgm/bgm_lobby.mp3",
@@ -1350,6 +1360,14 @@
           bgmAudio = new Audio();
           bgmAudio.loop = true;
           bgmAudio.preload = "auto";
+          // Explicit onended loop handler (WebKitGTK/GStreamer often ignores HTMLAudioElement.loop)
+          bgmAudio.onended = () => {
+            if (!bgmMode || muted) return;
+            bgmAudio.currentTime = 0;
+            bgmAudio.volume = bgmTargetVol();
+            const lp = bgmAudio.play();
+            if (lp && typeof lp.catch === "function") lp.catch(() => { bgmPendingUnlock = true; });
+          };
         }
         bgmAudio.onerror = () => startSynthFallback(target);
         if (bgmAudio.getAttribute("data-src") !== fileUrl) {
