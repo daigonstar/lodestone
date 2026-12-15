@@ -3,7 +3,7 @@
 What needs doing to get Lodestone to users, and where each item stands. Update this file whenever an
 item is finished or partly done.
 
-Last updated: 2026-12-06 (Beacon voice grid)
+Last updated: 2026-12-15 (stable-readiness review of rc.7)
 
 ## Current focus
 
@@ -187,7 +187,8 @@ hole cards are also encrypted to the one person holding them.
 
 | Item | Status |
 | --- | --- |
-| GitHub releases (AppImage, `.deb`, binary tarball, Flatpak bundle) | Done, latest is 0.2.2 (2026-11-26) |
+| GitHub releases (AppImage, `.deb`, binary tarball, Flatpak bundle, Windows setup.exe) | Done. Latest stable: Lodestone 0.3.2 and Beacon 0.3.1 (2026-12-02). Latest pre-release: Lodestone 0.3.3-rc.7 and Beacon 0.3.2-rc.7 (2026-12-15, main 37c5bd6) |
+| Stable-readiness review of rc.7 (2026-12-15) | **Not ready yet (no-go), 3 blockers.** Checked in a cloud session: Lodestone builds, 75 tests pass, release build launches to the welcome screen (virtual screen, no tray library there, handled); Beacon workspace 102 tests pass (the rehearsal-latency test fails only when the CPU is busy with another build, passes alone); Beacon app starts and its page loads with 0 console errors; 23 UI scripts parse; network check OK (70 addresses); Kiln unchanged since kiln-v0.2.0; rc.7 release workflows built every file (Linux AppImage/.deb/tarball/Flatpak, Windows setup.exe, Beacon Flatpak/Windows setup/zip), so the repo move did not break releases; `scripts/install.sh` uses the new paths. **Blockers:** (1) server image `daigonstar/lodestonebeacon:0.2.14` was built before PR 114 (admin page delete/transfer confirm dialog, compiled into the server), so a new image is needed; (2) rc.5 to rc.7 (2026-12-13 to 12-15: costume store, music, Season 1 Streets, Fighter, Armory, D-pad fix) and the full forum (PR 115) have not been run in the real app or a real call; (3) never run on a real Windows PC. **Nice to have:** `cargo audit` in `beacon/` still shows 5 (curve25519-dalek 5.0.0 now has a fix in 5.1.0; crypto-bigint, libcrux-kem and the 4.x curve25519-dalek need upstream); AUR and Flathub files still at 0.2.2 (`scripts/release.sh` updates them on a stable); where the new music and art come from is not written down anywhere in the repo; one unused-import warning in Lodestone |
 | Security review fixes shipped in a release | Done, in 0.1.2 and later |
 | Unreleased changes on `main` | 7 commits since 0.2.0 |
 | New releases (Robb, 2026-11-26): Lodestone **0.2.1**, Kiln **0.2.0**, Beacon **0.2.0** | **Lodestone 0.2.1 published** (tag `0.2.1` on `comms` 1f883ea; AppImage, `.deb`, tarball, `SHA256SUMS-linux`; Flatpak bundle and `SHA256SUMS-flatpak` added from Robb's PC with `scripts/release.sh`; AUR files and Flathub manifest updated to 0.2.1, source checksums verified, packages not built; none of the release files have been launched). **Kiln 0.2.0 published.** Tests on Robb's PC before tagging all passed. **Beacon 0.2.0 published as a pre-release for testers** (Robb, 2026-11-26; tag `beacon-v0.2.0` on `comms` 121dd57; Linux Flatpak and `SHA256SUMS`, built on Robb's PC, not launched; Windows zip to be added later). Lodestone's Plug-ins page skips pre-releases, so testers install the Flatpak by hand. `beacon/` audit reports 3 vulnerabilities, checked 2026-11-26 with `cargo tree` and the source: libcrux-kem 0.0.9 (RUSTSEC-2026-0331 high, 0330) is only in `Cargo.lock` for an unused optional backend and is not selected in any build of the workspace; crypto-bigint 0.5.5 (RUSTSEC-2026-0387, timing) is compiled in for the P-curves, which Beacon's ciphersuite and keys (X25519, Ed25519) don't use. Not fixed; `cargo audit` still fails |
