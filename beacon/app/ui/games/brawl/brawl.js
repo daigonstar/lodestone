@@ -659,6 +659,8 @@
       else if (p.id === me) stepFighter(p, localInp, dt);
       else {
         const ri = state.remoteInputs.get(p.id) || {};
+        // No word from this player for a while (lost message): stop their movement rather than let it run on.
+        if (ri.at && Date.now() - ri.at > 600) { ri.dx = 0; ri.up = false; ri.down = false; ri.shield = false; }
         stepFighter(p, ri, dt);
         if (ri) { ri.jump = false; ri.light = false; ri.heavy = false; ri.special = false; ri.super = false; }
       }
@@ -1834,9 +1836,14 @@
       if (state.phase === "playing") {
         stepSim(1 / 60);
         const now = Date.now();
-        if ((state.keys.size > 0 || window.BeaconInput?.poll?.("brawl", state.keys, false)?.padActive) && now - state.lastInputSent >= 15) {
+        const active = state.keys.size > 0 || !!window.BeaconInput?.poll?.("brawl", state.keys, false)?.padActive;
+        const pressWaiting = !!state.inputLatch && Object.values(state.inputLatch).some(Boolean);
+        // Also send once when the stick or keys are let go (otherwise the host keeps walking the old
+        // way), and a slow heartbeat while idle.
+        if (pressWaiting || (active && now - state.lastInputSent >= 15) || (!active && state.wasActive) || now - state.lastInputSent >= 150) {
           sendLocalInputNow();
         }
+        state.wasActive = active;
         if (ctx.isHost && now - state.lastStateSent >= 15) {
           state.lastStateSent = now;
           ctx.sendApp({ app: "brawl", action: "state", host: ctx.host, snapshot: packSnapshot(true) });
@@ -1958,7 +1965,7 @@
     }
     if (d.action === "input" && d.user && d.user !== ctx.me && d.inp) {
       const prev = state.remoteInputs.get(d.user) || {};
-      state.remoteInputs.set(d.user, { ...d.inp, jump: prev.jump || d.inp.jump, light: prev.light || d.inp.light, heavy: prev.heavy || d.inp.heavy, special: prev.special || d.inp.special, super: prev.super || d.inp.super });
+      state.remoteInputs.set(d.user, { ...d.inp, jump: prev.jump || d.inp.jump, light: prev.light || d.inp.light, heavy: prev.heavy || d.inp.heavy, special: prev.special || d.inp.special, super: prev.super || d.inp.super, at: Date.now() });
       return;
     }
     if (d.host === ctx.me) return;
