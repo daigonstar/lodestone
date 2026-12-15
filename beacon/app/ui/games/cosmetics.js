@@ -1366,16 +1366,24 @@
 
     // Jukebox preview, purchase, and Lobby/Battle override assignment
     modalEl.querySelectorAll("[data-preview-music]").forEach((b) => {
-      b.onclick = () => { shopMusic = b.dataset.previewMusic; window.BeaconSfx?.play("click"); renderShop(onChange); };
+      b.onclick = () => {
+        shopMusic = b.dataset.previewMusic;
+        window.BeaconSfx?.play("click");
+        if (jukeboxPreviewPlaying) {
+          jukeboxPreviewPlaying = shopMusic;
+          window.BeaconSfx?.startBgm?.(shopMusic, { raw: true, immediate: true });
+        }
+        renderShop(onChange);
+      };
     });
     const btnMusicPrev = modalEl.querySelector("#bc-music-preview");
     if (btnMusicPrev) btnMusicPrev.onclick = () => {
       if (jukeboxPreviewPlaying === shopMusic) {
         jukeboxPreviewPlaying = null;
-        window.BeaconSfx?.stopBgm?.();
+        window.BeaconSfx?.stopBgm?.(true);
       } else {
         jukeboxPreviewPlaying = shopMusic;
-        window.BeaconSfx?.startBgm?.(shopMusic, { raw: true });
+        window.BeaconSfx?.startBgm?.(shopMusic, { raw: true, immediate: true });
       }
       renderShop(onChange);
     };
