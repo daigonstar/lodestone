@@ -647,6 +647,12 @@
 
     const me = state.ctx?.me;
     const localInp = readLocalInput();
+    // The sim consumes button presses, so keep them for the next message to the host: otherwise a
+    // joiner's jump or attack press is used up locally and never sent (the host's snapshot then undoes it).
+    if (state.ctx && !state.ctx.isHost) {
+      const l = state.inputLatch || (state.inputLatch = {});
+      for (const k of ["jump", "light", "heavy", "special", "super"]) if (localInp[k]) l[k] = true;
+    }
     for (const p of state.players) {
       if (p.stocks <= 0) continue;
       if (p.isBot) stepFighter(p, stepBotAI(p, dt), dt);
@@ -654,7 +660,7 @@
       else {
         const ri = state.remoteInputs.get(p.id) || {};
         stepFighter(p, ri, dt);
-        if (ri) { ri.jump = false; ri.light = false; ri.heavy = false; ri.special = false; }
+        if (ri) { ri.jump = false; ri.light = false; ri.heavy = false; ri.special = false; ri.super = false; }
       }
     }
 
@@ -1723,7 +1729,13 @@
   function sendLocalInputNow() {
     if (!state.mounted || state.phase !== "playing" || !state.ctx) return;
     state.lastInputSent = Date.now();
-    state.ctx.sendApp({ app: "brawl", action: "input", user: state.ctx.me, inp: readLocalInput(false) });
+    const inp = readLocalInput(false);
+    const latch = state.inputLatch;
+    if (latch) {
+      for (const k of Object.keys(latch)) if (latch[k]) inp[k] = true;
+      state.inputLatch = null;
+    }
+    state.ctx.sendApp({ app: "brawl", action: "input", user: state.ctx.me, inp });
   }
 
   function onKeyDown(e) {
@@ -1946,7 +1958,7 @@
     }
     if (d.action === "input" && d.user && d.user !== ctx.me && d.inp) {
       const prev = state.remoteInputs.get(d.user) || {};
-      state.remoteInputs.set(d.user, { ...d.inp, jump: prev.jump || d.inp.jump, light: prev.light || d.inp.light, heavy: prev.heavy || d.inp.heavy, special: prev.special || d.inp.special });
+      state.remoteInputs.set(d.user, { ...d.inp, jump: prev.jump || d.inp.jump, light: prev.light || d.inp.light, heavy: prev.heavy || d.inp.heavy, special: prev.special || d.inp.special, super: prev.super || d.inp.super });
       return;
     }
     if (d.host === ctx.me) return;
