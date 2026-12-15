@@ -1235,7 +1235,7 @@
           }
           p.blocking = true;
           p.atkKind = 0; p.atkTimer = 0;
-          p.vx *= 0.7; p.vz *= 0.7;
+          p.vx = 0; p.vz = 0;
           if (inp.mx !== 0) p.face = inp.mx > 0 ? 1 : -1;
         } else if (p.atkTimer <= 0) {
           p.blocking = false;

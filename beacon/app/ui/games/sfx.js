@@ -32,21 +32,62 @@
   let bgmAudio = null;
   let bgmMediaNode = null;
   let bgmFadeTimer = null;
+  let bgmVolRaf = null;
   let bgmSwapSeq = 0;
   let bgmPendingUnlock = false;
+
+  function bgmTargetVol() {
+    return muted ? 0 : Math.max(0, Math.min(1, bgmVol * 0.85));
+  }
+
+  function rampAudioVolume(target, durMs, onDone) {
+    if (bgmVolRaf) { cancelAnimationFrame(bgmVolRaf); bgmVolRaf = null; }
+    if (!bgmAudio) { onDone?.(); return; }
+    const startVol = bgmAudio.volume;
+    const endVol = Math.max(0, Math.min(1, target));
+    if (durMs <= 20 || Math.abs(endVol - startVol) < 0.005) {
+      bgmAudio.volume = endVol;
+      onDone?.();
+      return;
+    }
+    const t0 = performance.now();
+    const step = (now) => {
+      if (!bgmAudio) { bgmVolRaf = null; return; }
+      const p = Math.min(1, (now - t0) / durMs);
+      bgmAudio.volume = Math.max(0, Math.min(1, startVol + (endVol - startVol) * p));
+      if (p < 1) bgmVolRaf = requestAnimationFrame(step);
+      else { bgmVolRaf = null; onDone?.(); }
+    };
+    bgmVolRaf = requestAnimationFrame(step);
+  }
 
   function unlockPendingAudio() {
     if (muted) return;
     if (ac && ac.state === "suspended") ac.resume().catch(() => {});
     if (bgmPendingUnlock && bgmMode && bgmAudio && bgmAudio.paused) {
       bgmPendingUnlock = false;
+      bgmAudio.volume = 0.01;
       const p = bgmAudio.play();
-      if (p && typeof p.catch === "function") p.catch(() => { bgmPendingUnlock = true; });
+      if (p && typeof p.then === "function") {
+        p.then(() => rampAudioVolume(bgmTargetVol(), 600)).catch(() => { bgmPendingUnlock = true; });
+      } else {
+        rampAudioVolume(bgmTargetVol(), 600);
+      }
     }
   }
   for (const ev of ["pointerdown", "keydown", "touchstart"]) {
     window.addEventListener(ev, unlockPendingAudio, { passive: true, capture: true });
   }
+  // Belt-and-suspenders loop watchdog for Linux WebKitGTK/GStreamer
+  setInterval(() => {
+    if (!bgmMode || muted || bgmPendingUnlock || !bgmAudio) return;
+    if (bgmAudio.ended || (bgmAudio.duration > 1 && bgmAudio.currentTime >= bgmAudio.duration - 0.15)) {
+      bgmAudio.currentTime = 0;
+      bgmAudio.volume = bgmTargetVol();
+      const lp = bgmAudio.play();
+      if (lp && typeof lp.catch === "function") lp.catch(() => { bgmPendingUnlock = true; });
+    }
+  }, 1500);
 
   const BGM_FILES = {
     lobby: "/bgm/bgm_lobby.mp3",
@@ -76,6 +117,10 @@
   }
 
   function applyGains() {
+    if (bgmAudio && !bgmAudio.paused) {
+      if (bgmVolRaf) { cancelAnimationFrame(bgmVolRaf); bgmVolRaf = null; }
+      bgmAudio.volume = bgmTargetVol();
+    }
     if (!ac || !masterGain) return;
     masterGain.gain.setValueAtTime(muted ? 0 : 0.48, ac.currentTime);
     sfxGain.gain.setValueAtTime(sfxVol, ac.currentTime);
@@ -1291,13 +1336,15 @@
     const target = (BGM_FILES[resolved] || TRACKS[resolved]) ? resolved : "brawl";
     const fileUrl = BGM_FILES[target];
     if (bgmMode === target && (bgmTimer || (bgmAudio && !bgmAudio.paused))) {
-      fadeBgmTo(1, 0.45);
+      if (bgmAudio && !bgmAudio.paused) rampAudioVolume(bgmTargetVol(), 450);
+      else fadeBgmTo(1, 0.45);
       return;
     }
     const seq = ++bgmSwapSeq;
     if (bgmFadeTimer) { clearTimeout(bgmFadeTimer); bgmFadeTimer = null; }
+    if (bgmVolRaf) { cancelAnimationFrame(bgmVolRaf); bgmVolRaf = null; }
     const wasPlaying = !!(bgmTimer || (bgmAudio && !bgmAudio.paused));
-    const c = ensureCtx();
+    const immediate = !!opts?.immediate;
 
     const beginNext = () => {
       if (seq !== bgmSwapSeq) return;
@@ -1308,18 +1355,19 @@
       startRainAmbience(false);
       bgmMode = target;
       bgmStep = 0;
-      const ctxNow = ensureCtx();
       if (fileUrl) {
         if (!bgmAudio) {
           bgmAudio = new Audio();
           bgmAudio.loop = true;
           bgmAudio.preload = "auto";
-        }
-        if (ctxNow && bgmFadeGain && !bgmMediaNode) {
-          try {
-            bgmMediaNode = ctxNow.createMediaElementSource(bgmAudio);
-            bgmMediaNode.connect(bgmFadeGain);
-          } catch {}
+          // Explicit onended loop handler (WebKitGTK/GStreamer often ignores HTMLAudioElement.loop)
+          bgmAudio.onended = () => {
+            if (!bgmMode || muted) return;
+            bgmAudio.currentTime = 0;
+            bgmAudio.volume = bgmTargetVol();
+            const lp = bgmAudio.play();
+            if (lp && typeof lp.catch === "function") lp.catch(() => { bgmPendingUnlock = true; });
+          };
         }
         bgmAudio.onerror = () => startSynthFallback(target);
         if (bgmAudio.getAttribute("data-src") !== fileUrl) {
@@ -1327,22 +1375,32 @@
           bgmAudio.setAttribute("data-src", fileUrl);
         }
         bgmAudio.currentTime = 0;
-        bgmAudio.volume = bgmMediaNode ? 1 : (muted ? 0 : bgmVol);
-        if (ctxNow && bgmFadeGain) {
-          bgmFadeGain.gain.cancelScheduledValues(ctxNow.currentTime);
-          bgmFadeGain.gain.setValueAtTime(0.001, ctxNow.currentTime);
-          bgmFadeGain.gain.linearRampToValueAtTime(1, ctxNow.currentTime + 0.85);
-        }
+        bgmAudio.volume = immediate ? bgmTargetVol() : 0.01;
         const p = bgmAudio.play();
-        if (p && typeof p.catch === "function") p.catch(() => { bgmPendingUnlock = true; });
+        if (p && typeof p.then === "function") {
+          p.then(() => {
+            bgmPendingUnlock = false;
+            if (!immediate) rampAudioVolume(bgmTargetVol(), 750);
+          }).catch(() => {
+            bgmPendingUnlock = true;
+          });
+        } else if (!immediate) {
+          rampAudioVolume(bgmTargetVol(), 750);
+        }
         return;
       }
       startSynthFallback(target);
     };
 
-    if (wasPlaying && c && bgmFadeGain) {
-      fadeBgmTo(0.001, 0.45);
-      bgmFadeTimer = setTimeout(beginNext, 470);
+    if (!immediate && wasPlaying) {
+      if (bgmAudio && !bgmAudio.paused) {
+        rampAudioVolume(0, 380, beginNext);
+      } else if (ac && bgmFadeGain) {
+        fadeBgmTo(0.001, 0.4);
+        bgmFadeTimer = setTimeout(beginNext, 420);
+      } else {
+        beginNext();
+      }
     } else {
       beginNext();
     }
@@ -1351,6 +1409,7 @@
   function stopBgm(immediate = false) {
     const seq = ++bgmSwapSeq;
     if (bgmFadeTimer) { clearTimeout(bgmFadeTimer); bgmFadeTimer = null; }
+    if (bgmVolRaf) { cancelAnimationFrame(bgmVolRaf); bgmVolRaf = null; }
     const finishStop = () => {
       if (seq !== bgmSwapSeq) return;
       if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
@@ -1359,11 +1418,18 @@
       }
       startRainAmbience(false);
       bgmMode = null;
+      bgmPendingUnlock = false;
     };
     const wasPlaying = !!(bgmTimer || (bgmAudio && !bgmAudio.paused));
-    if (!immediate && wasPlaying && ac && bgmFadeGain) {
-      fadeBgmTo(0.001, 0.5);
-      bgmFadeTimer = setTimeout(finishStop, 520);
+    if (!immediate && wasPlaying) {
+      if (bgmAudio && !bgmAudio.paused) {
+        rampAudioVolume(0, 400, finishStop);
+      } else if (ac && bgmFadeGain) {
+        fadeBgmTo(0.001, 0.45);
+        bgmFadeTimer = setTimeout(finishStop, 470);
+      } else {
+        finishStop();
+      }
     } else {
       finishStop();
     }
