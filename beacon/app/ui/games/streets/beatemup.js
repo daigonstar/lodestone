@@ -212,12 +212,14 @@
       bg: "stage1_rooftop_bg", floor: "stage1_rooftop_floor", props: "s1_props_cinder",
       tint: "rgba(30, 16, 62, 0.08)", tintB: "rgba(8, 28, 48, 0.10)", accent: "#38bdf8", weather: "rain",
       waves: [
+        // Part 1A · Cinder-Ward Streets — Hollow infestation & stray scout patrol
         { triggerX: 600,  enemies: [["s1_hollow", 1], ["s1_hollow_feral", 1], ["s1_hollow", -1]] },
         { triggerX: 1320, enemies: [["s1_hollow", 1], ["s1_hollow_feral", -1], ["s1_hollow_overcharged", 1], ["s1_hollow", 1]] },
-        { triggerX: 2040, enemies: [["s1_hollow_feral", 1], ["s1_hollow_overcharged", -1], ["s1_trooper", 1], ["s1_hollow", -1]] },
-        { triggerX: 2680, enemies: [["s1_trooper", 1], ["s1_hollow_overcharged", -1], ["s1_hollow_feral", 1], ["s1_trooper_sniper", 1]] },
-        { triggerX: 3600, enemies: [["s1_trooper", -1], ["s1_trooper_sniper", 1], ["s1_trooper", 1], ["s1_hollow_feral", -1]] },
-        { triggerX: 4320, enemies: [["s1_trooper_riot", 1], ["s1_trooper", -1], ["s1_trooper_sniper", 1], ["s1_hollow_overcharged", -1]] },
+        { triggerX: 2040, enemies: [["s1_hollow_feral", 1], ["s1_hollow_overcharged", -1], ["s1_hollow", 1], ["s1_hollow_feral", -1]] },
+        { triggerX: 2680, enemies: [["s1_hollow_overcharged", 1], ["s1_hollow_feral", -1], ["s1_trooper", 1], ["s1_trooper_sniper", 1]] },
+        // Part 1B · Sector 4 Transit Tunnel — Archon Convoy Escort & Tunnel Exo-Captain
+        { triggerX: 3600, enemies: [["s1_trooper", -1], ["s1_trooper_sniper", 1], ["s1_trooper", 1], ["s1_trooper", -1]] },
+        { triggerX: 4320, enemies: [["s1_trooper_riot", 1], ["s1_trooper", -1], ["s1_trooper_sniper", 1], ["s1_trooper", -1]] },
         { triggerX: 5040, enemies: [["s1_trooper_riot", 1], ["s1_bruiser", -1], ["s1_trooper_sniper", 1], ["s1_trooper", -1]] },
         { triggerX: 5720, boss: "s1_boss_bruiser", introBeat: "captain_intro", enemies: [["s1_trooper", -1], ["s1_trooper_sniper", 1]] },
       ],
@@ -229,13 +231,15 @@
       bg: "stage1_rooftop_bg", floor: "stage1_rooftop_floor", props: "s1_props_shrine",
       tint: "rgba(48, 8, 28, 0.06)", tintB: "rgba(38, 12, 62, 0.08)", accent: "#f472b6", weather: "embers",
       waves: [
-        { triggerX: 600,  enemies: [["s1_shinobi", 1], ["s1_shinobi_phantom", -1], ["s1_trooper", 1]] },
-        { triggerX: 1320, enemies: [["s1_shinobi", 1], ["s1_shinobi", -1], ["s1_trooper_sniper", 1], ["s1_shinobi_phantom", -1]] },
-        { triggerX: 2040, enemies: [["s1_shinobi_phantom", 1], ["s1_trooper_riot", -1], ["s1_shinobi", 1], ["s1_shinobi", -1]] },
+        // Part 2A · Ash-Veil Rooftops — Red Circuit Shinobi & Phantoms
+        { triggerX: 600,  enemies: [["s1_shinobi", 1], ["s1_shinobi_phantom", -1], ["s1_shinobi", 1]] },
+        { triggerX: 1320, enemies: [["s1_shinobi", 1], ["s1_shinobi", -1], ["s1_shinobi_phantom", 1], ["s1_shinobi_phantom", -1]] },
+        { triggerX: 2040, enemies: [["s1_shinobi_phantom", 1], ["s1_shinobi", -1], ["s1_shinobi", 1], ["s1_shinobi_phantom", -1]] },
         { triggerX: 2680, boss: "s1_boss_shinobi", introBeat: "rooftop_intro", enemies: [["s1_shinobi", -1], ["s1_shinobi_phantom", 1]] },
-        { triggerX: 3600, enemies: [["s1_choir", 1], ["s1_choir_cantor", -1], ["s1_hollow_overcharged", 1], ["s1_shinobi", -1]] },
-        { triggerX: 4320, enemies: [["s1_choir", 1], ["s1_choir", -1], ["s1_hollow_feral", 1], ["s1_choir_cantor", 1]] },
-        { triggerX: 5040, enemies: [["s1_choir_cantor", 1], ["s1_bruiser", -1], ["s1_choir", 1], ["s1_hollow_overcharged", -1]] },
+        // Part 2B · Underground Temple — Glass Choir Cultists & Shrine-bound Hollows
+        { triggerX: 3600, enemies: [["s1_choir", 1], ["s1_choir_cantor", -1], ["s1_choir", 1], ["s1_hollow_overcharged", -1]] },
+        { triggerX: 4320, enemies: [["s1_choir", 1], ["s1_choir", -1], ["s1_choir_cantor", 1], ["s1_choir_cantor", -1]] },
+        { triggerX: 5040, enemies: [["s1_choir_cantor", 1], ["s1_hollow_overcharged", -1], ["s1_choir", 1], ["s1_choir_cantor", -1]] },
         { triggerX: 5720, boss: "s1_boss_choir", introBeat: "choir_intro", enemies: [["s1_choir", -1], ["s1_choir_cantor", 1]] },
       ],
     },
@@ -246,14 +250,16 @@
       bg: "stage2_volcano_bg", floor: "stage2_volcano_floor", props: "s1_props_foundry",
       tint: "rgba(95, 22, 6, 0.06)", tintB: "rgba(120, 32, 8, 0.10)", accent: "#f97316", weather: "embers",
       waves: [
-        { triggerX: 600,  enemies: [["s1_shinobi", 1], ["s1_choir", 1], ["s1_trooper", -1]] },
-        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_shinobi", -1], ["s1_trooper_sniper", 1], ["s1_choir", -1]] },
-        { triggerX: 2040, enemies: [["s1_bruiser", 1], ["s1_trooper_riot", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
-        { triggerX: 2680, boss: "boss_ignis", introBeat: "ignis_intro", enemies: [["s1_shinobi", -1], ["s1_trooper_riot", 1]] },
-        { triggerX: 3600, enemies: [["s1_bruiser_pyro", 1], ["s1_trooper_riot", 1], ["s1_shinobi_phantom", -1], ["s1_choir_cantor", -1]] },
-        { triggerX: 4320, enemies: [["s1_bruiser_pyro", 1], ["s1_trooper_sniper", -1], ["s1_shinobi", 1], ["s1_trooper_riot", -1]] },
-        { triggerX: 5040, enemies: [["s1_bruiser_pyro", 1], ["s1_bruiser", -1], ["s1_choir_cantor", 1], ["s1_shinobi_phantom", -1]] },
-        { triggerX: 5720, boss: "s1_boss_pyro", introBeat: "pyro_intro", enemies: [["s1_shinobi", -1], ["s1_trooper_riot", 1]] },
+        // Part 3A · Industrial Dockyard — Archon Dock Security, Cargo Bruisers & Ignis
+        { triggerX: 600,  enemies: [["s1_trooper", 1], ["s1_trooper_riot", 1], ["s1_trooper_sniper", -1]] },
+        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_bruiser", -1], ["s1_trooper_sniper", 1], ["s1_trooper", -1]] },
+        { triggerX: 2040, enemies: [["s1_bruiser", 1], ["s1_trooper_riot", -1], ["s1_trooper_sniper", 1], ["s1_trooper_riot", -1]] },
+        { triggerX: 2680, boss: "boss_ignis", introBeat: "ignis_intro", enemies: [["s1_trooper", -1], ["s1_trooper_riot", 1]] },
+        // Part 3B · Cinder Foundry Crucible — Foundry Pyro-Mechs & Heavy Armored Units
+        { triggerX: 3600, enemies: [["s1_bruiser_pyro", 1], ["s1_trooper_riot", 1], ["s1_bruiser", -1], ["s1_trooper_sniper", -1]] },
+        { triggerX: 4320, enemies: [["s1_bruiser_pyro", 1], ["s1_trooper_sniper", -1], ["s1_bruiser_pyro", 1], ["s1_trooper_riot", -1]] },
+        { triggerX: 5040, enemies: [["s1_bruiser_pyro", 1], ["s1_bruiser", -1], ["s1_bruiser_pyro", 1], ["s1_trooper_riot", -1]] },
+        { triggerX: 5720, boss: "s1_boss_pyro", introBeat: "pyro_intro", enemies: [["s1_trooper_riot", -1], ["s1_trooper_sniper", 1]] },
       ],
     },
     {
@@ -263,13 +269,15 @@
       bg: "stage3_military_bg", floor: "stage3_military_floor", props: "s1_props_monorail",
       tint: "rgba(24, 16, 48, 0.06)", tintB: "rgba(12, 48, 46, 0.10)", accent: "#34d399", weather: "rain",
       waves: [
+        // Part 4A · Ward-3 Monorail — Red Circuit Drop-Pod Strike Team & Vex
         { triggerX: 600,  enemies: [["s1_shinobi", 1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
-        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_shinobi_phantom", -1], ["s1_choir", 1], ["s1_trooper_sniper", -1]] },
-        { triggerX: 2040, enemies: [["s1_bruiser", 1], ["s1_shinobi_phantom", -1], ["s1_trooper_riot", 1], ["s1_choir_cantor", -1]] },
-        { triggerX: 2680, boss: "s1_boss_vex", introBeat: "vex_intro", enemies: [["s1_shinobi_phantom", -1], ["s1_choir_cantor", 1]] },
-        { triggerX: 3600, enemies: [["s1_choir", 1], ["s1_bruiser", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
-        { triggerX: 4320, enemies: [["s1_choir_cantor", 1], ["s1_hollow_overcharged", -1], ["s1_shinobi_phantom", 1], ["s1_bruiser", -1]] },
-        { triggerX: 5040, enemies: [["s1_bruiser_pyro", 1], ["s1_choir_cantor", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_riot", -1]] },
+        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_shinobi_phantom", -1], ["s1_shinobi", 1], ["s1_trooper_sniper", -1]] },
+        { triggerX: 2040, enemies: [["s1_bruiser", 1], ["s1_shinobi_phantom", -1], ["s1_trooper_riot", 1], ["s1_shinobi", -1]] },
+        { triggerX: 2680, boss: "s1_boss_vex", introBeat: "vex_intro", enemies: [["s1_shinobi", -1], ["s1_shinobi_phantom", 1]] },
+        // Part 4B · The Time Scar — Phase-Fractured Hollows, Glass Choir & Phantom Echoes
+        { triggerX: 3600, enemies: [["s1_choir", 1], ["s1_hollow_overcharged", -1], ["s1_shinobi_phantom", 1], ["s1_choir", -1]] },
+        { triggerX: 4320, enemies: [["s1_choir_cantor", 1], ["s1_hollow_overcharged", -1], ["s1_shinobi_phantom", 1], ["s1_hollow_feral", -1]] },
+        { triggerX: 5040, enemies: [["s1_choir_cantor", 1], ["s1_hollow_overcharged", -1], ["s1_shinobi_phantom", 1], ["s1_choir_cantor", -1]] },
         { triggerX: 5720, boss: "boss_chrono", introBeat: "chrono_intro", enemies: [["s1_shinobi_phantom", -1], ["s1_choir_cantor", 1]] },
       ],
     },
@@ -280,13 +288,15 @@
       bg: "stage4_lab_bg", floor: "stage4_lab_floor", props: "s1_props_loom",
       tint: "rgba(6, 36, 52, 0.06)", tintB: "rgba(56, 16, 88, 0.10)", accent: "#c084fc", weather: "spores",
       waves: [
-        { triggerX: 600,  enemies: [["s1_hollow_feral", 1], ["s1_hollow_overcharged", -1], ["s1_bruiser", 1]] },
-        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_hollow_overcharged", -1], ["s1_choir_cantor", 1], ["s1_hollow_feral", -1]] },
-        { triggerX: 2040, enemies: [["s1_bruiser_pyro", 1], ["s1_trooper_riot", -1], ["s1_hollow_overcharged", 1], ["s1_shinobi_phantom", -1]] },
+        // Part 5A · The Beacon Vault — Elite Archon Vault Security & Corrupted Hollows
+        { triggerX: 600,  enemies: [["s1_trooper_riot", 1], ["s1_hollow_overcharged", -1], ["s1_bruiser", 1]] },
+        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_hollow_overcharged", -1], ["s1_trooper_sniper", 1], ["s1_hollow_feral", -1]] },
+        { triggerX: 2040, enemies: [["s1_bruiser", 1], ["s1_trooper_riot", -1], ["s1_hollow_overcharged", 1], ["s1_trooper_sniper", -1]] },
         { triggerX: 2680, boss: "s1_boss_takeda", introBeat: "takeda_intro", enemies: [["s1_hollow_overcharged", -1], ["s1_trooper_riot", 1]] },
-        { triggerX: 3600, enemies: [["s1_bruiser_pyro", 1], ["s1_choir_cantor", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_riot", -1]] },
-        { triggerX: 4320, enemies: [["s1_choir_cantor", 1], ["s1_bruiser_pyro", -1], ["s1_hollow_overcharged", 1], ["s1_shinobi_phantom", -1]] },
-        { triggerX: 5040, enemies: [["s1_bruiser_pyro", 1], ["s1_bruiser", -1], ["s1_choir_cantor", 1], ["s1_trooper_riot", -1]] },
+        // Part 5B · Apex of The Loom — Voss's Inner Sanctum (Glass Choir, Overcharged Hollows & Phantoms)
+        { triggerX: 3600, enemies: [["s1_choir_cantor", 1], ["s1_hollow_overcharged", -1], ["s1_shinobi_phantom", 1], ["s1_choir", -1]] },
+        { triggerX: 4320, enemies: [["s1_choir_cantor", 1], ["s1_bruiser", -1], ["s1_hollow_overcharged", 1], ["s1_shinobi_phantom", -1]] },
+        { triggerX: 5040, enemies: [["s1_bruiser", 1], ["s1_choir_cantor", -1], ["s1_hollow_overcharged", 1], ["s1_shinobi_phantom", -1]] },
         { triggerX: 5720, boss: "boss_voss", introBeat: "voss_intro", enemies: [["s1_hollow_overcharged", -1], ["s1_choir_cantor", 1]] },
       ],
     },
@@ -1415,6 +1425,7 @@
           tr.active = false;
           tr.phase = "idle";
           for (const p of state.players) { p.vx = 0; p.vz = 0; }
+          window.BeaconSfx?.startBgm(st.partBKey || st.key || "rooftop");
           startCutscene(state.stageIdx, "mid", () => {
             state.banner = { text: st.partB || "PART 2", sub: "ADVANCE!", color: st.accent, timer: 2.4 };
             state.goTimer = 3.2;
@@ -1543,6 +1554,7 @@
           state.beaconsEarned += bonus;
           if (state.stageIdx + 1 < STAGES.length) {
             state.phase = "stage_clear";
+            window.BeaconSfx?.startBgm("victory");
             window.BeaconSfx?.play("win");
             renderOverlay();
             if (state.ctx?.isHost) {
@@ -1551,7 +1563,7 @@
           } else {
             state.phase = "victory";
             awardBeacons(true);
-            window.BeaconSfx?.stopBgm();
+            window.BeaconSfx?.startBgm("victory");
             window.BeaconSfx?.play("win");
             renderOverlay();
             if (state.ctx?.isHost) {
@@ -1562,6 +1574,8 @@
         startCutscene(state.stageIdx, "outro", finishStage);
       } else {
         if (state.waveIdx === 4 && state.stagePart === 0) {
+          // Smoothly fade back from Part A boss music to the stage's own music!
+          window.BeaconSfx?.startBgm(st.key || "rooftop");
           // Hold camera at end of Part A & prompt player to walk to the right edge for fade transition
           const openPartExit = () => {
             state.partExitReady = true;

@@ -7,6 +7,7 @@
   let masterGain = null;
   let sfxGain = null;
   let bgmGain = null;
+  let bgmFadeGain = null;
   let bgmBus = null;
   let delaySend = null;
   let analyser = null;
@@ -30,6 +31,8 @@
   let bgmMode = null;
   let bgmAudio = null;
   let bgmMediaNode = null;
+  let bgmFadeTimer = null;
+  let bgmSwapSeq = 0;
 
   const BGM_FILES = {
     lobby: "/bgm/bgm_lobby.mp3",
@@ -70,6 +73,8 @@
       masterGain = ac.createGain();
       sfxGain = ac.createGain();
       bgmGain = ac.createGain();
+      bgmFadeGain = ac.createGain();
+      bgmFadeGain.gain.value = 1;
       bgmBus = ac.createGain();
 
       // Warm master music compressor + slapback/echo delay send for studio polish
@@ -100,7 +105,8 @@
       analyser.fftSize = 128;
 
       bgmBus.connect(comp);
-      comp.connect(bgmGain);
+      comp.connect(bgmFadeGain);
+      bgmFadeGain.connect(bgmGain);
       sfxGain.connect(masterGain);
       bgmGain.connect(masterGain);
       masterGain.connect(analyser);
@@ -1231,57 +1237,108 @@
     }
   }
 
+  function fadeBgmTo(targetGain, durSec) {
+    if (!ac || !bgmFadeGain) return;
+    const now = ac.currentTime;
+    const cur = bgmFadeGain.gain.value;
+    bgmFadeGain.gain.cancelScheduledValues(now);
+    bgmFadeGain.gain.setValueAtTime(cur, now);
+    bgmFadeGain.gain.linearRampToValueAtTime(targetGain, now + Math.max(0.02, durSec));
+  }
+
   function startSynthFallback(target) {
     if (bgmMode !== target) return;
     const c = ensureCtx();
     bgmNextTime = c ? c.currentTime + 0.04 : 0;
     startRainAmbience(!!TRACKS[target].rain);
+    if (c && bgmFadeGain) {
+      bgmFadeGain.gain.cancelScheduledValues(c.currentTime);
+      bgmFadeGain.gain.setValueAtTime(0.001, c.currentTime);
+      bgmFadeGain.gain.linearRampToValueAtTime(1, c.currentTime + 0.75);
+    }
     if (!bgmTimer) bgmTimer = setInterval(pumpScheduler, 25);
   }
 
   function startBgm(mode = "brawl") {
     const target = TRACKS[mode] ? mode : "brawl";
     const fileUrl = BGM_FILES[target];
-    if (bgmMode === target && (bgmTimer || (bgmAudio && !bgmAudio.paused))) return;
-    stopBgm();
-    bgmMode = target;
-    bgmStep = 0;
-    const c = ensureCtx();
-    if (fileUrl) {
-      if (!bgmAudio) {
-        bgmAudio = new Audio();
-        bgmAudio.loop = true;
-        bgmAudio.preload = "auto";
-      }
-      if (c && bgmGain && !bgmMediaNode) {
-        try {
-          bgmMediaNode = c.createMediaElementSource(bgmAudio);
-          bgmMediaNode.connect(bgmGain);
-        } catch {}
-      }
-      bgmAudio.onerror = () => startSynthFallback(target);
-      if (bgmAudio.getAttribute("data-src") !== fileUrl) {
-        bgmAudio.src = fileUrl;
-        bgmAudio.setAttribute("data-src", fileUrl);
-      }
-      bgmAudio.currentTime = 0;
-      bgmAudio.volume = bgmMediaNode ? 1 : (muted ? 0 : bgmVol);
-      const p = bgmAudio.play();
-      if (p && typeof p.catch === "function") {
-        p.catch(() => {});
-      }
+    if (bgmMode === target && (bgmTimer || (bgmAudio && !bgmAudio.paused))) {
+      fadeBgmTo(1, 0.45);
       return;
     }
-    startSynthFallback(target);
+    const seq = ++bgmSwapSeq;
+    if (bgmFadeTimer) { clearTimeout(bgmFadeTimer); bgmFadeTimer = null; }
+    const wasPlaying = !!(bgmTimer || (bgmAudio && !bgmAudio.paused));
+    const c = ensureCtx();
+
+    const beginNext = () => {
+      if (seq !== bgmSwapSeq) return;
+      if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
+      if (bgmAudio) {
+        try { bgmAudio.pause(); } catch {}
+      }
+      startRainAmbience(false);
+      bgmMode = target;
+      bgmStep = 0;
+      const ctxNow = ensureCtx();
+      if (fileUrl) {
+        if (!bgmAudio) {
+          bgmAudio = new Audio();
+          bgmAudio.loop = true;
+          bgmAudio.preload = "auto";
+        }
+        if (ctxNow && bgmFadeGain && !bgmMediaNode) {
+          try {
+            bgmMediaNode = ctxNow.createMediaElementSource(bgmAudio);
+            bgmMediaNode.connect(bgmFadeGain);
+          } catch {}
+        }
+        bgmAudio.onerror = () => startSynthFallback(target);
+        if (bgmAudio.getAttribute("data-src") !== fileUrl) {
+          bgmAudio.src = fileUrl;
+          bgmAudio.setAttribute("data-src", fileUrl);
+        }
+        bgmAudio.currentTime = 0;
+        bgmAudio.volume = bgmMediaNode ? 1 : (muted ? 0 : bgmVol);
+        if (ctxNow && bgmFadeGain) {
+          bgmFadeGain.gain.cancelScheduledValues(ctxNow.currentTime);
+          bgmFadeGain.gain.setValueAtTime(0.001, ctxNow.currentTime);
+          bgmFadeGain.gain.linearRampToValueAtTime(1, ctxNow.currentTime + 0.85);
+        }
+        const p = bgmAudio.play();
+        if (p && typeof p.catch === "function") p.catch(() => {});
+        return;
+      }
+      startSynthFallback(target);
+    };
+
+    if (wasPlaying && c && bgmFadeGain) {
+      fadeBgmTo(0.001, 0.45);
+      bgmFadeTimer = setTimeout(beginNext, 470);
+    } else {
+      beginNext();
+    }
   }
 
-  function stopBgm() {
-    if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
-    if (bgmAudio) {
-      try { bgmAudio.pause(); bgmAudio.currentTime = 0; } catch {}
+  function stopBgm(immediate = false) {
+    const seq = ++bgmSwapSeq;
+    if (bgmFadeTimer) { clearTimeout(bgmFadeTimer); bgmFadeTimer = null; }
+    const finishStop = () => {
+      if (seq !== bgmSwapSeq) return;
+      if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
+      if (bgmAudio) {
+        try { bgmAudio.pause(); bgmAudio.currentTime = 0; } catch {}
+      }
+      startRainAmbience(false);
+      bgmMode = null;
+    };
+    const wasPlaying = !!(bgmTimer || (bgmAudio && !bgmAudio.paused));
+    if (!immediate && wasPlaying && ac && bgmFadeGain) {
+      fadeBgmTo(0.001, 0.5);
+      bgmFadeTimer = setTimeout(finishStop, 520);
+    } else {
+      finishStop();
     }
-    startRainAmbience(false);
-    bgmMode = null;
   }
 
   function play(name, arg1, arg2) {

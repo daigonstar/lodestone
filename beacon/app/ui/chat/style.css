@@ -1631,7 +1631,7 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 }
 .arcade-mode-btn {
   display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
-  padding: 16px 18px; text-align: left; cursor: pointer;
+  padding: 16px 18px; text-align: left; cursor: pointer; white-space: normal; min-width: 0;
   background: linear-gradient(135deg, rgba(16, 23, 42, 0.94), rgba(10, 14, 28, 0.96));
   border: 2px solid rgba(148, 163, 184, 0.35); color: #f8fafc;
   clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
