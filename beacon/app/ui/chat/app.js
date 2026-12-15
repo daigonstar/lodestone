@@ -160,6 +160,9 @@ async function loadState() {
   const { sp } = current();
   if (sp && !sp.channels.some((c) => c.id === state.sel.channel && !isCallKind(c.kind) && c.can_read !== false)) { const text = sp.channels.filter((c) => !isCallKind(c.kind) && c.can_read !== false); state.sel.channel = (text.find((c) => c.ready) || text[0] || {}).id || ""; }
   render();
+  if (!document.hidden && (document.hasFocus() || Date.now() - lastActive < 60 * 1000)) {
+    syncAutoOnline();
+  }
 }
 
 // ---------- channel list: categories, child channels, right-click menus ----------
@@ -978,6 +981,12 @@ async function loadMessages() {
       who.title = "@" + m.sender;
       row.append(avatarEl(m.sender));
       if (prof.name && prof.name !== m.sender) { const at = document.createElement("small"); at.className = "at"; at.textContent = "@" + m.sender; who.append(at); }
+      const cosBadge = profileTitleBadgeHTML(m.sender);
+      if (cosBadge) {
+        const tw = document.createElement("span");
+        tw.innerHTML = cosBadge;
+        if (tw.firstElementChild) who.append(" ", tw.firstElementChild);
+      }
       if (m.sender.startsWith("⚠")) who.title = "This sender's encryption key doesn't match what the server lists for them";
       const body = document.createElement("span");
       body.className = "body";
@@ -1314,8 +1323,10 @@ function renderMembers(sp) {
   const on = sorted.filter((m) => m.presence !== "offline"), off = sorted.filter((m) => m.presence === "offline");
   const row = (m) => {
     const prof = profileOf(m.username);
+    const fCls = profileFrameClass(m.username);
+    const tBadge = profileTitleBadgeHTML(m.username);
     return `<div class="member ${m.presence}" data-member="${esc(m.username)}" title="Click or right-click for options · ${esc(STATUS_WORDS[m.presence] || m.presence)}${m.status_text ? " · " + esc(m.status_text) : ""}">
-      <span class="av-wrap" data-avatar-user="${esc(m.username)}">${avatarHTML(m.username)}<span class="dot ${esc(m.presence)}"></span></span><span class="grow"><span class="mline"><span class="mname" ${prof.color ? `data-color="${esc(prof.color)}"` : ""}>${esc(prof.name || m.username)}</span>${dmBadge(sp, m.username)}${m.role === "owner" ? '<span class="badge" title="Owner">' + ic("crown") + '</span>' : m.role === "admin" ? '<span class="badge" title="Admin">' + ic("shield") + '</span>' : ""}</span>
+      <span class="av-wrap ${fCls}" data-avatar-user="${esc(m.username)}">${avatarHTML(m.username)}<span class="dot ${esc(m.presence)}"></span></span><span class="grow"><span class="mline"><span class="mname" ${prof.color ? `data-color="${esc(prof.color)}"` : ""}>${esc(prof.name || m.username)}</span>${tBadge ? " " + tBadge : ""}${dmBadge(sp, m.username)}${m.role === "owner" ? '<span class="badge" title="Owner">' + ic("crown") + '</span>' : m.role === "admin" ? '<span class="badge" title="Admin">' + ic("shield") + '</span>' : ""}</span>
       <small>${prof.name && prof.name !== m.username ? "@" + esc(m.username) + (m.status_text ? " · " : "") : ""}${esc(m.status_text || "")}</small>${prof.playing && m.presence !== "offline" ? `<small class="playing" title="Playing ${esc(prof.playing)}">${ic("gamepad")} ${esc(prof.playing)}</small>` : ""}${m.presence !== "offline" ? spotifyHTML(prof.spotify) : ""}</span></div>`;
   };
   el.innerHTML = `<div class="members-head"><span>Members (${sp.members.length})</span><button type="button" class="ghost" id="close-members" title="Close members list">×</button></div><h4>Online — ${on.length}</h4>${on.map(row).join("")}<h4>Offline — ${off.length}</h4>${off.map(row).join("")}`;
@@ -1327,11 +1338,13 @@ function viewMemberProfile(sp, m) {
   const prof = profileOf(m.username);
   const name = prof.name || m.username;
   const st = STATUS_WORDS[m.presence] || m.presence || "offline";
+  const fCls = profileFrameClass(m.username);
+  const tBadge = profileTitleBadgeHTML(m.username);
   ask(name, `
     <div class="row row-center mb-md">
-      <span class="av-wrap av-lg">${avatarHTML(m.username)}<span class="dot ${esc(m.presence)}"></span></span>
+      <span class="av-wrap av-lg ${fCls}">${avatarHTML(m.username)}<span class="dot ${esc(m.presence)}"></span></span>
       <div>
-        <b ${prof.color ? `data-color="${esc(prof.color)}"` : ""}>${esc(name)}</b>
+        <b ${prof.color ? `data-color="${esc(prof.color)}"` : ""}>${esc(name)}</b> ${tBadge}
         <div class="muted small">@${esc(m.username)} · ${esc(m.role)}</div>
         <div class="muted small">${esc(st)}${m.status_text ? " — " + esc(m.status_text) : ""}</div>
       </div>
@@ -1569,8 +1582,11 @@ $("#status-menu").onclick = (e) => {
   if (!b) return;
   $("#status-menu").classList.add("hidden");
   const h = myServer();
-  autoAway = false;
-  if (b.dataset.status) return setStatus(b.dataset.status, h.status_text || "");
+  if (b.dataset.status) {
+    setAutoAway(false);
+    setManualAway(b.dataset.status === "away");
+    return setStatus(b.dataset.status, h.status_text || "");
+  }
   if (b.hasAttribute("data-profile")) return profileDialog();
   if (b.hasAttribute("data-appearance")) return appearanceDialog();
   if (b.hasAttribute("data-devices")) return devicesDialog();
@@ -1633,31 +1649,50 @@ function giphyPickerDialog(ch) {
   $("#gif-q").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); run($("#gif-q").value); } };
   run("");
 }
-// Automatic status: you show as Online whenever Beacon is open (the app checks in with each server), and go
-// Away by themselves after 15 minutes without using Beacon (not while you're in a call). You come back to Online
-// when you return. A status you pick yourself (Away, Busy, Invisible) is never changed. Only a status the app
-// set itself is undone, and that is remembered on this PC so it also works after Beacon is restarted.
+// Automatic status: you show as Online whenever Beacon is focused or interacted with, and go
+// Away automatically after 15 minutes without using Beacon (not while you're in a call). You come back to Online
+// immediately when you focus or interact with the app. A status you pick yourself (Away, Busy, Invisible) is never changed.
 const AUTO_AWAY_KEY = "beacon.autoAway";
-let lastActive = Date.now(), autoAway = uiStore.get(AUTO_AWAY_KEY) === "1";
+const MANUAL_AWAY_KEY = "beacon.manualAway";
+let lastActive = Date.now();
+let autoAway = uiStore.get(AUTO_AWAY_KEY) === "1";
+let manualAway = uiStore.get(MANUAL_AWAY_KEY) === "1";
+let presenceSyncing = false;
 function setAutoAway(on) { autoAway = on; if (on) uiStore.set(AUTO_AWAY_KEY, "1"); else uiStore.del(AUTO_AWAY_KEY); }
+function setManualAway(on) { manualAway = on; if (on) uiStore.set(MANUAL_AWAY_KEY, "1"); else uiStore.del(MANUAL_AWAY_KEY); }
+async function syncAutoOnline() {
+  if (presenceSyncing || manualAway) return;
+  const srv = myServer();
+  if (!srv || !srv.url) return; // Wait until state.servers has loaded so we don't drop the flag early!
+  if (srv.status === "away") {
+    presenceSyncing = true;
+    setAutoAway(false);
+    try { await setStatus("online", srv.status_text || ""); } finally { presenceSyncing = false; }
+  } else if (autoAway && srv.status && srv.status !== "away") {
+    setAutoAway(false);
+  }
+}
 function markActive() {
   lastActive = Date.now();
-  if (!autoAway) return;
-  // Only undo our own Away; if you've since chosen something else, leave it.
-  setAutoAway(false);
-  if (myServer().status === "away") setStatus("online", myServer().status_text || "");
+  if (!manualAway) syncAutoOnline();
 }
 for (const ev of ["mousemove", "keydown", "mousedown", "wheel", "touchstart", "pointerdown", "focus"]) addEventListener(ev, markActive, { passive: true });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) markActive(); });
 setInterval(() => {
   const inCall = !!voice.call;
-  if (inCall) lastActive = Date.now();
-  if (!autoAway && myServer().status === "online" && Date.now() - lastActive > 15 * 60 * 1000) { setAutoAway(true); setStatus("away", myServer().status_text || ""); }
-  // Left Away by a previous run of Beacon (closed while auto-away) and you're back: return to Online.
-  else if (autoAway && myServer().status === "away" && Date.now() - lastActive < 60 * 1000) markActive();
-  // You picked a different status yourself since: forget that Away was ours.
-  else if (autoAway && myServer().status && myServer().status !== "away") setAutoAway(false);
-}, 30000);
+  const focused = !document.hidden && document.hasFocus();
+  if (inCall || focused) lastActive = Date.now();
+  const srv = myServer();
+  if (!srv || !srv.url) return;
+  if (!manualAway && srv.status === "away" && (focused || Date.now() - lastActive < 60 * 1000)) {
+    syncAutoOnline();
+  } else if (!autoAway && !manualAway && !inCall && srv.status === "online" && Date.now() - lastActive > 15 * 60 * 1000) {
+    setAutoAway(true);
+    setStatus("away", srv.status_text || "");
+  } else if (autoAway && srv.status && srv.status !== "away") {
+    setAutoAway(false);
+  }
+}, 15000);
 
 // ---------- profiles ----------
 async function loadProfiles(server) {
@@ -1682,9 +1717,29 @@ function avatarHTML(user) {
   const letter = [...(p.name || user || "?")][0].toUpperCase();
   return `<span class="av av-letter" ${p.color ? `data-bg="${esc(p.color)}"` : ""}>${esc(letter)}</span>`;
 }
+function isLocalUser(user) {
+  if (!user) return false;
+  const srv = typeof myServer === "function" ? myServer() : null;
+  return user === state.me || (srv && user === srv.username);
+}
+function profileFrameClass(user) {
+  if (!isLocalUser(user)) return "";
+  return window.BeaconCosmetics?.getProfileCosmetics?.().frameClass || "";
+}
+function profileTitleBadgeHTML(user) {
+  if (!isLocalUser(user)) return "";
+  const t = window.BeaconCosmetics?.getProfileCosmetics?.().title;
+  if (!t || !t.badge) return "";
+  return `<span class="bc-title-pill bc-title-${esc(t.tier || "base")}">${esc(t.badge)}</span>`;
+}
+window.addEventListener("beacon:cosmetics-changed", () => {
+  try { if (typeof render === "function") render(); } catch {}
+});
+
 function avatarEl(user) {
   const span = document.createElement("span");
-  span.className = "av-wrap";
+  const fCls = profileFrameClass(user);
+  span.className = fCls ? `av-wrap ${fCls}` : "av-wrap";
   span.dataset.avatarUser = user;
   span.innerHTML = avatarHTML(user);
   return span;
@@ -1718,7 +1773,7 @@ function profileDialog() {
         <label>Display name <span class="muted">(up to 32 characters; empty shows @${esc(h.username)})</span><input name="name" maxlength="32" value="${esc(me.name || "")}"></label>
         <label>Name colour</label>
         <div class="row"><input type="color" name="color" value="${esc(me.color || "#7c5cff")}"><label class="row m-0"><input type="checkbox" name="nocolor" ${me.color ? "" : "checked"} class="w-auto"> Default colour</label></div>
-        <div class="row mt-sm"><button type="button" id="pf-pic">Choose picture…</button><button type="button" class="ghost" id="pf-rm">Remove picture</button></div>
+        <div class="row mt-sm"><button type="button" id="pf-pic">Choose picture…</button><button type="button" class="ghost" id="pf-rm">Remove picture</button><button type="button" class="ghost" id="pf-cosmetics">✦ Frame &amp; Title</button></div>
       </div></div>
       <p class="muted">Your profile is sent end-to-end encrypted to the people in your communities; the server can't see it. Others always see your @username beside your display name.</p>
       <div class="set-row"><div class="grow"><b>Your identity</b><br><span class="muted">Fingerprint</span> <code>${esc(state.identity?.fingerprint || "")}</code></div><button type="button" class="ghost" id="pf-phrase">Show recovery phrase</button></div>
@@ -1738,6 +1793,8 @@ function profileDialog() {
     } catch (e) { toast(e.message, true); }
   };
   $("#pf-pic").onclick = () => $("#avatar-file").click();
+  const pfCos = $("#pf-cosmetics");
+  if (pfCos) pfCos.onclick = () => { $("#dlg")?.close?.(); window.BeaconCosmetics?.openShop?.({ tab: "profile" }, () => render()); };
   $("#pf-rm").onclick = () => { pic = ""; $("#pf-preview").innerHTML = `<span class="av av-letter">${esc([...(h.username || "?")][0].toUpperCase())}</span>`; };
   $("#avatar-file").onchange = async (e) => {
     const file = e.target.files[0];

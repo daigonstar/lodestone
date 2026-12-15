@@ -91,6 +91,7 @@
     raf: null,
     lastTs: 0,
     phase: "lobby", // lobby | intro | fighting | round_end | match_end
+    screen: "mode", // mode | char_select
     mode: "arcade", // arcade | vs_cpu | online | local_2p
     stageIdx: 0,
     arcadeStep: 0,
@@ -274,6 +275,7 @@
       app: "fighter",
       action: "lobby",
       host: state.ctx.host || state.ctx.me,
+      screen: state.screen,
       mode: state.mode,
       stageIdx: state.stageIdx,
       settings: { ...state.settings },
@@ -381,6 +383,11 @@
 
   function addSpark(x, y, key, size = 76) {
     state.sparks.push({ x, y, key, size, life: 0.22, max: 0.22 });
+    if (!state.vfxParticles) state.vfxParticles = [];
+    const pack = window.BeaconCosmetics?.getVfxPack?.();
+    if (pack && pack.id !== "classic") {
+      window.BeaconCosmetics.spawnVfxBurst(state.vfxParticles, x, y, { count: size >= 90 ? 14 : 8, speed: 210, life: 0.36, size: 4.5 });
+    }
   }
 
   function addPopup(x, y, text, color, big = false) {
@@ -451,9 +458,9 @@
       f.hitStun = 0; f.knockTimer = 0; f.invuln = 0; f.comboCount = 0; f.comboTimer = 0;
     }
     state.phase = "intro";
-    state.bannerText = `ROUND ${state.round}`;
-    state.bannerSub = STAGES[state.stageIdx].name.toUpperCase();
-    state.bannerTimer = 1.5;
+    state.bannerText = "3";
+    state.bannerSub = `ROUND ${state.round} · ${STAGES[state.stageIdx].name.toUpperCase()}`;
+    state.bannerTimer = 3.4;
     window.BeaconSfx?.play?.("round");
   }
 
@@ -717,9 +724,20 @@
     if (iWon) state.save.fighterWins = (state.save.fighterWins || 0) + 1;
     if (iWon && isBoss) state.save.arcadeClears = (state.save.arcadeClears || 0) + 1;
     writeSave({ beacons: state.save.beacons, fighterWins: state.save.fighterWins, arcadeClears: state.save.arcadeClears });
+    const myChar = state.mode === "online"
+      ? (amIP1() ? state.p1Char : (amIP2() ? state.p2Char : (state.save.fighterChar || "renji")))
+      : state.p1Char;
+    const loyXp = iWon ? (isBoss ? 140 : 75) : 35;
+    const loy = window.BeaconCosmetics?.addLoyalty?.(myChar, {
+      xp: loyXp,
+      won: !!iWon,
+      s1Clear: !!(iWon && isBoss),
+    });
+    window.BeaconCosmetics?.checkChallengeProgress?.();
     const badge = state.box?.querySelector("#fighter-beacons");
     if (badge) badge.textContent = `✦ ${state.save.beacons}`;
-    state.ctx?.toast?.(`+${earned} ✦ Beacons earned${iWon ? " (Victory!)" : ""}!`);
+    const loyNote = loy?.leveledUp ? ` · ★ Loyalty Lv.${loy.level}!` : (loy ? ` · +${loyXp} Loyalty XP` : "");
+    state.ctx?.toast?.(`+${earned} ✦ Beacons${iWon ? " (Victory!)" : ""}${loyNote}`);
     renderOverlay();
   }
 
@@ -895,9 +913,12 @@
 
     if (state.bannerTimer > 0) {
       state.bannerTimer = Math.max(0, state.bannerTimer - dt);
-      if (state.phase === "intro" && state.bannerTimer <= 0.45 && state.bannerText !== "FIGHT!") {
-        state.bannerText = "FIGHT!";
-        state.bannerSub = "";
+      if (state.phase === "intro") {
+        const nextTxt = state.bannerTimer > 2.4 ? "3" : state.bannerTimer > 1.4 ? "2" : state.bannerTimer > 0.45 ? "1" : "FIGHT!";
+        if (state.bannerText !== nextTxt) {
+          state.bannerText = nextTxt;
+          if (nextTxt === "FIGHT!") state.bannerSub = "";
+        }
       }
       if (state.phase === "intro" && state.bannerTimer <= 0) {
         state.phase = "fighting";
@@ -1090,12 +1111,28 @@
       window.BeaconCosmetics?.drawProjectile?.(c, pr.charId, pr.x, GROUND_Y - pr.y, pr.vx >= 0 ? 1 : -1, 110, now);
     }
 
-    // 4. 32-bit Hit & Block Sparks
+    // 4. 32-bit Hit & Block Sparks + Equipped VFX Pack Impact Bursts & Particles
     for (const sp of state.sparks) {
-      c.save();
-      c.globalAlpha = Math.min(1, (sp.life / sp.max) * 1.4);
-      window.BeaconCosmetics?.drawVfx?.(c, sp.key, sp.x, sp.y, 1, sp.size, now);
-      c.restore();
+      const prog = 1 - Math.max(0, Math.min(1, sp.life / sp.max));
+      const drawnPack = sp.key === "hit_spark" && window.BeaconCosmetics?.drawVfxImpact?.(c, sp.x, sp.y, sp.size * 1.25, prog);
+      if (!drawnPack) {
+        c.save();
+        c.globalAlpha = Math.min(1, (sp.life / sp.max) * 1.4);
+        window.BeaconCosmetics?.drawVfx?.(c, sp.key, sp.x, sp.y, 1, sp.size, now);
+        c.restore();
+      }
+    }
+    if (state.vfxParticles && state.vfxParticles.length) {
+      for (let i = state.vfxParticles.length - 1; i >= 0; i--) {
+        const p = state.vfxParticles[i];
+        p.x += p.vx * 0.016;
+        p.y += p.vy * 0.016;
+        p.vy += 260 * 0.016;
+        p.rot = (p.rot || 0) + (p.vrot || 0) * 0.016;
+        p.life -= 0.016;
+        if (p.life <= 0) state.vfxParticles.splice(i, 1);
+        else window.BeaconCosmetics?.drawVfxParticle?.(c, p);
+      }
     }
 
     // 5. Floating Damage & Combo Popups
@@ -1403,9 +1440,11 @@
     if (!ov) return;
     if (state.phase === "fighting" || state.phase === "intro" || state.phase === "round_end") {
       ov.classList.add("hidden");
+      ov.classList.remove("menu-bg-fighter");
       return;
     }
     ov.classList.remove("hidden");
+    ov.classList.toggle("menu-bg-fighter", state.phase === "lobby");
     const s = loadSave();
     state.save = s;
     const roster = visibleRoster(s.unlocked);
@@ -1458,6 +1497,7 @@
       ov.querySelector("#ft-lobby")?.addEventListener("click", () => {
         if (wsoActive) rotateWinnerStaysOn(p1Won ? 0 : 1);
         state.phase = "lobby";
+        state.screen = "char_select";
         state.p1Ready = false;
         state.p2Ready = false;
         renderOverlay();
@@ -1466,7 +1506,91 @@
       return;
     }
 
-    // Lobby / Arcade Character & Stage Select
+    // Screen 1: Clean Mode Lobby (NO character select grid!)
+    if (state.screen === "mode") {
+      ov.classList.add("menu-bg-fighter");
+      const lobbyList = [];
+      const seen = new Set();
+      const addLobbyP = (uid, name, cid) => {
+        if (!uid || seen.has(uid)) return;
+        seen.add(uid);
+        lobbyList.push({ id: uid, name: name || displayName(uid), charId: cid || "renji" });
+      };
+      if (state.p1User) addLobbyP(state.p1User, state.p1Name, state.p1Char);
+      if (state.p2User) addLobbyP(state.p2User, state.p2Name, state.p2Char);
+      for (const q of (state.queue || [])) addLobbyP(q.user, q.name, q.charId);
+      if (state.ctx?.host) addLobbyP(state.ctx.host, displayName(state.ctx.host), state.p1Char);
+      if (state.ctx?.me) addLobbyP(state.ctx.me, displayName(state.ctx.me), state.save.fighterChar || state.p1Char);
+      const rosterHtml = window.BeaconCosmetics?.renderLobbyRosterHtml?.(lobbyList, { me: state.ctx?.me, host: state.ctx?.host }) || "";
+      const maxLoy = window.BeaconCosmetics?.maxLoyaltyLevel?.() || 1;
+      const statsHtml = window.BeaconCosmetics?.renderLobbyStatsHtml?.([
+        { label: "Fighter Wins", value: String(s.fighterWins || 0) },
+        { label: "Arcade Clears", value: String(s.arcadeClears || 0) },
+        { label: "Max Loyalty", value: `★ Lv.${maxLoy}` },
+        { label: "Beacons", value: `✦ ${(s.beacons || 0).toLocaleString()}` },
+      ]) || "";
+      ov.innerHTML = `<div class="ft-shell">
+        <div class="ft-head">
+          <span class="ft-logo">BEACON FIGHTER</span>
+          <span class="ft-edition">NEO-KUROKAWA</span>
+          <span class="ft-spacer"></span>
+          <span class="ft-beacons" id="fighter-beacons">✦ ${s.beacons}</span>
+          <button type="button" class="ft-btn" id="ft-shop">✦ Armory</button>
+          <button type="button" class="ft-btn" id="ft-controls">Controls</button>
+          <button type="button" class="ft-btn" id="ft-audio">Audio</button>
+        </div>
+        ${rosterHtml}
+        ${statsHtml}
+        ${isHost ? `
+        <div class="arcade-mode-grid">
+          <button type="button" class="arcade-mode-btn" data-ft-pick-mode="arcade">
+            <b>🏆 Season 1 Arcade</b>
+            <small>5-stage single player ladder ending against Kaelen Voss</small>
+          </button>
+          <button type="button" class="arcade-mode-btn" data-ft-pick-mode="vs_cpu">
+            <b>⚔️ Single Player VS CPU</b>
+            <small>Custom match rules, any stage &amp; CPU rival</small>
+          </button>
+          <button type="button" class="arcade-mode-btn accent-cyan" data-ft-pick-mode="online">
+            <b>🌐 2P Online Multiplayer</b>
+            <small>Live call cabinet · spectator queue &amp; Winner Stays On</small>
+          </button>
+          <button type="button" class="arcade-mode-btn accent-cyan" data-ft-pick-mode="local_2p">
+            <b>🎮 Local 2P Versus</b>
+            <small>Same-keyboard 2-player couch versus match</small>
+          </button>
+        </div>` : `
+        <div class="arcade-costume-bar"><span>⏳ Connected to ${esc(displayName(state.ctx?.host))}'s cabinet — waiting for host to choose a mode...</span></div>`}
+      </div>`;
+      ov.querySelectorAll("[data-ft-pick-mode]").forEach((b) => {
+        b.onclick = () => {
+          window.BeaconSfx?.play?.("click");
+          window.BeaconSfx?.startBgm?.("select");
+          state.mode = b.dataset.ftPickMode;
+          state.screen = "char_select";
+          state.p1Ready = false;
+          state.p2Ready = false;
+          if (state.mode === "arcade") state.arcadeStep = 0;
+          if (state.mode === "online" && !state.p1User && !state.settings.queueMode) {
+            joinQueueOrSeat(myUserId(), displayName(myUserId()), state.p1Char);
+          }
+          renderOverlay();
+          sendLobbyState();
+        };
+      });
+      ov.querySelector("#ft-shop")?.addEventListener("click", () => {
+        window.BeaconCosmetics?.openShop?.({ hero: state.p1Char }, () => renderOverlay());
+      });
+      ov.querySelector("#ft-controls")?.addEventListener("click", () => {
+        window.BeaconInput?.openModal?.("fighter");
+      });
+      ov.querySelector("#ft-audio")?.addEventListener("click", () => {
+        window.BeaconSfx?.openMixer?.();
+      });
+      return;
+    }
+
+    // Screen 2: Dedicated Live Character & Stage Select (NOT the shop)
     const myQueueEntry = qIdx >= 0 ? state.queue[qIdx] : null;
     const mySelectedChar = state.mode === "online"
       ? (isP1 ? state.p1Char : isP2 ? state.p2Char : (myQueueEntry?.charId || state.save.fighterChar || "renji"))
@@ -1606,24 +1730,19 @@
 
     ov.innerHTML = `<div class="ft-shell">
       <div class="ft-head">
-        <span class="ft-logo">BEACON FIGHTER</span>
-        <span class="ft-edition">NEO-KUROKAWA</span>
+        <span class="ft-logo">CHARACTER SELECT</span>
+        <span class="ft-edition">${state.mode === "arcade" ? "SEASON 1 ARCADE" : state.mode === "vs_cpu" ? "VS CPU" : state.mode === "local_2p" ? "LOCAL 2P" : "2P ONLINE"}</span>
         <span class="ft-spacer"></span>
+        ${isHost ? `<button type="button" class="ft-btn" id="ft-back-mode">← Modes</button>` : ""}
         <span class="ft-beacons" id="fighter-beacons">✦ ${s.beacons}</span>
-        <button type="button" class="ft-btn" id="ft-shop">Shop</button>
+        <button type="button" class="ft-btn" id="ft-shop">✦ Armory</button>
         <button type="button" class="ft-btn" id="ft-controls">Controls</button>
       </div>
 
-      ${isHost ? `
-      <div class="ft-modes">
-        <button type="button" class="ft-btn ${state.mode === "arcade" ? "active" : ""}" data-ft-mode="arcade">🏆 Season 1 Arcade</button>
-        <button type="button" class="ft-btn ${state.mode === "vs_cpu" ? "active" : ""}" data-ft-mode="vs_cpu">⚔️ VS CPU</button>
-        <button type="button" class="ft-btn ${state.mode === "online" ? "active" : ""}" data-ft-mode="online">🌐 2P Online${canStartOnline ? " (2/2)" : ""}</button>
-        <button type="button" class="ft-btn ${state.mode === "local_2p" ? "active" : ""}" data-ft-mode="local_2p">🎮 Local 2P</button>
-      </div>` : `
-      <div style="display:flex;justify-content:center;align-items:center;gap:10px;margin:8px 0 4px;font-size:12px;color:#94a3b8;">
-        <span>🌐 Online Cabinet · Hosted by <b style="color:#fff;">${esc(displayName(state.ctx?.host))}</b></span>
-      </div>`}
+      ${!isHost ? `
+      <div class="arcade-costume-bar">
+        <span>🌐 Online Cabinet · Hosted by <b>${esc(displayName(state.ctx?.host))}</b></span>
+      </div>` : ""}
 
       ${settingsBarHtml}
 
@@ -1680,16 +1799,14 @@
       </div>
     </div>`;
 
-    ov.querySelectorAll("[data-ft-mode]").forEach((b) => {
-      b.onclick = () => {
-        state.mode = b.dataset.ftMode;
-        if (state.mode === "arcade") state.arcadeStep = 0;
-        if (state.mode === "online" && !state.p1User && !state.settings.queueMode) {
-          joinQueueOrSeat(myUserId(), displayName(myUserId()), state.p1Char);
-        }
-        renderOverlay();
-        sendLobbyState();
-      };
+    ov.querySelector("#ft-back-mode")?.addEventListener("click", () => {
+      window.BeaconSfx?.play?.("click");
+      window.BeaconSfx?.startBgm?.("lobby_fighter", { isLobby: true });
+      state.screen = "mode";
+      state.p1Ready = false;
+      state.p2Ready = false;
+      renderOverlay();
+      sendLobbyState();
     });
     ov.querySelectorAll("[data-ft-rounds]").forEach((b) => {
       b.onclick = () => { if (!isHost) return; state.settings.roundsToWin = Number(b.dataset.ftRounds); renderOverlay(); sendLobbyState(); };
@@ -1827,6 +1944,7 @@
     state.p1Ready = false;
     state.p2Ready = false;
     state.phase = "lobby";
+    state.screen = "mode";
     state.lastTs = 0;
 
     if (!amIHost()) {
@@ -1852,6 +1970,7 @@
       </div>`;
 
     state.cv = box.querySelector("#fighter-cv");
+    window.BeaconSfx?.startBgm?.("lobby_fighter", { isLobby: true });
     box.querySelector("#ft-bar-queue")?.addEventListener("click", () => {
       const qi = myQueueIndex();
       const myChar = state.save.fighterChar || "renji";
@@ -1867,6 +1986,7 @@
     });
     box.querySelector("#ft-bar-lobby")?.addEventListener("click", () => {
       state.phase = "lobby";
+      state.screen = "char_select";
       state.p1Ready = false;
       state.p2Ready = false;
       renderOverlay();
@@ -1895,6 +2015,7 @@
 
   function reset() {
     unmount();
+    state.screen = "mode";
     state.p1User = null;
     state.p1Name = "Player 1";
     state.p1Streak = 0;
@@ -1976,6 +2097,7 @@
     // Guest / Spectator receives authoritative host updates
     if (d.action === "lobby") {
       state.phase = "lobby";
+      if (d.screen === "mode" || d.screen === "char_select") state.screen = d.screen;
       state.mode = "online";
       state.stageIdx = Number(d.stageIdx || 0);
       if (d.settings) state.settings = { ...state.settings, ...d.settings };

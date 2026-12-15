@@ -203,15 +203,16 @@
     return pads.find((g) => g.index === stickyPad) || pads.find((g) => g.mapping === "standard") || pads[0];
   }
 
-  // The D-pad. Standard pads give it as buttons 12-15 (Beacon's own reader folds hats into those too). Xbox
-  // pads in other modes give it as a HAT, which a browser shows as axes: either two axes (6 and 7: -1/1) or
-  // one axis (9) that steps through eight directions with ~1.29 meaning "centred".
+  // The D-pad. Standard pads give it as buttons 12-15 (Beacon's own reader folds hats into those too).
+  // Xbox One / Series X pads on Linux (xpad, xpadneo, Bluetooth HID) often report the D-pad as hat axes:
+  // axes[6] & axes[7] (8-axis USB/BT), axes[4] & axes[5] (6-axis non-standard BT), or single-axis hat on axes[9].
   function dpadOf(gp) {
     const out = { up: false, down: false, left: false, right: false };
     if (!gp) return out;
     const bt = (i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5));
     out.up = bt(12); out.down = bt(13); out.left = bt(14); out.right = bt(15);
-    if (gp.mapping !== "standard" && gp.axes) {
+    const hasBtnDpad = out.up || out.down || out.left || out.right;
+    if (!hasBtnDpad && gp.axes) {
       const a = gp.axes;
       if (a.length > 9 && typeof a[9] === "number" && a[9] > -1.05 && a[9] < 1.05) {
         const i = Math.round((a[9] + 1) / (2 / 7)); // 0 up, then clockwise in 45 degree steps
@@ -221,11 +222,18 @@
           if ([3, 4, 5].includes(i)) out.down = true;
           if ([5, 6, 7].includes(i)) out.left = true;
         }
-      } else if (a.length >= 8 && !gp.buttons[12]?.pressed) {
+      } else if (a.length >= 8) {
+        // 8-axis Xbox One / xpad / xpadneo layout: axes[6] = HAT0X, axes[7] = HAT0Y (even when browser tags mapping="standard")
         if (a[6] < -0.5) out.left = true;
         if (a[6] > 0.5) out.right = true;
         if (a[7] < -0.5) out.up = true;
         if (a[7] > 0.5) out.down = true;
+      } else if (gp.mapping !== "standard" && a.length === 6) {
+        // 6-axis non-standard Bluetooth HID layout: axes[4] = HAT0X, axes[5] = HAT0Y (snap to -1/0/+1)
+        if (a[4] < -0.75) out.left = true;
+        if (a[4] > 0.75) out.right = true;
+        if (a[5] < -0.75) out.up = true;
+        if (a[5] > 0.75) out.down = true;
       }
     }
     return out;

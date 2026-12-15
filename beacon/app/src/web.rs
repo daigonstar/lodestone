@@ -56,6 +56,10 @@ const BOMB_SAKURA: &[u8] = include_bytes!("../ui/games/bomber/bombs/sakura.png")
 const BOMB_MAGMA: &[u8] = include_bytes!("../ui/games/bomber/bombs/magma.png");
 const BOMB_VOID: &[u8] = include_bytes!("../ui/games/bomber/bombs/void.png");
 const BOMB_KUNAI: &[u8] = include_bytes!("../ui/games/bomber/bombs/kunai.png");
+const BOMB_CHRONO: &[u8] = include_bytes!("../ui/games/bomber/bombs/chrono_bomb.png");
+const BOMB_STORM: &[u8] = include_bytes!("../ui/games/bomber/bombs/storm_bomb.png");
+const BOMB_VOSS: &[u8] = include_bytes!("../ui/games/bomber/bombs/voss_bomb.png");
+const BOMB_CROWN: &[u8] = include_bytes!("../ui/games/bomber/bombs/crown_bomb.png");
 const KIT_PU_BOMB: &[u8] = include_bytes!("../ui/games/menu/kit/pu_bomb.png");
 const KIT_PU_FIRE: &[u8] = include_bytes!("../ui/games/menu/kit/pu_fire.png");
 const KIT_PU_BOOTS: &[u8] = include_bytes!("../ui/games/menu/kit/pu_boots.png");
@@ -66,37 +70,37 @@ const KIT_PU_CHAIN: &[u8] = include_bytes!("../ui/games/menu/kit/pu_chain.png");
 const KIT_PU_SKULL: &[u8] = include_bytes!("../ui/games/menu/kit/pu_skull.png");
 const KIT_STAR: &[u8] = include_bytes!("../ui/games/menu/kit/star.png");
 const KIT_WARN: &[u8] = include_bytes!("../ui/games/menu/kit/warn.png");
-const CS_ASTRELLA_ARMOR: &[u8] = include_bytes!("../ui/games/sprites/astrella_armor.png");
+const CS_ASTRELLA_BEACH: &[u8] = include_bytes!("../ui/games/sprites/astrella_beach.png");
 const CS_ASTRELLA_CYBER: &[u8] = include_bytes!("../ui/games/sprites/astrella_cyber.png");
 const CS_ASTRELLA_LEGEND: &[u8] = include_bytes!("../ui/games/sprites/astrella_legend.png");
 const CS_ASTRELLA_STREET: &[u8] = include_bytes!("../ui/games/sprites/astrella_street.png");
 const CS_ASTRELLA_YUKATA: &[u8] = include_bytes!("../ui/games/sprites/astrella_yukata.png");
-const CS_CHRONO_ARMOR: &[u8] = include_bytes!("../ui/games/sprites/chrono_armor.png");
+const CS_CHRONO_BEACH: &[u8] = include_bytes!("../ui/games/sprites/chrono_beach.png");
 const CS_CHRONO_CYBER: &[u8] = include_bytes!("../ui/games/sprites/chrono_cyber.png");
 const CS_CHRONO_LEGEND: &[u8] = include_bytes!("../ui/games/sprites/chrono_legend.png");
 const CS_CHRONO_STREET: &[u8] = include_bytes!("../ui/games/sprites/chrono_street.png");
 const CS_CHRONO_YUKATA: &[u8] = include_bytes!("../ui/games/sprites/chrono_yukata.png");
-const CS_IGNIS_ARMOR: &[u8] = include_bytes!("../ui/games/sprites/ignis_armor.png");
+const CS_IGNIS_BEACH: &[u8] = include_bytes!("../ui/games/sprites/ignis_beach.png");
 const CS_IGNIS_CYBER: &[u8] = include_bytes!("../ui/games/sprites/ignis_cyber.png");
 const CS_IGNIS_LEGEND: &[u8] = include_bytes!("../ui/games/sprites/ignis_legend.png");
 const CS_IGNIS_STREET: &[u8] = include_bytes!("../ui/games/sprites/ignis_street.png");
 const CS_IGNIS_YUKATA: &[u8] = include_bytes!("../ui/games/sprites/ignis_yukata.png");
-const CS_KURO_ARMOR: &[u8] = include_bytes!("../ui/games/sprites/kuro_armor.png");
+const CS_KURO_BEACH: &[u8] = include_bytes!("../ui/games/sprites/kuro_beach.png");
 const CS_KURO_CYBER: &[u8] = include_bytes!("../ui/games/sprites/kuro_cyber.png");
 const CS_KURO_LEGEND: &[u8] = include_bytes!("../ui/games/sprites/kuro_legend.png");
 const CS_KURO_STREET: &[u8] = include_bytes!("../ui/games/sprites/kuro_street.png");
 const CS_KURO_YUKATA: &[u8] = include_bytes!("../ui/games/sprites/kuro_yukata.png");
-const CS_RENJI_ARMOR: &[u8] = include_bytes!("../ui/games/sprites/renji_armor.png");
+const CS_RENJI_BEACH: &[u8] = include_bytes!("../ui/games/sprites/renji_beach.png");
 const CS_RENJI_CYBER: &[u8] = include_bytes!("../ui/games/sprites/renji_cyber.png");
 const CS_RENJI_LEGEND: &[u8] = include_bytes!("../ui/games/sprites/renji_legend.png");
 const CS_RENJI_STREET: &[u8] = include_bytes!("../ui/games/sprites/renji_street.png");
 const CS_RENJI_YUKATA: &[u8] = include_bytes!("../ui/games/sprites/renji_yukata.png");
-const CS_SAKURA_ARMOR: &[u8] = include_bytes!("../ui/games/sprites/sakura_armor.png");
+const CS_SAKURA_BEACH: &[u8] = include_bytes!("../ui/games/sprites/sakura_beach.png");
 const CS_SAKURA_CYBER: &[u8] = include_bytes!("../ui/games/sprites/sakura_cyber.png");
 const CS_SAKURA_LEGEND: &[u8] = include_bytes!("../ui/games/sprites/sakura_legend.png");
 const CS_SAKURA_STREET: &[u8] = include_bytes!("../ui/games/sprites/sakura_street.png");
 const CS_SAKURA_YUKATA: &[u8] = include_bytes!("../ui/games/sprites/sakura_yukata.png");
-const CS_VOLT_ARMOR: &[u8] = include_bytes!("../ui/games/sprites/volt_armor.png");
+const CS_VOLT_BEACH: &[u8] = include_bytes!("../ui/games/sprites/volt_beach.png");
 const CS_VOLT_CYBER: &[u8] = include_bytes!("../ui/games/sprites/volt_cyber.png");
 const CS_VOLT_LEGEND: &[u8] = include_bytes!("../ui/games/sprites/volt_legend.png");
 const CS_VOLT_STREET: &[u8] = include_bytes!("../ui/games/sprites/volt_street.png");
@@ -129,6 +133,10 @@ const P_ASTRELLA: &[u8] = include_bytes!("../ui/games/portraits/astrella.png");
 const P_IGNIS: &[u8] = include_bytes!("../ui/games/portraits/ignis.png");
 const P_CHRONO: &[u8] = include_bytes!("../ui/games/portraits/chrono.png");
 const P_VOSS: &[u8] = include_bytes!("../ui/games/portraits/voss.png");
+const P_LANTERN: &[u8] = include_bytes!("../ui/games/portraits/lantern.png");
+const P_TAKEDA: &[u8] = include_bytes!("../ui/games/portraits/takeda.png");
+const P_VEX: &[u8] = include_bytes!("../ui/games/portraits/vex.png");
+const P_ARCHON_CMD: &[u8] = include_bytes!("../ui/games/portraits/archon_commander.png");
 const FIGHTER: &str = include_str!("../ui/games/fighter/fighter.js");
 const FT_ST_1: &[u8] = include_bytes!("../ui/games/fighter/stages/stage_cinder_ward.jpg");
 const FT_ST_2: &[u8] = include_bytes!("../ui/games/fighter/stages/stage_kurogane_dojo.jpg");
@@ -213,6 +221,48 @@ const BU_EN_3C: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage
 const BU_EN_4A: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage4_hazmat.png");
 const BU_EN_4B: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage4_mutant.png");
 const BU_EN_4C: &[u8] = include_bytes!("../ui/games/streets/assets/enemies/stage4_boss_dr_apex.png");
+const BGM_LOBBY: &[u8] = include_bytes!("../ui/games/bgm/bgm_lobby.mp3");
+const BGM_LOBBY_STREETS: &[u8] = include_bytes!("../ui/games/bgm/bgm_lobby_streets.mp3");
+const BGM_LOBBY_FIGHTER: &[u8] = include_bytes!("../ui/games/bgm/bgm_lobby_fighter.mp3");
+const BGM_LOBBY_BRAWL: &[u8] = include_bytes!("../ui/games/bgm/bgm_lobby_brawl.mp3");
+const BGM_LOBBY_BOMBER: &[u8] = include_bytes!("../ui/games/bgm/bgm_lobby_bomber.mp3");
+const BGM_CINDER: &[u8] = include_bytes!("../ui/games/bgm/bgm_cinder.mp3");
+const BGM_SHRINE: &[u8] = include_bytes!("../ui/games/bgm/bgm_shrine.mp3");
+const BGM_FOUNDRY: &[u8] = include_bytes!("../ui/games/bgm/bgm_foundry.mp3");
+const BGM_TIMESCAR: &[u8] = include_bytes!("../ui/games/bgm/bgm_timescar.mp3");
+const BGM_BOSS: &[u8] = include_bytes!("../ui/games/bgm/bgm_boss.mp3");
+const BGM_VOSS: &[u8] = include_bytes!("../ui/games/bgm/bgm_voss.mp3");
+const BGM_ARENA: &[u8] = include_bytes!("../ui/games/bgm/bgm_arena.mp3");
+const BGM_BOMBER: &[u8] = include_bytes!("../ui/games/bgm/bgm_bomber.mp3");
+const BGM_CARDS: &[u8] = include_bytes!("../ui/games/bgm/bgm_cards.mp3");
+const BGM_SELECT: &[u8] = include_bytes!("../ui/games/bgm/bgm_select.mp3");
+const BGM_VAULT: &[u8] = include_bytes!("../ui/games/bgm/bgm_vault.mp3");
+const BGM_VICTORY: &[u8] = include_bytes!("../ui/games/bgm/bgm_victory.mp3");
+const COS_VFX_CLASSIC: &[u8] = include_bytes!("../ui/games/cosmetics/vfx_classic.png");
+const COS_VFX_SAKURA: &[u8] = include_bytes!("../ui/games/cosmetics/vfx_sakura.png");
+const COS_VFX_LIGHTNING: &[u8] = include_bytes!("../ui/games/cosmetics/vfx_lightning.png");
+const COS_VFX_GLITCH: &[u8] = include_bytes!("../ui/games/cosmetics/vfx_glitch.png");
+const COS_VFX_SOLAR: &[u8] = include_bytes!("../ui/games/cosmetics/vfx_solar.png");
+const COS_VFX_STARFALL: &[u8] = include_bytes!("../ui/games/cosmetics/vfx_starfall.png");
+const COS_VFX_VOID: &[u8] = include_bytes!("../ui/games/cosmetics/vfx_void.png");
+const COS_FRAME_EMBER: &[u8] = include_bytes!("../ui/games/cosmetics/frame_ember.png");
+const COS_FRAME_SAKURA: &[u8] = include_bytes!("../ui/games/cosmetics/frame_sakura.png");
+const COS_FRAME_CYBER: &[u8] = include_bytes!("../ui/games/cosmetics/frame_cyber.png");
+const COS_FRAME_CHRONO: &[u8] = include_bytes!("../ui/games/cosmetics/frame_chrono.png");
+const COS_FRAME_ASTRAL: &[u8] = include_bytes!("../ui/games/cosmetics/frame_astral.png");
+const COS_FRAME_SOVEREIGN: &[u8] = include_bytes!("../ui/games/cosmetics/frame_sovereign.png");
+const COS_FRAME_VELVET: &[u8] = include_bytes!("../ui/games/cosmetics/frame_velvet.png");
+const COS_FRAME_ACE: &[u8] = include_bytes!("../ui/games/cosmetics/frame_ace.png");
+const COS_FRAME_CHIP: &[u8] = include_bytes!("../ui/games/cosmetics/frame_chip.png");
+const COS_FRAME_ROYAL: &[u8] = include_bytes!("../ui/games/cosmetics/frame_royal.png");
+const COS_DISC_ARCADE: &[u8] = include_bytes!("../ui/games/cosmetics/disc_arcade.png");
+const COS_DISC_CYBER: &[u8] = include_bytes!("../ui/games/cosmetics/disc_cyber.png");
+const COS_DISC_SAKURA: &[u8] = include_bytes!("../ui/games/cosmetics/disc_sakura.png");
+const COS_DISC_FOUNDRY: &[u8] = include_bytes!("../ui/games/cosmetics/disc_foundry.png");
+const COS_DISC_CHRONO: &[u8] = include_bytes!("../ui/games/cosmetics/disc_chrono.png");
+const COS_DISC_VAULT: &[u8] = include_bytes!("../ui/games/cosmetics/disc_vault.png");
+const COS_DISC_BOSS: &[u8] = include_bytes!("../ui/games/cosmetics/disc_boss.png");
+const COS_DISC_VOSS: &[u8] = include_bytes!("../ui/games/cosmetics/disc_voss.png");
 
 /// Only this page's own code runs, it only talks to its own plug-in, and only Lodestone may frame it.
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' https: data: blob:; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://www.youtube.com; base-uri 'none'; form-action 'none'; frame-ancestors tauri://localhost http://tauri.localhost";
@@ -355,6 +405,10 @@ pub fn router(app: Shared) -> Router {
         .route("/bombs/magma.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_MAGMA) }))
         .route("/bombs/void.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_VOID) }))
         .route("/bombs/kunai.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_KUNAI) }))
+        .route("/bombs/chrono_bomb.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_CHRONO) }))
+        .route("/bombs/storm_bomb.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_STORM) }))
+        .route("/bombs/voss_bomb.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_VOSS) }))
+        .route("/bombs/crown_bomb.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_CROWN) }))
         .route("/menu/kit/pu_bomb.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_BOMB) }))
         .route("/menu/kit/pu_fire.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_FIRE) }))
         .route("/menu/kit/pu_boots.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_BOOTS) }))
@@ -365,37 +419,37 @@ pub fn router(app: Shared) -> Router {
         .route("/menu/kit/pu_skull.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_SKULL) }))
         .route("/menu/kit/star.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_STAR) }))
         .route("/menu/kit/warn.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_WARN) }))
-        .route("/sprites/astrella_armor.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_ASTRELLA_ARMOR) }))
+        .route("/sprites/astrella_beach.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_ASTRELLA_BEACH) }))
         .route("/sprites/astrella_cyber.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_ASTRELLA_CYBER) }))
         .route("/sprites/astrella_legend.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_ASTRELLA_LEGEND) }))
         .route("/sprites/astrella_street.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_ASTRELLA_STREET) }))
         .route("/sprites/astrella_yukata.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_ASTRELLA_YUKATA) }))
-        .route("/sprites/chrono_armor.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_CHRONO_ARMOR) }))
+        .route("/sprites/chrono_beach.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_CHRONO_BEACH) }))
         .route("/sprites/chrono_cyber.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_CHRONO_CYBER) }))
         .route("/sprites/chrono_legend.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_CHRONO_LEGEND) }))
         .route("/sprites/chrono_street.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_CHRONO_STREET) }))
         .route("/sprites/chrono_yukata.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_CHRONO_YUKATA) }))
-        .route("/sprites/ignis_armor.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_IGNIS_ARMOR) }))
+        .route("/sprites/ignis_beach.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_IGNIS_BEACH) }))
         .route("/sprites/ignis_cyber.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_IGNIS_CYBER) }))
         .route("/sprites/ignis_legend.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_IGNIS_LEGEND) }))
         .route("/sprites/ignis_street.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_IGNIS_STREET) }))
         .route("/sprites/ignis_yukata.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_IGNIS_YUKATA) }))
-        .route("/sprites/kuro_armor.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_KURO_ARMOR) }))
+        .route("/sprites/kuro_beach.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_KURO_BEACH) }))
         .route("/sprites/kuro_cyber.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_KURO_CYBER) }))
         .route("/sprites/kuro_legend.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_KURO_LEGEND) }))
         .route("/sprites/kuro_street.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_KURO_STREET) }))
         .route("/sprites/kuro_yukata.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_KURO_YUKATA) }))
-        .route("/sprites/renji_armor.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_RENJI_ARMOR) }))
+        .route("/sprites/renji_beach.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_RENJI_BEACH) }))
         .route("/sprites/renji_cyber.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_RENJI_CYBER) }))
         .route("/sprites/renji_legend.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_RENJI_LEGEND) }))
         .route("/sprites/renji_street.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_RENJI_STREET) }))
         .route("/sprites/renji_yukata.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_RENJI_YUKATA) }))
-        .route("/sprites/sakura_armor.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_SAKURA_ARMOR) }))
+        .route("/sprites/sakura_beach.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_SAKURA_BEACH) }))
         .route("/sprites/sakura_cyber.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_SAKURA_CYBER) }))
         .route("/sprites/sakura_legend.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_SAKURA_LEGEND) }))
         .route("/sprites/sakura_street.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_SAKURA_STREET) }))
         .route("/sprites/sakura_yukata.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_SAKURA_YUKATA) }))
-        .route("/sprites/volt_armor.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_VOLT_ARMOR) }))
+        .route("/sprites/volt_beach.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_VOLT_BEACH) }))
         .route("/sprites/volt_cyber.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_VOLT_CYBER) }))
         .route("/sprites/volt_legend.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_VOLT_LEGEND) }))
         .route("/sprites/volt_street.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], CS_VOLT_STREET) }))
@@ -424,10 +478,56 @@ pub fn router(app: Shared) -> Router {
         .route("/portraits/sakura.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_SAKURA) }))
         .route("/portraits/kuro.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_KURO) }))
         .route("/portraits/volt.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_VOLT) }))
+        .route("/bgm/bgm_lobby.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_LOBBY) }))
+        .route("/bgm/bgm_lobby_streets.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_LOBBY_STREETS) }))
+        .route("/bgm/bgm_lobby_fighter.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_LOBBY_FIGHTER) }))
+        .route("/bgm/bgm_lobby_brawl.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_LOBBY_BRAWL) }))
+        .route("/bgm/bgm_lobby_bomber.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_LOBBY_BOMBER) }))
+        .route("/bgm/bgm_cinder.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_CINDER) }))
+        .route("/bgm/bgm_shrine.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_SHRINE) }))
+        .route("/bgm/bgm_foundry.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_FOUNDRY) }))
+        .route("/bgm/bgm_timescar.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_TIMESCAR) }))
+        .route("/bgm/bgm_boss.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_BOSS) }))
+        .route("/bgm/bgm_voss.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_VOSS) }))
+        .route("/bgm/bgm_arena.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_ARENA) }))
+        .route("/bgm/bgm_bomber.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_BOMBER) }))
+        .route("/bgm/bgm_cards.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_CARDS) }))
+        .route("/bgm/bgm_select.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_SELECT) }))
+        .route("/bgm/bgm_vault.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_VAULT) }))
+        .route("/bgm/bgm_victory.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_VICTORY) }))
+        .route("/cosmetics/vfx_classic.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_VFX_CLASSIC) }))
+        .route("/cosmetics/vfx_sakura.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_VFX_SAKURA) }))
+        .route("/cosmetics/vfx_lightning.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_VFX_LIGHTNING) }))
+        .route("/cosmetics/vfx_glitch.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_VFX_GLITCH) }))
+        .route("/cosmetics/vfx_solar.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_VFX_SOLAR) }))
+        .route("/cosmetics/vfx_starfall.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_VFX_STARFALL) }))
+        .route("/cosmetics/vfx_void.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_VFX_VOID) }))
+        .route("/cosmetics/frame_ember.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_EMBER) }))
+        .route("/cosmetics/frame_sakura.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_SAKURA) }))
+        .route("/cosmetics/frame_cyber.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_CYBER) }))
+        .route("/cosmetics/frame_chrono.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_CHRONO) }))
+        .route("/cosmetics/frame_astral.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_ASTRAL) }))
+        .route("/cosmetics/frame_sovereign.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_SOVEREIGN) }))
+        .route("/cosmetics/frame_velvet.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_VELVET) }))
+        .route("/cosmetics/frame_ace.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_ACE) }))
+        .route("/cosmetics/frame_chip.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_CHIP) }))
+        .route("/cosmetics/frame_royal.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_ROYAL) }))
+        .route("/cosmetics/disc_arcade.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_DISC_ARCADE) }))
+        .route("/cosmetics/disc_cyber.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_DISC_CYBER) }))
+        .route("/cosmetics/disc_sakura.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_DISC_SAKURA) }))
+        .route("/cosmetics/disc_foundry.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_DISC_FOUNDRY) }))
+        .route("/cosmetics/disc_chrono.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_DISC_CHRONO) }))
+        .route("/cosmetics/disc_vault.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_DISC_VAULT) }))
+        .route("/cosmetics/disc_boss.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_DISC_BOSS) }))
+        .route("/cosmetics/disc_voss.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_DISC_VOSS) }))
         .route("/portraits/astrella.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_ASTRELLA) }))
         .route("/portraits/ignis.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_IGNIS) }))
         .route("/portraits/chrono.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_CHRONO) }))
         .route("/portraits/voss.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_VOSS) }))
+        .route("/portraits/lantern.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_LANTERN) }))
+        .route("/portraits/takeda.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_TAKEDA) }))
+        .route("/portraits/vex.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_VEX) }))
+        .route("/portraits/archon_commander.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_ARCHON_CMD) }))
         .route("/fighter.js", get(|| async { page(FIGHTER, "text/javascript; charset=utf-8") }))
         .route("/fighter/stages/stage_cinder_ward.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], FT_ST_1) }))
         .route("/fighter/stages/stage_kurogane_dojo.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], FT_ST_2) }))

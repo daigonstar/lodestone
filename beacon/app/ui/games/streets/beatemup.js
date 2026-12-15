@@ -212,30 +212,34 @@
       bg: "stage1_rooftop_bg", floor: "stage1_rooftop_floor", props: "s1_props_cinder",
       tint: "rgba(30, 16, 62, 0.08)", tintB: "rgba(8, 28, 48, 0.10)", accent: "#38bdf8", weather: "rain",
       waves: [
+        // Part 1A · Cinder-Ward Streets — Hollow infestation & stray scout patrol
         { triggerX: 600,  enemies: [["s1_hollow", 1], ["s1_hollow_feral", 1], ["s1_hollow", -1]] },
         { triggerX: 1320, enemies: [["s1_hollow", 1], ["s1_hollow_feral", -1], ["s1_hollow_overcharged", 1], ["s1_hollow", 1]] },
-        { triggerX: 2040, enemies: [["s1_hollow_feral", 1], ["s1_hollow_overcharged", -1], ["s1_trooper", 1], ["s1_hollow", -1]] },
-        { triggerX: 2680, enemies: [["s1_trooper", 1], ["s1_hollow_overcharged", -1], ["s1_hollow_feral", 1], ["s1_trooper_sniper", 1]] },
-        { triggerX: 3600, enemies: [["s1_trooper", -1], ["s1_trooper_sniper", 1], ["s1_trooper", 1], ["s1_hollow_feral", -1]] },
-        { triggerX: 4320, enemies: [["s1_trooper_riot", 1], ["s1_trooper", -1], ["s1_trooper_sniper", 1], ["s1_hollow_overcharged", -1]] },
+        { triggerX: 2040, enemies: [["s1_hollow_feral", 1], ["s1_hollow_overcharged", -1], ["s1_hollow", 1], ["s1_hollow_feral", -1]] },
+        { triggerX: 2680, enemies: [["s1_hollow_overcharged", 1], ["s1_hollow_feral", -1], ["s1_trooper", 1], ["s1_trooper_sniper", 1]] },
+        // Part 1B · Sector 4 Transit Tunnel — Archon Convoy Escort & Tunnel Exo-Captain
+        { triggerX: 3600, enemies: [["s1_trooper", -1], ["s1_trooper_sniper", 1], ["s1_trooper", 1], ["s1_trooper", -1]] },
+        { triggerX: 4320, enemies: [["s1_trooper_riot", 1], ["s1_trooper", -1], ["s1_trooper_sniper", 1], ["s1_trooper", -1]] },
         { triggerX: 5040, enemies: [["s1_trooper_riot", 1], ["s1_bruiser", -1], ["s1_trooper_sniper", 1], ["s1_trooper", -1]] },
         { triggerX: 5720, boss: "s1_boss_bruiser", introBeat: "captain_intro", enemies: [["s1_trooper", -1], ["s1_trooper_sniper", 1]] },
       ],
     },
     {
-      id: 1, key: "rooftop", name: "CH. 2: ROOFTOPS & UNDERGROUND TEMPLE", short: "Shrine", icon: "⛩️",
+      id: 1, key: "shrine", name: "CH. 2: ROOFTOPS & UNDERGROUND TEMPLE", short: "Shrine", icon: "⛩️",
       partA: "PART 2A · ASH-VEIL ROOFTOPS", partB: "PART 2B · UNDERGROUND TEMPLE",
       sceneA: "s1_rooftops_25d.jpg", sceneB: "s1_temple_25d.jpg",
       bg: "stage1_rooftop_bg", floor: "stage1_rooftop_floor", props: "s1_props_shrine",
       tint: "rgba(48, 8, 28, 0.06)", tintB: "rgba(38, 12, 62, 0.08)", accent: "#f472b6", weather: "embers",
       waves: [
-        { triggerX: 600,  enemies: [["s1_shinobi", 1], ["s1_shinobi_phantom", -1], ["s1_trooper", 1]] },
-        { triggerX: 1320, enemies: [["s1_shinobi", 1], ["s1_shinobi", -1], ["s1_trooper_sniper", 1], ["s1_shinobi_phantom", -1]] },
-        { triggerX: 2040, enemies: [["s1_shinobi_phantom", 1], ["s1_trooper_riot", -1], ["s1_shinobi", 1], ["s1_shinobi", -1]] },
+        // Part 2A · Ash-Veil Rooftops — Red Circuit Shinobi & Phantoms
+        { triggerX: 600,  enemies: [["s1_shinobi", 1], ["s1_shinobi_phantom", -1], ["s1_shinobi", 1]] },
+        { triggerX: 1320, enemies: [["s1_shinobi", 1], ["s1_shinobi", -1], ["s1_shinobi_phantom", 1], ["s1_shinobi_phantom", -1]] },
+        { triggerX: 2040, enemies: [["s1_shinobi_phantom", 1], ["s1_shinobi", -1], ["s1_shinobi", 1], ["s1_shinobi_phantom", -1]] },
         { triggerX: 2680, boss: "s1_boss_shinobi", introBeat: "rooftop_intro", enemies: [["s1_shinobi", -1], ["s1_shinobi_phantom", 1]] },
-        { triggerX: 3600, enemies: [["s1_choir", 1], ["s1_choir_cantor", -1], ["s1_hollow_overcharged", 1], ["s1_shinobi", -1]] },
-        { triggerX: 4320, enemies: [["s1_choir", 1], ["s1_choir", -1], ["s1_hollow_feral", 1], ["s1_choir_cantor", 1]] },
-        { triggerX: 5040, enemies: [["s1_choir_cantor", 1], ["s1_bruiser", -1], ["s1_choir", 1], ["s1_hollow_overcharged", -1]] },
+        // Part 2B · Underground Temple — Glass Choir Cultists & Shrine-bound Hollows
+        { triggerX: 3600, enemies: [["s1_choir", 1], ["s1_choir_cantor", -1], ["s1_choir", 1], ["s1_hollow_overcharged", -1]] },
+        { triggerX: 4320, enemies: [["s1_choir", 1], ["s1_choir", -1], ["s1_choir_cantor", 1], ["s1_choir_cantor", -1]] },
+        { triggerX: 5040, enemies: [["s1_choir_cantor", 1], ["s1_hollow_overcharged", -1], ["s1_choir", 1], ["s1_choir_cantor", -1]] },
         { triggerX: 5720, boss: "s1_boss_choir", introBeat: "choir_intro", enemies: [["s1_choir", -1], ["s1_choir_cantor", 1]] },
       ],
     },
@@ -246,14 +250,16 @@
       bg: "stage2_volcano_bg", floor: "stage2_volcano_floor", props: "s1_props_foundry",
       tint: "rgba(95, 22, 6, 0.06)", tintB: "rgba(120, 32, 8, 0.10)", accent: "#f97316", weather: "embers",
       waves: [
-        { triggerX: 600,  enemies: [["s1_shinobi", 1], ["s1_choir", 1], ["s1_trooper", -1]] },
-        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_shinobi", -1], ["s1_trooper_sniper", 1], ["s1_choir", -1]] },
-        { triggerX: 2040, enemies: [["s1_bruiser", 1], ["s1_trooper_riot", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
-        { triggerX: 2680, boss: "boss_ignis", introBeat: "ignis_intro", enemies: [["s1_shinobi", -1], ["s1_trooper_riot", 1]] },
-        { triggerX: 3600, enemies: [["s1_bruiser_pyro", 1], ["s1_trooper_riot", 1], ["s1_shinobi_phantom", -1], ["s1_choir_cantor", -1]] },
-        { triggerX: 4320, enemies: [["s1_bruiser_pyro", 1], ["s1_trooper_sniper", -1], ["s1_shinobi", 1], ["s1_trooper_riot", -1]] },
-        { triggerX: 5040, enemies: [["s1_bruiser_pyro", 1], ["s1_bruiser", -1], ["s1_choir_cantor", 1], ["s1_shinobi_phantom", -1]] },
-        { triggerX: 5720, boss: "s1_boss_pyro", introBeat: "pyro_intro", enemies: [["s1_shinobi", -1], ["s1_trooper_riot", 1]] },
+        // Part 3A · Industrial Dockyard — Archon Dock Security, Cargo Bruisers & Ignis
+        { triggerX: 600,  enemies: [["s1_trooper", 1], ["s1_trooper_riot", 1], ["s1_trooper_sniper", -1]] },
+        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_bruiser", -1], ["s1_trooper_sniper", 1], ["s1_trooper", -1]] },
+        { triggerX: 2040, enemies: [["s1_bruiser", 1], ["s1_trooper_riot", -1], ["s1_trooper_sniper", 1], ["s1_trooper_riot", -1]] },
+        { triggerX: 2680, boss: "boss_ignis", introBeat: "ignis_intro", enemies: [["s1_trooper", -1], ["s1_trooper_riot", 1]] },
+        // Part 3B · Cinder Foundry Crucible — Foundry Pyro-Mechs & Heavy Armored Units
+        { triggerX: 3600, enemies: [["s1_bruiser_pyro", 1], ["s1_trooper_riot", 1], ["s1_bruiser", -1], ["s1_trooper_sniper", -1]] },
+        { triggerX: 4320, enemies: [["s1_bruiser_pyro", 1], ["s1_trooper_sniper", -1], ["s1_bruiser_pyro", 1], ["s1_trooper_riot", -1]] },
+        { triggerX: 5040, enemies: [["s1_bruiser_pyro", 1], ["s1_bruiser", -1], ["s1_bruiser_pyro", 1], ["s1_trooper_riot", -1]] },
+        { triggerX: 5720, boss: "s1_boss_pyro", introBeat: "pyro_intro", enemies: [["s1_trooper_riot", -1], ["s1_trooper_sniper", 1]] },
       ],
     },
     {
@@ -263,13 +269,15 @@
       bg: "stage3_military_bg", floor: "stage3_military_floor", props: "s1_props_monorail",
       tint: "rgba(24, 16, 48, 0.06)", tintB: "rgba(12, 48, 46, 0.10)", accent: "#34d399", weather: "rain",
       waves: [
+        // Part 4A · Ward-3 Monorail — Red Circuit Drop-Pod Strike Team & Vex
         { triggerX: 600,  enemies: [["s1_shinobi", 1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
-        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_shinobi_phantom", -1], ["s1_choir", 1], ["s1_trooper_sniper", -1]] },
-        { triggerX: 2040, enemies: [["s1_bruiser", 1], ["s1_shinobi_phantom", -1], ["s1_trooper_riot", 1], ["s1_choir_cantor", -1]] },
-        { triggerX: 2680, boss: "s1_boss_vex", introBeat: "vex_intro", enemies: [["s1_shinobi_phantom", -1], ["s1_choir_cantor", 1]] },
-        { triggerX: 3600, enemies: [["s1_choir", 1], ["s1_bruiser", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_sniper", -1]] },
-        { triggerX: 4320, enemies: [["s1_choir_cantor", 1], ["s1_hollow_overcharged", -1], ["s1_shinobi_phantom", 1], ["s1_bruiser", -1]] },
-        { triggerX: 5040, enemies: [["s1_bruiser_pyro", 1], ["s1_choir_cantor", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_riot", -1]] },
+        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_shinobi_phantom", -1], ["s1_shinobi", 1], ["s1_trooper_sniper", -1]] },
+        { triggerX: 2040, enemies: [["s1_bruiser", 1], ["s1_shinobi_phantom", -1], ["s1_trooper_riot", 1], ["s1_shinobi", -1]] },
+        { triggerX: 2680, boss: "s1_boss_vex", introBeat: "vex_intro", enemies: [["s1_shinobi", -1], ["s1_shinobi_phantom", 1]] },
+        // Part 4B · The Time Scar — Phase-Fractured Hollows, Glass Choir & Phantom Echoes
+        { triggerX: 3600, enemies: [["s1_choir", 1], ["s1_hollow_overcharged", -1], ["s1_shinobi_phantom", 1], ["s1_choir", -1]] },
+        { triggerX: 4320, enemies: [["s1_choir_cantor", 1], ["s1_hollow_overcharged", -1], ["s1_shinobi_phantom", 1], ["s1_hollow_feral", -1]] },
+        { triggerX: 5040, enemies: [["s1_choir_cantor", 1], ["s1_hollow_overcharged", -1], ["s1_shinobi_phantom", 1], ["s1_choir_cantor", -1]] },
         { triggerX: 5720, boss: "boss_chrono", introBeat: "chrono_intro", enemies: [["s1_shinobi_phantom", -1], ["s1_choir_cantor", 1]] },
       ],
     },
@@ -280,13 +288,15 @@
       bg: "stage4_lab_bg", floor: "stage4_lab_floor", props: "s1_props_loom",
       tint: "rgba(6, 36, 52, 0.06)", tintB: "rgba(56, 16, 88, 0.10)", accent: "#c084fc", weather: "spores",
       waves: [
-        { triggerX: 600,  enemies: [["s1_hollow_feral", 1], ["s1_hollow_overcharged", -1], ["s1_bruiser", 1]] },
-        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_hollow_overcharged", -1], ["s1_choir_cantor", 1], ["s1_hollow_feral", -1]] },
-        { triggerX: 2040, enemies: [["s1_bruiser_pyro", 1], ["s1_trooper_riot", -1], ["s1_hollow_overcharged", 1], ["s1_shinobi_phantom", -1]] },
+        // Part 5A · The Beacon Vault — Elite Archon Vault Security & Corrupted Hollows
+        { triggerX: 600,  enemies: [["s1_trooper_riot", 1], ["s1_hollow_overcharged", -1], ["s1_bruiser", 1]] },
+        { triggerX: 1320, enemies: [["s1_trooper_riot", 1], ["s1_hollow_overcharged", -1], ["s1_trooper_sniper", 1], ["s1_hollow_feral", -1]] },
+        { triggerX: 2040, enemies: [["s1_bruiser", 1], ["s1_trooper_riot", -1], ["s1_hollow_overcharged", 1], ["s1_trooper_sniper", -1]] },
         { triggerX: 2680, boss: "s1_boss_takeda", introBeat: "takeda_intro", enemies: [["s1_hollow_overcharged", -1], ["s1_trooper_riot", 1]] },
-        { triggerX: 3600, enemies: [["s1_bruiser_pyro", 1], ["s1_choir_cantor", -1], ["s1_shinobi_phantom", 1], ["s1_trooper_riot", -1]] },
-        { triggerX: 4320, enemies: [["s1_choir_cantor", 1], ["s1_bruiser_pyro", -1], ["s1_hollow_overcharged", 1], ["s1_shinobi_phantom", -1]] },
-        { triggerX: 5040, enemies: [["s1_bruiser_pyro", 1], ["s1_bruiser", -1], ["s1_choir_cantor", 1], ["s1_trooper_riot", -1]] },
+        // Part 5B · Apex of The Loom — Voss's Inner Sanctum (Glass Choir, Overcharged Hollows & Phantoms)
+        { triggerX: 3600, enemies: [["s1_choir_cantor", 1], ["s1_hollow_overcharged", -1], ["s1_shinobi_phantom", 1], ["s1_choir", -1]] },
+        { triggerX: 4320, enemies: [["s1_choir_cantor", 1], ["s1_bruiser", -1], ["s1_hollow_overcharged", 1], ["s1_shinobi_phantom", -1]] },
+        { triggerX: 5040, enemies: [["s1_bruiser", 1], ["s1_choir_cantor", -1], ["s1_hollow_overcharged", 1], ["s1_shinobi_phantom", -1]] },
         { triggerX: 5720, boss: "boss_voss", introBeat: "voss_intro", enemies: [["s1_hollow_overcharged", -1], ["s1_choir_cantor", 1]] },
       ],
     },
@@ -304,7 +314,7 @@
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "Bullets shatter on Phase-Weave. Good thing my blade burns hotter than lead." },
       ],
       captain_intro: [
-        { speaker: "EXO-CAPTAIN [ARCHON]", portrait: "lantern", color: "#38bdf8", focus: "player", text: "Convoy lockdown engaged! Surrender the stolen beacon relay or be crushed under Archon steel!" },
+        { speaker: "EXO-CAPTAIN [ARCHON]", portrait: "archon_commander", color: "#38bdf8", focus: "player", text: "Convoy lockdown engaged! Surrender the stolen beacon relay or be crushed under Archon steel!" },
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "That's the escort commander. Break his guard and the Sector 4 relay is ours!" },
       ],
       outro: [
@@ -320,7 +330,7 @@
         { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "player", text: "Then we cut through the rooftops and reach the Underground Temple before the Glass Choir does!" },
       ],
       rooftop_intro: [
-        { speaker: "ASH-VEIL CAPTAIN", portrait: "lantern", color: "#f43f5e", focus: "player", text: "No witnesses on the Veil skyline. Eliminate the Kurogane girl and the ronin!" },
+        { speaker: "ASH-VEIL CAPTAIN", portrait: "vex", color: "#f43f5e", focus: "player", text: "No witnesses on the Veil skyline. Eliminate the Kurogane girl and the ronin!" },
         { speaker: "KURO", portrait: "kuro", color: "#f43f5e", focus: "actor:kuro", spawnActor: { id: "kuro", charId: "kuro", dx: -92, dropFromAir: true, face: 1 }, text: "Watch their shadow dashes—time your parry and break their stance." },
       ],
       partAOutro: [
@@ -330,7 +340,7 @@
         { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 136, dropFromAir: true, face: -1 }, text: "The Glass Choir has chained the Starlight Shrine to Voss's grid! Break the Arch-Cantor's choir!" },
       ],
       choir_intro: [
-        { speaker: "ARCH-CANTOR [GLASS CHOIR]", portrait: "lantern", color: "#c084fc", focus: "player", text: "Heretics in the sacred vault! Your voices will be harmonized into Voss's Loom!" },
+        { speaker: "ARCH-CANTOR [GLASS CHOIR]", portrait: "archon_commander", color: "#c084fc", focus: "player", text: "Heretics in the sacred vault! Your voices will be harmonized into Voss's Loom!" },
         { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "player", text: "Not a chance! Shut that Choir down and free the shrine!" },
       ],
       outro: [
@@ -355,7 +365,7 @@
         { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 136, dropFromAir: true, face: -1 }, text: "The Loom's resonance is strongest inside the Foundry Crucible. Shatter the Pyro-Juggernaut guarding the core!" },
       ],
       pyro_intro: [
-        { speaker: "PYRO-JUGGERNAUT [ARCHON]", portrait: "lantern", color: "#f97316", focus: "player", text: "Crucible purge authorized. Incinerating all unauthorized intruders!" },
+        { speaker: "PYRO-JUGGERNAUT [ARCHON]", portrait: "archon_commander", color: "#f97316", focus: "player", text: "Crucible purge authorized. Incinerating all unauthorized intruders!" },
         { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "actor:ignis", spawnActor: { id: "ignis", charId: "ignis", dx: -92, dropFromAir: true, face: 1 }, text: "Heh, fire against fire? Watch me melt that tin can!" },
       ],
       outro: [
@@ -368,7 +378,7 @@
         { speaker: "VOLT", portrait: "volt", color: "#38bdf8", focus: "actor:volt", spawnActor: { id: "volt", charId: "volt", dx: 128, dropFromAir: true, face: -1 }, text: "Ward-3 locked down in forty seconds flat! Red Circuit drop-pods incoming on the east monorail!" },
       ],
       vex_intro: [
-        { speaker: "ECHO-09 (VEX)", portrait: "lantern", color: "#f43f5e", focus: "player", text: "Intercept confirmed. Red Circuit hunter online—no rebel crosses Ward-3 alive." },
+        { speaker: "ECHO-09 (VEX)", portrait: "vex", color: "#f43f5e", focus: "player", text: "Intercept confirmed. Red Circuit hunter online—no rebel crosses Ward-3 alive." },
         { speaker: "VOLT", portrait: "volt", color: "#38bdf8", focus: "actor:volt", spawnActor: { id: "volt", charId: "volt", dx: -96, dropFromAir: true, face: 1 }, text: "Watch his blade speed! Time your dodge or parry when the warning flashes!" },
       ],
       partAOutro: [
@@ -379,7 +389,7 @@
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "Then watch us break the clock." },
       ],
       chrono_intro: [
-        { speaker: "CHRONO", portrait: "chrono", color: "#34d399", focus: "player", text: "I lost everything in the Hollowing too, Renji. Fighting Voss only drags out the pain—let me end this timeline here." },
+        { speaker: "CHRONO", portrait: "chrono", color: "#34d399", focus: "player", text: "You still drop your left shoulder before you swing, Renji. Fighting Voss only drags out the pain—let me end this here." },
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "I carry my scars so Neo-Kurokawa gets a tomorrow. Step aside, Chrono!" },
       ],
       outro: [
@@ -392,12 +402,12 @@
         { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 130, dropFromAir: true, face: -1 }, text: "Beyond this vault lies the Apex of The Loom. Everything Voss stole from Neo-Kurokawa is trapped inside." },
       ],
       takeda_intro: [
-        { speaker: "TAKEDA-0 [HOLLOWED]", portrait: "lantern", color: "#c084fc", focus: "player", text: "—keep your stance low, boys—don't drop your guard—" },
+        { speaker: "TAKEDA-0 [HOLLOWED]", portrait: "takeda", color: "#c084fc", focus: "player", text: "—keep your stance low, boys—don't drop your guard—" },
         { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "actor:ignis", spawnActor: { id: "ignis", charId: "ignis", dx: -92, dropFromAir: true, face: 1 }, text: "No... Master Takeda?! Voss wired him into the Vault—I'll tear this whole spire down!" },
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "Steady, Ignis. Ten years of muscle memory—we free him together." },
       ],
       partAOutro: [
-        { speaker: "MASTER TAKEDA", portrait: "lantern", color: "#fde047", focus: "player", text: "…Good form, boys. Don't let the fire… eat you alive." },
+        { speaker: "MASTER TAKEDA", portrait: "takeda", color: "#fde047", focus: "player", text: "…Good form, boys. Don't let the fire… eat you alive." },
         { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "actor:ignis", spawnActor: { id: "ignis", charId: "ignis", dx: -92, dropFromAir: false, face: 1 }, text: "Rest easy, Master. Voss is next." },
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "...Let's finish this. To the Loom." },
       ],
@@ -406,11 +416,11 @@
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "This ends tonight, Voss!" },
       ],
       voss_intro: [
-        { speaker: "KAELEN VOSS", portrait: "voss", color: "#a855f7", focus: "player", text: "Every memory, every soul in Neo-Kurokawa belongs to the Phase-Weave. Kneel—or be erased!" },
+        { speaker: "KAELEN VOSS", portrait: "voss", color: "#a855f7", focus: "player", text: "Still dropping your left shoulder, Renji. Every memory, every soul in Neo-Kurokawa belongs to the Phase-Weave. Kneel—or be erased!" },
         { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: -96, dropFromAir: true, face: 1 }, text: "Together—shatter the Loom and free everyone he took!" },
       ],
       outro: [
-        { speaker: "KAELEN VOSS", portrait: "voss", color: "#a855f7", focus: "actor:voss", spawnActor: { id: "voss", charId: "voss", dx: 142, dropFromAir: false, face: -1 }, text: "Impossible... the Phase-Weave... shattering... You have no idea what sleeps beyond the grid..." },
+        { speaker: "KAELEN VOSS", portrait: "voss", color: "#a855f7", focus: "actor:voss", spawnActor: { id: "voss", charId: "voss", dx: 142, dropFromAir: false, face: -1 }, text: "Impossible... the Phase-Weave... shattering... Let's see how long you last before the weight breaks you too..." },
         { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "actor:sakura", spawnActor: { id: "sakura", charId: "sakura", dx: -92, dropFromAir: true, face: 1 }, text: "We did it! The Loom is breaking—every Hollow in Neo-Kurokawa is waking up!" },
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "It's over, Master... Neo-Kurokawa is free." },
       ],
@@ -422,6 +432,9 @@
   for (const c of CHARACTERS) {
     const p = new Image(); p.src = `/portraits/${c.id}.png`; IMGS.portraits[c.id] = p;
     const s = new Image(); s.src = `/sprites/${c.id}.png`; IMGS.heroes[c.id] = s;
+  }
+  for (const npcPort of ["lantern", "takeda", "vex", "archon_commander"]) {
+    const p = new Image(); p.src = `/portraits/${npcPort}.png`; IMGS.portraits[npcPort] = p;
   }
   for (const k of Object.keys(ENEMY_FRAMES)) {
     const im = new Image(); im.src = `/beatemup/enemies/${k}.png`; IMGS.enemies[k] = im;
@@ -491,6 +504,10 @@
     simTimer: null,
     save: loadSave(),
     phase: "lobby", // lobby | playing | stage_clear | victory | gameover
+    screen: "mode", // mode | char_select
+    playMode: "solo", // solo | coop | boss_rush
+    bossRush: { active: false, idx: 0, elapsedMs: 0, nextTimer: 0, isNewBest: false },
+    countdown: 0,
     shopOpen: false,
     startStage: 0,
     stageIdx: 0,
@@ -524,6 +541,7 @@
     keys: new Set(),
     justPressed: new Set(),
     joinedUsers: new Map(),
+    readyUsers: new Set(),
     spectators: new Set(),
     hostPlaying: true,
     remoteInputs: new Map(),
@@ -650,6 +668,8 @@
 
     state.phase = "playing";
     state.paused = false;
+    state.countdown = 3.4;
+    state.readyUsers.clear();
     state.banner = { text: st.name, sub: st.partA || "FIGHT THROUGH TO THE BOSS!", color: st.accent, timer: 2.6 };
     window.BeaconSfx?.play("start");
     window.BeaconSfx?.startBgm(st.key || "rooftop");
@@ -822,7 +842,60 @@
     btn.classList.toggle("hidden", !canDropIn);
   }
 
+  const BOSS_RUSH_ROSTER = [
+    { type: "s1_boss_shinobi", stageIdx: 0, stagePart: 0, bgm: "boss", label: "ASH-VEIL SHADOW CAPTAIN" },
+    { type: "s1_boss_choir",   stageIdx: 0, stagePart: 1, bgm: "boss", label: "GLASS CHOIR ARCH-CANTOR" },
+    { type: "boss_ignis",      stageIdx: 1, stagePart: 0, bgm: "boss", label: "IGNIS — EMBER BRAWLER" },
+    { type: "s1_boss_pyro",    stageIdx: 1, stagePart: 1, bgm: "boss", label: "FOUNDRY PYRO-JUGGERNAUT" },
+    { type: "s1_boss_vex",     stageIdx: 2, stagePart: 0, bgm: "boss", label: "ECHO-09 (VEX)" },
+    { type: "boss_chrono",     stageIdx: 3, stagePart: 0, bgm: "boss", label: "CHRONO — TIME KEEPER" },
+    { type: "s1_boss_takeda",  stageIdx: 4, stagePart: 0, bgm: "boss", label: "HOLLOWED MASTER TAKEDA" },
+    { type: "boss_voss",       stageIdx: 4, stagePart: 1, bgm: "voss", label: "KAELEN VOSS — WEAVE ARCHITECT" },
+  ];
+
+  function formatRushTime(ms) {
+    const t = Math.max(0, Math.floor(ms || 0));
+    const mins = Math.floor(t / 60000);
+    const secs = Math.floor((t % 60000) / 1000);
+    const tenths = Math.floor((t % 1000) / 100);
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${tenths}`;
+  }
+
+  function spawnBossRushBoss(idx) {
+    const entry = BOSS_RUSH_ROSTER[idx];
+    if (!entry) return;
+    state.stageIdx = entry.stageIdx;
+    state.stagePart = entry.stagePart;
+    state.camX = 0;
+    state.lockX = 0;
+    const st = STAGES[entry.stageIdx] || STAGES[0];
+    initWeather(st);
+    const scaleBoost = 1 + Math.max(0, state.players.length - 1) * 0.28;
+    const boss = makeEnemy(entry.type, W - 165, (Z_MIN + Z_MAX) * 0.5, scaleBoost);
+    state.enemies = [boss];
+    state.waveActive = true;
+    state.banner = { text: `BOSS ${idx + 1} / ${BOSS_RUSH_ROSTER.length}`, sub: entry.label, color: boss.color || "#fb7185", timer: 2.6 };
+    window.BeaconSfx?.startBgm(entry.bgm || "boss");
+  }
+
+  function startBossRush() {
+    state.score = 0;
+    state.maxCombo = 0;
+    state.beaconsEarned = 0;
+    state.awarded = false;
+    state.bossRush = { active: true, idx: 0, elapsedMs: 0, nextTimer: 0, isNewBest: false };
+    loadStage(0, false);
+    state.props = [];
+    state.lockX = 0;
+    state.camX = 0;
+    spawnBossRushBoss(0);
+    if (state.ctx?.isHost) {
+      state.ctx.sendApp({ app: "streets", action: "start", host: state.ctx.host, snapshot: packSnapshot() });
+    }
+  }
+
   function startRun(stageStart) {
+    state.bossRush = { active: false, idx: 0, elapsedMs: 0, nextTimer: 0, isNewBest: false };
     state.score = 0;
     state.maxCombo = 0;
     state.beaconsEarned = 0;
@@ -835,6 +908,17 @@
   }
 
   function addParticles(x, z, y, color, count, speed) {
+    const pack = window.BeaconCosmetics?.getVfxPack?.();
+    const palette = pack && pack.id !== "classic" ? pack.colors : [color];
+    const shape = pack ? pack.shape : "spark";
+    if (count >= 7) {
+      state.particles.push({
+        x, z, y: y || 45, vx: 0, vy: 0,
+        life: 0.28, maxLife: 0.28,
+        size: count >= 14 ? 112 : 76,
+        color, isImpactSprite: true,
+      });
+    }
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = (0.3 + Math.random() * 0.9) * (speed || 180);
@@ -842,7 +926,10 @@
         x, z, y: y || 45,
         vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.7 + 90,
         life: 0.25 + Math.random() * 0.3, maxLife: 0.55,
-        size: 3 + Math.random() * 4, color,
+        size: 3 + Math.random() * 4,
+        color: palette[i % palette.length],
+        vfxShape: shape,
+        rot: Math.random() * Math.PI * 2,
       });
     }
   }
@@ -949,7 +1036,7 @@
       state.enemies.push(boss);
       state.banner = { text: "⚠ WARNING: BOSS APPROACHING!", sub: boss.name, color: boss.color, timer: 2.5 };
       window.BeaconSfx?.play("bossWarn");
-      window.BeaconSfx?.startBgm("boss");
+      window.BeaconSfx?.startBgm(wave.boss === "boss_voss" ? "voss" : "boss");
       if (wave.introBeat && state.ctx?.isHost !== false) {
         startCutscene(state.stageIdx, wave.introBeat, null);
       }
@@ -1406,12 +1493,19 @@
           tr.active = false;
           tr.phase = "idle";
           for (const p of state.players) { p.vx = 0; p.vz = 0; }
+          window.BeaconSfx?.startBgm(st.partBKey || st.key || "rooftop");
           startCutscene(state.stageIdx, "mid", () => {
             state.banner = { text: st.partB || "PART 2", sub: "ADVANCE!", color: st.accent, timer: 2.4 };
             state.goTimer = 3.2;
           });
         }
       }
+      return;
+    }
+
+    if (state.countdown > 0) {
+      state.countdown = Math.max(0, state.countdown - dt);
+      state.justPressed.clear();
       return;
     }
 
@@ -1505,6 +1599,45 @@
     }
 
     const st = STAGES[state.stageIdx];
+    if (state.bossRush.active) {
+      if (state.countdown <= 0 && state.enemies.length > 0) {
+        state.bossRush.elapsedMs += dt * 1000;
+      }
+      if (state.bossRush.nextTimer > 0) {
+        state.bossRush.nextTimer -= dt;
+        if (state.bossRush.nextTimer <= 0) {
+          state.bossRush.idx++;
+          spawnBossRushBoss(state.bossRush.idx);
+        }
+      } else if (state.waveActive && state.enemies.length === 0) {
+        state.waveActive = false;
+        if (state.bossRush.idx + 1 < BOSS_RUSH_ROSTER.length) {
+          const nextEntry = BOSS_RUSH_ROSTER[state.bossRush.idx + 1];
+          state.beaconsEarned += 20;
+          state.pickups.push({
+            id: state.nextId++,
+            kind: "food",
+            frameIdx: 0,
+            x: W * 0.5,
+            z: (Z_MIN + Z_MAX) * 0.5,
+            y: 12,
+          });
+          state.banner = { text: "BOSS DEFEATED!", sub: `NEXT: ${nextEntry.label}`, color: "#fde047", timer: 2.3 };
+          window.BeaconSfx?.play("pickup");
+          state.bossRush.nextTimer = 2.6;
+        } else {
+          state.beaconsEarned += 220;
+          const res = window.BeaconCosmetics?.recordBossRushClear?.(state.bossRush.elapsedMs);
+          state.bossRush.isNewBest = !!res?.isNewBest;
+          state.phase = "victory";
+          awardBeacons(true);
+          window.BeaconSfx?.startBgm("victory");
+          window.BeaconSfx?.play("win");
+          renderOverlay();
+        }
+      }
+      return;
+    }
     // Part A -> Part B: trigger smooth walk-off fade once player reaches the right side of the screen
     if (state.partExitReady && leadX >= state.partExitX) {
       state.partExitReady = false;
@@ -1527,7 +1660,12 @@
           const bonus = (state.stageIdx + 1) * 10;
           state.beaconsEarned += bonus;
           if (state.stageIdx + 1 < STAGES.length) {
+            const loy = window.BeaconCosmetics?.addLoyalty?.(state.save.streetsChar, { xp: 55, countMatch: false });
+            if (loy?.leveledUp) {
+              state.ctx?.toast?.(`★ ${state.save.streetsChar.toUpperCase()} Loyalty Lv.${loy.level} (${loy.title})!`);
+            }
             state.phase = "stage_clear";
+            window.BeaconSfx?.startBgm("victory");
             window.BeaconSfx?.play("win");
             renderOverlay();
             if (state.ctx?.isHost) {
@@ -1536,7 +1674,7 @@
           } else {
             state.phase = "victory";
             awardBeacons(true);
-            window.BeaconSfx?.stopBgm();
+            window.BeaconSfx?.startBgm("victory");
             window.BeaconSfx?.play("win");
             renderOverlay();
             if (state.ctx?.isHost) {
@@ -1547,6 +1685,8 @@
         startCutscene(state.stageIdx, "outro", finishStage);
       } else {
         if (state.waveIdx === 4 && state.stagePart === 0) {
+          // Smoothly fade back from Part A boss music to the stage's own music!
+          window.BeaconSfx?.startBgm(st.key || "rooftop");
           // Hold camera at end of Part A & prompt player to walk to the right edge for fade transition
           const openPartExit = () => {
             state.partExitReady = true;
@@ -1577,8 +1717,19 @@
     state.save.beacons += total;
     if (state.score > state.save.bestScore) state.save.bestScore = state.score;
     persistSave(state.save);
+    const loyXp = state.bossRush.active ? (won ? 200 : 45) : (won ? 140 : 25);
+    const loy = window.BeaconCosmetics?.addLoyalty?.(state.save.streetsChar, {
+      xp: loyXp,
+      won: !!won,
+      s1Clear: !!won,
+    });
     const btn = state.box?.querySelector("#streets-beacons");
     if (btn) btn.textContent = `✦ ${state.save.beacons}`;
+    if (loy?.leveledUp) {
+      state.ctx?.toast?.(`★ ${state.save.streetsChar.toUpperCase()} Loyalty Lv.${loy.level} (${loy.title})!`);
+    } else if (won && loy) {
+      state.ctx?.toast?.(`👑 Season 1 Clear! +${loyXp} Loyalty XP for ${state.save.streetsChar.toUpperCase()}`);
+    }
   }
 
   // ---- Rendering ----
@@ -1994,9 +2145,16 @@
 
     for (const pt of state.particles) {
       const sx = pt.x - state.camX;
-      ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
-      ctx.fillStyle = pt.color;
-      ctx.fillRect(sx - pt.size / 2, pt.z - pt.y - pt.size / 2, pt.size, pt.size);
+      if (pt.isImpactSprite && window.BeaconCosmetics?.drawVfxImpact) {
+        const prog = 1 - clamp(pt.life / pt.maxLife, 0, 1);
+        window.BeaconCosmetics.drawVfxImpact(ctx, sx, pt.z - pt.y, pt.size, prog);
+      } else if (pt.vfxShape && pt.vfxShape !== "spark" && window.BeaconCosmetics?.drawVfxParticle) {
+        window.BeaconCosmetics.drawVfxParticle(ctx, { ...pt, x: sx, y: pt.z - pt.y });
+      } else {
+        ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(sx - pt.size / 2, pt.z - pt.y - pt.size / 2, pt.size, pt.size);
+      }
     }
     ctx.globalAlpha = 1;
 
@@ -2023,6 +2181,28 @@
     }
     if (state.cutscene.active || state.cutscene.letterbox > 0.5) {
       drawCutsceneOverlay(ctx, now);
+    }
+    // Pre-stage countdown (3 · 2 · 1 · GO!) after intro cutscene finishes
+    if (state.phase === "playing" && state.countdown > 0 && !state.cutscene.active && !state.transition?.active) {
+      const cd = state.countdown > 2.4 ? "3" : state.countdown > 1.4 ? "2" : state.countdown > 0.4 ? "1" : "GO!";
+      const isNum = cd !== "GO!";
+      ctx.save();
+      ctx.fillStyle = "rgba(6, 10, 22, 0.42)";
+      ctx.fillRect(0, 0, W, H);
+      ctx.textAlign = "center";
+      ctx.font = "900 18px system-ui, sans-serif";
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#05070e";
+      const sub = `${st.icon} ${st.name.toUpperCase()}`;
+      ctx.strokeText(sub, W / 2, H / 2 - 58);
+      ctx.fillStyle = st.accent || "#38bdf8";
+      ctx.fillText(sub, W / 2, H / 2 - 58);
+      ctx.font = `900 ${isNum ? 92 : 76}px system-ui, sans-serif`;
+      ctx.lineWidth = 10;
+      ctx.strokeText(cd, W / 2, H / 2 + 28);
+      ctx.fillStyle = isNum ? "#ffffff" : "#facc15";
+      ctx.fillText(cd, W / 2, H / 2 + 28);
+      ctx.restore();
     }
     // 8. Smooth Cinema Fade Overlay (Part A -> Part B area transitions)
     if (state.transition?.alpha > 0.005) {
@@ -2285,10 +2465,14 @@
     ctx.textAlign = "right";
     ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.lineWidth = 3;
     ctx.font = "bold 10px system-ui, sans-serif";
-    const stl = `${st.icon} ${st.short.toUpperCase()}  (${state.stageIdx + 1}/${STAGES.length})`;
-    ctx.fillStyle = st.accent; ctx.strokeText(stl, W - 40, 29); ctx.fillText(stl, W - 40, 29);
+    const stl = state.bossRush.active
+      ? `🔥 BOSS RUSH  (${state.bossRush.idx + 1}/${BOSS_RUSH_ROSTER.length})`
+      : `${st.icon} ${st.short.toUpperCase()}  (${state.stageIdx + 1}/${STAGES.length})`;
+    ctx.fillStyle = state.bossRush.active ? "#fb7185" : st.accent; ctx.strokeText(stl, W - 40, 29); ctx.fillText(stl, W - 40, 29);
     ctx.font = "900 15px system-ui, sans-serif";
-    const scl = `SCORE ${String(state.score).padStart(6, "0")}`;
+    const scl = state.bossRush.active
+      ? `⏱ ${formatRushTime(state.bossRush.elapsedMs)}`
+      : `SCORE ${String(state.score).padStart(6, "0")}`;
     ctx.fillStyle = "#fff"; ctx.strokeText(scl, W - 40, 47); ctx.fillText(scl, W - 40, 47);
 
     // Classic flashing "GO ->" arrow (kit art, text if it has not loaded)
@@ -2424,24 +2608,151 @@
     if (state.phase === "lobby") {
       const ctx = state.ctx;
       const isHost = ctx?.isHost !== false;
+      // Screen 1: Clean Mode Lobby (no character select grid)
+      if (state.screen === "mode") {
+        const bestMs = window.BeaconCosmetics?.loadSave?.().bossRushBestMs || 0;
+        const bestTxt = bestMs ? ` · Best: ${formatRushTime(bestMs)}` : "";
+        const lobbyList = [];
+        const seen = new Set();
+        const addLobbyP = (uid, cid) => {
+          if (!uid || seen.has(uid)) return;
+          seen.add(uid);
+          lobbyList.push({ id: uid, name: ctx?.profileOf?.(uid)?.name || uid, charId: cid || "renji" });
+        };
+        if (ctx?.host) addLobbyP(ctx.host, ctx.host === ctx.me ? state.save.streetsChar : (typeof state.joinedUsers.get(ctx.host) === "string" ? state.joinedUsers.get(ctx.host) : state.joinedUsers.get(ctx.host)?.charId));
+        if (ctx?.me) addLobbyP(ctx.me, state.save.streetsChar);
+        for (const [uid, info] of state.joinedUsers.entries()) {
+          addLobbyP(uid, typeof info === "string" ? info : info?.charId);
+        }
+        const rosterHtml = window.BeaconCosmetics?.renderLobbyRosterHtml?.(lobbyList, { me: ctx?.me, host: ctx?.host }) || "";
+        const s1Clears = Object.values(window.BeaconCosmetics?.loadSave?.().heroLoyalty || {}).filter((r) => r && r.s1Clear).length;
+        const statsHtml = window.BeaconCosmetics?.renderLobbyStatsHtml?.([
+          { label: "Best Score", value: (state.save.bestScore || 0).toLocaleString() },
+          { label: "Season 1 Clears", value: `${s1Clears} Hero${s1Clears === 1 ? "" : "es"}` },
+          { label: "Boss Rush Best", value: bestMs ? formatRushTime(bestMs) : "—" },
+          { label: "Beacons", value: `✦ ${(state.save.beacons || 0).toLocaleString()}` },
+        ]) || "";
+        ov.innerHTML = `
+          <div class="arcade-menu-card">
+            <h2 class="arcade-title">🥊 BEACON STREETS</h2>
+            <p class="arcade-sub">SEASON 1 · THE SHATTERED GRID · CHOOSE A MODE</p>
+            ${rosterHtml}
+            ${statsHtml}
+            ${isHost ? `
+            <div class="arcade-mode-grid">
+              <button type="button" class="arcade-mode-btn" id="streets-mode-solo">
+                <b>🎯 Single Player</b>
+                <small>Play the 5-chapter Season 1 story campaign solo</small>
+              </button>
+              <button type="button" class="arcade-mode-btn accent-cyan" id="streets-mode-coop">
+                <b>🌐 Co-Op Multiplayer</b>
+                <small>Team up with up to 4 friends · pick heroes &amp; ready up</small>
+              </button>
+              <button type="button" class="arcade-mode-btn accent-boss" id="streets-mode-bossrush">
+                <b>🔥 Boss Rush</b>
+                <small>All 8 Season 1 bosses back-to-back · speedrun timer &amp; massive XP${bestTxt}</small>
+              </button>
+            </div>` : `
+            <div class="arcade-costume-bar"><span>⏳ Waiting for host to choose a mode...</span></div>`}
+            <div class="streets-row">
+              <button type="button" class="ghost" id="streets-open-shop">✦ ${window.BeaconCosmetics?.COSTUMES_ENABLED ? "Armory &amp; Costumes" : "Armory"}</button>
+              <button type="button" class="ghost" id="streets-open-controls"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
+              <button type="button" class="ghost" id="streets-open-audio"><img class="kit-ic" src="/menu/kit/icon_sound.png" alt="">Audio</button>
+            </div>
+          </div>`;
+        const soloBtn = ov.querySelector("#streets-mode-solo");
+        if (soloBtn) soloBtn.onclick = () => {
+          window.BeaconSfx?.play("click");
+          window.BeaconSfx?.startBgm("select");
+          state.playMode = "solo";
+          state.screen = "char_select";
+          state.hostPlaying = true;
+          state.readyUsers.clear();
+          broadcastLobby();
+          renderOverlay();
+        };
+        const coopBtn = ov.querySelector("#streets-mode-coop");
+        if (coopBtn) coopBtn.onclick = () => {
+          window.BeaconSfx?.play("click");
+          window.BeaconSfx?.startBgm("select");
+          state.playMode = "coop";
+          state.screen = "char_select";
+          state.readyUsers.clear();
+          broadcastLobby();
+          renderOverlay();
+        };
+        const rushBtn = ov.querySelector("#streets-mode-bossrush");
+        if (rushBtn) rushBtn.onclick = () => {
+          window.BeaconSfx?.play("click");
+          window.BeaconSfx?.startBgm("select");
+          state.playMode = "boss_rush";
+          state.screen = "char_select";
+          state.hostPlaying = true;
+          state.readyUsers.clear();
+          broadcastLobby();
+          renderOverlay();
+        };
+        ov.querySelector("#streets-open-controls").onclick = () => window.BeaconInput?.openModal("streets", () => renderOverlay());
+        ov.querySelector("#streets-open-audio").onclick = () => window.BeaconSfx?.openMixer?.();
+        ov.querySelector("#streets-open-shop").onclick = () => {
+          if (window.BeaconCosmetics) {
+            window.BeaconCosmetics.openShop({ hero: state.save.streetsChar }, () => {
+              state.save = loadSave();
+              const btn = state.box?.querySelector("#streets-beacons");
+              if (btn) btn.textContent = `✦ ${state.save.beacons}`;
+              renderOverlay();
+            });
+          } else { state.shopOpen = true; renderOverlay(); }
+        };
+        return;
+      }
+
+      // Screen 2: Dedicated Live Character Select (NOT the shop)
       const cd = charDef(state.save.streetsChar);
       const eqCostume = window.BeaconCosmetics?.getEquippedCostume?.(cd.id) || "default";
       const spInfo = window.BeaconCosmetics?.getSprite?.(cd.id, eqCostume);
       const ownedTiers = (window.BeaconCosmetics?.COSTUME_TIERS || [{ id: "default" }]).filter(
         (t) => t.id === "default" || (window.BeaconCosmetics?.loadSave?.().ownedCostumes || []).includes(`${cd.id}_${t.id}`)
       );
-      const remoteSeated = [...state.joinedUsers.keys()].filter((u) => u !== ctx?.host);
-      const totalSeated = (state.hostPlaying ? 1 : 0) + remoteSeated.length;
+      const hostId = ctx?.host || ctx?.me || "Player";
+      const remoteSeated = [...state.joinedUsers.entries()].filter(([u]) => u !== hostId);
+      const seatedList = [];
+      if (state.hostPlaying) {
+        const hostPick = isHost ? state.save.streetsChar : (typeof state.joinedUsers.get(hostId) === "string" ? state.joinedUsers.get(hostId) : (state.joinedUsers.get(hostId)?.charId || "renji"));
+        seatedList.push({ id: hostId, name: ctx?.profileOf?.(hostId)?.name || hostId, charId: hostPick });
+      }
+      if (state.playMode === "coop") {
+        for (const [u, info] of remoteSeated) {
+          const cid = typeof info === "string" ? info : (info?.charId || "renji");
+          seatedList.push({ id: u, name: ctx?.profileOf?.(u)?.name || u, charId: cid });
+        }
+      }
+      const totalSeated = seatedList.length;
       const iAmSeated = isHost ? state.hostPlaying : state.joinedUsers.has(ctx?.me);
+      const iAmReady = state.readyUsers.has(ctx?.me);
+      const readyCount = seatedList.filter((p) => state.readyUsers.has(p.id)).length;
+      const allReady = totalSeated > 0 && seatedList.every((p) => state.readyUsers.has(p.id));
       const specCount = state.spectators.size + (state.hostPlaying ? 0 : 1);
-      const seatedNames = [
-        ...(state.hostPlaying && (ctx?.host || ctx?.me) ? [ctx?.profileOf?.(ctx?.host || ctx?.me)?.name || (ctx?.host || ctx?.me)] : []),
-        ...remoteSeated.map((u) => ctx?.profileOf?.(u)?.name || u),
-      ];
+      const esc = (s) => ctx?.esc ? ctx.esc(s) : String(s);
       ov.innerHTML = `
         <div class="arcade-menu-card">
-          <h2 class="arcade-title">🥊 BEACON STREETS</h2>
-          <p class="arcade-sub">32-BIT CO-OP BEAT 'EM UP · PLAYERS ${totalSeated}/4 · 👀 ${specCount} SPECTATOR${specCount === 1 ? "" : "S"}</p>
+          <h2 class="arcade-title">🥊 CHARACTER SELECT</h2>
+          <p class="arcade-sub">${state.playMode === "solo" ? "SINGLE PLAYER CAMPAIGN" : "CO-OP MULTIPLAYER"} · PLAYERS ${totalSeated}/4 · 👀 ${specCount} SPECTATOR${specCount === 1 ? "" : "S"}</p>
+          <div class="cs-slots">
+            ${seatedList.length ? seatedList.map((p) => {
+              const ch = charDef(p.charId);
+              const rdy = state.readyUsers.has(p.id);
+              const isMe = p.id === ctx?.me;
+              return `<div class="cs-slot ${rdy ? "ready" : ""} ${isMe ? "me" : ""}">
+                <img src="/portraits/${ch.id}.png" alt="${esc(ch.name)}">
+                <div class="cs-slot-info">
+                  <div class="cs-slot-name">${esc(p.name)}${isMe ? " (You)" : ""}</div>
+                  <div class="cs-slot-hero">${esc(ch.name)} · ${esc(ch.special)}</div>
+                </div>
+                <span class="cs-slot-badge">${rdy ? "✓ READY" : "PICKING"}</span>
+              </div>`;
+            }).join("") : `<div class="arcade-costume-bar"><span>No players seated yet — click Join Co-Op!</span></div>`}
+          </div>
           <div class="brawl-roster">
             ${visibleStreetsChars().map((c) => {
               const owned = state.save.unlocked.includes(c.id);
@@ -2455,10 +2766,9 @@
           </div>
           <div class="arcade-costume-bar">
             ${window.BeaconCosmetics?.COSTUMES_ENABLED ? `<button type="button" class="ghost" id="streets-cos-prev" title="Previous owned costume">◀</button>` : ""}
-            <span><b>${cd.name}</b> · ${spInfo?.label || "Signature"} · ⚡ <b>${spInfo?.specialName || cd.special}</b>${iAmSeated ? "" : " · 👀 Spectating"}</span>
+            <span><b>${cd.name}</b> · ${spInfo?.label || "Signature"} · ⚡ <b>${spInfo?.specialName || cd.special}</b>${iAmSeated ? (iAmReady ? " · ✓ READY" : " · Pick & Ready Up") : " · 👀 Spectating"}</span>
             ${window.BeaconCosmetics?.COSTUMES_ENABLED ? `<button type="button" class="ghost" id="streets-cos-next" title="Next owned costume">▶</button>` : ""}
           </div>
-          <p class="muted m-0" style="font-size:12px;">${seatedNames.length ? `Seated: ${seatedNames.map((n) => ctx?.esc ? ctx.esc(n) : n).join(", ")}` : "No players seated yet"}</p>
           <div class="streets-season-group">
             <div class="streets-season-head">
               <span>✦ SEASON 1 · THE SHATTERED GRID</span>
@@ -2470,16 +2780,12 @@
           </div>
           <p class="muted m-0 streets-keys">${window.BeaconInput ? window.BeaconInput.summaryHtml("streets") : "Move: WASD / Arrows · Light: J/Z · Heavy: K/X · Special: L/C · Jump: Space · Dash: Shift"}</p>
           <div class="streets-row">
-            ${isHost
-              ? `<button type="button" class="primary arcade-btn-start" id="streets-start" ${totalSeated >= 1 ? "" : "disabled"}>▶ START RUN</button>
-                 <button type="button" class="ghost" id="streets-toggle-seat">${state.hostPlaying ? "👀 Spectate" : "🎟️ Join Co-Op"}</button>`
-              : (iAmSeated
-                ? `<span class="muted">Seated · Waiting for host...</span>
-                   <button type="button" class="ghost" id="streets-toggle-seat">👀 Spectate</button>`
-                : `<button type="button" class="primary" id="streets-toggle-seat" ${totalSeated >= 4 ? "disabled" : ""}>${totalSeated >= 4 ? "Full (4/4)" : "🎟️ Join Co-Op"}</button>`)}
+            ${iAmSeated ? `<button type="button" class="${iAmReady ? "ghost" : "primary"}" id="streets-ready">${iAmReady ? "✓ Ready (Click to Unready)" : "✓ Ready Up"}</button>` : ""}
+            ${isHost ? `<button type="button" class="primary arcade-btn-start" id="streets-start" ${allReady ? "" : "disabled"}>${allReady ? "▶ LAUNCH RUN" : `Waiting (${readyCount}/${totalSeated} Ready)`}</button>` : ""}
+            ${state.playMode === "coop" ? `<button type="button" class="${iAmSeated ? "ghost" : "primary"}" id="streets-toggle-seat" ${!iAmSeated && totalSeated >= 4 ? "disabled" : ""}>${iAmSeated ? "👀 Spectate" : totalSeated >= 4 ? "Full (4/4)" : "🎟️ Join Co-Op"}</button>` : ""}
+            ${isHost ? `<button type="button" class="ghost" id="streets-back-mode">← Modes</button>` : ""}
             <button type="button" class="ghost" id="streets-open-shop">✦ ${window.BeaconCosmetics?.COSTUMES_ENABLED ? "Armory &amp; Costumes" : "Armory"}</button>
             <button type="button" class="ghost" id="streets-open-controls"><img class="kit-ic" src="/menu/kit/icon_pad.png" alt="">Controls</button>
-            <button type="button" class="ghost" id="streets-open-audio"><img class="kit-ic" src="/menu/kit/icon_sound.png" alt="">Audio</button>
           </div>
         </div>`;
 
@@ -2498,26 +2804,54 @@
       };
       ov.querySelector("#streets-cos-prev") && (ov.querySelector("#streets-cos-prev").onclick = () => cycleCostume(-1));
       ov.querySelector("#streets-cos-next") && (ov.querySelector("#streets-cos-next").onclick = () => cycleCostume(1));
-      ov.querySelector("#streets-open-audio").onclick = () => window.BeaconSfx?.openMixer?.();
 
       ov.querySelectorAll("[data-char]").forEach((b) => {
         b.onclick = () => {
           const cid = b.dataset.char;
           if (!state.save.unlocked.includes(cid)) { window.BeaconCosmetics?.openShop?.({ hero: cid }, () => { state.save = loadSave(); renderOverlay(); }); return; }
+          window.BeaconSfx?.play("click");
           state.save.streetsChar = cid;
           persistSave(state.save);
-          if (!isHost && iAmSeated) ctx?.sendApp?.({ app: "streets", action: "join", user: ctx.me, charId: cid });
+          if (isHost) {
+            broadcastLobby();
+          } else if (iAmSeated) {
+            state.joinedUsers.set(ctx.me, cid);
+            ctx?.sendApp?.({ app: "streets", action: "join", user: ctx.me, charId: cid });
+          }
           renderOverlay();
         };
       });
+      const readyBtn = ov.querySelector("#streets-ready");
+      if (readyBtn) readyBtn.onclick = () => {
+        const next = !state.readyUsers.has(ctx?.me);
+        if (next) state.readyUsers.add(ctx?.me); else state.readyUsers.delete(ctx?.me);
+        if (isHost) {
+          broadcastLobby();
+        } else {
+          ctx?.sendApp?.({ app: "streets", action: "ready", user: ctx.me, ready: next, charId: state.save.streetsChar });
+        }
+        window.BeaconSfx?.play("click");
+        renderOverlay();
+      };
+      const backBtn = ov.querySelector("#streets-back-mode");
+      if (backBtn) backBtn.onclick = () => {
+        window.BeaconSfx?.play("click");
+        window.BeaconSfx?.startBgm("lobby_streets", { isLobby: true });
+        state.screen = "mode";
+        state.readyUsers.clear();
+        broadcastLobby();
+        renderOverlay();
+      };
       const seatBtn = ov.querySelector("#streets-toggle-seat");
       if (seatBtn) seatBtn.onclick = () => {
         window.BeaconSfx?.play("click");
         if (isHost) {
           state.hostPlaying = !state.hostPlaying;
+          if (!state.hostPlaying) state.readyUsers.delete(ctx?.me);
           broadcastLobby();
         } else if (iAmSeated) {
           state.joinedUsers.delete(ctx.me);
+          state.readyUsers.delete(ctx.me);
           state.spectators.add(ctx.me);
           ctx?.sendApp?.({ app: "streets", action: "spectate", user: ctx.me });
         } else {
@@ -2531,7 +2865,7 @@
         b.onclick = () => { state.startStage = Number(b.dataset.stage); renderOverlay(); };
       });
       const startBtn = ov.querySelector("#streets-start");
-      if (startBtn) startBtn.onclick = () => startRun(state.startStage);
+      if (startBtn) startBtn.onclick = () => state.playMode === "boss_rush" ? startBossRush() : startRun(state.startStage);
       ov.querySelector("#streets-open-controls").onclick = () => window.BeaconInput?.openModal("streets", () => renderOverlay());
       ov.querySelector("#streets-open-shop").onclick = () => {
         if (window.BeaconCosmetics) {
@@ -2564,18 +2898,22 @@
 
     if (state.phase === "victory" || state.phase === "gameover") {
       const won = state.phase === "victory";
+      const isRush = !!state.bossRush.active;
+      const headline = isRush
+        ? (won ? `🏆 BOSS RUSH CLEARED! (${formatRushTime(state.bossRush.elapsedMs)})${state.bossRush.isNewBest ? " ★ NEW BEST!" : ""}` : `💀 BOSS RUSH ENDED (BOSS ${state.bossRush.idx + 1}/${BOSS_RUSH_ROSTER.length})`)
+        : (won ? "🎉 MISSION COMPLETE! SEASON 1 CLEARED!" : "💀 GAME OVER");
       ov.innerHTML = `
         <div class="bomber-card">
-          <h3>${won ? "🎉 MISSION COMPLETE! DR. APEX DEFEATED!" : "💀 GAME OVER"}</h3>
+          <h3>${headline}</h3>
           <p class="muted">Final Score: <b>${state.score}</b> · Max Combo: <b>${state.maxCombo}</b> · Earned: <b>✦ ${state.beaconsEarned} Beacons</b></p>
           <div class="streets-row">
-            ${state.ctx?.isHost !== false ? `<button type="button" class="primary" id="streets-again">${won ? "Play Again" : "Retry Stage"}</button>` : ""}
+            ${state.ctx?.isHost !== false ? `<button type="button" class="primary" id="streets-again">${isRush ? "Retry Boss Rush" : (won ? "Play Again" : "Retry Stage")}</button>` : ""}
             <button type="button" class="ghost" id="streets-lobby">Back to Lobby</button>
           </div>
         </div>`;
       const ab = ov.querySelector("#streets-again");
-      if (ab) ab.onclick = () => won ? startRun(0) : loadStage(state.stageIdx, false);
-      ov.querySelector("#streets-lobby").onclick = () => { state.phase = "lobby"; renderOverlay(); };
+      if (ab) ab.onclick = () => isRush ? startBossRush() : (won ? startRun(0) : loadStage(state.stageIdx, false));
+      ov.querySelector("#streets-lobby").onclick = () => { state.phase = "lobby"; state.screen = "mode"; state.bossRush.active = false; renderOverlay(); };
     }
   }
 
@@ -2583,7 +2921,7 @@
   function packSnapshot() {
     return {
       phase: state.phase, stageIdx: state.stageIdx, camX: Math.round(state.camX),
-      lockX: state.lockX, waveIdx: state.waveIdx, score: state.score, goTimer: state.goTimer,
+      lockX: state.lockX, waveIdx: state.waveIdx, score: state.score, goTimer: state.goTimer, countdown: state.countdown,
       players: state.players.map((p) => ({
         id: p.id, name: p.name, charId: p.charId, costumeId: p.costumeId || "default", color: p.color,
         x: Math.round(p.x), z: Math.round(p.z), y: Math.round(p.y),
@@ -2610,6 +2948,7 @@
     if (s.stageIdx !== state.stageIdx) initWeather(STAGES[s.stageIdx] || STAGES[0]);
     state.phase = s.phase; state.stageIdx = s.stageIdx; state.camX = s.camX;
     state.lockX = s.lockX; state.waveIdx = s.waveIdx; state.score = s.score; state.goTimer = s.goTimer;
+    if (s.countdown !== undefined) state.countdown = s.countdown;
     // Keep the objects we already show and only move their targets, so non-hosts see smooth
     // motion between snapshots instead of position jumps (see smoothRemote).
     state.players = mergeSmooth(state.players, s.players || [], "id");
@@ -2695,6 +3034,7 @@
       </div>`;
 
     state.canvas = box.querySelector("#streets-canvas");
+    window.BeaconSfx?.startBgm("lobby_streets", { isLobby: true });
     state.canvas.addEventListener("click", () => { if (state.cutscene.active) advanceCutscene(); });
     box.querySelector("#streets-dropin").onclick = () => {
       const myCostume = window.BeaconCosmetics?.getEquippedCostume?.(state.save.streetsChar) || "default";
@@ -2782,13 +3122,22 @@
 
   function broadcastLobby() {
     if (!state.ctx?.isHost) return;
+    const picks = {};
+    if (state.hostPlaying) picks[state.ctx.host] = state.save.streetsChar || "renji";
+    for (const [u, info] of state.joinedUsers.entries()) {
+      picks[u] = typeof info === "string" ? info : (info?.charId || "renji");
+    }
     state.ctx.sendApp?.({
       app: "streets",
       action: "lobby-sync",
       host: state.ctx.host,
       joined: [...state.joinedUsers.keys()],
+      picks,
+      ready: [...state.readyUsers],
       spectators: [...state.spectators],
       hostPlaying: state.hostPlaying,
+      screen: state.screen,
+      playMode: state.playMode,
     });
   }
 
@@ -2804,9 +3153,11 @@
   function reset() {
     unmount();
     state.phase = "lobby";
+    state.screen = "mode";
     state.players = [];
     state.enemies = [];
     state.joinedUsers.clear();
+    state.readyUsers.clear();
     state.spectators.clear();
     state.hostPlaying = true;
     state.remoteInputs.clear();
@@ -2840,7 +3191,16 @@
   function handleMessage(d, ctx) {
     if (d.action === "spectate" && d.user) {
       state.joinedUsers.delete(d.user);
+      state.readyUsers.delete(d.user);
       if (d.user !== ctx.host) state.spectators.add(d.user);
+      if (ctx.isHost) broadcastLobby();
+      if (state.phase === "lobby") renderOverlay();
+      return;
+    }
+    if (d.action === "ready" && d.user) {
+      state.spectators.delete(d.user);
+      if (d.charId) state.joinedUsers.set(d.user, d.charId);
+      if (d.ready) state.readyUsers.add(d.user); else state.readyUsers.delete(d.user);
       if (ctx.isHost) broadcastLobby();
       if (state.phase === "lobby") renderOverlay();
       return;
@@ -2861,8 +3221,14 @@
         for (const u of d.joined) if (!state.joinedUsers.has(u)) state.joinedUsers.set(u, "renji");
         for (const u of [...state.joinedUsers.keys()]) if (u !== ctx.host && !d.joined.includes(u)) state.joinedUsers.delete(u);
       }
+      if (d.picks && typeof d.picks === "object") {
+        for (const [u, cid] of Object.entries(d.picks)) state.joinedUsers.set(u, cid);
+      }
+      if (Array.isArray(d.ready)) state.readyUsers = new Set(d.ready);
       if (Array.isArray(d.spectators)) state.spectators = new Set(d.spectators);
       if (typeof d.hostPlaying === "boolean") state.hostPlaying = d.hostPlaying;
+      if (d.screen === "mode" || d.screen === "char_select") state.screen = d.screen;
+      if (d.playMode === "solo" || d.playMode === "coop") state.playMode = d.playMode;
       if (state.phase === "lobby") renderOverlay();
       return;
     }
@@ -2918,7 +3284,7 @@
       window.BeaconSfx?.play("win"); renderOverlay();
     } else if (d.action === "victory") {
       state.phase = "victory"; state.score = d.score || state.score; state.maxCombo = d.maxCombo || state.maxCombo;
-      awardBeacons(true); window.BeaconSfx?.stopBgm(); window.BeaconSfx?.play("win"); renderOverlay();
+      awardBeacons(true); window.BeaconSfx?.startBgm("victory"); window.BeaconSfx?.play("win"); renderOverlay();
     }
   }
 
