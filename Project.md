@@ -12,10 +12,12 @@ to the AUR. The packaging work is done and kept up to date in the repository, so
 again as soon as an account exists. Meanwhile, the release channels below that don't need the AUR
 carry on.
 
-**Beacon games polish (2026-12-15, in progress).** Done in code, not yet run in the real app: Fighter
-movement now accelerates and decelerates smoothly (with light air control), and the music loop
-watchdog restarts a track that ends, stalls or is left paused (all games share it). Still open: the
-errors Robb saw in the test build (waiting for the exact errors or screenshots).
+**Beacon games polish (2026-12-15).** Fighter movement now eases to and from speed with light air
+control, and the music loop watchdog restarts tracks that end, stall or are left paused (PR 135). Cards:
+"No answer from the host" now only shows when nothing came back, and a request is resent once. All of this
+is on main as 0.3.3-rc.8 / beacon-v0.3.2-rc.8 (PR 136, main 1b8dd4c); Robb still pushes the two rc.8 tags.
+Not run in the real app. Still open: the errors Robb saw in the test build (exact errors not yet given),
+the poker joiner "No answer" root cause, lore PR 133 (not in rc.8), and the server image (0.2.14 predates PR 114).
 
 ## Roadmap
 

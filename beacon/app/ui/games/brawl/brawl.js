@@ -128,6 +128,10 @@
         if (!Array.isArray(merged.unlockedBrawl)) merged.unlockedBrawl = ["renji", "sakura", "kuro"];
         merged.unlockedBrawl = merged.unlockedBrawl.filter((id) => !!CHAR_ROW[id] || id === "renji");
         for (const base of ["renji", "sakura", "kuro"]) if (!merged.unlockedBrawl.includes(base)) merged.unlockedBrawl.push(base);
+        // Heroes bought in the shared Armory (or unlocked by a Nightly) are owned in Brawl too.
+        if (Array.isArray(merged.unlocked)) {
+          for (const id of merged.unlocked) if (CHAR_ROW[id] && !merged.unlockedBrawl.includes(id)) merged.unlockedBrawl.push(id);
+        }
         if (!CHAR_ROW.hasOwnProperty(merged.brawlChar)) merged.brawlChar = "renji";
         return merged;
       }
@@ -400,12 +404,12 @@
           p.vy = Math.min(p.vy, 120);
           if (!p.isBot) window.BeaconSfx?.play("light");
           for (const o of state.players) {
-            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 38)) < 44 && Math.abs(o.y - (p.y + 8)) < 46) {
+            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 42)) < 60 && Math.abs(o.y - (p.y + 8)) < 62) {
               applyHit(o, p, 13, 275, p.dir > 0 ? 0.35 : Math.PI - 0.35);
             }
           }
           for (const cr of state.crates) {
-            if (Math.abs(cr.x - (p.x + p.dir * 38)) < 44 && Math.abs(cr.y - p.y) < 44) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
+            if (Math.abs(cr.x - (p.x + p.dir * 42)) < 60 && Math.abs(cr.y - p.y) < 60) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
           }
         } else if (canNormal && p.grounded && inp.down && (inp.light || inp.heavy)) {
           // Crouching Low Sweep (Row 7 — pops opponent upward for aerial follow-ups!)
@@ -414,36 +418,36 @@
           p.vx = p.dir * 160;
           if (!p.isBot) window.BeaconSfx?.play("heavy");
           for (const o of state.players) {
-            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 42)) < 48 && Math.abs(o.y - p.y) < 36) {
+            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 48)) < 62 && Math.abs(o.y - p.y) < 46) {
               applyHit(o, p, 12, 260, p.dir > 0 ? -1.25 : Math.PI + 1.25);
             }
           }
           for (const cr of state.crates) {
-            if (Math.abs(cr.x - (p.x + p.dir * 42)) < 48 && Math.abs(cr.y - p.y) < 36) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
+            if (Math.abs(cr.x - (p.x + p.dir * 48)) < 62 && Math.abs(cr.y - p.y) < 46) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
           }
         } else if (canNormal && inp.light) {
           p.atkTimer = 0.36;
           p.atkKind = "light";
           if (!p.isBot) window.BeaconSfx?.play("light");
           for (const o of state.players) {
-            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 34)) < 36 && Math.abs(o.y - p.y) < 38) {
+            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 40)) < 52 && Math.abs(o.y - p.y) < 56) {
               applyHit(o, p, 9, 210, p.dir > 0 ? -0.45 : Math.PI + 0.45);
             }
           }
           for (const cr of state.crates) {
-            if (Math.abs(cr.x - (p.x + p.dir * 34)) < 36 && Math.abs(cr.y - p.y) < 36) { cr.hp -= 1; window.BeaconSfx?.play("crate"); }
+            if (Math.abs(cr.x - (p.x + p.dir * 40)) < 52 && Math.abs(cr.y - p.y) < 52) { cr.hp -= 1; window.BeaconSfx?.play("crate"); }
           }
         } else if (canNormal && inp.heavy) {
           p.atkTimer = 0.6;
           p.atkKind = "heavy";
           if (!p.isBot) window.BeaconSfx?.play("heavy");
           for (const o of state.players) {
-            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 40)) < 44 && Math.abs(o.y - p.y) < 44) {
+            if (o !== p && o.stocks > 0 && Math.abs(o.x - (p.x + p.dir * 48)) < 62 && Math.abs(o.y - p.y) < 60) {
               applyHit(o, p, 18, 360, p.dir > 0 ? -0.6 : Math.PI + 0.6);
             }
           }
           for (const cr of state.crates) {
-            if (Math.abs(cr.x - (p.x + p.dir * 40)) < 44 && Math.abs(cr.y - p.y) < 44) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
+            if (Math.abs(cr.x - (p.x + p.dir * 48)) < 62 && Math.abs(cr.y - p.y) < 60) { cr.hp -= 2; window.BeaconSfx?.play("crate"); }
           }
         }
       }
@@ -647,14 +651,22 @@
 
     const me = state.ctx?.me;
     const localInp = readLocalInput();
+    // The sim consumes button presses, so keep them for the next message to the host: otherwise a
+    // joiner's jump or attack press is used up locally and never sent (the host's snapshot then undoes it).
+    if (state.ctx && !state.ctx.isHost) {
+      const l = state.inputLatch || (state.inputLatch = {});
+      for (const k of ["jump", "light", "heavy", "special", "super"]) if (localInp[k]) l[k] = true;
+    }
     for (const p of state.players) {
       if (p.stocks <= 0) continue;
       if (p.isBot) stepFighter(p, stepBotAI(p, dt), dt);
       else if (p.id === me) stepFighter(p, localInp, dt);
       else {
         const ri = state.remoteInputs.get(p.id) || {};
+        // No word from this player for a while (lost message): stop their movement rather than let it run on.
+        if (ri.at && Date.now() - ri.at > 600) { ri.dx = 0; ri.up = false; ri.down = false; ri.shield = false; }
         stepFighter(p, ri, dt);
-        if (ri) { ri.jump = false; ri.light = false; ri.heavy = false; ri.special = false; }
+        if (ri) { ri.jump = false; ri.light = false; ri.heavy = false; ri.special = false; ri.super = false; }
       }
     }
 
@@ -665,7 +677,7 @@
       pr.life -= dt;
       let hit = false;
       for (const o of state.players) {
-        if (o.id !== pr.owner && o.stocks > 0 && Math.hypot(o.x - pr.x, o.y - 18 - pr.y) < 30) {
+        if (o.id !== pr.owner && o.stocks > 0 && Math.hypot(o.x - pr.x, o.y - 18 - pr.y) < 42) {
           const att = state.players.find((x) => x.id === pr.owner);
           applyHit(o, att, pr.dmg, pr.kb, pr.vx > 0 ? -0.45 : Math.PI + 0.45);
           hit = true;
@@ -1479,6 +1491,9 @@
             if (state.save.beacons < ch.cost) return ctx.toast(`Need ${ch.cost} ✦ Beacons!`, true);
             state.save.beacons -= ch.cost;
             state.save.unlockedBrawl.push(cid);
+            // Keep the shared Armory in step, so the other games see the purchase.
+            if (!Array.isArray(state.save.unlocked)) state.save.unlocked = ["renji", "sakura", "kuro"];
+            if (!state.save.unlocked.includes(cid)) state.save.unlocked.push(cid);
           }
           state.save.brawlChar = cid;
           writeSave(state.save);
@@ -1723,7 +1738,13 @@
   function sendLocalInputNow() {
     if (!state.mounted || state.phase !== "playing" || !state.ctx) return;
     state.lastInputSent = Date.now();
-    state.ctx.sendApp({ app: "brawl", action: "input", user: state.ctx.me, inp: readLocalInput(false) });
+    const inp = readLocalInput(false);
+    const latch = state.inputLatch;
+    if (latch) {
+      for (const k of Object.keys(latch)) if (latch[k]) inp[k] = true;
+      state.inputLatch = null;
+    }
+    state.ctx.sendApp({ app: "brawl", action: "input", user: state.ctx.me, inp });
   }
 
   function onKeyDown(e) {
@@ -1822,9 +1843,14 @@
       if (state.phase === "playing") {
         stepSim(1 / 60);
         const now = Date.now();
-        if ((state.keys.size > 0 || window.BeaconInput?.poll?.("brawl", state.keys, false)?.padActive) && now - state.lastInputSent >= 15) {
+        const active = state.keys.size > 0 || !!window.BeaconInput?.poll?.("brawl", state.keys, false)?.padActive;
+        const pressWaiting = !!state.inputLatch && Object.values(state.inputLatch).some(Boolean);
+        // Also send once when the stick or keys are let go (otherwise the host keeps walking the old
+        // way), and a slow heartbeat while idle.
+        if (pressWaiting || (active && now - state.lastInputSent >= 15) || (!active && state.wasActive) || now - state.lastInputSent >= 150) {
           sendLocalInputNow();
         }
+        state.wasActive = active;
         if (ctx.isHost && now - state.lastStateSent >= 15) {
           state.lastStateSent = now;
           ctx.sendApp({ app: "brawl", action: "state", host: ctx.host, snapshot: packSnapshot(true) });
@@ -1946,7 +1972,7 @@
     }
     if (d.action === "input" && d.user && d.user !== ctx.me && d.inp) {
       const prev = state.remoteInputs.get(d.user) || {};
-      state.remoteInputs.set(d.user, { ...d.inp, jump: prev.jump || d.inp.jump, light: prev.light || d.inp.light, heavy: prev.heavy || d.inp.heavy, special: prev.special || d.inp.special });
+      state.remoteInputs.set(d.user, { ...d.inp, jump: prev.jump || d.inp.jump, light: prev.light || d.inp.light, heavy: prev.heavy || d.inp.heavy, special: prev.special || d.inp.special, super: prev.super || d.inp.super, at: Date.now() });
       return;
     }
     if (d.host === ctx.me) return;
