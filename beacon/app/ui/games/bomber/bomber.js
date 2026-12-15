@@ -96,11 +96,11 @@
   ];
 
   const MAPS = [
-    { id: "cyber",   name: "Cyber Rooftop",   icon: "🌃", tileSet: "cyber_roof", hazard: "Laser Sweeps",      desc: "Brawl-themed neon rooftop with sweeping laser lanes.", f1: "#121226", f2: "#0e0e1e", wall: "#251c4a", wallTop: "#4c1d95", crate: "#be185d", crateTop: "#f43f5e" },
-    { id: "sky",     name: "Sky Airship",     icon: "🚢", tileSet: "airship",    hazard: "Conveyor Gusts",    desc: "Brawl-themed sky deck pushing players & bombs.",       f1: "#1b2838", f2: "#162230", wall: "#334e68", wallTop: "#486581", crate: "#b45309", crateTop: "#fbbf24" },
-    { id: "magma",   name: "Volcanic Caldera",icon: "🌋", tileSet: "volcano",    hazard: "Lava Geysers",      desc: "Brawl-themed volcano with erupting magma vents!",      f1: "#261419", f2: "#201014", wall: "#431c24", wallTop: "#5e2530", crate: "#9a3412", crateTop: "#ea580c" },
-    { id: "factory", name: "Military Base",   icon: "🪖", tileSet: "military",   hazard: "Bomb Droppers",     desc: "Brawl-themed fortified hangar with live bomb chutes.", f1: "#1f2229", f2: "#191c22", wall: "#374151", wallTop: "#4b5563", crate: "#b91c1c", crateTop: "#ef4444" },
-    { id: "void",    name: "Secret Bio-Lab",  icon: "🧪", tileSet: "lab",        hazard: "Warp Portals",      desc: "Brawl-themed bio-lab with corner warp portals.",       f1: "#0f0d1f", f2: "#0b0918", wall: "#241b4b", wallTop: "#3b2d7a", crate: "#4338ca", crateTop: "#818cf8" },
+    { id: "cyber",   name: "Ash-Veil Rooftops", icon: "🌃", tileSet: "cyber_roof", hazard: "Laser Sweeps",      desc: "Season 1 · Rain-slicked neon rooftops with sweeping Red Circuit lasers.", f1: "#121526", f2: "#0d101e", wall: "#252942", wallTop: "#475569", crate: "#be185d", crateTop: "#f43f5e" },
+    { id: "sky",     name: "Starlight Shrine",  icon: "🌸", tileSet: "airship",    hazard: "Starlight Gusts",   desc: "Season 1 · Underground temple deck with swirling starlight gusts.",       f1: "#181930", f2: "#131428", wall: "#2e2a55", wallTop: "#6d28d9", crate: "#831843", crateTop: "#f472b6" },
+    { id: "magma",   name: "Foundry Crucible",  icon: "🔥", tileSet: "volcano",    hazard: "Molten Vents",      desc: "Season 1 · Smelter iron grates with erupting molten furnace vents!",      f1: "#261419", f2: "#201014", wall: "#431c24", wallTop: "#5e2530", crate: "#9a3412", crateTop: "#ea580c" },
+    { id: "factory", name: "Time-Scar Highway", icon: "⏳", tileSet: "military",   hazard: "Temporal Droppers", desc: "Season 1 · Fractured chronos asphalt with live temporal bomb chutes.",    f1: "#152222", f2: "#101a1b", wall: "#243b3b", wallTop: "#34d399", crate: "#065f46", crateTop: "#10b981" },
+    { id: "void",    name: "Beacon Vault",      icon: "🔮", tileSet: "lab",        hazard: "Phase Portals",     desc: "Season 1 · Voss's obsidian fortress with corner Phase-Weave portals.",    f1: "#110d22", f2: "#0b0818", wall: "#241b4b", wallTop: "#7c3aed", crate: "#5b21b6", crateTop: "#c084fc" },
   ];
 
   const STAGE_TILES = {};
