@@ -2,9 +2,9 @@
 // Shared across Beacon Streets, Beacon Brawl, and Beacon Bombers.
 (function () {
   const SAVE_KEY = "beacon_bomber_save_v1";
-  // Costumes are switched off until every hero's base walk and attack videos are done (Robb, 2026-12-04).
-  // Saves keep owned/equipped costumes; they just are not shown or used while this is false.
-  const COSTUMES_ENABLED = false;
+  const COSTUMES_ENABLED = true;
+  // Kaelen Voss costumes are unwired until his remaining 9 sheets are finished.
+  const COSTUME_HERO_SET = new Set(["renji", "sakura", "kuro", "volt", "ignis", "chrono", "astrella"]);
 
   const HEROES = [
     { id: "renji",    name: "Renji",       title: "Beacon Striker",       cost: 0,     color: "#ff8426", special: "Flame Dash",   desc: "Blazing sword dash through crowds.",   speed: 255, hp: 130, atk: 16, jump: 500, brawlSpd: 330, weight: 1.00, brawlJump: 540, bomberAbility: "Flame Dash",   bomberCd: 11, scale: 1.00 },
@@ -35,64 +35,64 @@
 
   // Costume tiers & shared gameplay/ability modifiers
   const COSTUME_TIERS = [
-    { id: "default", name: "Signature",       cost: 0,   perk: "Balanced baseline abilities",             mods: { spdMult: 1.00, hpMult: 1.00, atkMult: 1.00, specialMult: 1.00, projScale: 1.00, projSpeed: 1.00, spMult: 1.00, cdMult: 1.00 } },
-    { id: "street",  name: "Streetwear",      cost: 120, perk: "+10% Speed & faster ability cooldown",    mods: { spdMult: 1.10, hpMult: 1.00, atkMult: 1.00, specialMult: 1.00, projScale: 1.00, projSpeed: 1.08, spMult: 1.05, cdMult: 0.86 } },
-    { id: "armor",   name: "Battle Armor",    cost: 240, perk: "+15% Max HP & heavy knockback guard",     mods: { spdMult: 0.97, hpMult: 1.15, atkMult: 1.05, specialMult: 1.05, projScale: 1.05, projSpeed: 1.00, spMult: 1.00, cdMult: 1.00 } },
-    { id: "yukata",  name: "Festival Yukata", cost: 360, perk: "+25% Special Wave size & +18% SP gain",   mods: { spdMult: 1.02, hpMult: 1.00, atkMult: 1.02, specialMult: 1.08, projScale: 1.25, projSpeed: 1.05, spMult: 1.18, cdMult: 0.94 } },
-    { id: "cyber",   name: "Cyber Suit",      cost: 480, perk: "+10% Attack & +25% Projectile velocity",  mods: { spdMult: 1.04, hpMult: 1.00, atkMult: 1.10, specialMult: 1.10, projScale: 1.08, projSpeed: 1.25, spMult: 1.08, cdMult: 0.92 } },
-    { id: "legend",  name: "Legend Variant",  cost: 680, perk: "Elemental Ability Shift + 20% Special",   mods: { spdMult: 1.05, hpMult: 1.08, atkMult: 1.12, specialMult: 1.20, projScale: 1.20, projSpeed: 1.15, spMult: 1.15, cdMult: 0.90 } },
+    { id: "default", name: "Signature",       cost: 0,    perk: "Balanced baseline abilities",             mods: { spdMult: 1.00, hpMult: 1.00, atkMult: 1.00, specialMult: 1.00, projScale: 1.00, projSpeed: 1.00, spMult: 1.00, cdMult: 1.00 } },
+    { id: "street",  name: "Streetwear",      cost: 600,  perk: "+10% Speed & faster ability cooldown",    mods: { spdMult: 1.10, hpMult: 1.00, atkMult: 1.00, specialMult: 1.00, projScale: 1.00, projSpeed: 1.08, spMult: 1.05, cdMult: 0.86 } },
+    { id: "beach",   name: "Beachwear",       cost: 900,  perk: "+15% Max HP & cool summer poise",         mods: { spdMult: 1.02, hpMult: 1.15, atkMult: 1.04, specialMult: 1.05, projScale: 1.05, projSpeed: 1.04, spMult: 1.05, cdMult: 0.96 } },
+    { id: "yukata",  name: "Festival",        cost: 1400, perk: "+25% Special Wave size & +18% SP gain",   mods: { spdMult: 1.02, hpMult: 1.00, atkMult: 1.02, specialMult: 1.08, projScale: 1.25, projSpeed: 1.05, spMult: 1.18, cdMult: 0.94 } },
+    { id: "cyber",   name: "Cyber Suit",      cost: 2000, perk: "+10% Attack & +25% Projectile velocity",  mods: { spdMult: 1.04, hpMult: 1.00, atkMult: 1.10, specialMult: 1.10, projScale: 1.08, projSpeed: 1.25, spMult: 1.08, cdMult: 0.92 } },
+    { id: "legend",  name: "Ultimate",        cost: 3500, perk: "Awakened Form + 20% Special Power",       mods: { spdMult: 1.06, hpMult: 1.10, atkMult: 1.12, specialMult: 1.20, projScale: 1.20, projSpeed: 1.15, spMult: 1.15, cdMult: 0.88 } },
   ];
 
   // Per-hero costume display names, elemental FX colors, and modified Special names
   const COSTUME_INFO = {
     renji: {
-      street: { label: "Flame Hoodie",       fxColor: "#ff8426", special: "Street Flame Dash" },
-      armor:  { label: "Neon Samurai",       fxColor: "#ff6b1a", special: "Ember Iaido Slash" },
+      street: { label: "Cinder Streetwear",  fxColor: "#ff8426", special: "Street Flame Dash" },
+      beach:  { label: "Ember Boardshorts",  fxColor: "#fb923c", special: "Heatwave Dash" },
       yukata: { label: "Festival Samurai",   fxColor: "#ef4444", special: "Crimson Blaze Dash" },
-      cyber:  { label: "Holo-Plasma Suit",   fxColor: "#fb923c", special: "Overdrive Plasma Dash" },
+      cyber:  { label: "Holo-Plasma Suit",   fxColor: "#f97316", special: "Overdrive Plasma Dash" },
       legend: { label: "Solar Champion",     fxColor: "#facc15", special: "Golden Phoenix Dash" },
     },
     sakura: {
-      street: { label: "Cyber Streetwear",   fxColor: "#f472b6", special: "Neon Petal Wave" },
-      armor:  { label: "Blossom Valkyrie",   fxColor: "#fb7185", special: "Rose-Gold Crescent" },
+      street: { label: "Blossom Streetwear", fxColor: "#f472b6", special: "Neon Petal Wave" },
+      beach:  { label: "Sakura Resort",      fxColor: "#fb7185", special: "Tidal Petal Wave" },
       yukata: { label: "Spring Kimono",      fxColor: "#f9a8d4", special: "Sakura Storm Wave" },
       cyber:  { label: "Mecha-Blade Suit",   fxColor: "#e879f9", special: "Laser Petal Beam" },
-      legend: { label: "Midnight Empress",   fxColor: "#c026d3", special: "Moonlit Blossom Storm" },
+      legend: { label: "Blossom Empress",    fxColor: "#c026d3", special: "Moonlit Blossom Storm" },
     },
     kuro: {
       street: { label: "Shadow Techwear",    fxColor: "#f43f5e", special: "Street Fang Rush" },
-      armor:  { label: "Obsidian Oni",       fxColor: "#dc2626", special: "Oni Crimson Rend" },
-      yukata: { label: "Crimson Haori",      fxColor: "#fb7185", special: "Demon Fang Dash" },
+      beach:  { label: "Night-Tide Resort",  fxColor: "#fb7185", special: "Riptide Shuriken" },
+      yukata: { label: "Crimson Haori",      fxColor: "#dc2626", special: "Demon Fang Dash" },
       cyber:  { label: "Stealth Cyber-Ops",  fxColor: "#ef4444", special: "Holo-Wolf Strike" },
-      legend: { label: "White Ghost",        fxColor: "#e2e8f0", special: "Spectral Phantom Fang" },
+      legend: { label: "Phantom Shogun",     fxColor: "#e2e8f0", special: "Spectral Phantom Fang" },
     },
     volt: {
       street: { label: "Electric Bomber",    fxColor: "#38bdf8", special: "Spark Surge Beam" },
-      armor:  { label: "Valkyrie Paladin",   fxColor: "#60a5fa", special: "Aegis Thunder Lance" },
+      beach:  { label: "Surf Valkyrie",      fxColor: "#60a5fa", special: "Wave-Breaker Pulse" },
       yukata: { label: "Thunder Shrine",     fxColor: "#7dd3fc", special: "Stormcloud Bolt" },
       cyber:  { label: "Overdrive Exosuit",  fxColor: "#06b6d4", special: "Twin-Core Plasma" },
-      legend: { label: "Arctic Valkyrie",    fxColor: "#bae6fd", special: "Glacial Aurora Beam" },
+      legend: { label: "Seraph Valkyrie",    fxColor: "#bae6fd", special: "Celestial Arc Beam" },
     },
     astrella: {
-      street: { label: "Cosmic Hoodie",      fxColor: "#c084fc", special: "Galaxy Starburst" },
-      armor:  { label: "Celestial Paladin",  fxColor: "#fde047", special: "Radiant Nova Volley" },
+      street: { label: "Cosmic Bomber",      fxColor: "#c084fc", special: "Galaxy Starburst" },
+      beach:  { label: "Starlight Pareo",    fxColor: "#e879f9", special: "Tidal Nova Volley" },
       yukata: { label: "Starlight Yukata",   fxColor: "#a855f7", special: "Festival Star Shower" },
       cyber:  { label: "Holo-Astral Suit",   fxColor: "#22d3ee", special: "Digital Nova Burst" },
-      legend: { label: "Eclipse Sorceress",  fxColor: "#eab308", special: "Eclipse Meteor Storm" },
+      legend: { label: "Celestial Goddess",  fxColor: "#fde047", special: "Astral Sovereign Storm" },
     },
     ignis: {
-      street: { label: "Magma Sleeveless",   fxColor: "#fbbf24", special: "Street Inferno Wave" },
-      armor:  { label: "Volcanic Titan",     fxColor: "#f97316", special: "Titan Magma Quake" },
+      street: { label: "Magma Streetwear",   fxColor: "#fbbf24", special: "Street Inferno Wave" },
+      beach:  { label: "Volcanic Surf",      fxColor: "#f97316", special: "Heatstroke Quake" },
       yukata: { label: "Fire Demon Haori",   fxColor: "#ef4444", special: "Blazing Festival Slam" },
       cyber:  { label: "Heavy Mech-Brawler", fxColor: "#f59e0b", special: "Hydraulic Core Surge" },
-      legend: { label: "Glacial Frost-Giant",fxColor: "#38bdf8", special: "Frostbite Ice Quake" },
+      legend: { label: "Solar Supernova",    fxColor: "#fde047", special: "Supernova Inferno" },
     },
     chrono: {
       street: { label: "Time Hacker",        fxColor: "#34d399", special: "Circuit Blink Strike" },
-      armor:  { label: "Clockwork Knight",   fxColor: "#10b981", special: "Gear-Rift Surge" },
+      beach:  { label: "Emerald Resort",     fxColor: "#2dd4bf", special: "Sundial Rift Surge" },
       yukata: { label: "Jade Hourglass",     fxColor: "#6ee7b7", special: "Jade Time Slash" },
       cyber:  { label: "Quantum Exosuit",    fxColor: "#4ade80", special: "Quantum Glitch Blink" },
-      legend: { label: "Steampunk Time-Lord",fxColor: "#facc15", special: "Golden Chronos Rift" },
+      legend: { label: "Ultimate Time-Lord", fxColor: "#facc15", special: "Golden Chronos Rift" },
     },
   };
 
@@ -216,7 +216,7 @@
     const h = heroDef(heroId);
     const cid = COSTUMES_ENABLED ? (costumeId || getEquippedCostume(h.id)) : "default";
     const key = costumeKey(h.id, cid);
-    const hasCustom = cid !== "default" && !!COSTUME_FRAMES[key];
+    const hasCustom = cid !== "default" && COSTUME_HERO_SET.has(h.id) && COSTUME_TIERS.some((t) => t.id === cid);
     const finalKey = hasCustom ? key : h.id;
     if (!IMG_CACHE[finalKey]) {
       const im = new Image();
@@ -227,8 +227,8 @@
     const info = (hasCustom && COSTUME_INFO[h.id]?.[cid]) || null;
     return {
       img: IMG_CACHE[finalKey],
-      frames: hasCustom ? COSTUME_FRAMES[finalKey] : BASE_FRAMES[h.id],
-      idleN: IDLE_N[finalKey] || 1,
+      frames: BASE_FRAMES[h.id],
+      idleN: 4,
       hover: HOVER_HEROES.has(h.id),   // floats a little above the ground (Astrella, Volt)
       costumeId: hasCustom ? cid : "default",
       label: info ? info.label : "Signature",
@@ -441,9 +441,13 @@
     if (cardTab) {
       rightPanel = cardGrid(s);
     } else if (shopTab === "costumes") {
+      if (!COSTUME_HERO_SET.has(shopHero)) {
+        shopHero = "renji";
+        shopCostume = (s.equippedCostumes && s.equippedCostumes[shopHero]) || "default";
+      }
       rightPanel = `
         <div class="bc-hero-rail">
-          ${visibleHeroes(s.unlocked).map((ch) => {
+          ${visibleHeroes(s.unlocked).filter((ch) => COSTUME_HERO_SET.has(ch.id)).map((ch) => {
             const owned = s.unlocked.includes(ch.id);
             const active = shopHero === ch.id;
             return `<button type="button" class="bc-hero-btn ${active ? "sel" : ""} ${owned ? "" : "locked"}" data-shop-hero="${ch.id}" title="${ch.name}">
@@ -463,7 +467,7 @@
             return `<button type="button" class="bc-card bc-tier-${t.id} ${selected ? "sel" : ""} ${owned ? "" : "locked"}" data-preview-costume="${t.id}">
               <canvas width="78" height="78" data-prev-hero="${shopHero}" data-prev-costume="${t.id}"></canvas>
               <b>${label}</b>
-              <span class="bc-tag">${equipped ? "✓ Equipped" : (owned ? "Owned" : `✦ ${t.cost}`)}</span>
+              <span class="bc-tag">${equipped ? "✓ Equipped" : (owned ? "Owned" : `✦ ${t.cost.toLocaleString()}`)}</span>
             </button>`;
           }).join("")}
         </div>`;
