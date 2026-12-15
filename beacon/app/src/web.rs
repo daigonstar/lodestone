@@ -56,6 +56,10 @@ const BOMB_SAKURA: &[u8] = include_bytes!("../ui/games/bomber/bombs/sakura.png")
 const BOMB_MAGMA: &[u8] = include_bytes!("../ui/games/bomber/bombs/magma.png");
 const BOMB_VOID: &[u8] = include_bytes!("../ui/games/bomber/bombs/void.png");
 const BOMB_KUNAI: &[u8] = include_bytes!("../ui/games/bomber/bombs/kunai.png");
+const BOMB_CHRONO: &[u8] = include_bytes!("../ui/games/bomber/bombs/chrono_bomb.png");
+const BOMB_STORM: &[u8] = include_bytes!("../ui/games/bomber/bombs/storm_bomb.png");
+const BOMB_VOSS: &[u8] = include_bytes!("../ui/games/bomber/bombs/voss_bomb.png");
+const BOMB_CROWN: &[u8] = include_bytes!("../ui/games/bomber/bombs/crown_bomb.png");
 const KIT_PU_BOMB: &[u8] = include_bytes!("../ui/games/menu/kit/pu_bomb.png");
 const KIT_PU_FIRE: &[u8] = include_bytes!("../ui/games/menu/kit/pu_fire.png");
 const KIT_PU_BOOTS: &[u8] = include_bytes!("../ui/games/menu/kit/pu_boots.png");
@@ -397,6 +401,10 @@ pub fn router(app: Shared) -> Router {
         .route("/bombs/magma.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_MAGMA) }))
         .route("/bombs/void.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_VOID) }))
         .route("/bombs/kunai.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_KUNAI) }))
+        .route("/bombs/chrono_bomb.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_CHRONO) }))
+        .route("/bombs/storm_bomb.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_STORM) }))
+        .route("/bombs/voss_bomb.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_VOSS) }))
+        .route("/bombs/crown_bomb.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], BOMB_CROWN) }))
         .route("/menu/kit/pu_bomb.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_BOMB) }))
         .route("/menu/kit/pu_fire.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_FIRE) }))
         .route("/menu/kit/pu_boots.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], KIT_PU_BOOTS) }))

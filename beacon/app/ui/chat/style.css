@@ -1078,6 +1078,10 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .bomb-art-magma { background-image:url(/bombs/magma.png); }
 .bomb-art-void { background-image:url(/bombs/void.png); }
 .bomb-art-kunai { background-image:url(/bombs/kunai.png); }
+.bomb-art-chrono_bomb { background-image:url(/bombs/chrono_bomb.png); }
+.bomb-art-storm_bomb { background-image:url(/bombs/storm_bomb.png); }
+.bomb-art-voss_bomb { background-image:url(/bombs/voss_bomb.png); }
+.bomb-art-crown_bomb { background-image:url(/bombs/crown_bomb.png); }
 
 
 

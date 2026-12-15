@@ -25,7 +25,7 @@
   const PU_ART = { bomb: "bomb", fire: "fire", maxfire: "fire", speed: "boots", kick: "boots", glove: "glove", remote: "remote", shield: "shield", line: "chain", skull: "skull" };
   const PU_IMG = {};
   for (const n of new Set(Object.values(PU_ART))) { const im = new Image(); im.src = `/menu/kit/pu_${n}.png`; PU_IMG[n] = im; }
-  const BOMB_FRAMES = { beacon: [4, 4], cyber: [4, 4], sakura: [5, 4], magma: [5, 4], void: [5, 3], kunai: [5, 3] };
+  const BOMB_FRAMES = { beacon: [4, 4], cyber: [4, 4], sakura: [5, 4], magma: [5, 4], void: [5, 3], kunai: [5, 3], chrono_bomb: [4, 4], storm_bomb: [4, 4], voss_bomb: [4, 4], crown_bomb: [4, 4] };
   const BOMB_IMG = {};
   for (const id of Object.keys(BOMB_FRAMES)) { const im = new Image(); im.src = `/bombs/${id}.png`; BOMB_IMG[id] = im; }
   function bombImg(id) { const im = BOMB_IMG[id]; return im && im.complete && im.naturalWidth > 0 ? im : null; }
@@ -88,7 +88,11 @@
     { id: "prism",    name: "Frost Prism",     cost: 330, c1: "#0c4a6e", c2: "#bae6fd" },
     { id: "cyber",    name: "Cyber Cube",      cost: 420, c1: "#1e1b4b", c2: "#f43f5e" },
     { id: "dragon",   name: "Dragon Egg",      cost: 520, c1: "#14532d", c2: "#fbbf24" },
-    { id: "void",     name: "Black Hole",      cost: 660, c1: "#09090f", c2: "#c084fc" },
+    { id: "void",        name: "Black Hole",     cost: 660,  c1: "#09090f", c2: "#c084fc" },
+    { id: "chrono_bomb", name: "Chrono Mine",    cost: 450,  c1: "#064e3b", c2: "#34d399" },
+    { id: "storm_bomb",  name: "Volt Arc Bomb",  cost: 700,  c1: "#0c4a6e", c2: "#38bdf8" },
+    { id: "voss_bomb",   name: "Hollow Core",    cost: 1100, c1: "#1e1b4b", c2: "#a855f7" },
+    { id: "crown_bomb",  name: "Sovereign Bomb", cost: 1600, c1: "#7f1d1d", c2: "#fde047" },
   ];
 
   const MAPS = [

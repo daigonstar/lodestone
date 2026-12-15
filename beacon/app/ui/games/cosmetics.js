@@ -104,12 +104,16 @@
   };
 
   const BOMBS = [
-    { id: "beacon", name: "Classic Bomb", cost: 0,   c1: "#252942", c2: "#5fd4ff", art: true },
-    { id: "sakura", name: "Sakura Bomb", cost: 120, c1: "#f9a8d4", c2: "#fde047", art: true },
-    { id: "kunai",  name: "Samurai Bomb", cost: 170, c1: "#3f2e26", c2: "#f43f5e", art: true },
-    { id: "magma",  name: "Infernal Bomb", cost: 250, c1: "#450a0a", c2: "#ff5500", art: true },
-    { id: "cyber",  name: "Cyber Bomb",  cost: 420, c1: "#1e1b4b", c2: "#f43f5e", art: true },
-    { id: "void",   name: "Starfall Bomb", cost: 660, c1: "#09090f", c2: "#c084fc", art: true },
+    { id: "beacon",      name: "Classic Bomb",   cost: 0,    c1: "#252942", c2: "#5fd4ff", art: true },
+    { id: "sakura",      name: "Sakura Bomb",    cost: 120,  c1: "#f9a8d4", c2: "#fde047", art: true },
+    { id: "kunai",       name: "Samurai Bomb",   cost: 170,  c1: "#3f2e26", c2: "#f43f5e", art: true },
+    { id: "magma",       name: "Infernal Bomb",  cost: 250,  c1: "#450a0a", c2: "#ff5500", art: true },
+    { id: "cyber",       name: "Cyber Bomb",     cost: 420,  c1: "#1e1b4b", c2: "#f43f5e", art: true },
+    { id: "void",        name: "Starfall Bomb",  cost: 660,  c1: "#09090f", c2: "#c084fc", art: true },
+    { id: "chrono_bomb", name: "Chrono Mine",    cost: 450,  c1: "#064e3b", c2: "#34d399", art: true, reqBomberWins: 5,  desc: "Bombers Challenge: Win 5 Beacon Bombers matches." },
+    { id: "storm_bomb",  name: "Volt Arc Bomb",  cost: 700,  c1: "#0c4a6e", c2: "#38bdf8", art: true, reqBomberKos: 20,  desc: "Bombers Challenge: Score 20 KOs in Beacon Bombers." },
+    { id: "voss_bomb",   name: "Hollow Core",    cost: 1100, c1: "#1e1b4b", c2: "#a855f7", art: true, reqS1: true,       desc: "Season 1 Challenge: Clear Season 1 in Streets or Fighter." },
+    { id: "crown_bomb",  name: "Sovereign Bomb", cost: 1600, c1: "#7f1d1d", c2: "#fde047", art: true, reqBomberWins: 15, desc: "Bombers Master Challenge: Win 15 Beacon Bombers matches." },
   ];
 
   // Beacon Cards looks. `back` is the card back's place in the sheet; `file` is the table picture.
@@ -383,6 +387,8 @@
     if (item.reqPokerHands && (cs.pokerHands || 0) < item.reqPokerHands) return { ok: false, reason: `Poker Wins (${cs.pokerHands || 0}/${item.reqPokerHands})` };
     if (item.reqPokerTables && (cs.pokerTables || 0) < item.reqPokerTables) return { ok: false, reason: `Poker Tables (${cs.pokerTables || 0}/${item.reqPokerTables})` };
     if (item.reqPokerBigHands && (cs.pokerBigHands || 0) < item.reqPokerBigHands) return { ok: false, reason: `Flush+ Hands (${cs.pokerBigHands || 0}/${item.reqPokerBigHands})` };
+    if (item.reqBomberWins && (s.wins || 0) < item.reqBomberWins) return { ok: false, reason: `Bomber Wins (${s.wins || 0}/${item.reqBomberWins})` };
+    if (item.reqBomberKos && (s.kos || 0) < item.reqBomberKos) return { ok: false, reason: `Bomber KOs (${s.kos || 0}/${item.reqBomberKos})` };
     return { ok: true, reason: "" };
   }
   function recordCardStat(delta = {}) {
@@ -833,10 +839,13 @@
     shopMusic = curMusic.id;
 
     if (bombTab) {
+      const bReq = checkUnlockReq(curBomb, s);
       if (bombEquipped) {
         ctaHtml = `<button type="button" class="ghost bc-cta" disabled>✓ Equipped (${curBomb.name})</button>`;
       } else if (bombOwned) {
         ctaHtml = `<button type="button" class="primary bc-cta" id="bc-cta-bomb">Equip ${curBomb.name}</button>`;
+      } else if (!bReq.ok) {
+        ctaHtml = `<button type="button" class="ghost bc-cta" disabled>🔒 ${bReq.reason}</button>`;
       } else {
         ctaHtml = `<button type="button" class="primary bc-cta" id="bc-cta-bomb" ${s.beacons >= curBomb.cost ? "" : "disabled"}>Purchase ${curBomb.name} · ✦ ${curBomb.cost.toLocaleString()}</button>`;
       }
@@ -1064,10 +1073,12 @@
           const owned = bm.cost === 0 || s.ownedBombs.includes(bm.id);
           const equipped = s.bomb === bm.id;
           const previewed = shopBomb === bm.id;
+          const bReq = checkUnlockReq(bm, s);
+          const bTag = equipped ? "✓ Equipped" : owned ? "Owned" : (!bReq.ok ? `🔒 ${bReq.reason}` : `🔒 ✦ ${bm.cost.toLocaleString()}`);
           return `<button type="button" class="bc-card ${previewed ? "sel" : ""} ${owned ? "" : "locked"}" data-buy-bomb="${bm.id}">
             <span class="bc-bomb-ic ${bm.art ? `bomb-art bomb-art-${bm.id}` : ""}">${bm.art ? "" : "💣"}</span>
             <b>${bm.name}</b>
-            <span class="bc-tag">${equipped ? "✓ Equipped" : (owned ? "Owned" : `🔒 ✦ ${bm.cost.toLocaleString()}`)}</span>
+            <span class="bc-tag">${bTag}</span>
           </button>`;
         }).join("")}</div>`;
     }
@@ -1176,7 +1187,7 @@
       if (!bm) return;
       if (bm.cost === 0 || s.ownedBombs.includes(bm.id)) {
         s.bomb = bm.id; saveState(s); window.BeaconSfx?.play("pickup"); renderShop(onChange); onChange?.();
-      } else if (s.beacons >= bm.cost) {
+      } else if (checkUnlockReq(bm, s).ok && s.beacons >= bm.cost) {
         s.beacons -= bm.cost; s.ownedBombs.push(bm.id); s.bomb = bm.id;
         saveState(s); window.BeaconSfx?.play("win"); renderShop(onChange); onChange?.();
       }
