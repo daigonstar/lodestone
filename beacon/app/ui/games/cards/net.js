@@ -257,8 +257,6 @@
       } else {
         this.sentV = this.view?.v;
         this.sentAt = Date.now();
-        this.sentMsg = msg;
-        this.resent = false;
         this.send("req", { user: this.me, msg });
       }
       return true;
@@ -272,12 +270,6 @@
         if (changed || now - this.lastBeat > HEARTBEAT) this.publish();
       } else {
         if (this.wantSeat && !this.confirmed && now - this.lastAsk > RESEND) this.sendJoin();
-        // The call's data channel can drop a message: ask once more if the table hasn't moved.
-        // A repeat is harmless, the host ignores a move that isn't for the player whose turn it is.
-        if (this.sentAt && !this.resent && this.sentMsg && now - this.sentAt > 1200 && this.view?.v === this.sentV) {
-          this.resent = true;
-          this.send("req", { user: this.me, msg: this.sentMsg });
-        }
         // Something we asked for never changed the table: say so, rather than leave a dead button.
         if (this.sentAt && now - this.sentAt > RESEND) {
           // Only complain if nothing at all came back from the host since we asked.
