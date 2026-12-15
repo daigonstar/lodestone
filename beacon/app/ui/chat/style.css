@@ -1688,11 +1688,12 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 
 /* Armory VFX, Profile (Titles & Frames), Jukebox & Boss Rush */
 .bc-vfx-ic { font-size: 28px; line-height: 1; margin: 4px 0 2px; }
+.bc-vfx-art, .bc-disc-art { width: 58px; height: 58px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(0 0 8px rgba(0, 0, 0, 0.55)); }
 .bc-subhead { font-size: 11px; font-weight: 800; letter-spacing: 0.7px; text-transform: uppercase; color: #94a3b8; margin: 10px 0 6px; }
 .bc-subhead:first-child { margin-top: 0; }
 
 .bc-profile-preview-box { min-height: 150px; display: flex; align-items: center; justify-content: center; padding: 14px; }
-.bc-profile-mock { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 10px; background: rgba(10, 15, 30, 0.85); border: 1px solid rgba(148, 163, 184, 0.25); width: 100%; }
+.bc-profile-mock { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: 10px; background: rgba(10, 15, 30, 0.85); border: 1px solid rgba(148, 163, 184, 0.25); width: 100%; }
 .bc-profile-mock-meta { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
 .bc-profile-mock-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 14px; color: #f8fafc; }
 
@@ -1710,26 +1711,33 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .bc-title-astral { background: rgba(192, 132, 252, 0.18); color: #e9d5ff; border-color: rgba(192, 132, 252, 0.55); }
 .bc-title-gold   { background: linear-gradient(90deg, rgba(250, 204, 21, 0.25), rgba(249, 115, 22, 0.25)); color: #fef08a; border-color: rgba(250, 204, 21, 0.78); box-shadow: 0 0 8px rgba(250, 204, 21, 0.25); }
 
-/* Beacon Chat & Armory Animated Avatar Frames */
-.av-wrap.bc-frame-ember  .av { box-shadow: 0 0 0 2px #f97316, 0 0 10px rgba(249, 115, 22, 0.7); }
-.av-wrap.bc-frame-sakura .av { box-shadow: 0 0 0 2px #f472b6, 0 0 10px rgba(244, 114, 182, 0.7); }
-.av-wrap.bc-frame-cyber  .av { box-shadow: 0 0 0 2px #38bdf8, 0 0 10px rgba(56, 189, 248, 0.75); }
-.av-wrap.bc-frame-chrono .av { box-shadow: 0 0 0 2px #34d399, 0 0 10px rgba(52, 211, 153, 0.75); }
-.av-wrap.bc-frame-astral .av { box-shadow: 0 0 0 2px #c084fc, 0 0 12px rgba(192, 132, 252, 0.8); }
-.av-wrap.bc-frame-sovereign .av { box-shadow: 0 0 0 2.5px #fde047, 0 0 14px rgba(250, 204, 21, 0.85); animation: bc-gold-pulse 2.2s ease-in-out infinite; }
+/* Beacon Chat & Armory 32-Bit Pixel-Art Avatar Frame Overlays */
+.av-wrap[class*="bc-frame-"] { position: relative; overflow: visible !important; }
+.av-wrap[class*="bc-frame-"] .av { border-radius: 6px; }
+.av-wrap[class*="bc-frame-"]::after {
+  content: ""; position: absolute; inset: -16%; pointer-events: none; z-index: 2;
+  background-size: contain; background-repeat: no-repeat; background-position: center;
+  image-rendering: pixelated;
+}
+.av-wrap.bc-frame-ember::after     { background-image: url("/cosmetics/frame_ember.png"); filter: drop-shadow(0 0 5px rgba(249, 115, 22, 0.65)); }
+.av-wrap.bc-frame-sakura::after    { background-image: url("/cosmetics/frame_sakura.png"); filter: drop-shadow(0 0 5px rgba(244, 114, 182, 0.65)); }
+.av-wrap.bc-frame-cyber::after     { background-image: url("/cosmetics/frame_cyber.png"); filter: drop-shadow(0 0 5px rgba(56, 189, 248, 0.7)); }
+.av-wrap.bc-frame-chrono::after    { background-image: url("/cosmetics/frame_chrono.png"); filter: drop-shadow(0 0 5px rgba(52, 211, 153, 0.7)); }
+.av-wrap.bc-frame-astral::after    { background-image: url("/cosmetics/frame_astral.png"); filter: drop-shadow(0 0 6px rgba(192, 132, 252, 0.75)); }
+.av-wrap.bc-frame-sovereign::after { background-image: url("/cosmetics/frame_sovereign.png"); animation: bc-gold-pulse 2.2s ease-in-out infinite; }
 @keyframes bc-gold-pulse {
-  0%, 100% { box-shadow: 0 0 0 2px #fde047, 0 0 10px rgba(250, 204, 21, 0.7); }
-  50%      { box-shadow: 0 0 0 3px #fef08a, 0 0 18px rgba(249, 115, 22, 0.9); }
+  0%, 100% { filter: drop-shadow(0 0 5px rgba(250, 204, 21, 0.7)); }
+  50%      { filter: drop-shadow(0 0 12px rgba(249, 115, 22, 0.95)); }
 }
 
 /* Beacon Jukebox Deck */
 .bc-jukebox-box { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 18px 12px; min-height: 195px; text-align: center; }
 .bc-disc-spin {
-  width: 76px; height: 76px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-  font-size: 32px; background: radial-gradient(circle at 35% 35%, #1e293b, #020617);
-  border: 3px solid rgba(56, 189, 248, 0.65); box-shadow: 0 0 20px rgba(56, 189, 248, 0.3);
+  width: 96px; height: 96px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  filter: drop-shadow(0 0 14px rgba(56, 189, 248, 0.35));
 }
-.bc-disc-spin.spinning { animation: bc-spin 2.4s linear infinite; border-color: #fde047; box-shadow: 0 0 24px rgba(250, 204, 21, 0.55); }
+.bc-disc-spin img { width: 92px; height: 92px; object-fit: contain; image-rendering: pixelated; }
+.bc-disc-spin.spinning { animation: bc-spin 2.4s linear infinite; filter: drop-shadow(0 0 18px rgba(250, 204, 21, 0.65)); }
 @keyframes bc-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 .bc-jukebox-title { font-size: 15px; font-weight: 900; color: #f8fafc; }
 .bc-jukebox-slots { display: flex; flex-direction: column; gap: 3px; font-size: 11px; padding: 6px 8px; border-radius: 6px; background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(148, 163, 184, 0.2); margin: 4px 0 8px; }

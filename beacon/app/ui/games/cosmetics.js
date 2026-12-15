@@ -137,13 +137,13 @@
 
   // Hit-Spark & KO VFX Packs (rendered across Streets, Fighter, and Brawl)
   const VFX_PACKS = [
-    { id: "classic",   name: "Arcade Sparks",   cost: 0,    icon: "⚡", colors: ["#fde047", "#fb923c", "#ffffff"], shape: "spark",   desc: "Crisp classic 32-bit hit sparks and KO bursts." },
-    { id: "sakura",    name: "Cherry Blossoms", cost: 350,  icon: "🌸", colors: ["#f9a8d4", "#f472b6", "#fbcfe8"], shape: "petal",   desc: "Drifting sakura petals bloom on every strike and KO." },
-    { id: "lightning", name: "Arc Voltage",     cost: 450,  icon: "🌩️", colors: ["#38bdf8", "#7dd3fc", "#e0f2fe"], shape: "bolt",    desc: "Jagged cyan plasma arcs crackle across impacts." },
-    { id: "glitch",    name: "Cyber Glitch",    cost: 600,  icon: "👾", colors: ["#22d3ee", "#f43f5e", "#a855f7"], shape: "glitch",  desc: "RGB scanline pixel-shards shatter on contact." },
-    { id: "solar",     name: "Solar Flare",     cost: 750,  icon: "🔥", colors: ["#facc15", "#f97316", "#ef4444"], shape: "ember",   desc: "Blazing golden embers and supernova shockwaves." },
-    { id: "starfall",  name: "Astral Starfall", cost: 950,  icon: "✨", colors: ["#c084fc", "#fde047", "#e9d5ff"], shape: "star",    desc: "Four-point cosmic starlight bursts on every hit." },
-    { id: "void",      name: "Hollow Rift",     cost: 1400, icon: "🌀", colors: ["#a855f7", "#e879f9", "#312e81"], shape: "rift",    desc: "Fractured violet Phase-Weave shards tear open on KO." },
+    { id: "classic",   name: "Arcade Sparks",   cost: 0,    icon: "⚡", art: "/cosmetics/vfx_classic.png",   colors: ["#fde047", "#fb923c", "#ffffff"], shape: "spark",   desc: "Crisp classic 32-bit hit sparks and KO bursts." },
+    { id: "sakura",    name: "Cherry Blossoms", cost: 350,  icon: "🌸", art: "/cosmetics/vfx_sakura.png",    colors: ["#f9a8d4", "#f472b6", "#fbcfe8"], shape: "petal",   desc: "Drifting sakura petals bloom on every strike and KO." },
+    { id: "lightning", name: "Arc Voltage",     cost: 450,  icon: "🌩️", art: "/cosmetics/vfx_lightning.png", colors: ["#38bdf8", "#7dd3fc", "#e0f2fe"], shape: "bolt",    desc: "Jagged cyan plasma arcs crackle across impacts." },
+    { id: "glitch",    name: "Cyber Glitch",    cost: 600,  icon: "👾", art: "/cosmetics/vfx_glitch.png",    colors: ["#22d3ee", "#f43f5e", "#a855f7"], shape: "glitch",  desc: "RGB scanline pixel-shards shatter on contact." },
+    { id: "solar",     name: "Solar Flare",     cost: 750,  icon: "🔥", art: "/cosmetics/vfx_solar.png",     colors: ["#facc15", "#f97316", "#ef4444"], shape: "ember",   desc: "Blazing golden embers and supernova shockwaves." },
+    { id: "starfall",  name: "Astral Starfall", cost: 950,  icon: "✨", art: "/cosmetics/vfx_starfall.png",  colors: ["#c084fc", "#fde047", "#e9d5ff"], shape: "star",    desc: "Four-point cosmic starlight bursts on every hit." },
+    { id: "void",      name: "Hollow Rift",     cost: 1400, icon: "🌀", art: "/cosmetics/vfx_void.png",      colors: ["#a855f7", "#e879f9", "#312e81"], shape: "rift",    desc: "Fractured violet Phase-Weave shards tear open on KO." },
   ];
 
   // Beacon Profile Titles (usable in Beacon Chat, Members List, Profile Card & Game Lobbies)
@@ -172,19 +172,19 @@
 
   // Beacon Jukebox Music Discs (override Lobby or Battle BGM across Beacon Games)
   const MUSIC_DISCS = [
-    { id: "lobby",    name: "Beacon Arcade Lobby",  cost: 0,   tag: "Lobby",   desc: "Upbeat neon arcade lounge groove." },
-    { id: "select",   name: "Hero Select",          cost: 0,   tag: "Menu",    desc: "High-energy fighter roster select theme." },
-    { id: "brawl",    name: "Arena Showdown",       cost: 0,   tag: "Battle",  desc: "Fast-paced Beacon Brawl & Fighter battle anthem." },
-    { id: "bomber",   name: "Blast Zone Groove",    cost: 250, tag: "Battle",  desc: "Bouncy retro-synth Beacon Bombers theme." },
-    { id: "cards",    name: "Midnight Velvet",      cost: 250, tag: "Lounge",  desc: "Smooth Beacon Cards neon lounge jazz." },
-    { id: "rooftop",  name: "Ash-Veil Rooftops",    cost: 300, tag: "Stage 1", desc: "Rain-soaked cyberpunk synthwave." },
-    { id: "shrine",   name: "Starlight Shrine",     cost: 350, tag: "Stage 1B", desc: "Mystic underground temple resonance." },
-    { id: "volcano",  name: "Foundry Crucible",     cost: 400, tag: "Stage 2", desc: "Heavy industrial bass and molten steel." },
-    { id: "military", name: "Time-Scar Highway",    cost: 450, tag: "Stage 4", desc: "Driving temporal synth-rock." },
-    { id: "lab",      name: "Beacon Vault",         cost: 500, tag: "Stage 5", desc: "High-stakes final fortress infiltration." },
-    { id: "boss",     name: "Rival Boss Clash",     cost: 550, tag: "Boss",    desc: "Relentless arcade boss encounter theme." },
-    { id: "victory",  name: "Champion Fanfare",     cost: 350, tag: "Victory", desc: "Triumphant stage clear celebration." },
-    { id: "voss",     name: "The Hollow Architect", cost: 800, tag: "Final Boss", reqS1: true, desc: "Kaelen Voss's sovereign theme. Requires Season 1 Clear." },
+    { id: "lobby",    name: "Beacon Arcade Lobby",  cost: 0,   tag: "Lobby",      art: "/cosmetics/disc_arcade.png",  desc: "Upbeat neon arcade lounge groove." },
+    { id: "select",   name: "Hero Select",          cost: 0,   tag: "Menu",       art: "/cosmetics/disc_arcade.png",  desc: "High-energy fighter roster select theme." },
+    { id: "brawl",    name: "Arena Showdown",       cost: 0,   tag: "Battle",     art: "/cosmetics/disc_cyber.png",   desc: "Fast-paced Beacon Brawl & Fighter battle anthem." },
+    { id: "bomber",   name: "Blast Zone Groove",    cost: 250, tag: "Battle",     art: "/cosmetics/disc_cyber.png",   desc: "Bouncy retro-synth Beacon Bombers theme." },
+    { id: "cards",    name: "Midnight Velvet",      cost: 250, tag: "Lounge",     art: "/cosmetics/disc_arcade.png",  desc: "Smooth Beacon Cards neon lounge jazz." },
+    { id: "rooftop",  name: "Ash-Veil Rooftops",    cost: 300, tag: "Stage 1",    art: "/cosmetics/disc_sakura.png",  desc: "Rain-soaked cyberpunk synthwave." },
+    { id: "shrine",   name: "Starlight Shrine",     cost: 350, tag: "Stage 1B",   art: "/cosmetics/disc_sakura.png",  desc: "Mystic underground temple resonance." },
+    { id: "volcano",  name: "Foundry Crucible",     cost: 400, tag: "Stage 2",    art: "/cosmetics/disc_foundry.png", desc: "Heavy industrial bass and molten steel." },
+    { id: "military", name: "Time-Scar Highway",    cost: 450, tag: "Stage 4",    art: "/cosmetics/disc_chrono.png",  desc: "Driving temporal synth-rock." },
+    { id: "lab",      name: "Beacon Vault",         cost: 500, tag: "Stage 5",    art: "/cosmetics/disc_vault.png",   desc: "High-stakes final fortress infiltration." },
+    { id: "boss",     name: "Rival Boss Clash",     cost: 550, tag: "Boss",       art: "/cosmetics/disc_boss.png",    desc: "Relentless arcade boss encounter theme." },
+    { id: "victory",  name: "Champion Fanfare",     cost: 350, tag: "Victory",    art: "/cosmetics/disc_arcade.png",  desc: "Triumphant stage clear celebration." },
+    { id: "voss",     name: "The Hollow Architect", cost: 800, tag: "Final Boss", art: "/cosmetics/disc_voss.png",    reqS1: true, desc: "Kaelen Voss's sovereign theme. Requires Season 1 Clear." },
   ];
 
   // The card table and card back the player has equipped.
@@ -467,6 +467,35 @@
   let shopVfxParticles = [];
   let shopVfxLastBurst = 0;
 
+  const VFX_ART_CACHE = {};
+  function getVfxArtImg(packId) {
+    const pack = packId ? (VFX_PACKS.find((v) => v.id === packId) || VFX_PACKS[0]) : getVfxPack();
+    if (!pack || !pack.art) return null;
+    if (!VFX_ART_CACHE[pack.id]) {
+      const im = new Image();
+      im.src = pack.art;
+      VFX_ART_CACHE[pack.id] = im;
+    }
+    return VFX_ART_CACHE[pack.id];
+  }
+
+  // Draws the crisp 32-bit pixel-art VFX impact burst sprite (progress: 0..1 from impact start to fade)
+  function drawVfxImpact(ctx, x, y, size = 96, progress = 0.25, packId = null) {
+    const im = getVfxArtImg(packId);
+    if (!im || !im.complete || !im.naturalWidth) return false;
+    const p = Math.max(0, Math.min(1, progress));
+    const scale = 0.55 + Math.sin(Math.min(1, p * 1.4) * Math.PI * 0.5) * 0.7;
+    const alpha = p < 0.2 ? (p / 0.2) : Math.max(0, 1 - (p - 0.2) / 0.8);
+    const sz = size * scale;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
+    ctx.rotate(p * 0.55);
+    ctx.drawImage(im, -sz / 2, -sz / 2, sz, sz);
+    ctx.restore();
+    return true;
+  }
+
   // Procedural VFX Pack particle burst helpers (shared across Armory, Streets, Fighter, Brawl)
   function spawnVfxBurst(list, x, y, opts = {}) {
     if (!Array.isArray(list)) return;
@@ -642,9 +671,13 @@
 
         // Live VFX Pack preview bursts when on the VFX tab
         if (shopTab === "vfx") {
-          if (now - shopVfxLastBurst > 850) {
+          const cycle = (now - shopVfxLastBurst) / 850;
+          if (cycle >= 1 || shopVfxLastBurst === 0) {
             shopVfxLastBurst = now;
-            spawnVfxBurst(shopVfxParticles, W / 2, H * 0.46, { packId: shopVfx, count: 16, speed: 120, life: 0.72, size: 5.5 });
+            spawnVfxBurst(shopVfxParticles, W / 2, H * 0.46, { packId: shopVfx, count: 14, speed: 125, life: 0.72, size: 5.0 });
+          }
+          if (cycle >= 0 && cycle < 0.78) {
+            drawVfxImpact(c, W / 2, H * 0.46, 124, cycle / 0.78, shopVfx);
           }
           for (let i = shopVfxParticles.length - 1; i >= 0; i--) {
             const p = shopVfxParticles[i];
@@ -859,7 +892,7 @@
       const battleLbl = s.jukeboxBattle ? (MUSIC_DISCS.find((x) => x.id === s.jukeboxBattle)?.name || s.jukeboxBattle) : "Stage Default";
       musicColumn = `
         <div class="bc-stage-box bc-jukebox-box">
-          <div class="bc-disc-spin ${isPreview ? "spinning" : ""}">🎵</div>
+          <div class="bc-disc-spin ${isPreview ? "spinning" : ""}"><img src="${curMusic.art}" alt="${curMusic.name}"></div>
           <div class="bc-jukebox-title">${curMusic.name}</div>
           <span class="bc-tag">${curMusic.tag}</span>
           <div class="bc-anim-bar">
@@ -888,7 +921,7 @@
           const equipped = s.vfxPack === vp.id;
           const selected = shopVfx === vp.id;
           return `<button type="button" class="bc-card ${selected ? "sel" : ""} ${owned ? "" : "locked"}" data-preview-vfx="${vp.id}">
-            <span class="bc-vfx-ic">${vp.icon}</span>
+            <img class="bc-vfx-art" src="${vp.art}" alt="${vp.name}">
             <b>${vp.name}</b>
             <span class="bc-tag">${equipped ? "✓ Equipped" : (owned ? "Owned" : `🔒 ✦ ${vp.cost.toLocaleString()}`)}</span>
           </button>`;
@@ -932,7 +965,7 @@
             ? (s.jukeboxLobby === md.id && s.jukeboxBattle === md.id ? "✓ Lobby+Battle" : s.jukeboxLobby === md.id ? "✓ Lobby" : "✓ Battle")
             : owned ? "Owned" : (!req.ok ? `🔒 ${req.reason}` : `🔒 ✦ ${md.cost.toLocaleString()}`);
           return `<button type="button" class="bc-card ${selected ? "sel" : ""} ${owned ? "" : "locked"}" data-preview-music="${md.id}">
-            <span class="bc-vfx-ic">🎵</span>
+            <img class="bc-disc-art" src="${md.art}" alt="${md.name}">
             <b>${md.name}</b>
             <small class="muted">${md.tag}</small>
             <span class="bc-tag">${tag}</span>
@@ -1353,7 +1386,7 @@
     VFX_PACKS, TITLES, FRAMES, MUSIC_DISCS,
     heroDef, tierDef, loadSave, saveState, getEquippedCostume, getSprite, getPortrait, getLoyalty, addLoyalty, canUnlockCostume,
     hasAnyS1Clear, maxLoyaltyLevel, checkUnlockReq, getProfileCosmetics, getVfxPack, getJukebox, recordBossRushClear,
-    spawnVfxBurst, drawVfxParticle, drawVfx, drawProjectile,
+    spawnVfxBurst, drawVfxParticle, drawVfxImpact, drawVfx, drawProjectile,
     openShop, closeShop, isOpen: () => !!modalEl,
     CARD_TABLES, CARD_BACKS, cardLook,
   };

@@ -230,6 +230,27 @@ const BGM_CARDS: &[u8] = include_bytes!("../ui/games/bgm/bgm_cards.mp3");
 const BGM_SELECT: &[u8] = include_bytes!("../ui/games/bgm/bgm_select.mp3");
 const BGM_VAULT: &[u8] = include_bytes!("../ui/games/bgm/bgm_vault.mp3");
 const BGM_VICTORY: &[u8] = include_bytes!("../ui/games/bgm/bgm_victory.mp3");
+const COS_VFX_CLASSIC: &[u8] = include_bytes!("../ui/games/cosmetics/vfx_classic.png");
+const COS_VFX_SAKURA: &[u8] = include_bytes!("../ui/games/cosmetics/vfx_sakura.png");
+const COS_VFX_LIGHTNING: &[u8] = include_bytes!("../ui/games/cosmetics/vfx_lightning.png");
+const COS_VFX_GLITCH: &[u8] = include_bytes!("../ui/games/cosmetics/vfx_glitch.png");
+const COS_VFX_SOLAR: &[u8] = include_bytes!("../ui/games/cosmetics/vfx_solar.png");
+const COS_VFX_STARFALL: &[u8] = include_bytes!("../ui/games/cosmetics/vfx_starfall.png");
+const COS_VFX_VOID: &[u8] = include_bytes!("../ui/games/cosmetics/vfx_void.png");
+const COS_FRAME_EMBER: &[u8] = include_bytes!("../ui/games/cosmetics/frame_ember.png");
+const COS_FRAME_SAKURA: &[u8] = include_bytes!("../ui/games/cosmetics/frame_sakura.png");
+const COS_FRAME_CYBER: &[u8] = include_bytes!("../ui/games/cosmetics/frame_cyber.png");
+const COS_FRAME_CHRONO: &[u8] = include_bytes!("../ui/games/cosmetics/frame_chrono.png");
+const COS_FRAME_ASTRAL: &[u8] = include_bytes!("../ui/games/cosmetics/frame_astral.png");
+const COS_FRAME_SOVEREIGN: &[u8] = include_bytes!("../ui/games/cosmetics/frame_sovereign.png");
+const COS_DISC_ARCADE: &[u8] = include_bytes!("../ui/games/cosmetics/disc_arcade.png");
+const COS_DISC_CYBER: &[u8] = include_bytes!("../ui/games/cosmetics/disc_cyber.png");
+const COS_DISC_SAKURA: &[u8] = include_bytes!("../ui/games/cosmetics/disc_sakura.png");
+const COS_DISC_FOUNDRY: &[u8] = include_bytes!("../ui/games/cosmetics/disc_foundry.png");
+const COS_DISC_CHRONO: &[u8] = include_bytes!("../ui/games/cosmetics/disc_chrono.png");
+const COS_DISC_VAULT: &[u8] = include_bytes!("../ui/games/cosmetics/disc_vault.png");
+const COS_DISC_BOSS: &[u8] = include_bytes!("../ui/games/cosmetics/disc_boss.png");
+const COS_DISC_VOSS: &[u8] = include_bytes!("../ui/games/cosmetics/disc_voss.png");
 
 /// Only this page's own code runs, it only talks to its own plug-in, and only Lodestone may frame it.
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' https: data: blob:; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://www.youtube.com; base-uri 'none'; form-action 'none'; frame-ancestors tauri://localhost http://tauri.localhost";
@@ -454,6 +475,27 @@ pub fn router(app: Shared) -> Router {
         .route("/bgm/bgm_select.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_SELECT) }))
         .route("/bgm/bgm_vault.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_VAULT) }))
         .route("/bgm/bgm_victory.mp3", get(|| async { ([(header::CONTENT_TYPE, "audio/mpeg")], BGM_VICTORY) }))
+        .route("/cosmetics/vfx_classic.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_VFX_CLASSIC) }))
+        .route("/cosmetics/vfx_sakura.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_VFX_SAKURA) }))
+        .route("/cosmetics/vfx_lightning.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_VFX_LIGHTNING) }))
+        .route("/cosmetics/vfx_glitch.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_VFX_GLITCH) }))
+        .route("/cosmetics/vfx_solar.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_VFX_SOLAR) }))
+        .route("/cosmetics/vfx_starfall.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_VFX_STARFALL) }))
+        .route("/cosmetics/vfx_void.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_VFX_VOID) }))
+        .route("/cosmetics/frame_ember.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_EMBER) }))
+        .route("/cosmetics/frame_sakura.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_SAKURA) }))
+        .route("/cosmetics/frame_cyber.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_CYBER) }))
+        .route("/cosmetics/frame_chrono.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_CHRONO) }))
+        .route("/cosmetics/frame_astral.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_ASTRAL) }))
+        .route("/cosmetics/frame_sovereign.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_FRAME_SOVEREIGN) }))
+        .route("/cosmetics/disc_arcade.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_DISC_ARCADE) }))
+        .route("/cosmetics/disc_cyber.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_DISC_CYBER) }))
+        .route("/cosmetics/disc_sakura.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_DISC_SAKURA) }))
+        .route("/cosmetics/disc_foundry.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_DISC_FOUNDRY) }))
+        .route("/cosmetics/disc_chrono.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_DISC_CHRONO) }))
+        .route("/cosmetics/disc_vault.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_DISC_VAULT) }))
+        .route("/cosmetics/disc_boss.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_DISC_BOSS) }))
+        .route("/cosmetics/disc_voss.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], COS_DISC_VOSS) }))
         .route("/portraits/astrella.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_ASTRELLA) }))
         .route("/portraits/ignis.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_IGNIS) }))
         .route("/portraits/chrono.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], P_CHRONO) }))

@@ -911,6 +911,14 @@
     const pack = window.BeaconCosmetics?.getVfxPack?.();
     const palette = pack && pack.id !== "classic" ? pack.colors : [color];
     const shape = pack ? pack.shape : "spark";
+    if (count >= 7) {
+      state.particles.push({
+        x, z, y: y || 45, vx: 0, vy: 0,
+        life: 0.28, maxLife: 0.28,
+        size: count >= 14 ? 112 : 76,
+        color, isImpactSprite: true,
+      });
+    }
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = (0.3 + Math.random() * 0.9) * (speed || 180);
@@ -2137,7 +2145,10 @@
 
     for (const pt of state.particles) {
       const sx = pt.x - state.camX;
-      if (pt.vfxShape && pt.vfxShape !== "spark" && window.BeaconCosmetics?.drawVfxParticle) {
+      if (pt.isImpactSprite && window.BeaconCosmetics?.drawVfxImpact) {
+        const prog = 1 - clamp(pt.life / pt.maxLife, 0, 1);
+        window.BeaconCosmetics.drawVfxImpact(ctx, sx, pt.z - pt.y, pt.size, prog);
+      } else if (pt.vfxShape && pt.vfxShape !== "spark" && window.BeaconCosmetics?.drawVfxParticle) {
         window.BeaconCosmetics.drawVfxParticle(ctx, { ...pt, x: sx, y: pt.z - pt.y });
       } else {
         ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);

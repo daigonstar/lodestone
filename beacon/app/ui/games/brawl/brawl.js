@@ -1167,10 +1167,14 @@
         const spk = state.sparks[i];
         spk.life -= dt;
         if (spk.life <= 0) { state.sparks.splice(i, 1); continue; }
-        c.save();
-        c.globalAlpha = Math.min(1, spk.life / spk.max * 1.4);
-        window.BeaconCosmetics?.drawVfx?.(c, spk.key, spk.x, spk.y, 1, 64, now);
-        c.restore();
+        const prog = 1 - Math.max(0, Math.min(1, spk.life / spk.max));
+        const drawnPack = spk.key === "hit_spark" && window.BeaconCosmetics?.drawVfxImpact?.(c, spk.x, spk.y, 88, prog);
+        if (!drawnPack) {
+          c.save();
+          c.globalAlpha = Math.min(1, spk.life / spk.max * 1.4);
+          window.BeaconCosmetics?.drawVfx?.(c, spk.key, spk.x, spk.y, 1, 64, now);
+          c.restore();
+        }
       }
     }
     for (const co of state.callouts) {

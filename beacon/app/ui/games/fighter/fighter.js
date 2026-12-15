@@ -1110,12 +1110,16 @@
       window.BeaconCosmetics?.drawProjectile?.(c, pr.charId, pr.x, GROUND_Y - pr.y, pr.vx >= 0 ? 1 : -1, 110, now);
     }
 
-    // 4. 32-bit Hit & Block Sparks + Equipped VFX Pack Particles
+    // 4. 32-bit Hit & Block Sparks + Equipped VFX Pack Impact Bursts & Particles
     for (const sp of state.sparks) {
-      c.save();
-      c.globalAlpha = Math.min(1, (sp.life / sp.max) * 1.4);
-      window.BeaconCosmetics?.drawVfx?.(c, sp.key, sp.x, sp.y, 1, sp.size, now);
-      c.restore();
+      const prog = 1 - Math.max(0, Math.min(1, sp.life / sp.max));
+      const drawnPack = sp.key === "hit_spark" && window.BeaconCosmetics?.drawVfxImpact?.(c, sp.x, sp.y, sp.size * 1.25, prog);
+      if (!drawnPack) {
+        c.save();
+        c.globalAlpha = Math.min(1, (sp.life / sp.max) * 1.4);
+        window.BeaconCosmetics?.drawVfx?.(c, sp.key, sp.x, sp.y, 1, sp.size, now);
+        c.restore();
+      }
     }
     if (state.vfxParticles && state.vfxParticles.length) {
       for (let i = state.vfxParticles.length - 1; i >= 0; i--) {
