@@ -389,7 +389,7 @@
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "Then watch us break the clock." },
       ],
       chrono_intro: [
-        { speaker: "CHRONO", portrait: "chrono", color: "#34d399", focus: "player", text: "I lost everything in the Hollowing too, Renji. Fighting Voss only drags out the pain—let me end this timeline here." },
+        { speaker: "CHRONO", portrait: "chrono", color: "#34d399", focus: "player", text: "You still drop your left shoulder before you swing, Renji. Fighting Voss only drags out the pain—let me end this here." },
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "I carry my scars so Neo-Kurokawa gets a tomorrow. Step aside, Chrono!" },
       ],
       outro: [
@@ -416,11 +416,11 @@
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "This ends tonight, Voss!" },
       ],
       voss_intro: [
-        { speaker: "KAELEN VOSS", portrait: "voss", color: "#a855f7", focus: "player", text: "Every memory, every soul in Neo-Kurokawa belongs to the Phase-Weave. Kneel—or be erased!" },
+        { speaker: "KAELEN VOSS", portrait: "voss", color: "#a855f7", focus: "player", text: "Still dropping your left shoulder, Renji. Every memory, every soul in Neo-Kurokawa belongs to the Phase-Weave. Kneel—or be erased!" },
         { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: -96, dropFromAir: true, face: 1 }, text: "Together—shatter the Loom and free everyone he took!" },
       ],
       outro: [
-        { speaker: "KAELEN VOSS", portrait: "voss", color: "#a855f7", focus: "actor:voss", spawnActor: { id: "voss", charId: "voss", dx: 142, dropFromAir: false, face: -1 }, text: "Impossible... the Phase-Weave... shattering... You have no idea what sleeps beyond the grid..." },
+        { speaker: "KAELEN VOSS", portrait: "voss", color: "#a855f7", focus: "actor:voss", spawnActor: { id: "voss", charId: "voss", dx: 142, dropFromAir: false, face: -1 }, text: "Impossible... the Phase-Weave... shattering... Let's see how long you last before the weight breaks you too..." },
         { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "actor:sakura", spawnActor: { id: "sakura", charId: "sakura", dx: -92, dropFromAir: true, face: 1 }, text: "We did it! The Loom is breaking—every Hollow in Neo-Kurokawa is waking up!" },
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "It's over, Master... Neo-Kurokawa is free." },
       ],
