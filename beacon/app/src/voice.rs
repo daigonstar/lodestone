@@ -996,13 +996,27 @@ pub fn ptt(app: &Shared, down: bool) {
     app.voice.levels.ptt.store(down, Ordering::Relaxed);
 }
 
+/// Most call-app messages waiting for the call thread. The thread drains the queue every few ms,
+/// so this only fills up if the call stalls.
+const DATA_QUEUE_MAX: usize = 512;
+
 /// Send an end-to-end encrypted JSON message to everyone else in the current call.
 pub async fn send_data(app: &Shared, data: Value) -> Result<(), String> {
     let g = app.voice.session.lock().await;
     let s = g.as_ref().ok_or("Join a voice channel first")?;
     let mut q = s.call.controls.data_out.lock().unwrap();
-    if q.len() > 128 {
-        q.pop_front();
+    if q.len() >= DATA_QUEUE_MAX {
+        // Make room by dropping the oldest game snapshot (a newer one supersedes it), and only drop
+        // other messages (Cards moves, joins, inputs) if there is no snapshot to drop.
+        let is_state = |m: &Vec<u8>| serde_json::from_slice::<Value>(m).map(|v| v["action"] == "state").unwrap_or(false);
+        match q.iter().position(is_state) {
+            Some(i) => {
+                q.remove(i);
+            }
+            None => {
+                q.pop_front();
+            }
+        }
     }
     q.push_back(data.to_string().into_bytes());
     Ok(())

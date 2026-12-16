@@ -4035,8 +4035,43 @@ function parseYouTubeId(raw) {
   return null;
 }
 
+// Call-app messages go out one at a time, in order. Parallel requests could overtake each other
+// (a Cards "join" arriving after the "req" that follows it), and a burst of game snapshots used to
+// queue up behind the browser's connection limit, which is felt as lag. A game snapshot ("state")
+// still waiting to go out is replaced by a newer one for the same game session: only the latest matters.
+const callAppOutbox = [];
+let callAppSending = false;
+
 function sendCallApp(payload) {
-  return api("/api/voice/app", payload).catch(() => {});
+  return new Promise((resolve) => {
+    if (payload && payload.action === "state") {
+      const key = `${payload.app}|${payload.host || payload.session || ""}`;
+      const old = callAppOutbox.find((m) => m.key === key);
+      if (old) {
+        old.payload = payload;
+        old.waiters.push(resolve);
+        return;
+      }
+      callAppOutbox.push({ key, payload, waiters: [resolve] });
+    } else {
+      callAppOutbox.push({ key: null, payload, waiters: [resolve] });
+    }
+    pumpCallAppOutbox();
+  });
+}
+
+async function pumpCallAppOutbox() {
+  if (callAppSending) return;
+  callAppSending = true;
+  try {
+    while (callAppOutbox.length) {
+      const m = callAppOutbox.shift();
+      try { await api("/api/voice/app", m.payload); } catch {}
+      for (const w of m.waiters) w();
+    }
+  } finally {
+    callAppSending = false;
+  }
 }
 
 function myCallUsername() {
