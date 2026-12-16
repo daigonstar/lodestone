@@ -19,6 +19,21 @@ is on main as 0.3.3-rc.8 / beacon-v0.3.2-rc.8 (PR 136, main 1b8dd4c); Robb still
 Not run in the real app. Still open: the errors Robb saw in the test build (exact errors not yet given),
 the poker joiner "No answer" root cause, lore PR 133 (not in rc.8), and the server image (0.2.14 predates PR 114).
 
+**Multiplayer lag and Cards errors (2026-12-16, in progress).** Causes found in code: call-app messages
+were sent as parallel HTTP requests (could arrive out of order, and piled up behind the browser's
+connection limit), Brawl/Bomber sent 66 snapshots a second and joiners re-sent held input every 15 ms,
+the outgoing queue dropped the oldest message of any kind at 128, and the page event feed skipped
+messages past 256. Fix PR: in-order sending with only the newest snapshot kept, 30 snapshots a second,
+input sent on change plus a 100 ms heartbeat, bigger queues that drop old snapshots first. Not yet run
+in a real multiplayer call.
+
+**Network debug logs (2026-12-16, in progress).** Server admin page has a Network Debug tab: start/stop
+(auto-stops after 30 min), download `beacon-server-net.log` (per-device message counts/sizes, held and
+dropped messages, relay loop timing; no contents, pseudonymous tags). Each player can record their own
+`beacon-game-net.log` from the Beacon Games dialog (sections per game; Cards request/answer times). The
+relay and the app no longer silently drop call-app messages when a send buffer is full, and Cards requests
+carry numbers so repeats are ignored. Needs the server Docker image rebuilt after merge.
+
 ## Roadmap
 
 In priority order, set by Robb on 2026-11-26. A longer feature list lives on Robb's home PC and isn't

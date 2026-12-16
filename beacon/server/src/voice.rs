@@ -30,7 +30,8 @@ use axum::Json;
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use crate::netdebug::NetDebug;
+use std::collections::{HashMap, VecDeque};
 use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
@@ -95,8 +96,14 @@ struct Peer {
     from_client_share: Option<Mid>,
     to_client_share: Vec<Mid>,
     data_cid: Option<ChannelId>,
+    /// Call-app messages waiting because this connection's send buffer was full. They used to be
+    /// dropped silently (str0m's `write` returns false); now they wait and go out in order.
+    pending_data: VecDeque<Vec<u8>>,
     deafened: bool,
 }
+
+/// Most call-app messages held for one connection before the oldest is dropped.
+const PENDING_DATA_MAX: usize = 512;
 
 type Calls = Arc<Mutex<HashMap<String, Vec<Participant>>>>;
 
@@ -105,12 +112,15 @@ pub struct Voice {
     addrs: Vec<String>,
     calls: Calls,
     tx: Mutex<Option<mpsc::Sender<Cmd>>>,
+    /// The admin's network debug recorder (off unless switched on in the admin page).
+    pub netdebug: Arc<NetDebug>,
 }
 
 impl Voice {
     /// Start the relay if `addr` (BEACON_MEDIA_ADDR) is set.
     pub fn start(addr: Option<String>, bind: &str) -> Self {
         let calls: Calls = Default::default();
+        let netdebug: Arc<NetDebug> = Default::default();
         let mut tx_slot = None;
         let addrs: Vec<String> = addr.iter().flat_map(|a| a.split(',')).map(|a| a.trim().to_string()).filter(|a| !a.is_empty()).collect();
         if let Some(a) = (!addrs.is_empty()).then(|| addrs.join(", ")) {
@@ -118,9 +128,10 @@ impl Voice {
                 Ok(socket) => {
                     let (tx, rx) = mpsc::channel();
                     let calls2 = calls.clone();
+                    let dbg = netdebug.clone();
                     std::thread::Builder::new()
                         .name("voice-relay".into())
-                        .spawn(move || relay(socket, rx, calls2))
+                        .spawn(move || relay(socket, rx, calls2, dbg))
                         .expect("voice relay thread");
                     tx_slot = Some(tx);
                     println!("Lodestone Beacon voice relay on udp {bind}, reached at {a}");
@@ -129,7 +140,7 @@ impl Voice {
             }
         }
         let addrs = if tx_slot.is_some() { addrs } else { Vec::new() };
-        Self { addrs, calls, tx: Mutex::new(tx_slot) }
+        Self { addrs, calls, tx: Mutex::new(tx_slot), netdebug }
     }
 
     pub fn enabled(&self) -> bool {
@@ -215,17 +226,22 @@ fn request_keyframe(peers: &mut [Peer], channel: &str, slot: usize, cam: bool) {
 }
 
 /// The relay loop: one socket, every connection, forwarding between participants of the same call.
-fn relay(socket: UdpSocket, rx: mpsc::Receiver<Cmd>, calls: Calls) {
+fn relay(socket: UdpSocket, rx: mpsc::Receiver<Cmd>, calls: Calls, dbg: Arc<NetDebug>) {
     let mut peers: Vec<Peer> = Vec::new();
     let mut buf = vec![0u8; 2000];
     loop {
+        let turn = Instant::now();
         while let Ok(cmd) = rx.try_recv() {
             match cmd {
                 Cmd::Add(p) => {
+                    dbg.event("join", &p.channel, &p.device);
                     peers.retain(|x| !(x.channel == p.channel && x.device == p.device));
                     peers.push(*p);
                 }
-                Cmd::Remove { channel, device } => peers.retain(|x| !(x.channel == channel && x.device == device)),
+                Cmd::Remove { channel, device } => {
+                    dbg.event("leave", &channel, &device);
+                    peers.retain(|x| !(x.channel == channel && x.device == device));
+                }
                 Cmd::Watch { channel, device, slot, on } => {
                     if let Some(p) = peers.iter_mut().find(|x| x.channel == channel && x.device == device) {
                         p.watching.retain(|s| *s != slot);
@@ -297,7 +313,10 @@ fn relay(socket: UdpSocket, rx: mpsc::Receiver<Cmd>, calls: Calls) {
                         }
                     }
                     Ok(Output::Event(Event::ChannelOpen(cid, _))) => p.data_cid = Some(cid),
-                    Ok(Output::Event(Event::ChannelData(d))) => data_forward.push((p.channel.clone(), p.device.clone(), d.data)),
+                    Ok(Output::Event(Event::ChannelData(d))) => {
+                        dbg.data_in(&p.channel, &p.device, d.data.len());
+                        data_forward.push((p.channel.clone(), p.device.clone(), d.data));
+                    }
                     Ok(Output::Event(_)) => {}
                     Err(_) => {
                         p.rtc.disconnect();
@@ -333,21 +352,48 @@ fn relay(socket: UdpSocket, rx: mpsc::Receiver<Cmd>, calls: Calls) {
             }
         }
         for (channel, from, data) in &data_forward {
-            for p in peers.iter_mut().filter(|p| &p.channel == channel && &p.device != from) {
-                if let Some(cid) = p.data_cid {
-                    if let Some(mut ch) = p.rtc.channel(cid) {
-                        let _ = ch.write(true, data);
+            for p in peers.iter_mut().filter(|p| &p.channel == channel && &p.device != from && p.data_cid.is_some()) {
+                if p.pending_data.len() >= PENDING_DATA_MAX {
+                    p.pending_data.pop_front();
+                    dbg.dropped(&p.channel, &p.device);
+                }
+                p.pending_data.push_back(data.clone());
+            }
+        }
+        // Pass on waiting call-app messages, in order, as far as each connection's buffer allows.
+        let mut data_sent = false;
+        for p in peers.iter_mut() {
+            let Some(cid) = p.data_cid else { continue };
+            while let Some(msg) = p.pending_data.front() {
+                let Some(mut ch) = p.rtc.channel(cid) else { break };
+                match ch.write(true, msg) {
+                    Ok(true) => {
+                        dbg.data_out(&p.channel, &p.device, msg.len());
+                        p.pending_data.pop_front();
+                        data_sent = true;
+                    }
+                    Ok(false) => {
+                        dbg.held(&p.channel, &p.device, p.pending_data.len());
+                        break;
+                    }
+                    Err(_) => {
+                        dbg.dropped(&p.channel, &p.device);
+                        p.pending_data.pop_front();
                     }
                 }
             }
         }
-        if !forward.is_empty() || !data_forward.is_empty() {
+        if !forward.is_empty() || data_sent {
+            dbg.loop_turn(turn.elapsed());
             continue; // send what was just written before waiting for input
         }
 
         // Connections that ended (ICE timed out, closed): out of their call.
         let dead: Vec<(String, String)> = peers.iter().filter(|p| !p.rtc.is_alive()).map(|p| (p.channel.clone(), p.device.clone())).collect();
         if !dead.is_empty() {
+            for (ch, dev) in &dead {
+                dbg.event("connection-ended", ch, dev);
+            }
             peers.retain(|p| p.rtc.is_alive());
             let mut c = calls.lock().unwrap();
             for (ch, dev) in dead {
@@ -357,7 +403,13 @@ fn relay(socket: UdpSocket, rx: mpsc::Receiver<Cmd>, calls: Calls) {
             }
         }
 
-        let wait = timeout.saturating_duration_since(Instant::now()).max(Duration::from_millis(1));
+        dbg.loop_turn(turn.elapsed());
+        // Messages still waiting for a full send buffer: check again soon rather than after 50 ms.
+        let waiting = peers.iter().any(|p| !p.pending_data.is_empty());
+        let mut wait = timeout.saturating_duration_since(Instant::now()).max(Duration::from_millis(1));
+        if waiting {
+            wait = wait.min(Duration::from_millis(5));
+        }
         let _ = socket.set_read_timeout(Some(wait));
         match socket.recv_from(&mut buf) {
             Ok((n, source)) => {
@@ -470,7 +522,7 @@ pub async fn join(State(app): State<Shared>, me: Auth, Path(channel): Path<Strin
             return Err(ApiError::bad(format!("Couldn't set up the call: {e}")));
         }
     };
-    app.voice.send(Cmd::Add(Box::new(Peer { addr: public, channel: channel.clone(), device: me.device.clone(), slot, rtc, from_client: None, to_client: Vec::new(), from_client_video: None, to_client_video: Vec::new(), watching: Vec::new(), from_client_cam: None, to_client_cam: Vec::new(), cameras: false, from_client_share: None, to_client_share: Vec::new(), data_cid: None, deafened: r.deafened })));
+    app.voice.send(Cmd::Add(Box::new(Peer { addr: public, channel: channel.clone(), device: me.device.clone(), slot, rtc, from_client: None, to_client: Vec::new(), from_client_video: None, to_client_video: Vec::new(), watching: Vec::new(), from_client_cam: None, to_client_cam: Vec::new(), cameras: false, from_client_share: None, to_client_share: Vec::new(), data_cid: None, pending_data: VecDeque::new(), deafened: r.deafened })));
     crate::stats::record_call_join(&app.db, me.account, &community, &channel, &me.device, crate::util::now());
     voice_changed(&app, &community, &channel);
     Ok(Json(json!({ "answer": answer, "slot": slot, "rehearsal": kind == "rehearsal", "participants": app.voice.participants(&channel) })))

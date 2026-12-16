@@ -99,6 +99,8 @@ pub fn router(app: Shared) -> Router {
         .route("/api/communities/{id}/members/{username}", delete(remove_member))
         .route("/api/communities/{id}/bans/{username}", delete(unban_member))
         .route("/api/communities/{id}/invites/{short_id}", delete(revoke_invite))
+        .route("/api/netdebug", get(netdebug_status).post(netdebug_set))
+        .route("/api/netdebug/log", get(netdebug_log).delete(netdebug_clear))
         .route("/api/brn", get(get_brn))
         .route("/api/brn/promote-og", post(brn_promote_og))
         .route("/api/brn/claim", post(brn_claim))
@@ -313,6 +315,41 @@ async fn revoke_session(State(app): State<Shared>, _auth: AdminAuth, Path(prefix
 }
 
 // ---------- overview & settings ----------
+
+// ---------- Network debug recorder ----------
+
+#[derive(Deserialize)]
+struct NetDebugReq {
+    on: bool,
+}
+
+async fn netdebug_status(State(app): State<Shared>, _auth: AdminAuth) -> Json<Value> {
+    let mut v = app.voice.netdebug.status();
+    v["voice_enabled"] = json!(app.voice.enabled());
+    Json(v)
+}
+
+async fn netdebug_set(State(app): State<Shared>, _auth: AdminAuth, Json(r): Json<NetDebugReq>) -> Json<Value> {
+    app.voice.netdebug.set(r.on);
+    Json(app.voice.netdebug.status())
+}
+
+async fn netdebug_log(State(app): State<Shared>, _auth: AdminAuth) -> Response {
+    let body = app.voice.netdebug.log_text();
+    (
+        [
+            (header::CONTENT_TYPE, "text/plain; charset=utf-8"),
+            (header::CONTENT_DISPOSITION, "attachment; filename=\"beacon-server-net.log\""),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+async fn netdebug_clear(State(app): State<Shared>, _auth: AdminAuth) -> Json<Value> {
+    app.voice.netdebug.clear();
+    Json(app.voice.netdebug.status())
+}
 
 async fn overview(State(app): State<Shared>, _auth: AdminAuth) -> ApiResult<Json<Value>> {
     let ov = crate::stats::server_overview(&app)?;

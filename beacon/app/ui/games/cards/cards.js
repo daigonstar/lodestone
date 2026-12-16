@@ -638,6 +638,8 @@
   function bjAction(name) {
     const b = bjState();
     if (!b.act || (name === "double" && !b.canDouble) || (name === "split" && !b.canSplit)) return;
+    // One move at a time: a second click before the table answers would count as a second hit.
+    if (state.net.pending()) return;
     if (state.net.request({ type: "move", move: name })) sfx(name === "double" || name === "split" ? "chip" : "click");
   }
 

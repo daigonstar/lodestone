@@ -102,6 +102,11 @@ pub struct Controls {
     pub data_out: Mutex<VecDeque<Vec<u8>>>,
     /// Decrypted data messages received from another participant in the call.
     pub data_in: Mutex<Option<Box<dyn FnMut(Vec<u8>) + Send>>>,
+    /// Data messages sent / received, and times the send buffer was full so messages had to wait
+    /// (they used to be dropped). For the player's own network debug log.
+    pub data_sent: AtomicU64,
+    pub data_received: AtomicU64,
+    pub data_held: AtomicU64,
 }
 
 pub struct Pending {
@@ -217,6 +222,7 @@ fn run(mut rtc: Rtc, socket: UdpSocket, t: Tracks, mut audio: impl Audio, c: Arc
                         frames::open(|e| keys.base_for(e), &d.data)
                     };
                     if let Some((_, plain)) = opened {
+                        c.data_received.fetch_add(1, Ordering::Relaxed);
                         if let Some(sink) = c.data_in.lock().unwrap().as_mut() {
                             sink(plain);
                         }
@@ -332,14 +338,26 @@ fn run(mut rtc: Rtc, socket: UdpSocket, t: Tracks, mut audio: impl Audio, c: Arc
 
         // Encrypted call-app / controller data messages.
         if let Some(cid) = data_cid {
-            let msgs: Vec<Vec<u8>> = c.data_out.lock().unwrap().drain(..).collect();
-            if !msgs.is_empty() && rtc.is_connected() {
-                if let Some((epoch, leaf, base)) = c.keys.lock().unwrap().current {
-                    for msg in msgs {
-                        let sealed = frames::seal(&base, epoch, leaf, counter, &msg);
-                        counter += 1;
-                        if let Some(mut ch) = rtc.channel(cid) {
-                            let _ = ch.write(true, &sealed);
+            let key = c.keys.lock().unwrap().current;
+            if let (Some((epoch, leaf, base)), true) = (key, rtc.is_connected()) {
+                let mut q = c.data_out.lock().unwrap();
+                // Send in order as far as the channel's buffer allows; the rest waits for the next turn
+                // (str0m's write() returns false when the buffer is full, which used to drop the message).
+                while let Some(msg) = q.front() {
+                    let sealed = frames::seal(&base, epoch, leaf, counter, msg);
+                    counter += 1;
+                    let Some(mut ch) = rtc.channel(cid) else { break };
+                    match ch.write(true, &sealed) {
+                        Ok(true) => {
+                            q.pop_front();
+                            c.data_sent.fetch_add(1, Ordering::Relaxed);
+                        }
+                        Ok(false) => {
+                            c.data_held.fetch_add(1, Ordering::Relaxed);
+                            break;
+                        }
+                        Err(_) => {
+                            q.pop_front();
                         }
                     }
                 }

@@ -2630,13 +2630,18 @@
         stepSim(1 / 60);
         const now = Date.now();
         const pressWaiting = PRESSES.some((k) => latch.net[k]);
-        const active = state.keys.size > 0 || !!window.BeaconInput?.poll?.("bomber", state.keys, false)?.padActive;
-        // Also send once when the stick or keys are let go, or the host keeps walking the old way.
-        if (pressWaiting || (active && now - state.lastInputSent >= 15) || (!active && state.wasActive)) {
-          sendLocalInputNow();
+        // Send presses and direction changes (including letting go) at once, otherwise a 100 ms
+        // heartbeat. Sending the same held direction every 15 ms only clogged the call.
+        if (!ctx.isHost) {
+          const held = readLocalInput(false);
+          const sig = `${held.dx}|${held.dy}`;
+          if (pressWaiting || sig !== state.lastInputSig || now - state.lastInputSent >= 100) {
+            state.lastInputSig = sig;
+            sendLocalInputNow();
+          }
         }
-        state.wasActive = active;
-        if (ctx.isHost && now - state.lastStateSent >= 15) {
+        // 30 snapshots a second: joiners run the game locally between them.
+        if (ctx.isHost && now - state.lastStateSent >= 33) {
           state.lastStateSent = now;
           ctx.sendApp({ app: "bomber", action: "state", host: ctx.host, snapshot: packSnapshot(true) });
         }
