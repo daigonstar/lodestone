@@ -19,6 +19,13 @@
     { id: "the_loom",       name: "Apex of The Loom",    sub: "Ep. 12 · Final Boss",           file: "stage_the_loom.jpg",       opp: "voss" },
   ];
 
+  // Each stage has its own soundtrack (keys of BGM_FILES in sfx.js)
+  const STAGE_BGM = {
+    cinder_ward: "rooftop", kurogane_dojo: "shrine", ash_veil_roofs: "brawl", lantern_bunker: "lab",
+    foundry_pit: "volcano", time_scar: "military", the_loom: "voss",
+  };
+  function stageBgm() { return STAGE_BGM[(STAGES[state.stageIdx] || STAGES[0]).id] || "brawl"; }
+
   const SPECIAL2_NAMES = {
     renji: "Rising Ember", sakura: "Blossom Spiral", kuro: "Shadow Blink", volt: "Valkyrie Rise",
     ignis: "Volcano Fist", chrono: "Phase Rewind", astrella: "Celestial Pillar", voss: "Loom Spire",
@@ -434,7 +441,9 @@
       makeFighter(1, oppIsBot ? "cpu" : (state.mode === "online" ? state.p2User : "player2"), oppName, oppId, oppIsBot),
     ];
     beginRound(true);
-    window.BeaconSfx?.startBgm?.("brawl");
+    window.BeaconSfx?.startBgm?.(stageBgm());
+    // Final boss: Voss speaks before the countdown
+    if (state.mode === "arcade" && state.stageIdx === STAGES.length - 1) startStory();
     renderOverlay();
     broadcastMatchState();
   }
@@ -464,6 +473,35 @@
     window.BeaconSfx?.play?.("round");
   }
 
+  // ---- Voss pre-fight dialogue (arcade final boss) ----
+  function vossStory(heroName) {
+    return [
+      { who: "KAELEN VOSS", color: "#a855f7", text: "You followed the violet beam all the way to the Loom. Every thread of Neo-Kurokawa runs through these hands." },
+      { who: heroName.toUpperCase(), color: "#fde047", text: "Neo-Kurokawa isn't yours to weave, Voss. Give back what you stole from the Vault." },
+      { who: "KAELEN VOSS", color: "#a855f7", text: "Stole? I only gathered what the city threw away. Voices, seconds, people. The Hollowing was never an ending. It is a pattern." },
+      { who: heroName.toUpperCase(), color: "#fde047", text: "Then I'll cut the pattern, one thread at a time." },
+      { who: "KAELEN VOSS", color: "#a855f7", text: "Then come. Let the Phase-Weave show you what a Beacon looks like when it goes out." },
+    ];
+  }
+  function startStory() {
+    const me = state.fighters[0];
+    state.story = { lines: vossStory(heroMeta(me.charId).name), idx: 0, t: 0 };
+    state.phase = "story";
+    state.bannerTimer = 0;
+  }
+  function advanceStory() {
+    if (!state.story) return;
+    state.story.idx += 1;
+    state.story.t = 0;
+    if (state.story.idx >= state.story.lines.length) {
+      state.story = null;
+      state.phase = "intro";
+      state.bannerText = "3";
+      state.bannerTimer = 3.4;
+      window.BeaconSfx?.play?.("round");
+    }
+  }
+
   function readLocalInput(consume = true) {
     if (state.mode === "local_2p") {
       const k = state.keys;
@@ -477,10 +515,11 @@
         light: k.has("KeyJ") || k.has("KeyE"),
         heavy: k.has("KeyK") || k.has("KeyQ"),
         special: k.has("KeyL") || k.has("KeyC"),
+        throw: k.has("KeyG"),
         super: k.has("KeyU") || k.has("KeyF") || k.has("KeyR"),
       };
       if (consume) {
-        for (const c of ["KeyW", "KeyJ", "KeyE", "KeyK", "KeyQ", "KeyL", "KeyC", "KeyU", "KeyF", "KeyR"]) k.delete(c);
+        for (const c of ["KeyW", "KeyJ", "KeyE", "KeyK", "KeyQ", "KeyL", "KeyC", "KeyU", "KeyF", "KeyR", "KeyG"]) k.delete(c);
       }
       return inp;
     }
@@ -498,6 +537,7 @@
         light: !superCombo && !!p.pressed.light,
         heavy: !superCombo && !!p.pressed.heavy,
         special: !superCombo && !!p.pressed.special,
+        throw: !!p.pressed.throw,
         super: !!p.pressed.super || superCombo,
       };
     }
@@ -512,10 +552,11 @@
       light: k.has("KeyJ") || k.has("KeyE") || k.has("KeyZ"),
       heavy: k.has("KeyK") || k.has("KeyQ") || k.has("KeyX"),
       special: k.has("KeyL") || k.has("KeyC"),
+      throw: k.has("KeyG") || k.has("KeyV"),
       super: k.has("KeyU") || k.has("KeyF") || k.has("KeyR"),
     };
     if (consume) {
-      for (const c of ["ArrowUp", "KeyW", "Space", "KeyJ", "KeyE", "KeyZ", "KeyK", "KeyQ", "KeyX", "KeyL", "KeyC", "KeyU", "KeyF", "KeyR"]) k.delete(c);
+      for (const c of ["ArrowUp", "KeyW", "Space", "KeyJ", "KeyE", "KeyZ", "KeyK", "KeyQ", "KeyX", "KeyL", "KeyC", "KeyU", "KeyF", "KeyR", "KeyG", "KeyV"]) k.delete(c);
     }
     return inp;
   }
@@ -532,17 +573,18 @@
       light: k.has("Numpad1") || k.has("Comma"),
       heavy: k.has("Numpad2") || k.has("Period"),
       special: k.has("Numpad3") || k.has("Slash"),
+      throw: k.has("Numpad4") || k.has("Backslash"),
       super: k.has("Numpad0") || k.has("Semicolon"),
     };
     if (consume) {
-      for (const c of ["ArrowUp", "Numpad1", "Comma", "Numpad2", "Period", "Numpad3", "Slash", "Numpad0", "Semicolon"]) k.delete(c);
+      for (const c of ["ArrowUp", "Numpad1", "Comma", "Numpad2", "Period", "Numpad3", "Slash", "Numpad0", "Semicolon", "Numpad4", "Backslash"]) k.delete(c);
     }
     return inp;
   }
 
   function consumeRemoteInput(user) {
     const slot = user && state.remoteInps[user];
-    if (!slot) return { left: false, right: false, up: false, down: false, block: false, jump: false, light: false, heavy: false, special: false, super: false };
+    if (!slot) return { left: false, right: false, up: false, down: false, block: false, jump: false, light: false, heavy: false, special: false, throw: false, super: false };
     const base = slot.held || {};
     const pr = slot.pressed || {};
     const merged = {
@@ -555,10 +597,11 @@
       light: !!pr.light || !!base.light,
       heavy: !!pr.heavy || !!base.heavy,
       special: !!pr.special || !!base.special,
+      throw: !!pr.throw || !!base.throw,
       super: !!pr.super || !!base.super,
     };
     slot.pressed = {};
-    base.jump = false; base.light = false; base.heavy = false; base.special = false; base.super = false;
+    base.jump = false; base.light = false; base.heavy = false; base.special = false; base.throw = false; base.super = false;
     return merged;
   }
 
@@ -577,7 +620,7 @@
       else bot.aiPlan = "approach";
     }
 
-    const inp = { left: false, right: false, up: false, jump: false, down: false, block: false, light: false, heavy: false, special: false, super: false };
+    const inp = { left: false, right: false, up: false, jump: false, down: false, block: false, light: false, heavy: false, special: false, throw: false, super: false };
     const towardLeft = dx < 0;
 
     // Incoming projectile defense
@@ -588,6 +631,10 @@
       return inp;
     }
 
+    if (foe.atkKind === "throw" && dist < 140 && bot.grounded && Math.random() < 0.02 + diff * 0.03) {
+      inp.throw = true;
+      return inp;
+    }
     if (bot.superMeter >= 100 && dist < 210 && Math.random() < 0.08 + diff * 0.08) {
       inp.super = true;
       return inp;
@@ -608,6 +655,7 @@
         else if (atkR < 0.12) inp.heavy = true;
         else if (atkR < 0.155) { inp.down = true; inp.heavy = true; }
         else if (atkR < 0.18) inp.special = true;
+        else if (atkR < 0.195 && bot.grounded) inp.throw = true;
       } else {
         if (towardLeft) inp.left = true; else inp.right = true;
       }
@@ -626,15 +674,17 @@
     sweep:    { dur: 0.44, activeAt: 0.16, range: 172, dmg: 96,  kb: 210, stun: 0.32, hitLow: true,  knock: true,  meter: 14 },
     air:      { dur: 0.36, activeAt: 0.12, range: 148, dmg: 92,  kb: 200, stun: 0.28, hitLow: false, knock: false, meter: 12 },
     special1: { dur: 0.48, activeAt: 0.18, range: 184, dmg: 118, kb: 280, stun: 0.34, hitLow: false, knock: false, meter: 14 },
-    special2: { dur: 0.54, activeAt: 0.14, range: 158, dmg: 138, kb: 260, stun: 0.40, hitLow: false, knock: true,  meter: 16 },
+    special2: { dur: 0.54, activeAt: 0.14, range: 158, dmg: 138, kb: 260, stun: 0.40, hitLow: false, knock: false, launch: true, meter: 16 },
+    throw:    { dur: 0.66, activeAt: 0.36, range: 112, dmg: 104, kb: 300, stun: 0.5,  hitLow: false, knock: true,  meter: 14 },
+    slam:     { dur: 1.2,  activeAt: 99,   range: 96,  dmg: 124, kb: 180, stun: 0.5,  hitLow: false, knock: true,  meter: 14 },
     super:    { dur: 0.78, activeAt: 0.26, range: 268, dmg: 260, kb: 440, stun: 0.52, hitLow: false, knock: true,  meter: 0 },
   };
 
-  function applyDamage(attacker, defender, dmg, kb, stun, knock, hitLow, impactX, impactY) {
+  function applyDamage(attacker, defender, dmg, kb, stun, knock, hitLow, impactX, impactY, opts = {}) {
     if (defender.invuln > 0 || defender.hp <= 0) return;
     const isHoldingBack = (defender.dir > 0 && defender._lastInp?.left) || (defender.dir < 0 && defender._lastInp?.right);
     const canGuard = defender.grounded && defender.hitStun <= 0 && defender.knockTimer <= 0 && defender.action !== "attack" && (defender.blocking || isHoldingBack);
-    const guardWorks = canGuard && (!hitLow || defender.crouching || defender.blocking);
+    const guardWorks = !opts.unblockable && canGuard && (!hitLow || defender.crouching || defender.blocking);
 
     if (guardWorks) {
       const chip = Math.max(4, Math.round(dmg * 0.14));
@@ -651,13 +701,41 @@
       return;
     }
 
+    // Juggling: hits on an opponent who is already airborne in hit-stun keep them up, with growing damage
+    // scaling, until the fifth hit knocks them down.
+    const juggling = !defender.grounded && defender.hitStun > 0 && defender.knockTimer <= 0 && !opts.launch && !opts.slam;
+    if (juggling) {
+      defender.juggle = (defender.juggle || 0) + 1;
+      dmg = Math.round(dmg * Math.max(0.4, 1 - 0.15 * defender.juggle));
+      if (defender.juggle >= 5) knock = true;
+    } else if (opts.launch || defender.grounded) {
+      defender.juggle = 0;
+    }
     defender.hp = Math.max(0, defender.hp - dmg);
     defender.vx = (attacker ? attacker.dir : -defender.dir) * kb;
     defender.blocking = false;
     defender.action = knock || defender.hp <= 0 ? "knockdown" : "hit";
     defender.atkTimer = 0;
     defender.atkKind = "";
-    if (knock || defender.hp <= 0) {
+    if (opts.launch && defender.hp > 0) {
+      // Launcher: pop them up in hit-stun so the next hits can juggle
+      defender.vy = 640;
+      defender.vx = (attacker ? attacker.dir : -defender.dir) * 110;
+      defender.grounded = false;
+      defender.action = "hit";
+      defender.hitStun = 1.15;
+      defender.knockTimer = 0;
+    } else if (juggling && !knock && defender.hp > 0) {
+      defender.vy = Math.max(defender.vy, 330);
+      defender.vx = (attacker ? attacker.dir : -defender.dir) * 90;
+      defender.hitStun = Math.max(stun, 0.8);
+    } else if (opts.slam && defender.hp > 0) {
+      defender.vy = -760;
+      defender.vx = (attacker ? attacker.dir : -defender.dir) * 120;
+      defender.grounded = false;
+      defender.knockTimer = 0.82;
+      defender.invuln = 0.25;
+    } else if (knock || defender.hp <= 0) {
       defender.vy = 420;
       defender.grounded = false;
       defender.knockTimer = defender.hp <= 0 ? 99 : 0.82;
@@ -748,6 +826,41 @@
     const h = heroMeta(f.charId);
     const spd = (h.speed || 260) * 1.18;
 
+    // Tekken-style dash step: tap forward twice quickly to step in, back twice for a backdash.
+    if (!f.tap) f.tap = { l: 0, r: 0, pl: false, pr: false, dash: 0, dashDir: 0, dashSpd: 0 };
+    const tp = f.tap;
+    tp.l = Math.max(0, tp.l - dt); tp.r = Math.max(0, tp.r - dt);
+    for (const side of ["l", "r"]) {
+      const held = side === "l" ? !!inp.left : !!inp.right;
+      const prevHeld = side === "l" ? tp.pl : tp.pr;
+      if (held && !prevHeld) {
+        if (tp[side] > 0 && f.grounded && f.atkTimer <= 0 && f.hitStun <= 0 && f.knockTimer <= 0 && !inp.block && !inp.down && state.phase === "fighting") {
+          const d = side === "r" ? 1 : -1;
+          const forward = d === f.dir;
+          tp.dash = forward ? 0.2 : 0.24;
+          tp.dashDir = d;
+          tp.dashSpd = spd * (forward ? 2.6 : 2.3);
+          tp[side] = 0;
+          window.BeaconSfx?.play?.("jump");
+        } else tp[side] = 0.25;
+      }
+      if (side === "l") tp.pl = held; else tp.pr = held;
+    }
+    if (tp.dash > 0) {
+      tp.dash -= dt;
+      if (!f.grounded || f.atkTimer > 0 || f.hitStun > 0 || f.knockTimer > 0) tp.dash = 0;
+    }
+
+    // Round winner: locked in place, plays the victory pose once
+    if (f.action === "victory" && (state.phase === "round_end" || state.phase === "match_end")) {
+      f.vx = 0; f.crouching = false; f.blocking = false;
+      if (!f.grounded || f.y > 0) {
+        f.y += f.vy * dt; f.vy -= GRAVITY * dt;
+        if (f.y <= 0) { f.y = 0; f.vy = 0; f.grounded = true; }
+      }
+      return;
+    }
+
     // Smooth yellow trailing HP bar
     if (f.trailHp > f.hp) f.trailHp = Math.max(f.hp, f.trailHp - 420 * dt);
     if (f.invuln > 0) f.invuln = Math.max(0, f.invuln - dt);
@@ -783,7 +896,18 @@
 
       if (canAct && !f.blocking) {
         let startAtk = "";
-        if (inp.super && f.superMeter >= 100 && f.grounded) startAtk = "super";
+        if (inp.throw && f.grounded && foe.atkKind === "throw" && foe.atkTimer > 0
+            && (foe.atkDur - foe.atkTimer) < ATK_DATA.throw.activeAt && Math.abs(foe.x - f.x) < 150) {
+          // Throw tech: pressing throw while the opponent's throw is still winding up (purple tell) cancels both
+          foe.atkTimer = 0; foe.atkKind = ""; foe.action = "idle"; foe.vx = -foe.dir * 260; foe.hitStun = 0.3;
+          f.vx = -f.dir * 260; f.hitStun = 0.3; f.action = "idle";
+          state.hitstop = 0.08;
+          addSpark((f.x + foe.x) / 2, GROUND_Y - 90, "block_spark", 96);
+          addPopup((f.x + foe.x) / 2, GROUND_Y - 150, "THROW TECH!", "#c084fc", true);
+          window.BeaconSfx?.play?.("shield");
+        } else if (inp.super && f.superMeter >= 100 && f.grounded) startAtk = "super";
+        else if (inp.throw && f.grounded) startAtk = "throw";
+        else if (inp.special && !f.grounded && inp.down) startAtk = "slam";
         else if (inp.special && (inp.up || !f.grounded)) startAtk = "special2";
         else if (inp.special) startAtk = "special1";
         else if (!f.grounded && (inp.light || inp.heavy)) startAtk = "air";
@@ -807,6 +931,16 @@
             state.hitstop = 0.22;
             addPopup(f.x, GROUND_Y - 175, `⚡ ${SUPER_NAMES[f.charId] || "SUPER ART"}!`, "#fde047", true);
             window.BeaconSfx?.play?.("special");
+          } else if (startAtk === "throw") {
+            f.vx = f.dir * 40;
+            addPopup(f.x, GROUND_Y - 190, "GRAB!", "#c084fc", false);
+            window.BeaconSfx?.play?.("light");
+          } else if (startAtk === "slam") {
+            f._slamLanded = false;
+            f.vy = -980;
+            f.vx = f.dir * 210;
+            addPopup(f.x, GROUND_Y - f.y - 150, "SLAM!", h.color, false);
+            window.BeaconSfx?.play?.("heavy");
           } else if (startAtk === "special2") {
             f.vy = 620;
             f.vx = f.dir * 165;
@@ -847,14 +981,39 @@
               kb: 220,
               life: 1.5,
             });
+          } else if (f.atkKind === "throw") {
+            const dxT = Math.abs(foe.x - f.x);
+            if (dxT < ad.range && foe.grounded && foe.hp > 0 && foe.invuln <= 0 && foe.knockTimer <= 0) {
+              applyDamage(f, foe, ad.dmg, ad.kb, ad.stun, true, false, (f.x + foe.x) / 2, GROUND_Y - 90, { unblockable: true });
+              foe.vy = 480; foe.vx = f.dir * 340;
+              addPopup(foe.x, GROUND_Y - 190, "THROW!", "#c084fc", true);
+            } else {
+              f.atkTimer = Math.max(f.atkTimer, 0.3); // whiffed: a little extra recovery
+              f.atkDur = Math.max(f.atkDur, ad.dur);
+            }
           } else {
             // Melee / rush / anti-air / Super Art hitbox check
             const reachX = f.x + f.dir * (ad.range * 0.55);
             const dx = Math.abs(foe.x - reachX);
             const dy = Math.abs((foe.y + 76) - (f.y + 76));
             if (dx < ad.range * 0.65 && dy < (f.atkKind === "special2" || f.atkKind === "super" ? 138 : 104)) {
-              applyDamage(f, foe, ad.dmg, ad.kb, ad.stun, ad.knock, ad.hitLow, (f.x + foe.x) / 2, GROUND_Y - Math.max(f.y, foe.y) - 86);
+              applyDamage(f, foe, ad.dmg, ad.kb, ad.stun, ad.knock, ad.hitLow, (f.x + foe.x) / 2, GROUND_Y - Math.max(f.y, foe.y) - 86, ad.launch ? { launch: true } : {});
             }
+          }
+        }
+        if (f.atkKind === "slam") {
+          if (!f.grounded) {
+            f.vy = Math.min(f.vy, -900);
+            if (!f.atkHitDone && Math.abs(foe.x - f.x) < 78 && foe.y <= f.y + 30 && foe.y >= f.y - 150 && foe.hp > 0) {
+              f.atkHitDone = true;
+              applyDamage(f, foe, ad.dmg, ad.kb, ad.stun, true, false, (f.x + foe.x) / 2, GROUND_Y - foe.y - 80, { slam: true });
+            }
+          } else if (!f._slamLanded) {
+            f._slamLanded = true;
+            f.vx = 0;
+            f.atkTimer = Math.min(f.atkTimer, 0.22);
+            state.shake = Math.max(state.shake, 6);
+            addSpark(f.x + f.dir * 30, GROUND_Y - 10, "hit_spark", 70);
           }
         }
         if (f.grounded) f.vx *= Math.pow(0.015, dt);
@@ -876,6 +1035,10 @@
           } else if (f.blocking) {
             f.vx = 0;
             f.action = "idle";
+          } else if (f.tap && f.tap.dash > 0) {
+            f.vx = f.tap.dashDir * f.tap.dashSpd * Math.max(0.4, f.tap.dash / 0.2);
+            f.action = "walk";
+            f.walkAnim += dt * 16;
           } else if (f.crouching) {
             f.vx *= Math.pow(0.001, dt);
             f.action = "crouch";
@@ -922,6 +1085,20 @@
 
   function step(dt) {
     if (state.phase === "lobby") return;
+    if (state.phase === "story") {
+      if (state.story) {
+        state.story.t += dt;
+        const adv = window.BeaconInput?.padEdge?.("story-a", 0) | window.BeaconInput?.padEdge?.("story-x", 2);
+        const skip = window.BeaconInput?.padEdge?.("story-b", 1);
+        if (skip) { while (state.story) advanceStory(); }
+        else if (adv && state.story.t > 0.25) advanceStory();
+        for (const code of ["Space", "Enter", "KeyJ", "KeyZ"]) {
+          if (state.keys.has(code)) { state.keys.delete(code); if (state.story && state.story.t > 0.25) advanceStory(); break; }
+        }
+        if (state.keys.has("Escape")) { state.keys.delete("Escape"); while (state.story) advanceStory(); }
+      }
+      return;
+    }
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 36);
     if (state.superFlash > 0) state.superFlash = Math.max(0, state.superFlash - dt);
 
@@ -936,7 +1113,7 @@
         const nextTxt = state.bannerTimer > 2.4 ? "3" : state.bannerTimer > 1.4 ? "2" : state.bannerTimer > 0.45 ? "1" : "FIGHT!";
         if (state.bannerText !== nextTxt) {
           state.bannerText = nextTxt;
-          if (nextTxt === "FIGHT!") state.bannerSub = "";
+          if (nextTxt === "FIGHT!") state.bannerSub = (state.mode === "arcade" && state.stageIdx === STAGES.length - 1 && state.round === 1) ? "VOSS: \"Weave or unravel. Choose.\"" : "";
         }
       }
       if (state.phase === "intro" && state.bannerTimer <= 0) {
@@ -1014,7 +1191,7 @@
       // Seated guest (P1 or P2) sends inputs immediately on button press + 25Hz heartbeat
       if (amIP1() || amIP2()) {
         const inp = readLocalInput(true);
-        const hasEdge = inp.jump || inp.light || inp.heavy || inp.special || inp.super;
+        const hasEdge = inp.jump || inp.light || inp.heavy || inp.special || inp.throw || inp.super;
         const sig = `${inp.left?1:0}${inp.right?1:0}${inp.up?1:0}${inp.down?1:0}${inp.block?1:0}`;
         state.netTick += dt;
         if (hasEdge || sig !== state.lastSentInp || state.netTick >= 0.04) {
@@ -1039,8 +1216,10 @@
   function pickFrame(f, cos, now) {
     const rows = cos.frames;
     const idleN = cos.idleN || 4;
+    if (f.action !== "victory") f._vStart = 0;
     if (f.action === "victory" && rows[10]?.length) {
-      return rows[10][Math.floor(now / 320) % rows[10].length];
+      if (!f._vStart) f._vStart = now;
+      return rows[10][Math.min(rows[10].length - 1, Math.floor((now - f._vStart) / 320))];
     }
     if (f.action === "knockdown" && rows[5]?.length >= 5) {
       return f.y > 14 ? rows[5][3] : rows[5][4];
@@ -1051,8 +1230,12 @@
     if (f.action === "hit" && rows[5]?.length >= 3) {
       return f.hitStun > 0.22 ? rows[5][2] : rows[5][1];
     }
+    if (f.action === "attack" && f.atkKind === "slam") {
+      const rowS = rows[6]?.length ? rows[6] : rows[1];
+      return f._slamLanded ? rowS[0] : rowS[Math.min(rowS.length - 1, 2)];
+    }
     if (f.action === "attack") {
-      const rowMap = { light: 1, heavy: 2, special1: 3, air: 6, sweep: 7, special2: 8, super: 9 };
+      const rowMap = { light: 1, heavy: 2, throw: 2, slam: 6, special1: 3, air: 6, sweep: 7, special2: 8, super: 9 };
       const rIdx = rowMap[f.atkKind] || 1;
       const row = rows[rIdx]?.length ? rows[rIdx] : rows[1];
       const frac = 1 - Math.max(0, f.atkTimer) / Math.max(0.01, f.atkDur);
@@ -1123,6 +1306,19 @@
       if (f.invuln > 0 && Math.floor(now / 65) % 2 === 0) c.globalAlpha = 0.65;
       c.drawImage(cos.img, sx, sy, sw, sh, -ax * sc, -sh * sc, sw * sc, sh * sc);
       c.restore();
+
+      // Purple throw tell: shows during the wind-up so the opponent can answer with their own throw to tech it
+      if (f.atkKind === "throw" && f.atkTimer > 0 && (f.atkDur - f.atkTimer) < ATK_DATA.throw.activeAt) {
+        const pulse = 0.55 + 0.45 * Math.sin(now / 45);
+        c.save();
+        c.globalAlpha = pulse;
+        c.shadowColor = "#a855f7"; c.shadowBlur = 22;
+        c.strokeStyle = "#c084fc"; c.lineWidth = 5;
+        c.beginPath(); c.ellipse(f.x, GROUND_Y - f.y - 100, 62, 98, 0, 0, Math.PI * 2); c.stroke();
+        c.fillStyle = "#d8b4fe"; c.font = "900 30px sans-serif"; c.textAlign = "center";
+        c.fillText("!", f.x, GROUND_Y - f.y - 214);
+        c.restore();
+      }
     }
 
     // 3. 32-bit Projectiles
@@ -1172,6 +1368,29 @@
     // 6. Arcade 1v1 HUD
     if (state.phase !== "lobby" && state.fighters.length === 2) {
       drawArcadeHud(c, now);
+    }
+
+    // Story dialogue box
+    if (state.phase === "story" && state.story) {
+      const ln = state.story.lines[state.story.idx];
+      c.save();
+      c.fillStyle = "rgba(0,0,0,0.45)"; c.fillRect(0, 0, W, H);
+      c.fillStyle = "rgba(8,10,20,0.92)"; c.fillRect(40, H - 150, W - 80, 118);
+      c.strokeStyle = ln.color; c.lineWidth = 3; c.strokeRect(40, H - 150, W - 80, 118);
+      c.textAlign = "left";
+      c.font = "900 16px sans-serif"; c.fillStyle = ln.color;
+      c.fillText(ln.who, 62, H - 122);
+      c.font = "600 17px sans-serif"; c.fillStyle = "#f1f5f9";
+      const shown = ln.text.slice(0, Math.floor(state.story.t * 55));
+      const words = shown.split(" "); let line = "", y = H - 94;
+      for (const w of words) {
+        if (c.measureText(line + w).width > W - 140) { c.fillText(line, 62, y); y += 24; line = ""; }
+        line += w + " ";
+      }
+      c.fillText(line, 62, y);
+      c.font = "700 12px sans-serif"; c.fillStyle = "#94a3b8"; c.textAlign = "right";
+      c.fillText("Space / A to continue · Esc / B to skip", W - 62, H - 44);
+      c.restore();
     }
 
     // 7. Dramatic Slanted Arcade Round / K.O. Banner
@@ -1457,7 +1676,7 @@
     syncBarQueueBtn();
     const ov = state.box?.querySelector("#fighter-overlay");
     if (!ov) return;
-    if (state.phase === "fighting" || state.phase === "intro" || state.phase === "round_end") {
+    if (state.phase === "fighting" || state.phase === "intro" || state.phase === "round_end" || state.phase === "story") {
       ov.classList.add("hidden");
       ov.classList.remove("menu-bg-fighter");
       return;
@@ -2108,6 +2327,7 @@
         if (inp.light) slot.pressed.light = true;
         if (inp.heavy) slot.pressed.heavy = true;
         if (inp.special) slot.pressed.special = true;
+        if (inp.throw) slot.pressed.throw = true;
         if (inp.super) slot.pressed.super = true;
       }
       return;
@@ -2168,7 +2388,7 @@
       if (Array.isArray(d.popups)) state.popups = d.popups;
       if (prevPhase === "lobby" && state.phase !== "lobby") {
         state.awarded = false;
-        window.BeaconSfx?.startBgm?.("brawl");
+        window.BeaconSfx?.startBgm?.(stageBgm());
         renderOverlay();
       } else if (state.phase === "match_end" && prevPhase !== "match_end") {
         const neededRounds = state.settings.roundsToWin || 2;
@@ -2184,7 +2404,7 @@
         // Rematch / next challenger goes straight from the result card to a new match: clear the
         // Victory/Defeated card and switch back from the victory music to the fight music.
         state.awarded = false;
-        window.BeaconSfx?.startBgm?.("brawl");
+        window.BeaconSfx?.startBgm?.(stageBgm());
         renderOverlay();
       }
       syncBarQueueBtn();

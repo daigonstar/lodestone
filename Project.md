@@ -12,6 +12,23 @@ to the AUR. The packaging work is done and kept up to date in the repository, so
 again as soon as an account exists. Meanwhile, the release channels below that don't need the AUR
 carry on.
 
+**Round 2 (2026-12-16, same PR). Hero Loyalty XP per level doubled (max level now 5000 XP); saves keep XP so existing levels drop. Fighter: A/Cross is now Throw (keys G/V; Fighter 2P: P2 Numpad4/Backslash) instead of Jump.
+Throws show a purple pulsing tell during wind-up; pressing throw in that window techs it (both pushed apart).
+Up-special is a launcher (opponent floats in hit-stun, juggle hits scale down and the 5th knocks down).
+Air special + down = slam dive (also Brawl; Streets: airborne special + down). Round winner is locked in place and
+plays the victory pose once. Every Fighter stage has its own track (Cinder-Ward rooftop, Kurogane shrine, Ash-Veil
+arena, Vault lab, Foundry volcano, Time Scar military, Loom voss). Voss gets a 5-line pre-fight dialogue (Space/A,
+Esc skips) plus a taunt at FIGHT!. Streets dash specials (Renji, Chrono pierce; Ignis pushes) now travel like a
+dodge dash and hit everything in the path. All dialogue (Streets cutscenes, Voss intro) advances with A or X and skips with B on a controller; game fullscreen has its own shortcuts, F11 and the controller Select button, and leaving a game exits fullscreen. Not play-tested; Fighter online throw/launch sync only syntax-checked.
+
+**Ultimates, dash steps, controller layout (2026-12-16, PR into `test`).** Streets: each hero has an
+ultimate (meter fills from hits dealt and taken; key U/R, controller RT): Renji Thousand Cuts, Sakura Petal
+Storm, Kuro Shadow Hunt, Volt Overload, Ignis Inferno Slam, Chrono Time Stop, Astrella Astral Cascade; drawn
+effects only, no new sprites. Fighter: double-tap forward = dash step, double-tap back = backdash; A/Cross =
+jump. Controller: light X/Square, heavy Y/Triangle, special B/Circle in all games; old saved pad binds for
+those actions are reset once (input.js layout v2). Client-only, no server change. Not play-tested in the real
+app (syntax check only); numbers are first guesses.
+
 **Beacon games polish (2026-12-15).** Fighter movement now eases to and from speed with light air
 control, and the music loop watchdog restarts tracks that end, stall or are left paused (PR 135). Cards:
 "No answer from the host" now only shows when nothing came back, and a request is resent once. All of this

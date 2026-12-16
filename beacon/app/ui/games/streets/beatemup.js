@@ -534,7 +534,7 @@
     enemies: [],
     props: [],
     pickups: [],
-    projs: [],
+    projs: [], ultFx: [], ultFlash: null,
     particles: [],
     popups: [],
     weather: [],
@@ -560,7 +560,7 @@
       color: cos?.fxColor || cd.color, specialName: cos?.specialName || cd.special, mods,
       x: 150 + idx * 45, z: 410 + (idx % 2 === 0 ? -24 : 24), y: 0,
       vx: 0, vz: 0, vy: 0, face: 1,
-      hp: maxHp, maxHp, sp: 100, maxSp: 100,
+      hp: maxHp, maxHp, sp: 100, maxSp: 100, ult: 0, ultTimer: 0, ultDur: 0, ultT: 0, ultPulse: 0,
       lives: 3, weaponTimer: 0,
       atkKind: 0, atkTimer: 0, atkDur: 0, atkHitSet: new Set(), comboStep: 0, comboReset: 0,
       dashTimer: 0, dashCd: 0, perfectDodged: false, afterimages: [],
@@ -632,6 +632,7 @@
     state.enemies = [];
     state.pickups = [];
     state.projs = [];
+    state.ultFx = [];
     state.particles = [];
     state.popups = [];
     spawnStageProps(st);
@@ -990,6 +991,7 @@
         light: !!p.pressed.light,
         heavy: !!p.pressed.heavy,
         special: !!p.pressed.special,
+        ultimate: !!p.pressed.ultimate,
         dash: !!p.pressed.dash,
         block: !!p.held.block,
         blockPressed: !!p.pressed.block,
@@ -1004,6 +1006,7 @@
       light: jp.has("KeyJ") || jp.has("KeyZ"),
       heavy: jp.has("KeyK") || jp.has("KeyX"),
       special: jp.has("KeyL") || jp.has("KeyC"),
+      ultimate: jp.has("KeyU") || jp.has("KeyR"),
       dash: jp.has("ShiftLeft") || jp.has("ShiftRight"),
       block: k.has("KeyI") || k.has("ControlLeft"),
       blockPressed: jp.has("KeyI") || jp.has("ControlLeft"),
@@ -1015,9 +1018,9 @@
   function playerInputFor(p) {
     if (p.id === (state.ctx?.me || "Player")) return readLocalInput();
     const ri = state.remoteInputs.get(p.id);
-    if (!ri) return { mx: 0, mz: 0, jump: false, light: false, heavy: false, special: false, dash: false, block: false, blockPressed: false };
+    if (!ri) return { mx: 0, mz: 0, jump: false, light: false, heavy: false, special: false, ultimate: false, dash: false, block: false, blockPressed: false };
     const out = { ...ri };
-    ri.jump = ri.light = ri.heavy = ri.special = ri.dash = ri.blockPressed = false;
+    ri.jump = ri.light = ri.heavy = ri.special = ri.ultimate = ri.dash = ri.blockPressed = false;
     return out;
   }
 
@@ -1069,6 +1072,7 @@
       attacker.comboCount++;
       attacker.comboFade = 2.2;
       attacker.sp = Math.min(attacker.maxSp, attacker.sp + (isHeavy ? 9 : 5));
+      if (!(attacker.ultTimer > 0)) attacker.ult = Math.min(100, (attacker.ult || 0) + (isHeavy ? 4 : 2.5));
       if (attacker.comboCount > state.maxCombo) state.maxCombo = attacker.comboCount;
       state.score += dmg * 2;
     }
@@ -1142,6 +1146,7 @@
     }
 
     p.hp = Math.max(0, p.hp - dmg);
+    p.ult = Math.min(100, (p.ult || 0) + Math.min(10, dmg * 0.35));
     p.hurtTimer = 0.32;
     p.invuln = 0.85;
     p.vx = kbX;
@@ -1202,7 +1207,9 @@
       const inp = playerInputFor(p);
       const spd = cd.speed * (p.mods?.spdMult || 1);
 
-      if (p.hurtTimer > 0) {
+      if (p.ultTimer > 0) {
+        tickUltimate(p, cd, dt);
+      } else if (p.hurtTimer > 0) {
         p.hurtTimer -= dt;
         p.blocking = false;
         p.vx *= 0.88;
@@ -1254,13 +1261,24 @@
             p.vy = cd.jump;
             window.BeaconSfx?.play("jump");
           }
-          if (inp.special && p.sp >= 35) {
+          if (inp.ultimate && (p.ult || 0) >= 100) {
+            startUltimate(p, cd);
+          } else if (inp.special && p.y > 8 && inp.mz > 0.5 && p.sp >= 35) {
+            // Air slam: special + down while airborne dives straight down and lands with a shockwave
             p.sp -= 35;
-            p.atkKind = 3; p.atkDur = 0.60; p.atkTimer = 0.60; p.atkHitSet.clear();
+            p.slamming = true;
+            p.vy = -1100; p.vx = p.face * 140;
+            p.atkKind = 2; p.atkDur = 0.7; p.atkTimer = 0.7; p.atkHitSet.clear();
+            p.invuln = Math.max(p.invuln, 0.25);
+            addPopup(p.x, p.z, 130, "SLAM!", p.color, false);
+            window.BeaconSfx?.play("heavy");
+          } else if (inp.special && p.sp >= 35) {
+            p.sp -= 35;
+            p.atkKind = 3; p.atkDur = RUSH_SPECIAL[p.charId] ? 0.34 : 0.60; p.atkTimer = p.atkDur; p.atkHitSet.clear();
             p.invuln = Math.max(p.invuln, 0.38);
             window.BeaconSfx?.play("special");
             addPopup(p.x, p.z, 130, p.specialName || cd.special, p.color, false);
-            if (p.charId === "renji" || p.charId === "chrono") {
+            if (RUSH_SPECIAL[p.charId]) {
               p.vx = p.face * 490 * (p.mods?.spdMult || 1);
             } else {
               state.projs.push({
@@ -1297,7 +1315,41 @@
       if (p.atkTimer > 0) {
         p.atkTimer -= dt;
         const progress = 1 - p.atkTimer / Math.max(0.01, p.atkDur);
-        if (progress >= 0.22 && progress <= 0.78) {
+        const rushKind = p.atkKind === 3 ? RUSH_SPECIAL[p.charId] : null;
+        if (rushKind) {
+          // Dash specials travel as far as a dodge dash and hit everything on the way. Swords pierce
+          // through the whole line; blunt hits (Ignis) shove enemies along in front of them.
+          p.vx = p.face * 490 * (p.mods?.spdMult || 1);
+          p.vz = 0;
+          const mult = (p.mods?.atkMult || 1) * (p.mods?.specialMult || 1);
+          const dmg = Math.round(cd.atk * 2.0 * mult);
+          for (const e of state.enemies) {
+            if (e.dead) continue;
+            const dx = (e.x - p.x) * p.face;
+            const bodyW = 16 * (e.scale || 1);
+            if (dx < -14 - bodyW || dx > 70 + bodyW || Math.abs(e.z - p.z) > 46 + 6 * (e.scale || 1)) continue;
+            if (!p.atkHitSet.has(e.eid)) {
+              p.atkHitSet.add(e.eid);
+              hurtEnemy(e, dmg, p.face * (rushKind === "push" ? 120 : 200), p, true);
+            }
+            if (rushKind === "push" && !e.boss) {
+              e.x = clamp(p.x + p.face * (46 + bodyW), state.camX - 20, state.camX + W + 20);
+              e.vx = p.vx;
+            }
+          }
+          for (const pr of state.props) {
+            if (pr.broken || p.atkHitSet.has("p" + pr.pid)) continue;
+            const dx = (pr.x - p.x) * p.face;
+            if (dx >= -18 && dx <= 80 && Math.abs(pr.z - p.z) <= 40) {
+              p.atkHitSet.add("p" + pr.pid);
+              pr.hp -= dmg; pr.flash = 0.14;
+              if (pr.hp <= 0) { pr.broken = true; state.score += 75; addParticles(pr.x, pr.z, 30, "#f59e0b", 18, 220); spawnPickup(pr.x, pr.z); }
+            }
+          }
+          if (!p.afterimages) p.afterimages = [];
+          if (Math.floor(p.atkTimer * 36) !== Math.floor((p.atkTimer + dt) * 36)) p.afterimages.push({ x: p.x, z: p.z, y: p.y, face: p.face, alpha: 0.5 });
+          if (p.atkTimer <= 0) { p.vx *= 0.35; p.atkKind = 0; }
+        } else if (progress >= 0.22 && progress <= 0.78) {
           const reach = p.atkKind === 3 ? 115 : p.atkKind === 2 ? 96 : 80;
           const zBand = p.atkKind === 3 ? 52 : 38;
           const weaponBonus = p.weaponTimer > 0 ? 11 : 0;
@@ -1341,7 +1393,21 @@
       if (p.y > 0 || p.vy > 0) {
         p.y += p.vy * dt;
         p.vy -= 1380 * dt;
-        if (p.y <= 0) { p.y = 0; p.vy = 0; }
+        if (p.slamming && p.vy < 0) p.vy = Math.min(p.vy, -1000);
+        if (p.y <= 0) {
+          p.y = 0; p.vy = 0;
+          if (p.slamming) {
+            p.slamming = false;
+            p.atkTimer = Math.min(p.atkTimer, 0.16);
+            const sdmg = Math.round(cd.atk * (p.mods?.atkMult || 1) * 1.8);
+            for (const e of state.enemies) {
+              if (!e.dead && Math.abs(e.x - p.x) <= 100 + 14 * (e.scale || 1) && Math.abs(e.z - p.z) <= 60) hurtEnemy(e, sdmg, (e.x >= p.x ? 1 : -1) * 240, p, true);
+            }
+            state.shake = Math.max(state.shake, 10);
+            addParticles(p.x, p.z, 8, p.color, 26, 260);
+            state.ultFx.push({ kind: "ring", x: p.x, z: p.z, y: 0, r: 150, color: p.color, life: 0.4, max: 0.4 });
+          }
+        }
       }
 
       // Pickup collection
@@ -1447,8 +1513,113 @@
     }
   }
 
+
+  // ---- Ultimates: a full meter (hits dealt and taken fill it) unlocks one big move per hero. There is no
+  // extra sprite art for them yet, so each one reuses the hero's own frames plus drawn effects.
+  const ULTS = {
+    renji:    { name: "Thousand Cuts",   kind: "rush",     dur: 1.1, pulses: 7, mult: 0.9, rx: 170, rz: 70 },
+    sakura:   { name: "Petal Storm",     kind: "storm",    dur: 1.3, pulses: 8, mult: 0.8, rx: 240, rz: 120 },
+    kuro:     { name: "Shadow Hunt",     kind: "blink",    dur: 1.3, pulses: 7, mult: 0.95, rx: 90, rz: 60 },
+    volt:     { name: "Overload",        kind: "lightning", dur: 1.4, pulses: 7, mult: 0.95, rx: 120, rz: 70 },
+    ignis:    { name: "Inferno Slam",    kind: "slam",     dur: 1.1, pulses: 2, mult: 3.2, rx: 340, rz: 130 },
+    chrono:   { name: "Time Stop",       kind: "timestop", dur: 2.0, pulses: 5, mult: 1.0, rx: 9999, rz: 9999 },
+    astrella: { name: "Astral Cascade",  kind: "comet",    dur: 1.7, pulses: 8, mult: 0.95, rx: 110, rz: 80 },
+    voss:     { name: "Phase Collapse",  kind: "storm",    dur: 1.3, pulses: 8, mult: 0.9, rx: 260, rz: 130 },
+  };
+
+  // Dash specials: "pierce" for sword users, "push" for blunt (Ignis)
+  const RUSH_SPECIAL = { renji: "pierce", chrono: "pierce", ignis: "push" };
+
+  function visibleEnemies() {
+    return state.enemies.filter((e) => !e.dead && e.x >= state.camX - 40 && e.x <= state.camX + W + 40);
+  }
+
+  function ultHit(p, cd, cx, cz, rx, rz, mult, heavy) {
+    const dmg = Math.max(1, Math.round(cd.atk * (p.mods?.atkMult || 1) * (p.mods?.specialMult || 1) * mult));
+    for (const e of state.enemies) {
+      if (e.dead) continue;
+      if (Math.abs(e.x - cx) <= rx + 14 * (e.scale || 1) && Math.abs(e.z - cz) <= rz + 6 * (e.scale || 1)) {
+        hurtEnemy(e, dmg, (e.x >= p.x ? 1 : -1) * (heavy ? 260 : 130), p, heavy);
+      }
+    }
+  }
+
+  function startUltimate(p, cd) {
+    const u = ULTS[p.charId] || ULTS.sakura;
+    p.ult = 0;
+    p.ultTimer = u.dur; p.ultDur = u.dur; p.ultT = 0; p.ultPulse = 0;
+    p.atkKind = 0; p.atkTimer = 0; p.blocking = false; p.vx = 0; p.vz = 0;
+    p.invuln = Math.max(p.invuln, u.dur + 0.3);
+    state.ultFlash = { color: p.color, life: u.dur, max: u.dur };
+    state.shake = Math.max(state.shake, 10);
+    window.BeaconSfx?.play("special");
+    addPopup(p.x, p.z, 150, u.name.toUpperCase(), p.color, true);
+    addParticles(p.x, p.z, 40, p.color, 60, 260);
+    state.ultFx.push({ kind: "ring", x: p.x, z: p.z, y: 0, r: 70, color: p.color, life: 0.6, max: 0.6 });
+    if (u.kind === "timestop") {
+      for (const e of visibleEnemies()) {
+        e.hurtTimer = Math.max(e.hurtTimer || 0, e.boss ? 1.6 : u.dur + 0.4);
+        e.vx = 0;
+      }
+    }
+  }
+
+  function tickUltimate(p, cd, dt) {
+    const u = ULTS[p.charId] || ULTS.sakura;
+    p.ultTimer -= dt; p.ultT += dt;
+    p.blocking = false; p.vz = 0;
+    p.invuln = Math.max(p.invuln, 0.2);
+    const t = p.ultT / p.ultDur;
+    const spacing = 1 / u.pulses;
+    // Hero-specific movement while the move plays
+    if (u.kind === "rush") p.vx = t < 0.75 ? p.face * 520 : 0; else p.vx = 0;
+    if (u.kind === "comet" || u.kind === "lightning") { p.y = Math.min(110, p.y + 420 * dt); p.vy = 0; }
+    if (u.kind === "slam") { if (t < 0.4) { p.y = Math.min(90, p.y + 300 * dt); p.vy = 0; } else if (t < 0.5) { p.y = 0; p.vy = 0; } }
+    if (u.kind === "timestop") p.vy = 0;
+    while (p.ultPulse < u.pulses && t >= (u.kind === "slam" ? 0.5 + 0.25 * p.ultPulse : (p.ultPulse + 1) * spacing * 0.9)) {
+      const i = p.ultPulse++;
+      const heavy = u.kind === "slam" || i === u.pulses - 1;
+      const foes = visibleEnemies();
+      if (u.kind === "rush" || u.kind === "storm") {
+        const jitter = (Math.random() - 0.5) * 60;
+        ultHit(p, cd, p.x + (u.kind === "rush" ? p.face * 60 : 0), p.z, u.rx, u.rz, u.mult, heavy);
+        state.ultFx.push({ kind: u.kind === "rush" ? "slash" : "ring", x: p.x + (u.kind === "rush" ? p.face * 60 : jitter), z: p.z + jitter * 0.3, y: 40, r: u.kind === "rush" ? 150 : 110 + i * 14, color: p.color, life: 0.3, max: 0.3 });
+        addParticles(p.x + jitter, p.z, 50, p.color, 10, 220);
+      } else if (u.kind === "blink") {
+        const tgt = foes.sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[i % Math.max(1, foes.length)];
+        if (tgt) {
+          p.afterimages.push({ x: p.x, z: p.z, y: p.y, face: p.face, alpha: 0.6 });
+          p.face = tgt.x >= p.x ? 1 : -1;
+          p.x = clamp(tgt.x - p.face * 44, state.camX + 20, state.camX + W - 20);
+          p.z = clamp(tgt.z, Z_MIN, Z_MAX);
+          ultHit(p, cd, tgt.x, tgt.z, u.rx, u.rz, u.mult, heavy);
+          state.ultFx.push({ kind: "slash", x: tgt.x, z: tgt.z, y: 40, r: 110, color: p.color, life: 0.25, max: 0.25 });
+        } else ultHit(p, cd, p.x, p.z, 160, 70, u.mult, heavy);
+      } else if (u.kind === "lightning" || u.kind === "comet") {
+        const tgt = foes.length ? foes[Math.floor(Math.random() * foes.length)] : null;
+        const tx = tgt ? tgt.x : p.x + p.face * (80 + i * 40);
+        const tz = tgt ? tgt.z : p.z;
+        ultHit(p, cd, tx, tz, u.rx, u.rz, u.mult, heavy);
+        state.ultFx.push({ kind: u.kind === "comet" ? "comet" : "bolt", x: tx, z: tz, y: 0, r: u.kind === "comet" ? 90 : 160, color: p.color, life: 0.4, max: 0.4 });
+        addParticles(tx, tz, 20, p.color, 14, 240);
+      } else if (u.kind === "slam") {
+        ultHit(p, cd, p.x, p.z, i === 0 ? u.rx : u.rx * 0.6, u.rz, u.mult * (i === 0 ? 1 : 0.5), true);
+        state.ultFx.push({ kind: "ring", x: p.x, z: p.z, y: 0, r: i === 0 ? 340 : 220, color: p.color, life: 0.55, max: 0.55 });
+        addParticles(p.x, p.z, 10, p.color, 40, 320);
+        state.shake = Math.max(state.shake, 14);
+      } else if (u.kind === "timestop") {
+        // Time catches up: every frozen enemy takes the hits at once, the last one is the biggest
+        ultHit(p, cd, p.x, p.z, 9999, 9999, u.mult * (heavy ? 2.4 : 1), heavy);
+        state.ultFx.push({ kind: "ring", x: p.x, z: p.z, y: 0, r: 200 + i * 60, color: p.color, life: 0.5, max: 0.5 });
+      }
+    }
+    if (p.ultTimer <= 0) { p.ultTimer = 0; p.atkKind = 0; p.vy = -60; p.invuln = Math.max(p.invuln, 0.4); }
+  }
+
   function stepSim(dt) {
     if (state.phase !== "playing") return;
+    if (state.ultFx && state.ultFx.length) { for (const f of state.ultFx) f.life -= dt; state.ultFx = state.ultFx.filter((f) => f.life > 0); }
+    if (state.ultFlash) { state.ultFlash.life -= dt; if (state.ultFlash.life <= 0) state.ultFlash = null; }
     stepCutscene(dt);
     if (state.cutscene.active) return;
 
@@ -2143,6 +2314,44 @@
       }
     }
 
+    // Ultimate effects
+    if (state.ultFlash) {
+      ctx.save();
+      ctx.globalAlpha = 0.16 * clamp(state.ultFlash.life / state.ultFlash.max, 0, 1);
+      ctx.fillStyle = state.ultFlash.color; ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+    for (const f of state.ultFx || []) {
+      const sx = f.x - state.camX;
+      const prog = 1 - clamp(f.life / f.max, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = 1 - prog;
+      ctx.strokeStyle = f.color; ctx.fillStyle = f.color; ctx.shadowColor = f.color; ctx.shadowBlur = 18;
+      if (f.kind === "ring") {
+        ctx.lineWidth = 6 * (1 - prog) + 1;
+        ctx.beginPath(); ctx.ellipse(sx, f.z - f.y, f.r * prog, f.r * prog * 0.4, 0, 0, Math.PI * 2); ctx.stroke();
+      } else if (f.kind === "slash") {
+        ctx.lineWidth = 7 * (1 - prog) + 1;
+        ctx.beginPath(); ctx.moveTo(sx - f.r * 0.5, f.z - f.y - f.r * 0.45); ctx.lineTo(sx + f.r * 0.5, f.z - f.y + f.r * 0.45); ctx.stroke();
+        ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(sx - f.r * 0.5, f.z - f.y - f.r * 0.45); ctx.lineTo(sx + f.r * 0.5, f.z - f.y + f.r * 0.45); ctx.stroke();
+      } else if (f.kind === "bolt") {
+        ctx.lineWidth = 5; ctx.strokeStyle = "#e0f2fe";
+        ctx.beginPath(); let bx = sx, by = f.z - f.r * 2.2; ctx.moveTo(bx, by);
+        for (let k = 1; k <= 7; k++) { bx = sx + ((k * 37 + Math.floor(f.x)) % 31) - 15; by = f.z - f.r * 2.2 + (f.r * 2.2 / 7) * k; ctx.lineTo(bx, by); }
+        ctx.stroke();
+        ctx.fillStyle = f.color; ctx.globalAlpha = (1 - prog) * 0.5;
+        ctx.beginPath(); ctx.ellipse(sx, f.z, 60 * (0.4 + prog), 22 * (0.4 + prog), 0, 0, Math.PI * 2); ctx.fill();
+      } else if (f.kind === "comet") {
+        const fall = Math.min(1, prog * 2);
+        const cy = f.z - 260 * (1 - fall), cx = sx - 120 * (1 - fall);
+        ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(cx - 90 * (1 - fall) - 20, cy - 90 * (1 - fall) - 20); ctx.lineTo(cx, cy); ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, cy, 16, 0, Math.PI * 2); ctx.fillStyle = "#fff"; ctx.fill();
+        if (prog > 0.5) { ctx.globalAlpha = (1 - prog) * 1.6; ctx.fillStyle = f.color; ctx.beginPath(); ctx.ellipse(sx, f.z, f.r * (prog - 0.4), f.r * (prog - 0.4) * 0.4, 0, 0, Math.PI * 2); ctx.fill(); }
+      }
+      ctx.restore();
+    }
+
     for (const pt of state.particles) {
       const sx = pt.x - state.camX;
       if (pt.isImpactSprite && window.BeaconCosmetics?.drawVfxImpact) {
@@ -2435,17 +2644,20 @@
         ctx.fillRect(x + 110 * sc, y + 29 * sc, 307 * sc * hpF, 21 * sc);
         ctx.fillStyle = p.sp >= 35 ? "#7dd3fc" : "#64748b";
         ctx.fillRect(x + 110 * sc, y + 68 * sc, 171 * sc * spF, 9 * sc);
+        ctx.fillStyle = (p.ult || 0) >= 100 ? "#fde047" : "#a16207";
+        ctx.fillRect(x + 110 * sc, y + 82 * sc, 171 * sc * clamp((p.ult || 0) / 100, 0, 1), 5 * sc);
       } else {
         ctx.fillStyle = "rgba(8, 12, 24, 0.78)"; ctx.fillRect(x, y, 204, 56);
         ctx.strokeStyle = p.color; ctx.lineWidth = 2; ctx.strokeRect(x, y, 204, 56);
         if (port?.complete) ctx.drawImage(port, x + 4, y + 4, 48, 48);
         ctx.fillStyle = p.hp / p.maxHp < 0.28 ? "#ef4444" : "#22c55e"; ctx.fillRect(x + 58, y + 22, 138 * hpF, 12);
         ctx.fillStyle = p.sp >= 35 ? "#38bdf8" : "#64748b"; ctx.fillRect(x + 58, y + 38, 138 * spF, 8);
+        ctx.fillStyle = (p.ult || 0) >= 100 ? "#fde047" : "#a16207"; ctx.fillRect(x + 58, y + 48, 138 * clamp((p.ult || 0) / 100, 0, 1), 4);
       }
       ctx.font = "bold 12px system-ui, sans-serif";
       ctx.textAlign = "left";
       ctx.fillStyle = "#fff"; ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.lineWidth = 3;
-      const label = `${p.name}  x${Math.max(0, p.lives)}`;
+      const label = `${p.name}  x${Math.max(0, p.lives)}${(p.ult || 0) >= 100 ? "  ★ ULT READY" : ""}`;
       ctx.strokeText(label, x + 8, y + 70); ctx.fillText(label, x + 8, y + 70);
 
       // Combo badge
@@ -2926,7 +3138,7 @@
         id: p.id, name: p.name, charId: p.charId, costumeId: p.costumeId || "default", color: p.color,
         x: Math.round(p.x), z: Math.round(p.z), y: Math.round(p.y),
         vx: Math.round(p.vx), vz: Math.round(p.vz), face: p.face,
-        hp: p.hp, maxHp: p.maxHp, sp: Math.round(p.sp), maxSp: p.maxSp,
+        hp: p.hp, maxHp: p.maxHp, sp: Math.round(p.sp), maxSp: p.maxSp, ult: Math.round(p.ult || 0), ultTimer: p.ultTimer || 0, ultDur: p.ultDur || 0,
         lives: p.lives, weaponTimer: p.weaponTimer, atkKind: p.atkKind, atkTimer: p.atkTimer, atkDur: p.atkDur,
         hurtTimer: p.hurtTimer, invuln: p.invuln, walkAnim: p.walkAnim, comboCount: p.comboCount, alive: p.alive,
       })),
@@ -2939,6 +3151,7 @@
       })),
       props: state.props.map((pr) => ({ pid: pr.pid, sheet: pr.sheet, frameIdx: pr.frameIdx, x: pr.x, z: pr.z, broken: pr.broken, flash: pr.flash })),
       pickups: state.pickups.map((pk) => ({ id: pk.id, kind: pk.kind, frameIdx: pk.frameIdx, x: Math.round(pk.x), z: Math.round(pk.z), y: Math.round(pk.y) })),
+      ultFx: (state.ultFx || []).map((f) => ({ kind: f.kind, x: Math.round(f.x), z: Math.round(f.z), y: Math.round(f.y || 0), r: f.r, color: f.color, life: +f.life.toFixed(2), max: f.max })),
       projs: state.projs.map((pr) => ({ x: Math.round(pr.x), z: Math.round(pr.z), y: Math.round(pr.y), vx: Math.round(pr.vx || 0), r: pr.r, color: pr.color, charId: pr.charId || null })),
     };
   }
@@ -2956,6 +3169,7 @@
     state.props = s.props || [];
     state.pickups = mergeSmooth(state.pickups, s.pickups || [], "id");
     state.projs = s.projs || [];
+    state.ultFx = s.ultFx || [];
   }
 
   // Non-host smoothing: the host sends snapshots about every 33 ms; we ease what is drawn toward the
@@ -3093,7 +3307,7 @@
           // Send presses and direction changes at once, otherwise a slow heartbeat: the same held
           // direction 50 times a second only clogged the call for everyone.
           const inp = readLocalInput();
-          const edge = inp.jump || inp.light || inp.heavy || inp.special || inp.dash || inp.blockPressed;
+          const edge = inp.jump || inp.light || inp.heavy || inp.special || inp.ultimate || inp.dash || inp.blockPressed;
           const sig = `${inp.mx}|${inp.mz}|${inp.block ? 1 : 0}`;
           if (edge || sig !== state.lastInputSig || now - state.lastInputSent >= 100) {
             state.lastInputSent = now;
@@ -3109,6 +3323,13 @@
       // Controller Start button pauses and resumes (the pause screen's buttons work with D-pad + A)
       if (window.BeaconInput?.padStart?.() && state.phase === "playing" && !window.BeaconInput.isOpen?.() && !window.BeaconCosmetics?.isOpen?.()) {
         state.paused = !state.paused; renderOverlay();
+      }
+      // Dialogue on a controller: A or X advances, B skips (the host paces co-op cutscenes)
+      if (state.cutscene.active && window.BeaconInput?.padEdge) {
+        const adv = window.BeaconInput.padEdge("cs-a", 0) | window.BeaconInput.padEdge("cs-x", 2);
+        const skip = window.BeaconInput.padEdge("cs-b", 1);
+        if (skip && state.ctx?.isHost !== false) finishCutscene(false);
+        else if (adv) advanceCutscene();
       }
       if (ctx.isHost === false && state.phase === "playing") {
         const ldt = Math.min(0.1, (now - (state.lastFrame || now)) / 1000);
@@ -3261,6 +3482,7 @@
         light: prev.light || d.inp.light,
         heavy: prev.heavy || d.inp.heavy,
         special: prev.special || d.inp.special,
+        ultimate: prev.ultimate || d.inp.ultimate,
         dash: prev.dash || d.inp.dash,
         blockPressed: prev.blockPressed || d.inp.blockPressed,
       });
