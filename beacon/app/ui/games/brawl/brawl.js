@@ -349,6 +349,16 @@
           for (const cr of state.crates) {
             if (Math.abs(cr.x - (p.x + p.dir * 72)) < 96 && Math.abs(cr.y - p.y) < 72) { cr.hp -= 4; window.BeaconSfx?.play("crate"); }
           }
+        } else if (inp.special && inp.down && !p.grounded && p.specCd <= 0) {
+          // Air slam: special + down in the air dives straight down and spikes anyone underneath
+          p.atkTimer = 0.9;
+          p.atkKind = "slam";
+          p.slamming = true;
+          p.specCd = 0.4;
+          p.vy = 900;
+          p.vx = p.dir * 120;
+          window.BeaconSfx?.play("heavy");
+          addCallout(p.x, p.y - 70, "SLAM!", ch.color);
         } else if (inp.special && p.specCd <= 0 && (inp.up || (!p.grounded && !p.usedUpSpec))) {
           // Up-Special Anti-Air / Recovery (Row 8 — once per airtime, resets on landing)
           p.atkTimer = 0.46;
@@ -460,6 +470,16 @@
     p.x += p.vx * dt;
     p.y += p.vy * dt;
 
+    if (p.slamming) {
+      p.vy = Math.max(p.vy, 900);
+      for (const o of state.players) {
+        if (o !== p && o.stocks > 0 && !p.slamHit && Math.abs(o.x - p.x) < 62 && o.y > p.y - 10 && o.y < p.y + 96) {
+          p.slamHit = true;
+          applyHit(o, p, 18, 400, Math.PI / 2);
+        }
+      }
+    }
+
     p.grounded = false;
     if (p.vy >= 0) {
       for (const pl of state.plats) {
@@ -468,6 +488,12 @@
           p.y = pl.y;
           p.vy = 0;
           p.grounded = true;
+          if (p.slamming) {
+            p.slamming = false; p.slamHit = false;
+            p.atkTimer = Math.min(p.atkTimer, 0.18);
+            addBurst(p.x, p.y, ch.color, 18);
+            window.BeaconSfx?.play("crate");
+          }
           p.jumps = 2;
           if (pl.moving) p.x += (pl.dx || 0);
           break;
@@ -1125,8 +1151,8 @@
         if (frames[5]?.length >= 3) { rowIdx = 5; frameIdx = p.vy < -180 ? 3 : 1; }
         else { rowIdx = 0; frameIdx = 1; }
       } else if (p.pose === "attack" || p.pose === "special") {
-        const kindRow = { light: 1, heavy: 2, special: 3, air: 6, sweep: 7, special2: 8, super: 9 };
-        const kindDur = { light: 0.36, heavy: 0.6, special: 0.5, air: 0.38, sweep: 0.44, special2: 0.52, super: 0.72 };
+        const kindRow = { light: 1, heavy: 2, special: 3, slam: 6, air: 6, sweep: 7, special2: 8, super: 9 };
+        const kindDur = { light: 0.36, heavy: 0.6, special: 0.5, slam: 0.5, air: 0.38, sweep: 0.44, special2: 0.52, super: 0.72 };
         const wanted = kindRow[p.atkKind] ?? (p.pose === "special" ? 3 : 1);
         rowIdx = frames[wanted]?.length ? wanted : (p.pose === "special" ? 3 : 1);
         const dur = kindDur[p.atkKind] || 0.45;

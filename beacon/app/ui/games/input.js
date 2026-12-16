@@ -35,7 +35,7 @@
       { id: "light",   label: "Light Attack",      keys: ["KeyJ", "KeyE", "KeyZ"],     pad: 2 },
       { id: "heavy",   label: "Heavy Attack",      keys: ["KeyK", "KeyQ", "KeyX"],     pad: 3 },
       { id: "special", label: "Special Move",      keys: ["KeyL", "KeyC"],             pad: 1 },
-      { id: "jump",    label: "Jump (A)",          keys: [],                           pad: 0 },
+      { id: "throw",   label: "Throw (A)",         keys: ["KeyG", "KeyV"],             pad: 0 },
       { id: "super",   label: "Super Art",         keys: ["KeyF", "KeyR"],             pad: 5 },
       { id: "block",   label: "Guard / Block",     keys: ["ShiftLeft", "ShiftRight"],  pad: 4 },
     ],
@@ -90,12 +90,12 @@
   let custom = loadAll();
   // Controller layout v2: light = X/Square, heavy = Y/Triangle, special = B/Circle (and A/Cross = jump in Fighter).
   // Older saves stored a pad button for every action, so drop those for these actions once; keyboard binds stay.
-  const PAD_LAYOUT = 2;
+  const PAD_LAYOUT = 3;
   function migratePadLayout() {
     if (custom.__padLayout === PAD_LAYOUT) return;
     for (const g of Object.keys(custom)) {
       if (g.startsWith("__") || !custom[g] || typeof custom[g] !== "object") continue;
-      for (const id of ["light", "heavy", "special", "jump"]) {
+      for (const id of ["light", "heavy", "special", "jump", "throw"]) {
         if (custom[g][id]) delete custom[g][id].pad;
       }
     }

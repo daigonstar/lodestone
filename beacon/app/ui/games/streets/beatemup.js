@@ -1263,13 +1263,22 @@
           }
           if (inp.ultimate && (p.ult || 0) >= 100) {
             startUltimate(p, cd);
+          } else if (inp.special && p.y > 8 && inp.mz > 0.5 && p.sp >= 35) {
+            // Air slam: special + down while airborne dives straight down and lands with a shockwave
+            p.sp -= 35;
+            p.slamming = true;
+            p.vy = -1100; p.vx = p.face * 140;
+            p.atkKind = 2; p.atkDur = 0.7; p.atkTimer = 0.7; p.atkHitSet.clear();
+            p.invuln = Math.max(p.invuln, 0.25);
+            addPopup(p.x, p.z, 130, "SLAM!", p.color, false);
+            window.BeaconSfx?.play("heavy");
           } else if (inp.special && p.sp >= 35) {
             p.sp -= 35;
-            p.atkKind = 3; p.atkDur = 0.60; p.atkTimer = 0.60; p.atkHitSet.clear();
+            p.atkKind = 3; p.atkDur = RUSH_SPECIAL[p.charId] ? 0.34 : 0.60; p.atkTimer = p.atkDur; p.atkHitSet.clear();
             p.invuln = Math.max(p.invuln, 0.38);
             window.BeaconSfx?.play("special");
             addPopup(p.x, p.z, 130, p.specialName || cd.special, p.color, false);
-            if (p.charId === "renji" || p.charId === "chrono") {
+            if (RUSH_SPECIAL[p.charId]) {
               p.vx = p.face * 490 * (p.mods?.spdMult || 1);
             } else {
               state.projs.push({
@@ -1306,7 +1315,41 @@
       if (p.atkTimer > 0) {
         p.atkTimer -= dt;
         const progress = 1 - p.atkTimer / Math.max(0.01, p.atkDur);
-        if (progress >= 0.22 && progress <= 0.78) {
+        const rushKind = p.atkKind === 3 ? RUSH_SPECIAL[p.charId] : null;
+        if (rushKind) {
+          // Dash specials travel as far as a dodge dash and hit everything on the way. Swords pierce
+          // through the whole line; blunt hits (Ignis) shove enemies along in front of them.
+          p.vx = p.face * 490 * (p.mods?.spdMult || 1);
+          p.vz = 0;
+          const mult = (p.mods?.atkMult || 1) * (p.mods?.specialMult || 1);
+          const dmg = Math.round(cd.atk * 2.0 * mult);
+          for (const e of state.enemies) {
+            if (e.dead) continue;
+            const dx = (e.x - p.x) * p.face;
+            const bodyW = 16 * (e.scale || 1);
+            if (dx < -14 - bodyW || dx > 70 + bodyW || Math.abs(e.z - p.z) > 46 + 6 * (e.scale || 1)) continue;
+            if (!p.atkHitSet.has(e.eid)) {
+              p.atkHitSet.add(e.eid);
+              hurtEnemy(e, dmg, p.face * (rushKind === "push" ? 120 : 200), p, true);
+            }
+            if (rushKind === "push" && !e.boss) {
+              e.x = clamp(p.x + p.face * (46 + bodyW), state.camX - 20, state.camX + W + 20);
+              e.vx = p.vx;
+            }
+          }
+          for (const pr of state.props) {
+            if (pr.broken || p.atkHitSet.has("p" + pr.pid)) continue;
+            const dx = (pr.x - p.x) * p.face;
+            if (dx >= -18 && dx <= 80 && Math.abs(pr.z - p.z) <= 40) {
+              p.atkHitSet.add("p" + pr.pid);
+              pr.hp -= dmg; pr.flash = 0.14;
+              if (pr.hp <= 0) { pr.broken = true; state.score += 75; addParticles(pr.x, pr.z, 30, "#f59e0b", 18, 220); spawnPickup(pr.x, pr.z); }
+            }
+          }
+          if (!p.afterimages) p.afterimages = [];
+          if (Math.floor(p.atkTimer * 36) !== Math.floor((p.atkTimer + dt) * 36)) p.afterimages.push({ x: p.x, z: p.z, y: p.y, face: p.face, alpha: 0.5 });
+          if (p.atkTimer <= 0) { p.vx *= 0.35; p.atkKind = 0; }
+        } else if (progress >= 0.22 && progress <= 0.78) {
           const reach = p.atkKind === 3 ? 115 : p.atkKind === 2 ? 96 : 80;
           const zBand = p.atkKind === 3 ? 52 : 38;
           const weaponBonus = p.weaponTimer > 0 ? 11 : 0;
@@ -1350,7 +1393,21 @@
       if (p.y > 0 || p.vy > 0) {
         p.y += p.vy * dt;
         p.vy -= 1380 * dt;
-        if (p.y <= 0) { p.y = 0; p.vy = 0; }
+        if (p.slamming && p.vy < 0) p.vy = Math.min(p.vy, -1000);
+        if (p.y <= 0) {
+          p.y = 0; p.vy = 0;
+          if (p.slamming) {
+            p.slamming = false;
+            p.atkTimer = Math.min(p.atkTimer, 0.16);
+            const sdmg = Math.round(cd.atk * (p.mods?.atkMult || 1) * 1.8);
+            for (const e of state.enemies) {
+              if (!e.dead && Math.abs(e.x - p.x) <= 100 + 14 * (e.scale || 1) && Math.abs(e.z - p.z) <= 60) hurtEnemy(e, sdmg, (e.x >= p.x ? 1 : -1) * 240, p, true);
+            }
+            state.shake = Math.max(state.shake, 10);
+            addParticles(p.x, p.z, 8, p.color, 26, 260);
+            state.ultFx.push({ kind: "ring", x: p.x, z: p.z, y: 0, r: 150, color: p.color, life: 0.4, max: 0.4 });
+          }
+        }
       }
 
       // Pickup collection
@@ -1469,6 +1526,9 @@
     astrella: { name: "Astral Cascade",  kind: "comet",    dur: 1.7, pulses: 8, mult: 0.95, rx: 110, rz: 80 },
     voss:     { name: "Phase Collapse",  kind: "storm",    dur: 1.3, pulses: 8, mult: 0.9, rx: 260, rz: 130 },
   };
+
+  // Dash specials: "pierce" for sword users, "push" for blunt (Ignis)
+  const RUSH_SPECIAL = { renji: "pierce", chrono: "pierce", ignis: "push" };
 
   function visibleEnemies() {
     return state.enemies.filter((e) => !e.dead && e.x >= state.camX - 40 && e.x <= state.camX + W + 40);
