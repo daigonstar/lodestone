@@ -62,6 +62,11 @@
       [[80, 192, 131, 188, 65], [279, 198, 101, 182, 50], [446, 241, 267, 139, 133], [741, 244, 177, 136, 88]],
       [[92, 411, 146, 150, 73], [276, 407, 168, 154, 84], [474, 413, 208, 131, 104], [724, 507, 183, 59, 91]],
     ],
+    // Bosses with their own redesigned sheets (2026-12-16): rows = walk 6, attack 4 (used for both attack kinds), hurt/fall 4
+    s1_boss_bruiser: Object.assign([[[13,2,226,247,120],[239,0,226,250,126],[465,7,220,242,107],[685,5,227,245,118],[912,0,218,250,121],[1130,4,224,246,136]],[[6,267,320,236,223],[359,261,284,240,75],[670,264,301,247,154],[1001,265,250,240,124]],[[6,267,320,236,223],[359,261,284,240,75],[670,264,301,247,154],[1001,265,250,240,124]],[[23,516,238,242,140],[286,539,203,219,78],[516,543,264,207,161],[799,609,292,151,144]]], { fullWalk: true }),
+    s1_boss_shinobi: Object.assign([[[50,57,192,201,137],[273,70,176,186,65],[501,58,146,203,54],[697,55,185,199,57],[907,63,191,194,64],[1139,58,167,199,57]],[[209,285,162,213,81],[414,313,235,185,56],[670,294,281,203,119],[963,322,209,176,53]],[[209,285,162,213,81],[414,313,235,185,56],[670,294,281,203,119],[963,322,209,176,53]],[[212,528,169,210,86],[441,528,154,208,88],[624,529,236,192,137],[891,649,256,86,123]]], { fullWalk: true }),
+    s1_boss_choir: Object.assign([[[33,18,175,227,60],[243,18,189,225,68],[453,20,212,225,89],[691,23,201,221,77],[915,22,201,222,77],[1159,18,172,227,59]],[[104,254,180,251,97],[355,257,158,248,68],[581,299,373,206,79],[984,303,239,202,70]],[[104,254,180,251,97],[355,257,158,248,68],[581,299,373,206,79],[984,303,239,202,70]],[[122,524,195,222,80],[366,525,224,221,95],[629,544,277,179,124],[940,673,265,79,151]]], { fullWalk: true }),
+    s1_boss_pyro: Object.assign([[[21,0,218,249,115],[245,0,219,250,97],[471,0,216,249,74],[690,0,220,250,86],[919,0,210,250,89],[1135,0,219,250,101]],[[18,258,308,245,131],[357,258,296,244,77],[670,258,302,253,154],[1001,258,238,248,97]],[[18,258,308,245,131],[357,258,296,244,77],[670,258,302,253,154],[1001,258,238,248,97]],[[21,512,242,246,142],[263,512,241,246,101],[504,543,277,207,178],[781,511,310,249,154]]], { fullWalk: true }),
     s1_bruiser: [
       [[16, 17, 152, 170, 76], [185, 15, 153, 173, 76], [355, 22, 150, 165, 75], [520, 20, 153, 168, 76], [692, 17, 146, 171, 73], [855, 20, 153, 168, 76]],
       [[14, 208, 216, 170, 108], [271, 219, 213, 158, 106], [505, 220, 220, 164, 110], [754, 222, 167, 158, 83]],
@@ -181,10 +186,10 @@
     s1_choir_cantor:       { name: "Glass Choir Cantor",     hp: 96,  atk: 17, spd: 118, range: 245, scale: 1.10, score: 280, boss: false, ranged: true, projColor: "#f43f5e", color: "#fb7185", baseSprite: "s1_choir", tintFilter: "hue-rotate(140deg) saturate(1.5)" },
     s1_bruiser:            { name: "Syndicate Exo-Bruiser",  hp: 155, atk: 19, spd: 102, range: 94,  scale: 1.24, score: 340, boss: false, color: "#f59e0b" },
     s1_bruiser_pyro:       { name: "Foundry Pyro-Mech",      hp: 175, atk: 22, spd: 98,  range: 98,  scale: 1.28, score: 390, boss: false, color: "#ef4444", baseSprite: "s1_bruiser", tintFilter: "hue-rotate(-28deg) saturate(1.65) contrast(1.08)" },
-    s1_boss_bruiser:       { name: "TUNNEL EXO-CAPTAIN",     hp: 340, atk: 20, spd: 108, range: 104, scale: 1.36, score: 1100, boss: true, color: "#38bdf8", baseSprite: "s1_bruiser", tintFilter: "hue-rotate(175deg) saturate(1.35)" },
-    s1_boss_shinobi:       { name: "ASH-VEIL SHADOW CAPTAIN",hp: 360, atk: 20, spd: 185, range: 92,  scale: 1.24, score: 1250, boss: true, color: "#f43f5e", baseSprite: "s1_shinobi", tintFilter: "hue-rotate(-30deg) saturate(1.7) contrast(1.1)" },
-    s1_boss_choir:         { name: "GLASS CHOIR ARCH-CANTOR",hp: 400, atk: 22, spd: 124, range: 230, scale: 1.28, score: 1400, boss: true, ranged: true, projColor: "#c084fc", color: "#c084fc", baseSprite: "s1_choir", tintFilter: "hue-rotate(155deg) saturate(1.65) brightness(1.08)" },
-    s1_boss_pyro:          { name: "FOUNDRY PYRO-JUGGERNAUT",hp: 420, atk: 24, spd: 104, range: 118, scale: 1.42, score: 1500, boss: true, ranged: true, projColor: "#f97316", color: "#f97316", baseSprite: "s1_bruiser", tintFilter: "hue-rotate(-32deg) saturate(1.85) brightness(1.08)" },
+    s1_boss_bruiser:       { name: "TUNNEL EXO-CAPTAIN",     hp: 340, atk: 20, spd: 108, range: 104, scale: 1.36, score: 1100, boss: true, color: "#38bdf8" },
+    s1_boss_shinobi:       { name: "ASH-VEIL SHADOW CAPTAIN",hp: 360, atk: 20, spd: 185, range: 92,  scale: 1.24, score: 1250, boss: true, color: "#f43f5e" },
+    s1_boss_choir:         { name: "GLASS CHOIR ARCH-CANTOR",hp: 400, atk: 22, spd: 124, range: 230, scale: 1.28, score: 1400, boss: true, ranged: true, projColor: "#c084fc", color: "#c084fc" },
+    s1_boss_pyro:          { name: "FOUNDRY PYRO-JUGGERNAUT",hp: 420, atk: 24, spd: 104, range: 118, scale: 1.42, score: 1500, boss: true, ranged: true, projColor: "#f97316", color: "#f97316" },
     s1_boss_vex:           { name: "ECHO-09 (VEX)",          hp: 420, atk: 22, spd: 148, range: 112, scale: 1.24, score: 1500, boss: true, color: "#f43f5e" },
     s1_boss_takeda:        { name: "HOLLOWED MASTER TAKEDA", hp: 500, atk: 24, spd: 118, range: 124, scale: 1.28, score: 1900, boss: true, ranged: true, projColor: "#a855f7", color: "#c084fc" },
     boss_ignis:            { name: "IGNIS — EMBER BRAWLER",  hp: 440, atk: 24, spd: 144, range: 112, scale: 1.18, score: 1650, boss: true, ranged: true, projColor: "#f97316", color: "#fbbf24", heroSprite: "ignis" },
@@ -314,7 +319,7 @@
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "Bullets shatter on Phase-Weave. Good thing my blade burns hotter than lead." },
       ],
       captain_intro: [
-        { speaker: "EXO-CAPTAIN [ARCHON]", portrait: "archon_commander", color: "#38bdf8", focus: "player", text: "Convoy lockdown engaged! Surrender the stolen beacon relay or be crushed under Archon steel!" },
+        { speaker: "EXO-CAPTAIN [ARCHON]", portrait: "exo_captain", color: "#38bdf8", focus: "player", text: "Convoy lockdown engaged! Surrender the stolen beacon relay or be crushed under Archon steel!" },
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "That's the escort commander. Break his guard and the Sector 4 relay is ours!" },
       ],
       outro: [
@@ -429,7 +434,7 @@
 
   // Each boss gets its own face (dialogue + boss bar); heroes-as-bosses use their hero portrait
   const BOSS_PORTRAIT = {
-    s1_boss_bruiser: "archon_commander", s1_boss_shinobi: "shadow_captain", s1_boss_choir: "arch_cantor",
+    s1_boss_bruiser: "exo_captain", s1_boss_shinobi: "shadow_captain", s1_boss_choir: "arch_cantor",
     s1_boss_pyro: "pyro_juggernaut", s1_boss_vex: "vex", s1_boss_takeda: "takeda",
     boss_ignis: "ignis", boss_chrono: "chrono", boss_voss: "voss",
   };
@@ -440,7 +445,7 @@
     const p = new Image(); p.src = `/portraits/${c.id}.png`; IMGS.portraits[c.id] = p;
     const s = new Image(); s.src = `/sprites/${c.id}.png`; IMGS.heroes[c.id] = s;
   }
-  for (const npcPort of ["lantern", "takeda", "vex", "archon_commander", "arch_cantor", "pyro_juggernaut", "shadow_captain"]) {
+  for (const npcPort of ["lantern", "takeda", "vex", "archon_commander", "exo_captain", "arch_cantor", "pyro_juggernaut", "shadow_captain"]) {
     const p = new Image(); p.src = `/portraits/${npcPort}.png`; IMGS.portraits[npcPort] = p;
   }
   for (const k of Object.keys(ENEMY_FRAMES)) {
@@ -1996,6 +2001,7 @@
     }
     const r0 = rows[0];
     if (Math.abs(e.vx) > 8 || Math.abs(e.vz) > 8) {
+      if (rows.fullWalk) { const f = r0[Math.floor(e.walkAnim) % r0.length]; return f; }
       const wFrames = r0.length >= 7 ? r0.slice(1) : (r0.length >= 4 ? r0.slice(Math.max(1, r0.length - 3)) : r0);
       const seq = wFrames.length === 3 ? [0, 1, 2, 1] : wFrames.map((_, i) => i);
       const f = wFrames[seq[Math.floor(e.walkAnim) % seq.length]];
