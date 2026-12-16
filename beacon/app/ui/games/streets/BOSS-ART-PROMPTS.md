@@ -2,27 +2,26 @@
 
 For each boss: attach the named reference image, paste the prompt, send. Reference frames are cut from the current
 sprite sheets (tinted to the boss colour), small and centred on flat green (#00B140), 16:9.
-Portraits use the portrait reference from this folder to keep the style.
 
-Files (this folder):
-- exo_captain_ref_16x9.png, shadow_captain_ref_16x9.png, arch_cantor_ref_16x9.png, pyro_juggernaut_ref_16x9.png
-- portrait_archon_commander.png (Exo-Captain's current face), portrait_vex.png, portrait_takeda.png (style references)
-- portrait_arch_cantor.png, portrait_pyro_juggernaut.png, portrait_shadow_captain.png (stand-ins to be replaced)
+Files (this folder): exo_captain_ref_16x9.png, shadow_captain_ref_16x9.png, arch_cantor_ref_16x9.png, pyro_juggernaut_ref_16x9.png
+Only the sprite reference frames are used. No existing portraits are attached anywhere.
 
 ======================================================================
-## 1. PORTRAITS (attach portrait_archon_commander.png as the STYLE reference for all four)
+## 1. PORTRAITS (attach ONLY the boss's sprite reference frame)
 
-### 1a. Glass Choir Arch-Cantor (attach arch_cantor_ref_16x9.png too)
-Create a square 384x384 painted pixel-art character portrait, shoulders-up, in exactly the same style, lighting and framing as the attached portrait. The character is the Glass Choir Arch-Cantor, shown in the second attached image: a tall cantor in white and violet glass-shard vestments, a mirrored porcelain mask with one cracked eye-slit glowing violet, a crown of floating glass shards, a tuning-fork trident staff held at his shoulder. Background: a gothic underground temple of stained glass in dark violet, with a violet rim light. Serene and menacing. No text, no border.
+Shared style line used in every portrait prompt: painted pixel art, square 384x384, shoulders-up bust, dark moody background, strong rim light in the boss colour, 32-bit game portrait, no text, no border.
 
-### 1b. Foundry Pyro-Juggernaut (attach pyro_juggernaut_ref_16x9.png too)
-Create a square 384x384 painted pixel-art character portrait, shoulders-up, in exactly the same style, lighting and framing as the attached portrait. The character is the Foundry Pyro-Juggernaut, shown in the second attached image: a hulking foundry exo-suit in soot-black plating with molten orange seams, a furnace core glowing in the chest plate, a narrow visor with an orange glow, steam venting from the shoulder pipes, one oversized flamethrower arm. Background: a foundry crucible with molten metal and sparks, orange rim light. No text, no border.
+### 1a. Tunnel Exo-Captain (attach exo_captain_ref_16x9.png)
+Using the attached sprite as the only reference for the character's design, colours and armour, create a square 384x384 painted pixel-art character portrait, shoulders-up. He is the Tunnel Exo-Captain: heavy grey Archon exo-armour with a bright cyan visor, a tall helmet crest, cyan shoulder lights and a Syndicate banner over one shoulder. Background: a transit tunnel with cyan strip lights, cyan rim light. Dark, moody, menacing. No text, no border.
 
-### 1c. Ash-Veil Shadow Captain (attach shadow_captain_ref_16x9.png too)
-Create a square 384x384 painted pixel-art character portrait, shoulders-up, in exactly the same style, lighting and framing as the attached portrait. The character is the Ash-Veil Shadow Captain, shown in the second attached image: a veteran shinobi captain in dark armour with crimson glowing seams, an ash-grey scarf over the lower face, a torn crimson sash, a katana with a glowing red edge over his shoulder, scarred calm eyes. He must look older and more dangerous than a normal Red Circuit shinobi and clearly different from Echo-09 (Vex), who wears a full visor. Background: a rooftop at dusk with drifting ash, crimson rim light. No text, no border.
+### 1b. Ash-Veil Shadow Captain (attach shadow_captain_ref_16x9.png)
+Using the attached sprite as the only reference for the character's design, colours and armour, create a square 384x384 painted pixel-art character portrait, shoulders-up. He is the Ash-Veil Shadow Captain: a veteran shinobi captain in dark armour with crimson glowing seams, an ash-grey scarf over the lower face, a torn crimson sash, a katana with a glowing red edge over his shoulder, scarred calm eyes, older and more dangerous than a normal shinobi. Background: a rooftop at dusk with drifting ash, crimson rim light. No text, no border.
 
-### 1d. Tunnel Exo-Captain redesign (attach portrait_archon_commander.png only)
-Keep the same style and framing as the attached portrait, but make this a different character: the Tunnel Exo-Captain, an Archon officer in heavy grey armour with a bright cyan visor, a tall helmet crest, cyan shoulder lights and a Syndicate banner draped over one shoulder. Background: a transit tunnel with cyan strip lights. No text, no border.
+### 1c. Glass Choir Arch-Cantor (attach arch_cantor_ref_16x9.png)
+Using the attached sprite as the only reference for the character's design, colours and robes, create a square 384x384 painted pixel-art character portrait, shoulders-up. He is the Glass Choir Arch-Cantor: a tall cantor in white and violet glass-shard vestments, a mirrored porcelain mask with one cracked eye-slit glowing violet, a crown of floating glass shards, a tuning-fork trident staff at his shoulder. Background: a gothic underground temple of stained glass in dark violet, violet rim light. Serene and menacing. No text, no border.
+
+### 1d. Foundry Pyro-Juggernaut (attach pyro_juggernaut_ref_16x9.png)
+Using the attached sprite as the only reference for the character's design, colours and armour, create a square 384x384 painted pixel-art character portrait, shoulders-up. He is the Foundry Pyro-Juggernaut: a hulking foundry exo-suit in soot-black plating with molten orange seams, a furnace core glowing in the chest plate, a narrow orange-glow visor, steam venting from the shoulder pipes, one oversized flamethrower arm. Background: a foundry crucible with molten metal and sparks, orange rim light. No text, no border.
 
 ======================================================================
 ## 2. SPRITE SHEETS (image prompts; attach the boss reference frame)
