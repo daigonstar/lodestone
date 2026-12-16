@@ -330,7 +330,7 @@
         { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "player", text: "Then we cut through the rooftops and reach the Underground Temple before the Glass Choir does!" },
       ],
       rooftop_intro: [
-        { speaker: "ASH-VEIL CAPTAIN", portrait: "vex", color: "#f43f5e", focus: "player", text: "No witnesses on the Veil skyline. Eliminate the Kurogane girl and the ronin!" },
+        { speaker: "ASH-VEIL CAPTAIN", portrait: "shadow_captain", color: "#f43f5e", focus: "player", text: "No witnesses on the Veil skyline. Eliminate the Kurogane girl and the ronin!" },
         { speaker: "KURO", portrait: "kuro", color: "#f43f5e", focus: "actor:kuro", spawnActor: { id: "kuro", charId: "kuro", dx: -92, dropFromAir: true, face: 1 }, text: "Watch their shadow dashes—time your parry and break their stance." },
       ],
       partAOutro: [
@@ -340,7 +340,7 @@
         { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 136, dropFromAir: true, face: -1 }, text: "The Glass Choir has chained the Starlight Shrine to Voss's grid! Break the Arch-Cantor's choir!" },
       ],
       choir_intro: [
-        { speaker: "ARCH-CANTOR [GLASS CHOIR]", portrait: "archon_commander", color: "#c084fc", focus: "player", text: "Heretics in the sacred vault! Your voices will be harmonized into Voss's Loom!" },
+        { speaker: "ARCH-CANTOR [GLASS CHOIR]", portrait: "arch_cantor", color: "#c084fc", focus: "player", text: "Heretics in the sacred vault! Your voices will be harmonized into Voss's Loom!" },
         { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "player", text: "Not a chance! Shut that Choir down and free the shrine!" },
       ],
       outro: [
@@ -365,7 +365,7 @@
         { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 136, dropFromAir: true, face: -1 }, text: "The Loom's resonance is strongest inside the Foundry Crucible. Shatter the Pyro-Juggernaut guarding the core!" },
       ],
       pyro_intro: [
-        { speaker: "PYRO-JUGGERNAUT [ARCHON]", portrait: "archon_commander", color: "#f97316", focus: "player", text: "Crucible purge authorized. Incinerating all unauthorized intruders!" },
+        { speaker: "PYRO-JUGGERNAUT [ARCHON]", portrait: "pyro_juggernaut", color: "#f97316", focus: "player", text: "Crucible purge authorized. Incinerating all unauthorized intruders!" },
         { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "actor:ignis", spawnActor: { id: "ignis", charId: "ignis", dx: -92, dropFromAir: true, face: 1 }, text: "Heh, fire against fire? Watch me melt that tin can!" },
       ],
       outro: [
@@ -427,13 +427,20 @@
     },
   ];
 
+  // Each boss gets its own face (dialogue + boss bar); heroes-as-bosses use their hero portrait
+  const BOSS_PORTRAIT = {
+    s1_boss_bruiser: "archon_commander", s1_boss_shinobi: "shadow_captain", s1_boss_choir: "arch_cantor",
+    s1_boss_pyro: "pyro_juggernaut", s1_boss_vex: "vex", s1_boss_takeda: "takeda",
+    boss_ignis: "ignis", boss_chrono: "chrono", boss_voss: "voss",
+  };
+
   // Preload images
   const IMGS = { portraits: {}, heroes: {}, enemies: {}, bgs: {}, props: {} };
   for (const c of CHARACTERS) {
     const p = new Image(); p.src = `/portraits/${c.id}.png`; IMGS.portraits[c.id] = p;
     const s = new Image(); s.src = `/sprites/${c.id}.png`; IMGS.heroes[c.id] = s;
   }
-  for (const npcPort of ["lantern", "takeda", "vex", "archon_commander"]) {
+  for (const npcPort of ["lantern", "takeda", "vex", "archon_commander", "arch_cantor", "pyro_juggernaut", "shadow_captain"]) {
     const p = new Image(); p.src = `/portraits/${npcPort}.png`; IMGS.portraits[npcPort] = p;
   }
   for (const k of Object.keys(ENEMY_FRAMES)) {
@@ -2157,6 +2164,13 @@
         ctx.fillStyle = "rgba(0,0,0,0.42)";
         ctx.beginPath(); ctx.ellipse(sx, e.z + 2, e.boss ? 42 : 24, e.boss ? 12 : 8, 0, 0, Math.PI * 2); ctx.fill();
         const def = ENEMY_TYPES[e.type];
+        if (e.boss && !e.dead) {
+          // Boss aura in the boss's own colour, pulsing faster once enraged
+          const ar = th * 0.62 + Math.sin(now / (e.enraged ? 110 : 260)) * 5;
+          const gr = ctx.createRadialGradient(sx, e.z - th * 0.5 - e.y, 6, sx, e.z - th * 0.5 - e.y, ar);
+          gr.addColorStop(0, (e.color || "#ef4444") + (e.enraged ? "66" : "40")); gr.addColorStop(1, (e.color || "#ef4444") + "00");
+          ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(sx, e.z - th * 0.5 - e.y, ar, 0, Math.PI * 2); ctx.fill();
+        }
         if (def?.heroSprite) {
           // Story rival / boss backed by a full 6-row Nano Banana 3 hero sprite sheet (Ignis, Chrono, Voss)
           const cos = window.BeaconCosmetics?.getSprite?.(def.heroSprite, "default");
@@ -2711,6 +2725,12 @@
         ctx.font = "900 12px system-ui, sans-serif"; ctx.textAlign = "left";
         ctx.fillStyle = "#fff"; ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.lineWidth = 3;
         ctx.strokeText(boss.name, bx + 112 * sc, by + 44 * sc); ctx.fillText(boss.name, bx + 112 * sc, by + 44 * sc);
+        const bpim = IMGS.portraits[BOSS_PORTRAIT[boss.type]];
+        if (bpim && bpim.complete && bpim.naturalWidth) {
+          const ps = 54;
+          ctx.drawImage(bpim, bx - ps + 4, by + 62 * sc - ps / 2, ps, ps);
+          ctx.strokeStyle = boss.color || "#ef4444"; ctx.lineWidth = 2.5; ctx.strokeRect(bx - ps + 4, by + 62 * sc - ps / 2, ps, ps);
+        }
       } else {
         const bw = 500, bx = (W - bw) / 2, by = H - 36;
         ctx.fillStyle = "rgba(8, 12, 24, 0.85)"; ctx.fillRect(bx - 6, by - 18, bw + 12, 34);
