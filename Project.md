@@ -19,6 +19,12 @@ is on main as 0.3.3-rc.8 / beacon-v0.3.2-rc.8 (PR 136, main 1b8dd4c); Robb still
 Not run in the real app. Still open: the errors Robb saw in the test build (exact errors not yet given),
 the poker joiner "No answer" root cause, lore PR 133 (not in rc.8), and the server image (0.2.14 predates PR 114).
 
+**rc.10 (2026-12-16).** Lag/Cards fixes (PR 143) and the network debug recorders (PR 144) are on main as
+0.3.3-rc.10 / beacon-v0.3.2-rc.10 (PR 145 bump, PR 146 promotion, main c9f6998). Server image
+daigonstar/lodestonebeacon:0.2.15 and :latest pushed from main (includes PR 114 and the admin Network Debug
+tab), so the stale-image blocker is cleared once Robb updates his server. Robb pushes the two rc.10 tags.
+Not run in the real app yet.
+
 **Multiplayer lag and Cards errors (2026-12-16, in progress).** Causes found in code: call-app messages
 were sent as parallel HTTP requests (could arrive out of order, and piled up behind the browser's
 connection limit), Brawl/Bomber sent 66 snapshots a second and joiners re-sent held input every 15 ms,
