@@ -34,7 +34,8 @@
   }
 
   // Hero Loyalty Ranks (Levels 1-10) + Ultimate Season 1 Prestige Feat
-  const LOYALTY_XP = [0, 0, 80, 200, 360, 560, 820, 1140, 1520, 1980, 2500];
+  // XP needed per level (doubled 2026-12-16: levelling was too quick)
+  const LOYALTY_XP = [0, 0, 160, 400, 720, 1120, 1640, 2280, 3040, 3960, 5000];
   const LOYALTY_TITLES = [
     "", "Rookie", "Initiate", "Regular", "Adept", "Veteran",
     "Specialist", "Champion", "Master", "Legend", "MAX LOYALTY",
@@ -1470,7 +1471,7 @@
       d.ownedMusic = MUSIC_DISCS.map((m) => m.id);
       d.bossRushClear = true;
       d.cardStats = { bjWins: 30, bjNaturals: 5, pokerHands: 20, pokerTables: 5, pokerBigHands: 5 };
-      d.heroLoyalty = Object.fromEntries(heroes.map((h) => [h, { xp: 2500, matches: 20, wins: 15, s1Clear: true }]));
+      d.heroLoyalty = Object.fromEntries(heroes.map((h) => [h, { xp: 5000, matches: 20, wins: 15, s1Clear: true }]));
       localStorage.setItem(SAVE_KEY, JSON.stringify(d));
     } catch {}
   }

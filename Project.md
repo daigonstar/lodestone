@@ -12,7 +12,7 @@ to the AUR. The packaging work is done and kept up to date in the repository, so
 again as soon as an account exists. Meanwhile, the release channels below that don't need the AUR
 carry on.
 
-**Round 2 (2026-12-16, same PR).** Fighter: A/Cross is now Throw (keys G/V; Fighter 2P: P2 Numpad4/Backslash) instead of Jump.
+**Round 2 (2026-12-16, same PR). Hero Loyalty XP per level doubled (max level now 5000 XP); saves keep XP so existing levels drop. Fighter: A/Cross is now Throw (keys G/V; Fighter 2P: P2 Numpad4/Backslash) instead of Jump.
 Throws show a purple pulsing tell during wind-up; pressing throw in that window techs it (both pushed apart).
 Up-special is a launcher (opponent floats in hit-stun, juggle hits scale down and the 5th knocks down).
 Air special + down = slam dive (also Brawl; Streets: airborne special + down). Round winner is locked in place and
