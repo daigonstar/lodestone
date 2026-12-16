@@ -3089,9 +3089,17 @@
             state.lastStateSent = now;
             ctx.sendApp?.({ app: "streets", action: "state", host: ctx.host, snapshot: packSnapshot() });
           }
-        } else if (now - state.lastInputSent >= 20) {
-          state.lastInputSent = now;
-          ctx.sendApp?.({ app: "streets", action: "input", user: ctx.me, inp: readLocalInput() });
+        } else {
+          // Send presses and direction changes at once, otherwise a slow heartbeat: the same held
+          // direction 50 times a second only clogged the call for everyone.
+          const inp = readLocalInput();
+          const edge = inp.jump || inp.light || inp.heavy || inp.special || inp.dash || inp.blockPressed;
+          const sig = `${inp.mx}|${inp.mz}|${inp.block ? 1 : 0}`;
+          if (edge || sig !== state.lastInputSig || now - state.lastInputSent >= 100) {
+            state.lastInputSent = now;
+            state.lastInputSig = sig;
+            ctx.sendApp?.({ app: "streets", action: "input", user: ctx.me, inp });
+          }
         }
       }
     }, 16);

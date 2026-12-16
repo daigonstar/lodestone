@@ -112,7 +112,8 @@ async fn run(ready: Option<std::sync::mpsc::Sender<String>>) {
     let mut secret = [0u8; 32];
     getrandom::getrandom(&mut secret).expect("no system randomness");
     let token = base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, secret);
-    let (events, _) = tokio::sync::broadcast::channel(256);
+    // Room for bursts of game messages: a reader that falls this far behind skips messages (Lagged).
+    let (events, _) = tokio::sync::broadcast::channel(4096);
     let servers = servers::Servers::load(data_dir());
     let voice = voice::Voice::load(servers.prefs_file().with_file_name("voice.json"));
     let app: Shared = Arc::new(App {

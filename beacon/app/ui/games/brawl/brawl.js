@@ -1843,15 +1843,19 @@
       if (state.phase === "playing") {
         stepSim(1 / 60);
         const now = Date.now();
-        const active = state.keys.size > 0 || !!window.BeaconInput?.poll?.("brawl", state.keys, false)?.padActive;
         const pressWaiting = !!state.inputLatch && Object.values(state.inputLatch).some(Boolean);
-        // Also send once when the stick or keys are let go (otherwise the host keeps walking the old
-        // way), and a slow heartbeat while idle.
-        if (pressWaiting || (active && now - state.lastInputSent >= 15) || (!active && state.wasActive) || now - state.lastInputSent >= 150) {
-          sendLocalInputNow();
+        // Send presses and direction changes (including letting go) at once, otherwise a 100 ms
+        // heartbeat. Sending the same held direction every 15 ms only clogged the call.
+        if (!ctx.isHost) {
+          const held = readLocalInput(false);
+          const sig = `${held.dx}|${held.up ? 1 : 0}|${held.down ? 1 : 0}|${held.shield ? 1 : 0}`;
+          if (pressWaiting || sig !== state.lastInputSig || now - state.lastInputSent >= 100) {
+            state.lastInputSig = sig;
+            sendLocalInputNow();
+          }
         }
-        state.wasActive = active;
-        if (ctx.isHost && now - state.lastStateSent >= 15) {
+        // 30 snapshots a second: joiners run the game locally between them.
+        if (ctx.isHost && now - state.lastStateSent >= 33) {
           state.lastStateSent = now;
           ctx.sendApp({ app: "brawl", action: "state", host: ctx.host, snapshot: packSnapshot(true) });
         }

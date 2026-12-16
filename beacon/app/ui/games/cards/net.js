@@ -64,6 +64,10 @@
       this.sentV = -1;
       this.sentAt = 0;
       this.heardAt = 0;
+      // Request numbers: each request carries a bigger number than the last, so the host can ignore
+      // a repeat (a double click, or a message delivered twice) instead of applying it again.
+      this.rid = 0;
+      this.rids = new Map();
       this.lastBeat = 0;
       this.lastAsk = 0;
       this.outbox = Promise.resolve();
@@ -257,7 +261,9 @@
       } else {
         this.sentV = this.view?.v;
         this.sentAt = Date.now();
-        this.send("req", { user: this.me, msg });
+        this.rid = Math.max(Date.now() * 1000, this.rid + 1);
+        window.BeaconNetLog?.add?.("cards", `REQ ${msg.type}${msg.move ? ":" + msg.move : ""} rid=${this.rid} table_v=${this.sentV}`);
+        this.send("req", { user: this.me, msg, rid: this.rid });
       }
       return true;
     }
@@ -273,7 +279,12 @@
         // Something we asked for never changed the table: say so, rather than leave a dead button.
         if (this.sentAt && now - this.sentAt > RESEND) {
           // Only complain if nothing at all came back from the host since we asked.
-          if (this.view?.v === this.sentV && this.heardAt < this.sentAt) this.hooks.note("No answer from the host. Try again.");
+          if (this.view?.v === this.sentV && this.heardAt < this.sentAt) {
+            window.BeaconNetLog?.add?.("cards", `NO-ANSWER rid=${this.rid} after ${now - this.sentAt} ms (nothing from the host)`);
+            this.hooks.note("No answer from the host. Try again.");
+          } else if (this.view?.v === this.sentV) {
+            window.BeaconNetLog?.add?.("cards", `UNCHANGED rid=${this.rid}: host answered but the table did not change (request refused)`);
+          }
           this.sentAt = 0;
         }
       }
@@ -318,6 +329,10 @@
 
     // Take in a published table, and keep my own balance in step with it.
     apply(view, secrets) {
+      if (this.sentAt && view?.v !== this.sentV) {
+        window.BeaconNetLog?.add?.("cards", `ANSWER rid=${this.rid} in ${Date.now() - this.sentAt} ms (table_v ${this.sentV} -> ${view?.v})`);
+        this.sentAt = 0;
+      }
       this.view = view;
       this.secrets = secrets;
       if (this.wantSeat) {
@@ -372,7 +387,15 @@
         } else if (d.action === "req" && d.msg) {
           // Publish even when the request was refused (stale click, not their turn), so the sender
           // gets a fresh table back instead of silence.
-          this.table?.request(d.user, d.msg, Date.now());
+          const rid = Number(d.rid) || 0;
+          const last = this.rids.get(d.user) || 0;
+          if (rid && rid <= last) {
+            window.BeaconNetLog?.add?.("cards", `HOST ignored repeat rid=${rid}`);
+          } else {
+            if (rid) this.rids.set(d.user, rid);
+            const ok = this.table?.request(d.user, d.msg, Date.now());
+            window.BeaconNetLog?.add?.("cards", `HOST request ${d.msg.type}${d.msg.move ? ":" + d.msg.move : ""} rid=${rid} ${ok ? "applied" : "refused (not their turn, or out of date)"}`);
+          }
         } else if (d.action === "stand") {
           this.table?.leave(d.user);
           this.closeIfEmpty();

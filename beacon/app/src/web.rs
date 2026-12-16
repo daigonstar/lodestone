@@ -1869,7 +1869,10 @@ async fn events(State(app): State<Shared>) -> Response {
         loop {
             match rx.recv().await {
                 Ok(e) => return Some((Ok::<_, std::io::Error>(format!("{e}\n")), rx)),
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
+                    eprintln!("beacon: page fell behind, {n} events skipped");
+                    continue;
+                }
                 Err(_) => return None,
             }
         }
