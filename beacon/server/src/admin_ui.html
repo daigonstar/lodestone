@@ -107,6 +107,7 @@ h3{margin:14px 0 8px;font-size:15px}
       <button class="tab" data-tab="bots">Bots</button>
       <button class="tab" data-tab="users">Users &amp; Stats</button>
       <button class="tab" data-tab="brn">Beacon Relay Network (BRN)</button>
+      <button class="tab" data-tab="netdebug">Network Debug</button>
       <button class="tab" data-tab="security">Security</button>
     </div>
 
@@ -116,6 +117,7 @@ h3{margin:14px 0 8px;font-size:15px}
     <section id="tab-bots" class="hidden"></section>
     <section id="tab-users" class="hidden"></section>
     <section id="tab-brn" class="hidden"></section>
+    <section id="tab-netdebug" class="hidden"></section>
     <section id="tab-security" class="hidden"></section>
   </div>
 </div>
@@ -261,6 +263,7 @@ async function loadTab(tab) {
     else if (tab === 'bots') await renderBots();
     else if (tab === 'users') await renderUsers();
     else if (tab === 'brn') await renderBrn();
+    else if (tab === 'netdebug') await renderNetDebug();
     else if (tab === 'security') await renderSecurity();
   } catch (e) { toast(e.message); }
 }
@@ -700,6 +703,46 @@ window.removeNode = async id => {
   if (!await confirmBox('Remove node ' + id + ' from cluster?')) return;
   try { await api('DELETE', '/api/brn/nodes/' + id); toast('Node removed'); renderBrn(); } catch (e) { toast(e.message); }
 };
+
+// ---------- Network Debug tab ----------
+
+async function renderNetDebug() {
+  const st = await api('GET', '/api/netdebug');
+  const mins = st.seconds_left != null ? Math.ceil(st.seconds_left / 60) : 0;
+  $('#tab-netdebug').innerHTML = `
+    <div class="card">
+      <h2>Network Debug Recorder</h2>
+      <p class="muted" style="font-size:13px">Records call traffic through this server's relay while people play games or Cards:
+        message counts and sizes per device, messages held back or dropped because a connection was full, and how
+        long the relay takes per turn. Game and chat messages are end-to-end encrypted, so their contents are never
+        recorded; devices show as short tags, not usernames. The log stays in memory (never on disk) and recording
+        stops by itself after ${st.max_minutes} minutes.</p>
+      ${st.voice_enabled ? '' : '<p><span class="badge">Voice is off on this server, so there is nothing to record.</span></p>'}
+      <p>Status: ${st.on ? `<span class="badge ok">Recording</span> (${mins} min left)` : '<span class="badge">Off</span>'} &middot; ${st.lines} lines</p>
+      <div class="flex" style="gap:8px;flex-wrap:wrap">
+        <button id="ndToggle">${st.on ? 'Stop recording' : 'Start recording'}</button>
+        <button id="ndDownload" class="sec">Download log</button>
+        <button id="ndClear" class="sec">Clear log</button>
+        <button id="ndRefresh" class="sec">Refresh</button>
+      </div>
+      <p class="muted" style="font-size:12px;margin-top:12px">Ask players to also turn on "Record network debug" in their own Beacon
+        (Settings) while the problem happens: their log shows which game messages were late or missing on their side.</p>
+    </div>`;
+  $('#ndToggle').onclick = async () => { try { await api('POST', '/api/netdebug', { on: !st.on }); renderNetDebug(); } catch (e) { toast(e.message); } };
+  $('#ndClear').onclick = async () => { try { await api('DELETE', '/api/netdebug/log'); toast('Log cleared'); renderNetDebug(); } catch (e) { toast(e.message); } };
+  $('#ndRefresh').onclick = () => renderNetDebug();
+  $('#ndDownload').onclick = async () => {
+    try {
+      const r = await fetch('/api/netdebug/log', { headers: { 'X-Beacon-Admin': '1' }, credentials: 'same-origin' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const url = URL.createObjectURL(await r.blob());
+      const a = document.createElement('a');
+      a.href = url; a.download = 'beacon-server-net.log';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch (e) { toast(e.message); }
+  };
+}
 
 async function renderSecurity() {
   const { sessions } = await api('GET', '/api/sessions');

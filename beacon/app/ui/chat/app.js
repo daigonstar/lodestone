@@ -4035,6 +4035,77 @@ function parseYouTubeId(raw) {
   return null;
 }
 
+// ---------- Network debug log (the player's own, switched on in Beacon Games) ----------
+// Records call-app traffic on this PC so a lag or lost-message report can be diagnosed: message type,
+// size, how long it waited to go out, gaps between host updates, Cards request -> answer times and the
+// call's data counters. No message contents, chat or sign-in data; other people show as short tags.
+// Only kept in memory, only while switched on (stops by itself after 30 minutes), and only leaves this
+// PC if the player downloads the file and sends it to someone.
+const NetLog = {
+  on: false,
+  lines: [],
+  max: 50000,
+  startedAt: 0,
+  lastState: new Map(),
+  timer: null,
+  tag(user) {
+    if (!user) return "-";
+    if (user === myCallUsername()) return "me";
+    let h = 2166136261;
+    for (const ch of String(user)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); }
+    return "user#" + (h >>> 0).toString(16).padStart(8, "0");
+  },
+  add(section, text) {
+    if (!this.on) return;
+    if (this.lines.length >= this.max) this.lines.shift();
+    this.lines.push([section, `${Date.now()} ${text}`]);
+  },
+  set(on) {
+    if (on === this.on) return;
+    this.on = on;
+    clearInterval(this.timer);
+    this.timer = null;
+    if (on) {
+      this.startedAt = Date.now();
+      this.lastState.clear();
+      this.add("call", "START recording (stops by itself after 30 min)");
+      this.timer = setInterval(() => {
+        if (Date.now() - this.startedAt > 30 * 60 * 1000) { this.set(false); toast("Network debug recording stopped (30 minute limit)"); return; }
+        const c = voice.call;
+        if (c) this.add("call", `CALL connected=${c.connected ? 1 : 0} rtt_ms=${c.rtt_ms} jitter_ms=${c.jitter_ms} data_sent=${c.data_sent ?? "?"} data_received=${c.data_received ?? "?"} data_held=${c.data_held ?? "?"} data_queued=${c.data_queued ?? "?"} people=${(c.participants || []).length} outbox=${callAppOutbox.length}`);
+      }, 1000);
+    } else {
+      this.lines.push(["call", `${Date.now()} STOP recording`]);
+    }
+  },
+  text() {
+    const order = ["call", "cards", "brawl", "bomber", "fighter", "streets"];
+    const sections = new Map();
+    for (const [sec, line] of this.lines) {
+      if (!sections.has(sec)) sections.set(sec, []);
+      sections.get(sec).push(line);
+    }
+    const names = [...sections.keys()].sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
+    let out = "# Lodestone Beacon player network log\n# Times are Unix milliseconds. user# tags are pseudonymous; \"me\" is this PC.\n"
+      + "# OUT = sent by this PC (wait_ms = time queued before sending, post_ms = time to hand it to the call).\n"
+      + "# IN = received. gap_ms on host updates = time since the previous one (big gaps feel like lag).\n"
+      + "# CALL = the call's counters each second (data_held = times the send buffer was full).\n";
+    for (const n of names) out += `\n## ${n}\n` + sections.get(n).join("\n") + "\n";
+    return out;
+  },
+  download() {
+    const url = URL.createObjectURL(new Blob([this.text()], { type: "text/plain" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "beacon-game-net.log";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
+};
+window.BeaconNetLog = NetLog;
+
 // Call-app messages go out one at a time, in order. Parallel requests could overtake each other
 // (a Cards "join" arriving after the "req" that follows it), and a burst of game snapshots used to
 // queue up behind the browser's connection limit, which is felt as lag. A game snapshot ("state")
@@ -4044,17 +4115,19 @@ let callAppSending = false;
 
 function sendCallApp(payload) {
   return new Promise((resolve) => {
+    const at = Date.now();
     if (payload && payload.action === "state") {
       const key = `${payload.app}|${payload.host || payload.session || ""}`;
       const old = callAppOutbox.find((m) => m.key === key);
       if (old) {
         old.payload = payload;
         old.waiters.push(resolve);
+        if (NetLog.on) NetLog.add(payload.app || "call", `OUT-REPLACED ${payload.app} state (an older update was still waiting)`);
         return;
       }
-      callAppOutbox.push({ key, payload, waiters: [resolve] });
+      callAppOutbox.push({ key, payload, waiters: [resolve], at });
     } else {
-      callAppOutbox.push({ key: null, payload, waiters: [resolve] });
+      callAppOutbox.push({ key: null, payload, waiters: [resolve], at });
     }
     pumpCallAppOutbox();
   });
@@ -4066,7 +4139,15 @@ async function pumpCallAppOutbox() {
   try {
     while (callAppOutbox.length) {
       const m = callAppOutbox.shift();
-      try { await api("/api/voice/app", m.payload); } catch {}
+      const t0 = Date.now();
+      let failed = "";
+      try { await api("/api/voice/app", m.payload); } catch (e) { failed = ` error="${String(e?.message || e).slice(0, 80)}"`; }
+      if (NetLog.on) {
+        const p = m.payload || {};
+        let bytes = 0;
+        try { bytes = JSON.stringify(p).length; } catch {}
+        NetLog.add(p.app || "call", `OUT ${p.app} ${p.action} bytes=${bytes} wait_ms=${t0 - (m.at || t0)} post_ms=${Date.now() - t0} queued=${callAppOutbox.length}${failed}`);
+      }
       for (const w of m.waiters) w();
     }
   } finally {
@@ -4110,8 +4191,22 @@ function beaconGamesDialog() {
     <div class="row mt-sm">
       <button type="button" class="ghost" id="app-games-back">← Back to Call Apps</button>
     </div>
+    <div class="row mt-sm">
+      <button type="button" class="ghost" id="app-netlog-toggle">${NetLog.on ? "⏹ Stop network debug" : "🐞 Record network debug"}</button>
+      <button type="button" class="ghost" id="app-netlog-dl">Download log${NetLog.lines.length ? ` (${NetLog.lines.length})` : ""}</button>
+    </div>
+    <p class="muted">For lag or game errors: record while it happens, then download the log and send it to your server admin. It has no chat, cards or sign-in data, and stays on this PC unless you send it.</p>
   `, null);
   $("#app-games-back").onclick = () => { $("#dlg").close(); callAppsDialog(); };
+  $("#app-netlog-toggle").onclick = () => {
+    NetLog.set(!NetLog.on);
+    toast(NetLog.on ? "Recording network debug (stops after 30 min)" : "Network debug recording stopped");
+    beaconGamesDialog();
+  };
+  $("#app-netlog-dl").onclick = () => {
+    if (!NetLog.lines.length) return toast("Nothing recorded yet", true);
+    NetLog.download();
+  };
   $("#app-beacon-shop").onclick = () => { $("#dlg").close(); window.BeaconCosmetics?.openShop?.(); };
   const launchGame = async (kind, title) => {
     $("#dlg").close();
@@ -4723,6 +4818,19 @@ function bomberCtx(isHost, me) {
 
 function handleCallApp(d) {
   if (!voice.call || !d?.app) return;
+  if (NetLog.on) {
+    let bytes = 0;
+    try { bytes = JSON.stringify(d).length; } catch {}
+    let extra = "";
+    if (d.action === "state") {
+      const k = `${d.app}|${d.host || d.session || ""}`;
+      const now = Date.now();
+      const prev = NetLog.lastState.get(k);
+      NetLog.lastState.set(k, now);
+      if (prev) extra = ` gap_ms=${now - prev}`;
+    }
+    NetLog.add(d.app, `IN ${d.app} ${d.action || "-"} from=${NetLog.tag(d.user || d.host)} bytes=${bytes}${extra}`);
+  }
   const me = myCallUsername();
   if (d.app === "youtube") {
     if (d.action === "stop") {

@@ -778,6 +778,10 @@ pub async fn status(app: &Shared) -> Value {
             "slot": sess.slot,
             "video_sent": ctl.video_sent.load(Ordering::Relaxed),
             "video_received": ctl.video_received.load(Ordering::Relaxed),
+            "data_sent": ctl.data_sent.load(Ordering::Relaxed),
+            "data_received": ctl.data_received.load(Ordering::Relaxed),
+            "data_held": ctl.data_held.load(Ordering::Relaxed),
+            "data_queued": ctl.data_out.lock().unwrap().len(),
         },
         "audio": base,
     })

@@ -27,6 +27,7 @@ pub mod bots;
 pub mod brn;
 pub mod db;
 pub mod live;
+pub mod netdebug;
 pub mod pairing;
 pub mod presence;
 pub mod runtime_config;

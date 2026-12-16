@@ -27,6 +27,13 @@ messages past 256. Fix PR: in-order sending with only the newest snapshot kept, 
 input sent on change plus a 100 ms heartbeat, bigger queues that drop old snapshots first. Not yet run
 in a real multiplayer call.
 
+**Network debug logs (2026-12-16, in progress).** Server admin page has a Network Debug tab: start/stop
+(auto-stops after 30 min), download `beacon-server-net.log` (per-device message counts/sizes, held and
+dropped messages, relay loop timing; no contents, pseudonymous tags). Each player can record their own
+`beacon-game-net.log` from the Beacon Games dialog (sections per game; Cards request/answer times). The
+relay and the app no longer silently drop call-app messages when a send buffer is full, and Cards requests
+carry numbers so repeats are ignored. Needs the server Docker image rebuilt after merge.
+
 ## Roadmap
 
 In priority order, set by Robb on 2026-11-26. A longer feature list lives on Robb's home PC and isn't
