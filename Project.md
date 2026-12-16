@@ -19,7 +19,7 @@ Air special + down = slam dive (also Brawl; Streets: airborne special + down). R
 plays the victory pose once. Every Fighter stage has its own track (Cinder-Ward rooftop, Kurogane shrine, Ash-Veil
 arena, Vault lab, Foundry volcano, Time Scar military, Loom voss). Voss gets a 5-line pre-fight dialogue (Space/A,
 Esc skips) plus a taunt at FIGHT!. Streets dash specials (Renji, Chrono pierce; Ignis pushes) now travel like a
-dodge dash and hit everything in the path. All dialogue (Streets cutscenes, Voss intro) advances with A or X and skips with B or Back on a controller. Not play-tested; Fighter online throw/launch sync only syntax-checked.
+dodge dash and hit everything in the path. All dialogue (Streets cutscenes, Voss intro) advances with A or X and skips with B on a controller; game fullscreen has its own shortcuts, F11 and the controller Select button, and leaving a game exits fullscreen. Not play-tested; Fighter online throw/launch sync only syntax-checked.
 
 **Ultimates, dash steps, controller layout (2026-12-16, PR into `test`).** Streets: each hero has an
 ultimate (meter fills from hits dealt and taken; key U/R, controller RT): Renji Thousand Cuts, Sakura Petal

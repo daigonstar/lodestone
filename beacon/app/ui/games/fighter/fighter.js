@@ -1089,7 +1089,7 @@
       if (state.story) {
         state.story.t += dt;
         const adv = window.BeaconInput?.padEdge?.("story-a", 0) | window.BeaconInput?.padEdge?.("story-x", 2);
-        const skip = window.BeaconInput?.padEdge?.("story-b", 1) | window.BeaconInput?.padEdge?.("story-back", 8);
+        const skip = window.BeaconInput?.padEdge?.("story-b", 1);
         if (skip) { while (state.story) advanceStory(); }
         else if (adv && state.story.t > 0.25) advanceStory();
         for (const code of ["Space", "Enter", "KeyJ", "KeyZ"]) {

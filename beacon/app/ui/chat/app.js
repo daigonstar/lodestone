@@ -3933,6 +3933,7 @@ function otherGameSessions() {
 // Leaving a game for any reason (Leave, switching game, leaving the call): a player is removed
 // for everyone else; the host's game is stopped for all (no host migration).
 async function leaveGameSession() {
+  exitGameFullscreen();
   const me = myCallUsername();
   const kind = callApp.kind;
   if (!(kind in GAME_TITLES) || !callApp.host || !callApp.joined) return;
@@ -4673,6 +4674,48 @@ function mountCallAppStage() {
   }
 }
 
+// Game fullscreen has its own shortcuts: F11 on the keyboard and the Select/Back button on a controller.
+// Nothing a game uses for play is bound to either.
+function toggleGameFullscreen(box) {
+  if (!box) return;
+  if (document.fullscreenElement === box) {
+    document.exitFullscreen?.().catch(() => {});
+    box.classList.remove("game-fullscreen");
+  } else if (box.classList.contains("game-fullscreen")) {
+    box.classList.remove("game-fullscreen");
+  } else if (box.requestFullscreen) {
+    box.requestFullscreen().catch(() => { box.classList.add("game-fullscreen"); });
+  } else {
+    box.classList.add("game-fullscreen");
+  }
+  const btn = box.querySelector("[data-game-fullscreen]");
+  if (btn) {
+    const isFs = document.fullscreenElement === box || box.classList.contains("game-fullscreen");
+    btn.innerHTML = isFs ? `${ic("close")} Exit Full` : `${ic("expand")} Fullscreen`;
+  }
+}
+// Leaving a game also leaves fullscreen.
+function exitGameFullscreen() {
+  const box = document.querySelector("#call-app-stage");
+  if (document.fullscreenElement && (!box || document.fullscreenElement === box || box.contains(document.fullscreenElement))) {
+    document.exitFullscreen?.().catch(() => {});
+  }
+  if (box) box.classList.remove("game-fullscreen");
+}
+function gameIsOpen() {
+  const box = document.querySelector("#call-app-stage");
+  return !!(box && !box.classList.contains("hidden") && box.querySelector("[data-game-fullscreen]"));
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "F11" && gameIsOpen()) { e.preventDefault(); toggleGameFullscreen(document.querySelector("#call-app-stage")); }
+});
+(function padFullscreenLoop() {
+  if (gameIsOpen() && window.BeaconInput?.padEdge?.("fs-toggle", 8) && !window.BeaconInput.isOpen?.()) {
+    toggleGameFullscreen(document.querySelector("#call-app-stage"));
+  }
+  requestAnimationFrame(padFullscreenLoop);
+})();
+
 function attachGameFullscreenBtn(box) {
   if (!box || box.querySelector("[data-game-fullscreen]")) return;
   const btn = document.createElement("button");
@@ -4685,19 +4728,11 @@ function attachGameFullscreenBtn(box) {
     btn.innerHTML = isFs ? `${ic("close")} Exit Full` : `${ic("expand")} Fullscreen`;
   };
   syncLabel();
-  btn.addEventListener("click", () => {
-    if (document.fullscreenElement === box) {
-      document.exitFullscreen?.().catch(() => {});
-      box.classList.remove("game-fullscreen");
-    } else if (box.classList.contains("game-fullscreen")) {
-      box.classList.remove("game-fullscreen");
-    } else if (box.requestFullscreen) {
-      box.requestFullscreen().catch(() => { box.classList.add("game-fullscreen"); syncLabel(); });
-    } else {
-      box.classList.add("game-fullscreen");
-    }
-    syncLabel();
-  });
+  // The button never takes keyboard focus, so game keys (Space, Enter, arrows) or a controller's A can't re-press it.
+  btn.tabIndex = -1;
+  btn.title = "Toggle Fullscreen (F11, or Select on a controller)";
+  btn.addEventListener("mousedown", (e) => e.preventDefault());
+  btn.addEventListener("click", () => { toggleGameFullscreen(box); btn.blur(); syncLabel(); });
   const onFsChange = () => {
     if (!btn.isConnected) { document.removeEventListener("fullscreenchange", onFsChange); return; }
     syncLabel();
@@ -6631,6 +6666,7 @@ function renderStage() {
     clearPipStyle(stage);
     const appBox = stage.querySelector("#call-app-stage");
     if (appBox) { appBox.className = "hidden"; appBox.innerHTML = ""; }
+    exitGameFullscreen();
     window.BeaconBomber?.unmount();
     window.BeaconBrawl?.unmount();
     window.BeaconFighter?.unmount();
@@ -6672,6 +6708,7 @@ function renderStage() {
   } else {
     appBox.className = "hidden";
     appBox.innerHTML = "";
+    exitGameFullscreen();
     window.BeaconBomber?.unmount();
     window.BeaconBrawl?.unmount();
     window.BeaconFighter?.unmount();
