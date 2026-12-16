@@ -1440,6 +1440,104 @@
     }
   }
 
+  // ---- Rival boss move sets (Ignis, Chrono, Voss). The old AI only had a swing and a single shot.
+  // kind: 1 = melee frames, 2 = special frames. minD/maxD = horizontal distance to the target where the move is allowed.
+  const ENEMY_MOVES = {
+    boss_ignis: [
+      { id: "melee",  name: "",             w: 3, kind: 1, dur: 0.62, maxD: 120 },
+      { id: "lunge",  name: "FLAME DASH",   w: 3, kind: 2, dur: 0.70, minD: 130, maxD: 460, dm: 1.2 },
+      { id: "slam",   name: "MAGMA SLAM",   w: 3, kind: 2, dur: 0.95, maxD: 220, dm: 1.4, radius: 170 },
+      { id: "nova",   name: "EMBER BURST",  w: 2, kind: 2, dur: 0.85, maxD: 170, dm: 1.1, radius: 150 },
+      { id: "fan",    name: "FIREBALLS",    w: 3, kind: 2, dur: 0.75, minD: 150, maxD: 520, dm: 0.9 },
+    ],
+    boss_chrono: [
+      { id: "melee",  name: "",             w: 2, kind: 1, dur: 0.58, maxD: 120 },
+      { id: "blink",  name: "BLINK STRIKE", w: 4, kind: 1, dur: 0.70, minD: 120, maxD: 520, dm: 1.3 },
+      { id: "fan",    name: "TIME SHARDS",  w: 3, kind: 2, dur: 0.70, minD: 130, maxD: 560, dm: 0.85 },
+      { id: "nova",   name: "TIME PULSE",   w: 2, kind: 2, dur: 0.85, maxD: 180, dm: 1.0, radius: 160 },
+    ],
+    boss_voss: [
+      { id: "melee",  name: "",              w: 2, kind: 1, dur: 0.62, maxD: 130 },
+      { id: "pull",   name: "PHASE PULL",    w: 3, kind: 2, dur: 1.00, minD: 140, maxD: 520, dm: 1.2, radius: 120 },
+      { id: "blink",  name: "WEAVE STEP",    w: 3, kind: 1, dur: 0.70, minD: 120, maxD: 560, dm: 1.3 },
+      { id: "barrage",name: "PHASE LANCES",  w: 3, kind: 2, dur: 0.90, minD: 150, maxD: 600, dm: 0.8 },
+      { id: "slam",   name: "WEAVE COLLAPSE",w: 2, kind: 2, dur: 1.00, maxD: 230, dm: 1.5, radius: 190 },
+    ],
+  };
+
+  function bossShot(e, vx, vz, dm, xOff = 0) {
+    state.projs.push({
+      id: state.nextId++, fromPlayer: null, charId: ENEMY_TYPES[e.type]?.heroSprite || null, color: e.projColor,
+      x: e.x + e.face * (45 + xOff), z: e.z, y: 52, vx: e.face * vx, vz, dmg: Math.round(e.atk * dm), r: 26, life: 1.8,
+      hitSet: new Set(), pierce: false,
+    });
+  }
+
+  function bossRing(e, r, life) {
+    state.ultFx.push({ kind: "ring", x: e.x, z: e.z, y: 0, r, color: e.color || "#fff", life, max: life });
+  }
+
+  function runBossMove(e, alivePlayers) {
+    const m = e.move; if (!m) return;
+    const dm = m.dm || 1;
+    const hurtNear = (rx, rz, needGround) => {
+      for (const p of alivePlayers) {
+        if (Math.abs(p.x - e.x) <= rx && Math.abs(p.z - e.z) <= rz && (!needGround || p.y < 40)) {
+          hurtPlayer(p, Math.round(e.atk * dm), (p.x >= e.x ? 1 : -1) * 230, e);
+        }
+      }
+    };
+    const tgt = alivePlayers.reduce((b, p) => (!b || Math.abs(p.x - e.x) < Math.abs(b.x - e.x) ? p : b), null);
+    switch (m.id) {
+      case "lunge": case "blink": {
+        if (!tgt) break;
+        const fx = e.x;
+        // Flame dash charges in front of the target; blink / weave step vanishes and appears behind it
+        e.x = clamp(m.id === "blink" ? tgt.x - tgt.face * 62 : tgt.x - e.face * 56, 10, STAGE_LEN + 180);
+        e.z = clamp(tgt.z, Z_MIN, Z_MAX);
+        e.face = tgt.x >= e.x ? 1 : -1;
+        state.ultFx.push({ kind: "slash", x: (fx + e.x) / 2, z: e.z, y: 40, r: Math.min(260, Math.abs(e.x - fx) + 80), color: e.color || "#fff", life: 0.3, max: 0.3 });
+        addParticles(e.x, e.z, 50, e.color || "#fff", 18, 240);
+        hurtNear(100, 44, false);
+        break;
+      }
+      case "slam":
+        bossRing(e, m.radius, 0.5); state.shake = Math.max(state.shake, 12);
+        hurtNear(m.radius, 62, true);   // a jump clears it
+        break;
+      case "nova":
+        bossRing(e, m.radius, 0.45); state.shake = Math.max(state.shake, 8);
+        hurtNear(m.radius, 70, false);
+        break;
+      case "pull":
+        for (const p of alivePlayers) { if (Math.abs(p.x - e.x) <= 520) p.x += (e.x - p.x) * 0.55; }
+        bossRing(e, 300, 0.4); bossRing(e, m.radius, 0.6); state.shake = Math.max(state.shake, 10);
+        hurtNear(m.radius, 60, false);
+        break;
+      case "fan": {
+        const n = e.enraged ? 5 : 3;
+        for (let k = 0; k < n; k++) bossShot(e, 360, (k - (n - 1) / 2) * 85, m.dm);
+        break;
+      }
+      case "barrage": {
+        const n = e.enraged ? 7 : 5;
+        for (let k = 0; k < n; k++) bossShot(e, 420 + k * 30, (k - (n - 1) / 2) * 60, m.dm, k * 26);
+        break;
+      }
+    }
+    window.BeaconSfx?.play("special");
+  }
+
+  function pickBossMove(e, ad) {
+    const set = ENEMY_MOVES[e.type];
+    if (!set) return null;
+    const opts = set.filter((m) => ad >= (m.minD || 0) && ad <= (m.maxD || 9999));
+    if (!opts.length) return null;
+    let tot = opts.reduce((a, m) => a + m.w, 0) * Math.random();
+    for (const m of opts) { tot -= m.w; if (tot <= 0) return m; }
+    return opts[opts.length - 1];
+  }
+
   function stepEnemies(dt) {
     const alivePlayers = state.players.filter((p) => p.alive);
     for (let i = state.enemies.length - 1; i >= 0; i--) {
@@ -1464,7 +1562,9 @@
         const progress = 1 - e.atkTimer / Math.max(0.01, e.atkDur);
         if (!e.atkDidHit && progress >= 0.48) {
           e.atkDidHit = true;
-          if (e.ranged && (e.atkKind === 2 || e.atkKind === 3)) {
+          if (e.move && e.move.id !== "melee") {
+            runBossMove(e, alivePlayers);
+          } else if (e.ranged && (e.atkKind === 2 || e.atkKind === 3)) {
             state.projs.push({
               id: state.nextId++, fromPlayer: null, charId: ENEMY_TYPES[e.type]?.heroSprite || null, color: e.projColor,
               x: e.x + e.face * 45, z: e.z, y: 52,
@@ -1501,7 +1601,18 @@
         const mz = dz;
         const dist = Math.hypot(mx, mz);
 
-        if (Math.abs(dx) <= e.range + (e.boss ? 24 : 0) && Math.abs(dz) <= (e.boss ? 34 : 28) && e.aiCd <= 0) {
+        const mv = ENEMY_MOVES[e.type] && e.aiCd <= 0 && Math.abs(dz) <= 220 ? pickBossMove(e, Math.abs(dx)) : null;
+        if (mv && (mv.id !== "melee" || Math.abs(dz) <= 34)) {
+          e.move = mv;
+          e.atkKind = mv.kind;
+          e.atkDur = mv.dur * (e.enraged ? 0.8 : 1);
+          e.atkTimer = e.atkDur; e.atkDidHit = false;
+          e.aiCd = e.enraged ? 0.35 : 0.8;
+          e.vx = 0; e.vz = 0;
+          if (mv.name) addPopup(e.x, e.z, 150, mv.name, e.color || "#fde047", true);
+          if (mv.radius) bossRing(e, mv.radius, e.atkDur * 0.5);
+        } else if (Math.abs(dx) <= e.range + (e.boss ? 24 : 0) && Math.abs(dz) <= (e.boss ? 34 : 28) && e.aiCd <= 0) {
+          e.move = null;
           e.atkKind = (e.boss && Math.random() < 0.45) || e.ranged ? 2 : 1;
           e.atkDur = e.boss ? (e.enraged ? 0.6 : 0.74) : 0.62;
           e.atkTimer = e.atkDur;
@@ -1713,6 +1824,7 @@
     for (let i = state.projs.length - 1; i >= 0; i--) {
       const pr = state.projs[i];
       pr.x += pr.vx * dt;
+      if (pr.vz) pr.z = clamp(pr.z + pr.vz * dt, Z_MIN, Z_MAX);
       pr.life -= dt;
       if (pr.fromPlayer) {
         const owner = state.players.find((p) => p.id === pr.fromPlayer);
@@ -3179,7 +3291,7 @@
       props: state.props.map((pr) => ({ pid: pr.pid, sheet: pr.sheet, frameIdx: pr.frameIdx, x: pr.x, z: pr.z, broken: pr.broken, flash: pr.flash })),
       pickups: state.pickups.map((pk) => ({ id: pk.id, kind: pk.kind, frameIdx: pk.frameIdx, x: Math.round(pk.x), z: Math.round(pk.z), y: Math.round(pk.y) })),
       ultFx: (state.ultFx || []).map((f) => ({ kind: f.kind, x: Math.round(f.x), z: Math.round(f.z), y: Math.round(f.y || 0), r: f.r, color: f.color, life: +f.life.toFixed(2), max: f.max })),
-      projs: state.projs.map((pr) => ({ x: Math.round(pr.x), z: Math.round(pr.z), y: Math.round(pr.y), vx: Math.round(pr.vx || 0), r: pr.r, color: pr.color, charId: pr.charId || null })),
+      projs: state.projs.map((pr) => ({ x: Math.round(pr.x), z: Math.round(pr.z), y: Math.round(pr.y), vx: Math.round(pr.vx || 0), vz: Math.round(pr.vz || 0), r: pr.r, color: pr.color, charId: pr.charId || null })),
     };
   }
 
