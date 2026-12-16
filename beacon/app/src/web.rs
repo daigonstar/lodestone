@@ -122,6 +122,7 @@ const SPRITE_VOLT: &[u8] = include_bytes!("../ui/games/sprites/volt.png");
 const SPRITE_ASTRELLA: &[u8] = include_bytes!("../ui/games/sprites/astrella.png");
 const SPRITE_IGNIS: &[u8] = include_bytes!("../ui/games/sprites/ignis.png");
 const SPRITE_CHRONO: &[u8] = include_bytes!("../ui/games/sprites/chrono.png");
+const SPRITE_TAKEDA: &[u8] = include_bytes!("../ui/games/sprites/takeda.png");
 const SPRITE_VOSS: &[u8] = include_bytes!("../ui/games/sprites/voss.png");
 const SPRITE_PROJ_CORE: &[u8] = include_bytes!("../ui/games/sprites/projectiles_core.png");
 const SPRITE_PROJ_VOSS: &[u8] = include_bytes!("../ui/games/sprites/voss_projectile.png");
@@ -524,6 +525,7 @@ pub fn router(app: Shared) -> Router {
         .route("/sprites/astrella.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], SPRITE_ASTRELLA) }))
         .route("/sprites/ignis.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], SPRITE_IGNIS) }))
         .route("/sprites/chrono.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], SPRITE_CHRONO) }))
+        .route("/sprites/takeda.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], SPRITE_TAKEDA) }))
         .route("/sprites/voss.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], SPRITE_VOSS) }))
         .route("/sprites/projectiles_core.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], SPRITE_PROJ_CORE) }))
         .route("/sprites/voss_projectile.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], SPRITE_PROJ_VOSS) }))
