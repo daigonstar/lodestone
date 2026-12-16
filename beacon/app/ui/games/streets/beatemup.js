@@ -3324,6 +3324,13 @@
       if (window.BeaconInput?.padStart?.() && state.phase === "playing" && !window.BeaconInput.isOpen?.() && !window.BeaconCosmetics?.isOpen?.()) {
         state.paused = !state.paused; renderOverlay();
       }
+      // Dialogue on a controller: A or X advances, B or Back skips (the host paces co-op cutscenes)
+      if (state.cutscene.active && window.BeaconInput?.padEdge) {
+        const adv = window.BeaconInput.padEdge("cs-a", 0) | window.BeaconInput.padEdge("cs-x", 2);
+        const skip = window.BeaconInput.padEdge("cs-b", 1) | window.BeaconInput.padEdge("cs-back", 8);
+        if (skip && state.ctx?.isHost !== false) finishCutscene(false);
+        else if (adv) advanceCutscene();
+      }
       if (ctx.isHost === false && state.phase === "playing") {
         const ldt = Math.min(0.1, (now - (state.lastFrame || now)) / 1000);
         stepCutscene(ldt);

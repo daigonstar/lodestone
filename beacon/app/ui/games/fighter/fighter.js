@@ -1088,10 +1088,10 @@
     if (state.phase === "story") {
       if (state.story) {
         state.story.t += dt;
-        const gp = window.BeaconInput?.activeGamepad?.();
-        const a = !!(gp && gp.buttons[0]?.pressed);
-        if (a && !state.storyPadPrev && state.story.t > 0.25) advanceStory();
-        state.storyPadPrev = a;
+        const adv = window.BeaconInput?.padEdge?.("story-a", 0) | window.BeaconInput?.padEdge?.("story-x", 2);
+        const skip = window.BeaconInput?.padEdge?.("story-b", 1) | window.BeaconInput?.padEdge?.("story-back", 8);
+        if (skip) { while (state.story) advanceStory(); }
+        else if (adv && state.story.t > 0.25) advanceStory();
         for (const code of ["Space", "Enter", "KeyJ", "KeyZ"]) {
           if (state.keys.has(code)) { state.keys.delete(code); if (state.story && state.story.t > 0.25) advanceStory(); break; }
         }
@@ -1389,7 +1389,7 @@
       }
       c.fillText(line, 62, y);
       c.font = "700 12px sans-serif"; c.fillStyle = "#94a3b8"; c.textAlign = "right";
-      c.fillText("Space / A to continue · Esc to skip", W - 62, H - 44);
+      c.fillText("Space / A to continue · Esc / B to skip", W - 62, H - 44);
       c.restore();
     }
 

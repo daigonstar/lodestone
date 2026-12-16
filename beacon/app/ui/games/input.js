@@ -514,9 +514,16 @@
     const edge = d && !startPrev; startPrev = d; return edge;
   }
 
+  // Rising edge of any pad button, tracked per caller name (used for dialogue advance / skip).
+  const edgePrev = {};
+  function padEdge(name, idx) {
+    const gp = activeGamepad(); const d = !!(gp && gp.buttons[idx] && (gp.buttons[idx].pressed || gp.buttons[idx].value > 0.5));
+    const edge = d && !edgePrev[name]; edgePrev[name] = d; return edge;
+  }
+
   window.BeaconInput = {
     getBinds, isBoundKey, poll, clear, summaryHtml, openModal, closeModal, resetBinds,
-    isOpen: () => !!modalEl, padStart, activeGamepad,
+    isOpen: () => !!modalEl, padStart, padEdge, activeGamepad,
   };
   startNav();
   pollNative();
