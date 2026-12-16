@@ -12,6 +12,14 @@ to the AUR. The packaging work is done and kept up to date in the repository, so
 again as soon as an account exists. Meanwhile, the release channels below that don't need the AUR
 carry on.
 
+**Ultimates, dash steps, controller layout (2026-12-16, PR into `test`).** Streets: each hero has an
+ultimate (meter fills from hits dealt and taken; key U/R, controller RT): Renji Thousand Cuts, Sakura Petal
+Storm, Kuro Shadow Hunt, Volt Overload, Ignis Inferno Slam, Chrono Time Stop, Astrella Astral Cascade; drawn
+effects only, no new sprites. Fighter: double-tap forward = dash step, double-tap back = backdash; A/Cross =
+jump. Controller: light X/Square, heavy Y/Triangle, special B/Circle in all games; old saved pad binds for
+those actions are reset once (input.js layout v2). Client-only, no server change. Not play-tested in the real
+app (syntax check only); numbers are first guesses.
+
 **Beacon games polish (2026-12-15).** Fighter movement now eases to and from speed with light air
 control, and the music loop watchdog restarts tracks that end, stall or are left paused (PR 135). Cards:
 "No answer from the host" now only shows when nothing came back, and a request is resent once. All of this

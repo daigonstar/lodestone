@@ -492,7 +492,7 @@
         left: !!p.held.left,
         right: !!p.held.right,
         up: !!p.held.up,
-        jump: !!p.pressed.up,
+        jump: !!p.pressed.up || !!p.pressed.jump,
         down: !!p.held.down,
         block: !!p.held.block,
         light: !superCombo && !!p.pressed.light,
@@ -748,6 +748,31 @@
     const h = heroMeta(f.charId);
     const spd = (h.speed || 260) * 1.18;
 
+    // Tekken-style dash step: tap forward twice quickly to step in, back twice for a backdash.
+    if (!f.tap) f.tap = { l: 0, r: 0, pl: false, pr: false, dash: 0, dashDir: 0, dashSpd: 0 };
+    const tp = f.tap;
+    tp.l = Math.max(0, tp.l - dt); tp.r = Math.max(0, tp.r - dt);
+    for (const side of ["l", "r"]) {
+      const held = side === "l" ? !!inp.left : !!inp.right;
+      const prevHeld = side === "l" ? tp.pl : tp.pr;
+      if (held && !prevHeld) {
+        if (tp[side] > 0 && f.grounded && f.atkTimer <= 0 && f.hitStun <= 0 && f.knockTimer <= 0 && !inp.block && !inp.down && state.phase === "fighting") {
+          const d = side === "r" ? 1 : -1;
+          const forward = d === f.dir;
+          tp.dash = forward ? 0.2 : 0.24;
+          tp.dashDir = d;
+          tp.dashSpd = spd * (forward ? 2.6 : 2.3);
+          tp[side] = 0;
+          window.BeaconSfx?.play?.("jump");
+        } else tp[side] = 0.25;
+      }
+      if (side === "l") tp.pl = held; else tp.pr = held;
+    }
+    if (tp.dash > 0) {
+      tp.dash -= dt;
+      if (!f.grounded || f.atkTimer > 0 || f.hitStun > 0 || f.knockTimer > 0) tp.dash = 0;
+    }
+
     // Smooth yellow trailing HP bar
     if (f.trailHp > f.hp) f.trailHp = Math.max(f.hp, f.trailHp - 420 * dt);
     if (f.invuln > 0) f.invuln = Math.max(0, f.invuln - dt);
@@ -876,6 +901,10 @@
           } else if (f.blocking) {
             f.vx = 0;
             f.action = "idle";
+          } else if (f.tap && f.tap.dash > 0) {
+            f.vx = f.tap.dashDir * f.tap.dashSpd * Math.max(0.4, f.tap.dash / 0.2);
+            f.action = "walk";
+            f.walkAnim += dt * 16;
           } else if (f.crouching) {
             f.vx *= Math.pow(0.001, dt);
             f.action = "crouch";
