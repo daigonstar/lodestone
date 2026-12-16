@@ -447,7 +447,8 @@
     const im = new Image(); im.src = `/beatemup/enemies/${k}.png`; IMGS.enemies[k] = im;
   }
   for (const [k, def] of Object.entries(ENEMY_TYPES)) {
-    if (def.baseSprite && ENEMY_FRAMES[def.baseSprite]) {
+    // A boss with its own frame table + sheet (/beatemup/enemies/<type>.png) keeps it; otherwise it borrows the base sprite
+    if (def.baseSprite && ENEMY_FRAMES[def.baseSprite] && !ENEMY_FRAMES[k]) {
       ENEMY_FRAMES[k] = ENEMY_FRAMES[def.baseSprite];
       IMGS.enemies[k] = IMGS.enemies[def.baseSprite];
     }
