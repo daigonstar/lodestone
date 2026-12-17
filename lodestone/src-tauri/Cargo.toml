@@ -1,6 +1,6 @@
 [package]
 name = "lodestone"
-version = "0.3.3-rc.11"
+version = "0.3.3-rc.12"
 description = "One launcher for every game library on Linux"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/daigonstar/lodestone"
@@ -10,6 +10,7 @@ edition = "2021"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+lodestone-gamedetect = { path = "../../beacon/gamedetect" }
 libc = "0.2"
 tauri = { version = "2", features = ["protocol-asset", "unstable", "tray-icon"] }
 serde = { version = "1", features = ["derive"] }

@@ -1,17 +1,25 @@
-# Lodestone Beacon, the plug-in, as its own Flatpak with its own sandbox.
-# It needs the network (its servers, and its page on 127.0.0.1 for Lodestone) and sound (microphone and
-# speakers, for calls). It has no access to your files, Lodestone's data or the display: Lodestone shows
-# its page. Screens and cameras are only shared through the desktop's portals, which ask you each time.
+# Lodestone Beacon as its own Flatpak with its own sandbox: a standalone app with its own window, and still
+# usable as a Lodestone plug-in (Lodestone starts it with --lodestone-bridge and shows its page). The app id
+# and data folder are unchanged, so people moving from the plug-in keep their account, communities and saves.
+# It needs the network and sound (microphone and speakers, for calls). It has no access to your files or
+# Lodestone's data. Screens and cameras are only shared through the desktop's portals, which ask you each time.
 # Its data lives in ~/.var/app/io.github.daigonstar.Lodestone.Beacon/.
 app-id: io.github.daigonstar.Lodestone.Beacon
-runtime: org.freedesktop.Platform
-runtime-version: '26.08'
-sdk: org.freedesktop.Sdk
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
 command: lodestone-beacon
 finish-args:
+  - --share=ipc
   - --share=network
+  # Beacon's own window (WebKitGTK, from the GNOME runtime) when it runs without Lodestone.
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # Message notifications.
+  - --talk-name=org.freedesktop.Notifications
   # Microphone and speakers for calls (PipeWire's PulseAudio service).
   - --socket=pulseaudio
   # Game controllers (Beacon's games read them itself; the web view shows none). Flatpak's narrower

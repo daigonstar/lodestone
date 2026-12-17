@@ -641,6 +641,8 @@
 
   function loadStage(idx, keepPlayers) {
     state.stageIdx = idx;
+    // Read by the chat page for "Show what I'm playing" (the stage name).
+    (window.BeaconActivityDetail ||= {}).streets = STAGES[idx]?.short || "";
     state.stagePart = 0;
     state.partExitReady = false;
     state.partExitX = 0;
@@ -3603,6 +3605,7 @@
 
   function unmount() {
     state.mounted = false;
+    if (window.BeaconActivityDetail) delete window.BeaconActivityDetail.streets;
     window.BeaconSfx?.stopBgm();
     clearInterval(state.simTimer); state.simTimer = null;
     cancelAnimationFrame(state.rafId); state.rafId = null;

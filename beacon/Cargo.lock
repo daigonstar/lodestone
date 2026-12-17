@@ -2877,7 +2877,7 @@ dependencies = [
 
 [[package]]
 name = "lodestone-beacon"
-version = "0.3.2-rc.11"
+version = "0.3.2-rc.12"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2888,6 +2888,7 @@ dependencies = [
  "lodestone-beacon-media",
  "lodestone-beacon-server",
  "lodestone-beacon-voicefx",
+ "lodestone-gamedetect",
  "qrcode",
  "reqwest",
  "serde",
@@ -2977,6 +2978,10 @@ dependencies = [
  "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "lodestone-gamedetect"
+version = "0.1.0"
 
 [[package]]
 name = "log"

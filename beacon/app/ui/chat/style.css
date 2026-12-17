@@ -1857,3 +1857,33 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
   object-fit: contain !important;
   image-rendering: pixelated;
 }
+
+/* Beacon Games lobby (shared by everyone in the call) */
+.hub { display: flex; flex-direction: column; gap: 12px; padding: 4px 2px; }
+.hub-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.hub-head h3 { margin: 0; font-size: 1.15em; }
+.hub-head p { margin: 2px 0 0; }
+.hub-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.hub-cols { display: grid; grid-template-columns: minmax(170px, 240px) 1fr; gap: 12px; }
+@media (max-width: 760px) { .hub-cols { grid-template-columns: 1fr; } }
+.hub-roster { background: var(--bg-3, rgba(255,255,255,.04)); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.hub-roster h4 { margin: 0 0 6px; font-size: .85em; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.hub-roster ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.hub-member { display: flex; align-items: center; gap: 6px; }
+.hub-dot { width: 8px; height: 8px; border-radius: 50%; background: #5be38a; box-shadow: 0 0 6px #5be38a; flex-shrink: 0; }
+.hub-tag { font-size: .68em; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.hub-tag.host { color: #ffe27a; border-color: #ffe27a88; }
+.hub-tag.you { color: #7dd3fc; border-color: #7dd3fc88; }
+.hub-games { display: flex; flex-direction: column; gap: 6px; }
+.hub-game { display: flex; align-items: center; gap: 10px; background: var(--bg-3, rgba(255,255,255,.04)); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.hub-game.running { border-color: #5be38a; box-shadow: 0 0 10px #5be38a55; }
+.hub-ic { font-size: 1.5em; }
+.hub-body { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.hub-body small { color: var(--muted); }
+.hub-logo, .hub-title-logo { flex: none !important; width: auto !important; min-height: 0; cursor: default !important; object-fit: contain; }
+.hub-logo { background: none !important; height: 58px; width: auto; flex-shrink: 0; }
+.hub-title-logo { background: none !important; height: 72px; width: auto; display: block; margin: -6px 0 -4px -4px; }
+.hub-head h3 { margin: 0; font-size: 1em; color: var(--muted); text-transform: uppercase; letter-spacing: .14em; }
+.hub-votes { font-size: .85em; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.hub-votes.top { color: #ffe27a; border-color: #ffe27a99; box-shadow: 0 0 8px #ffe27a44; }
+.hub-game .hub-body { margin-right: auto; }

@@ -29,7 +29,7 @@
     art: null, loading: 0, error: "",
     picking: "me", // which choice the lobby's character grid is making: "me" or "rival"
     look: null, // the equipped table and card back, from the Beacon store
-    save: null, screen: "lobby", rules: false, hadTable: false,
+    save: null, screen: "lobby", rules: false, hadTable: false, autoSeat: true,
     bj: null, bet: 0, bjRound: -1, bjPhase: "", bjAnnounced: 0, bjDoneAt: 0,
     net: null, poker: null, raiseTo: 0, turn: null,
     hits: [], press: null, drag: false, focus: null, padPrev: {},
@@ -541,6 +541,7 @@
       }
     }
     state.notice = null;
+    state.autoSeat = false; // left on purpose: stay in the lobby until the next table
     state.net.standUp();
     state.screen = "lobby";
     state.bet = 0;
@@ -556,6 +557,13 @@
       state.net.watchingTable = true;
     }
     state.hadTable = !!table;
+    // Joined through the Beacon Games lobby: when the host's table is up, everyone in the lobby sits down with them.
+    if (!table) state.autoSeat = true;
+    else if (state.autoSeat && !hosting() && state.net && !state.net.spectating && !state.net.wantSeat && !state.net.watchingTable
+      && state.screen === "lobby" && !broke(table.mode, table.currency)) {
+      state.autoSeat = false;
+      sit();
+    }
     const screen = (state.net?.wantSeat || state.net?.watchingTable) && table ? table.mode : "lobby";
     if (screen !== state.screen) {
       // A joiner waits on the table screen until the host's first answer arrives.
@@ -1491,6 +1499,7 @@
     state.net = null;
     state.screen = "lobby";
     state.hadTable = false;
+    state.autoSeat = true;
     state.poker = state.bj = null;
     state.bjRound = -1;
     state.bet = 0;

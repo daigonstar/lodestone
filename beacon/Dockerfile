@@ -7,6 +7,7 @@ COPY client ./client
 COPY app ./app
 COPY media ./media
 COPY voicefx ./voicefx
+COPY gamedetect ./gamedetect
 RUN cargo build --release --locked -p lodestone-beacon-server
 
 FROM docker.io/library/debian:bookworm-slim

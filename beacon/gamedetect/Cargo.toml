@@ -1,0 +1,8 @@
+[package]
+name = "lodestone-gamedetect"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Finds installed Steam games and the one that is running. Shared by Lodestone and Lodestone Beacon. Reads local files only; no network."
+
+[dependencies]

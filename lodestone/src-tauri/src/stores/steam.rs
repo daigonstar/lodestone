@@ -101,23 +101,7 @@ fn cover_for(cache: &Path, appid: &str) -> (Option<String>, Option<String>) {
 
 /// Steam library folders (each contains steamapps/) for every Steam install found.
 pub fn library_dirs() -> Vec<PathBuf> {
-    let mut libs = Vec::new();
-    for root in roots() {
-        libs.push(root.path.clone());
-        if let Ok(txt) = fs::read_to_string(root.path.join("steamapps/libraryfolders.vdf")) {
-            let v = vdf::parse(&txt);
-            if let Some(lf) = v.get("libraryfolders") {
-                for (_, lib) in lf.entries() {
-                    if let Some(p) = lib.str("path") {
-                        libs.push(PathBuf::from(p));
-                    }
-                }
-            }
-        }
-    }
-    let mut seen = HashSet::new();
-    libs.retain(|l| seen.insert(fs::canonicalize(l).unwrap_or(l.clone())));
-    libs
+    lodestone_gamedetect::steam::library_dirs()
 }
 
 /// Steam's AppState flags: 2 = update required; 256/1024/1048576 = update running/started/downloading.
