@@ -1244,6 +1244,8 @@ async fn get_prefs(State(app): State<Shared>) -> R {
         "nightly": is_nightly(),
         "notify_desktop": notify_desktop,
         "notify_activity": notify_activity,
+        // Standalone Beacon only: look for the Steam game you're playing (off until you turn it on).
+        "detect_games": p["detect_games"].as_bool().unwrap_or(false),
         "ui": ui,
     })))
 }
@@ -1277,6 +1279,8 @@ async fn set_ui_prefs(State(app): State<Shared>, Json(patch): Json<serde_json::M
 struct NotifyPrefs {
     notify_desktop: String,
     notify_activity: bool,
+    #[serde(default)]
+    detect_games: Option<bool>,
 }
 
 async fn set_notify_prefs(State(app): State<Shared>, Json(r): Json<NotifyPrefs>) -> R {
@@ -1286,6 +1290,9 @@ async fn set_notify_prefs(State(app): State<Shared>, Json(r): Json<NotifyPrefs>)
     let mut p: Value = std::fs::read_to_string(app.servers.prefs_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
     p["notify_desktop"] = json!(r.notify_desktop);
     p["notify_activity"] = json!(r.notify_activity);
+    if let Some(d) = r.detect_games {
+        p["detect_games"] = json!(d);
+    }
     std::fs::write(app.servers.prefs_file(), p.to_string()).map_err(|e| Fail(e.to_string()))?;
     Ok(Json(json!({ "ok": true })))
 }

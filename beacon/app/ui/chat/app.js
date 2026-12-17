@@ -2015,6 +2015,7 @@ function notificationsDialog() {
       </select>
     </label>
     <label class="row m-0"><input type="checkbox" name="notify_activity" ${activity ? "checked" : ""} class="w-auto"> Show a grey diamond (◆) next to channels with new activity</label>
+    ${state.bridge ? "" : `<label class="row m-0"><input type="checkbox" name="detect_games" ${state.prefs.detect_games ? "checked" : ""} class="w-auto"> Show the Steam game I'm playing to my communities (found on this PC, only the title is shared)</label>`}
     <div class="row"><button type="button" class="ghost" id="notify-test-btn">Test desktop notification</button></div>
     <p class="muted small">Saved on this PC. End-to-end encrypted message text is never sent to desktop notifications.</p>
   `, "Save", async (f) => {
@@ -2022,6 +2023,7 @@ function notificationsDialog() {
       notify_desktop: String(f.get("notify_desktop") || "all"),
       notify_activity: !!f.get("notify_activity"),
     };
+    if (!state.bridge) body.detect_games = !!f.get("detect_games");
     await api("/api/prefs/notifications", body);
     state.prefs = { ...state.prefs, ...body };
     render();

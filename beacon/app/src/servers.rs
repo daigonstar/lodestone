@@ -328,16 +328,42 @@ pub fn start_playing(app: Shared) {
         let mut spot_sent_at: Option<std::time::Instant> = None;
         loop {
             tokio::time::sleep(Duration::from_secs(10)).await;
-            if !app.bridge.connected() {
-                continue;
-            }
-            let (now, emulated) = match app.bridge.request("playing", json!({})).await {
-                Ok(v) => (v["title"].as_str().map(|t| t.chars().take(100).collect::<String>()), v["emulated"] == true),
-                // Not allowed (or an older Lodestone): ask again later.
-                Err(_) => {
-                    tokio::time::sleep(Duration::from_secs(60)).await;
+            let (now, emulated) = if app.bridge.connected() {
+                match app.bridge.request("playing", json!({})).await {
+                    Ok(v) => (v["title"].as_str().map(|t| t.chars().take(100).collect::<String>()), v["emulated"] == true),
+                    // Not allowed (or an older Lodestone): ask again later.
+                    Err(_) => {
+                        tokio::time::sleep(Duration::from_secs(60)).await;
+                        continue;
+                    }
+                }
+            } else {
+                // Beacon on its own: look for a Steam game ourselves, only if you turned that on.
+                let on = std::fs::read_to_string(app.servers.prefs_file())
+                    .ok()
+                    .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+                    .is_some_and(|p| p["detect_games"].as_bool() == Some(true));
+                if !on {
+                    if current.is_some() {
+                        // Turned off while a game was shown: stop showing it.
+                        for (url, c) in app.servers.all() {
+                            if c.username().is_some() && c.server.signed_in() {
+                                let _ = c.set_playing(None).await;
+                                let _ = app.events.send(json!({ "type": "profiles", "server": url }).to_string());
+                            }
+                        }
+                        current = None;
+                    }
                     continue;
                 }
+                let found = tokio::task::spawn_blocking(|| {
+                    let games = lodestone_gamedetect::steam::installed();
+                    lodestone_gamedetect::steam::running(&games)
+                })
+                .await
+                .ok()
+                .flatten();
+                (found.map(|g| g.title.chars().take(100).collect::<String>()), false)
             };
             let changed = now != current;
             // A game just started: the page offers to share it if you're in a call (or starts sharing,
