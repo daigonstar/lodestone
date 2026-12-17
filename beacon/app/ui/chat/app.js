@@ -2829,7 +2829,7 @@ async function inviteDialog() {
   $("#inv-copy").onclick = () => { const i = $("#inv-link"); i.select(); navigator.clipboard?.writeText(i.value).then(() => toast("Link copied"), () => toast("Press Ctrl+C to copy")); };
   const box = $("#friends");
   if (!state.bridge) {
-    box.innerHTML = `<p class="muted">Open Beacon from Lodestone to invite friends directly.</p>`;
+    box.innerHTML = `<p class="muted">Install Lodestone and open Beacon from it to invite Steam and Epic friends directly.</p>`;
   } else {
     try {
       const { friends } = await api("/api/friends");
@@ -4168,13 +4168,13 @@ function callAppsDialog() {
     <div class="app-cards">
       <button type="button" class="app-card" id="app-yt"><span class="app-card-ic">📺</span><span class="app-card-body"><b>YouTube Watch Together</b><small>Browse &amp; search YouTube ad-free; anyone in the call can queue videos</small></span></button>
       <button type="button" class="app-card" id="app-jf"><span class="app-card-ic">🎬</span><span class="app-card-body"><b>Jellyfin Watch Together</b><small>Stream from your Jellyfin server with per-user volume and subtitles</small></span></button>
-      <button type="button" class="app-card" id="app-emu"><span class="app-card-ic">🎮</span><span class="app-card-body"><b>Play Together (Emulator)</b><small>Pick an emulator system &amp; game from Lodestone and play with friends (P2–P4)</small></span></button>
+      ${state.bridge ? `<button type="button" class="app-card" id="app-emu"><span class="app-card-ic">🎮</span><span class="app-card-body"><b>Play Together (Emulator)</b><small>Pick an emulator system &amp; game from Lodestone and play with friends (P2–P4)</small></span></button>` : ""}
       <button type="button" class="app-card" id="app-beacon-games"><span class="app-card-ic">🕹️</span><span class="app-card-body"><b>Beacon Games</b><small>Built-in arcade games: Bombers, Brawl, Streets, and Cards</small></span></button>
     </div>
   `, null);
   $("#app-yt").onclick = () => { $("#dlg").close(); youtubePickerDialog(false); };
   $("#app-jf").onclick = () => { $("#dlg").close(); jellyfinDialog(); };
-  $("#app-emu").onclick = () => { $("#dlg").close(); emuPickerDialog(); };
+  if ($("#app-emu")) $("#app-emu").onclick = () => { $("#dlg").close(); emuPickerDialog(); };
   $("#app-beacon-games").onclick = () => { $("#dlg").close(); beaconGamesDialog(); };
 }
 

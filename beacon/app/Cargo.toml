@@ -22,7 +22,8 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "rus
 # Controllers, read natively (the page's web view can't see them everywhere). No network, no data collection.
 gilrs = "0.11"
 
-# Windows: Beacon' own window (there's no Lodestone there). The same window libraries Tauri uses.
-[target.'cfg(windows)'.dependencies]
-tao = "0.37"
-wry = "0.57"
+# Beacon's own window when it runs without Lodestone (Windows and Linux). The same window libraries Tauri uses.
+[dependencies.tao]
+version = "0.37"
+[dependencies.wry]
+version = "0.57"
