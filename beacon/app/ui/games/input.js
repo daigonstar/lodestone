@@ -12,7 +12,7 @@
       { id: "light",   label: "Light Combo",  keys: ["KeyJ", "KeyZ"],            pad: 2 },
       { id: "heavy",   label: "Heavy Attack", keys: ["KeyK", "KeyX"],            pad: 3 },
       { id: "special", label: "Special Move", keys: ["KeyL", "KeyC"],            pad: 1 },
-      { id: "ultimate", label: "Ultimate (full meter)", keys: ["KeyU", "KeyR"],   pad: 7 },
+      { id: "ultimate", label: "Ultimate (full meter)", keys: ["KeyU", "KeyR"],   pad: 11, alias: 7 },
       { id: "jump",    label: "Jump",         keys: ["Space"],                   pad: 0 },
       { id: "dash",    label: "Dodge / Dash", keys: ["ShiftLeft", "ShiftRight"], pad: 5 },
       { id: "block",   label: "Guard / Parry", keys: ["KeyI", "ControlLeft"],    pad: 4 },
@@ -111,6 +111,7 @@
       ...d,
       keys: Array.isArray(saved[d.id]?.keys) ? saved[d.id].keys : d.keys.slice(),
       pad: saved[d.id]?.pad !== undefined ? saved[d.id].pad : d.pad,
+      alias: saved[d.id]?.pad !== undefined ? undefined : d.alias,
     }));
   }
 
@@ -279,6 +280,10 @@
       let pDown = false;
       if (gp && b.pad >= 0 && gp.buttons[b.pad]) {
         pDown = !!gp.buttons[b.pad].pressed || gp.buttons[b.pad].value > 0.5;
+      }
+      // Optional second button (some pads report the triggers as axes, so the stick click is the main one)
+      if (!pDown && gp && b.alias !== undefined && gp.buttons[b.alias]) {
+        pDown = !!gp.buttons[b.alias].pressed || gp.buttons[b.alias].value > 0.5;
       }
       if (b.stick === "x-" && ax < -STICK_DEADZONE) pDown = true;
       if (b.stick === "x+" && ax > STICK_DEADZONE) pDown = true;
