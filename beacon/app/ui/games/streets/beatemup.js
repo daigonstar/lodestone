@@ -1772,13 +1772,8 @@
     const me = state.save?.streetsChar;
     if (!cs?.recordTakedaBeat || !me) return;
     const r = cs.recordTakedaBeat(me);
-    if (r.unlockedNow) {
-      state.save.unlocked = cs.loadSave().unlocked;
-      state.ctx?.toast?.("⚔ Takeda unlocked as a hero! (beaten with Renji and Ignis)");
-    } else if (r.beat?.length) {
-      const need = ["renji", "ignis"].filter((h) => !r.beat.includes(h));
-      if (need.length) state.ctx?.toast?.(`Takeda beaten with ${me}. Still needed: ${need.join(" and ")}.`);
-    }
+    // silent on purpose: Takeda is a hidden character, so no toast reveals the unlock or progress
+    if (r.unlockedNow) state.save.unlocked = cs.loadSave().unlocked;
   }
 
   const DEFEAT_FRAME_TIME = 0.62;
