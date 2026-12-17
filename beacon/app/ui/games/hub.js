@@ -111,7 +111,7 @@
       const act = ctx.isHost
         ? `<button type="button" class="primary" data-hub-start="${g.kind}">${live ? "Resume" : "Start"} for everyone</button>`
         : (live ? `<button type="button" class="primary" data-hub-start="${g.kind}">Join now</button>` : `<span class="muted">Host picks</span>`);
-      return `<div class="hub-game${live ? " running" : ""}"><img class="hub-logo" src="/logos/${g.logo}.png" alt="${g.title}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hub-ic',textContent:'${g.icon}'}))"><span class="hub-body"><b>${g.title}</b><small>${g.blurb}</small></span>${act}</div>`;
+      return `<div class="hub-game${live ? " running" : ""}"><img class="hub-logo" src="/logos/${g.logo}.png" alt="${g.title}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hub-ic',textContent:'${g.icon}'}))"><span class="hub-body"><small>${g.blurb}</small></span>${act}</div>`;
     }).join("");
     const waiting = users.length - 1;
     const status = running
