@@ -4,7 +4,7 @@
   const SAVE_KEY = "beacon_bomber_save_v1";
   const COSTUMES_ENABLED = true;
   // Kaelen Voss costumes are unwired until his remaining 9 sheets are finished.
-  const COSTUME_HERO_SET = new Set(["renji", "sakura", "kuro", "volt", "ignis", "chrono", "astrella"]);
+  const COSTUME_HERO_SET = new Set(["renji", "sakura", "kuro", "volt", "ignis", "chrono", "astrella", "takeda"]);
 
   const HEROES = [
     { id: "renji",    name: "Renji",       title: "Beacon Striker",       cost: 0,     color: "#ff8426", special: "Flame Dash",   desc: "Blazing sword dash through crowds.",   speed: 255, hp: 130, atk: 16, jump: 500, brawlSpd: 330, weight: 1.00, brawlJump: 540, bomberAbility: "Flame Dash",   bomberCd: 11, scale: 1.00 },
@@ -15,6 +15,7 @@
     { id: "chrono",   name: "Chrono",      title: "Time Phantom",         cost: 1200,  color: "#34d399", special: "Time Rift",    desc: "Blink-strike & temporal slash rift.",  speed: 270, hp: 126, atk: 18, jump: 515, brawlSpd: 340, weight: 0.96, brawlJump: 555, bomberAbility: "Phase Blink",  bomberCd: 15, scale: 1.00 },
     { id: "astrella", name: "Astrella",    title: "Astral Mage",          cost: 2500,  color: "#c084fc", special: "Astral Comet", desc: "Sovereign cosmic comet & starlight.",  speed: 255, hp: 125, atk: 20, jump: 525, brawlSpd: 330, weight: 0.90, brawlJump: 570, bomberAbility: "Star Shield",  bomberCd: 14, scale: 1.00 },
     { id: "voss",     name: "Kaelen Voss", title: "The Hollow Architect", cost: 10000, color: "#a855f7", special: "Phase Lance",  desc: "Secret Boss. Commands the Phase-Weave.", speed: 275, hp: 155, atk: 22, jump: 525, brawlSpd: 350, weight: 1.04, brawlJump: 560, bomberAbility: "Phase Aegis",  bomberCd: 13, scale: 1.04, secret: true },
+    { id: "takeda",   name: "Takeda",      title: "Master of the Blade",  cost: 0,     color: "#c084fc", special: "Hollow Echo",  desc: "Challenge hero. Patient sword master; spectral echo slashes.", speed: 245, hp: 140, atk: 19, jump: 500, brawlSpd: 320, weight: 1.06, brawlJump: 540, bomberAbility: "Echo Guard", bomberCd: 12, scale: 1.0, secret: true, challenge: true, noLoyalty: true },
   ];
   const CORE_HERO_IDS = HEROES.filter((h) => !h.secret).map((h) => h.id);
   function allCoreUnlocked(unlocked) {
@@ -26,6 +27,7 @@
     if (!h) return false;
     if (!h.secret) return true;
     const list = Array.isArray(unlocked) ? unlocked : loadSave().unlocked;
+    if (h.challenge) return list.includes(heroId);   // Takeda: hidden until beaten once by Renji and once by Ignis
     return list.includes(heroId) || allCoreUnlocked(list);
   }
   function visibleHeroes(unlocked) {
@@ -48,11 +50,15 @@
     { id: "beach",   name: "Beachwear",       cost: 900,  reqLevel: 4,  reqS1: false, perk: "+15% Max HP & cool summer poise",         mods: { spdMult: 1.02, hpMult: 1.15, atkMult: 1.04, specialMult: 1.05, projScale: 1.05, projSpeed: 1.04, spMult: 1.05, cdMult: 0.96 } },
     { id: "yukata",  name: "Festival",        cost: 1400, reqLevel: 6,  reqS1: false, perk: "+25% Special Wave size & +18% SP gain",   mods: { spdMult: 1.02, hpMult: 1.00, atkMult: 1.02, specialMult: 1.08, projScale: 1.25, projSpeed: 1.05, spMult: 1.18, cdMult: 0.94 } },
     { id: "cyber",   name: "Cyber Suit",      cost: 2000, reqLevel: 8,  reqS1: false, perk: "+10% Attack & +25% Projectile velocity",  mods: { spdMult: 1.04, hpMult: 1.00, atkMult: 1.10, specialMult: 1.10, projScale: 1.08, projSpeed: 1.25, spMult: 1.08, cdMult: 0.92 } },
+    { id: "hollow",  name: "Hollowed", only: "takeda", cost: 2500, reqLevel: 1, reqS1: false, perk: "Hollowed form: +12% Attack, +10% Max HP & +20% Special Power", mods: { spdMult: 1.00, hpMult: 1.10, atkMult: 1.12, specialMult: 1.20, projScale: 1.00, projSpeed: 1.00, spMult: 1.05, cdMult: 0.95 } },
     { id: "legend",  name: "Ultimate",        cost: 3500, reqLevel: 10, reqS1: true,  perk: "Awakened Form + 20% Special Power",       mods: { spdMult: 1.06, hpMult: 1.10, atkMult: 1.12, specialMult: 1.20, projScale: 1.20, projSpeed: 1.15, spMult: 1.15, cdMult: 0.88 } },
   ];
 
   // Per-hero costume display names, elemental FX colors, and modified Special names
   const COSTUME_INFO = {
+    takeda: {
+      hollow: { label: "Hollowed Master", fxColor: "#a855f7", special: "Hollowed Echo" },
+    },
     renji: {
       street: { label: "Cinder Streetwear",  fxColor: "#ff8426", special: "Street Flame Dash" },
       beach:  { label: "Ember Boardshorts",  fxColor: "#fb923c", special: "Heatwave Dash" },
@@ -238,10 +244,17 @@
   const HOVER_HEROES = new Set(["astrella", "volt"]);
   const IDLE_N = {"takeda":4,"astrella":4,"astrella_armor":3,"astrella_cyber":2,"astrella_legend":2,"astrella_street":2,"astrella_yukata":2,"chrono":4,"chrono_armor":2,"chrono_cyber":3,"chrono_legend":2,"chrono_street":2,"chrono_yukata":2,"ignis":4,"ignis_armor":2,"ignis_cyber":3,"ignis_legend":2,"ignis_street":2,"ignis_yukata":2,"kuro":4,"kuro_armor":3,"kuro_cyber":2,"kuro_legend":2,"kuro_street":2,"kuro_yukata":3,"renji":4,"renji_armor":2,"renji_cyber":2,"renji_legend":2,"renji_street":2,"renji_yukata":3,"sakura":4,"sakura_armor":3,"sakura_cyber":3,"sakura_legend":3,"sakura_street":2,"sakura_yukata":2,"volt":4,"voss":4,"volt_armor":3,"volt_cyber":2,"volt_legend":3,"volt_street":2,"volt_yukata":2};
 
+  // Costume sheets cut separately from the base sheet (own frame table)
+  const EXTRA_COSTUME_FRAMES = { takeda_hollow: [[[33,17,181,170,69],[257,24,184,163,71],[486,15,182,172,71],[713,18,181,169,71],[29,206,188,172,67],[258,205,185,173,63],[479,206,192,172,72],[704,207,194,171,74],[925,209,200,168,74],[1156,208,194,169,73]],[[33,782,181,170,70],[231,792,224,160,71],[487,783,180,169,70]],[[6,971,180,173,116],[258,971,185,172,64],[469,964,209,178,97],[701,988,199,155,106]],[[13,1569,148,148,71],[236,1556,213,161,92],[470,1560,199,157,60],[713,1548,181,169,71]],[[30,427,190,143,65],[256,390,120,178,59],[469,392,147,178,82],[696,388,154,175,80],[943,411,135,157,76]],[[35,577,145,184,65],[271,596,124,165,63],[495,596,142,165,70],[709,599,166,129,100],[925,685,196,78,112]],[[30,1192,190,143,65],[241,1155,206,178,102],[465,1206,238,126,62],[717,1195,131,140,70]],[[16,1345,153,180,84],[261,1360,174,161,46],[492,1361,151,162,77],[685,1380,203,146,89],[927,1377,203,149,68]],[[20,1764,180,149,89],[273,1727,131,188,46],[467,1733,154,175,81],[695,1798,206,112,83]],[[11,1937,208,167,94],[233,1959,216,134,81],[464,1926,203,173,98],[687,1926,215,178,108],[943,1924,180,176,81]],[[57,2118,106,173,51],[258,2118,157,173,65],[472,2112,202,179,57],[730,2118,118,173,65]]] };
+
   const IMG_CACHE = {};
   const PORTRAIT_CACHE = {};
 
   function heroDef(id) { return HEROES.find((h) => h.id === id) || HEROES[0]; }
+  // Which costume tiers a hero can wear: the shared ones, plus tiers made for that hero only. Takeda has just his Hollowed form.
+  function tiersFor(heroId) {
+    return COSTUME_TIERS.filter((t) => t.id === "default" || (t.only ? t.only === heroId : heroId !== "takeda"));
+  }
   function tierDef(cid) { return COSTUME_TIERS.find((t) => t.id === cid) || COSTUME_TIERS[0]; }
 
   function loadSave() {
@@ -342,6 +355,7 @@
 
   function addLoyalty(heroId, opts = {}) {
     if (!heroId || !HEROES.some((h) => h.id === heroId)) return null;
+    if (heroId === "takeda") return null;   // Takeda has no loyalty
     const s = loadSave();
     const cur = (s.heroLoyalty && s.heroLoyalty[heroId]) || { xp: 0, matches: 0, wins: 0, s1Clear: false };
     const oldLevel = loyaltyLevelForXp(cur.xp || 0);
@@ -380,6 +394,22 @@
     else if (!hasLevel) lockReason = `Needs Lv.${reqLevel} Loyalty (Now Lv.${loy.level})`;
     else if (!hasS1) lockReason = `Needs Season 1 Clear with ${heroDef(heroId).name}`;
     return { ok: hasLevel && hasS1 && hasBeacons, reqLevel, reqS1, hasLevel, hasS1, hasBeacons, lockReason, loy };
+  }
+
+  // Takeda is a challenge hero: beat him in Beacon Streets once with Renji and once with Ignis to unlock him (free).
+  function recordTakedaBeat(heroId) {
+    if (heroId !== "renji" && heroId !== "ignis") return { unlockedNow: false };
+    const s = loadSave();
+    const beat = Array.isArray(s.takedaBeat) ? s.takedaBeat.slice() : [];
+    if (!beat.includes(heroId)) beat.push(heroId);
+    let unlockedNow = false;
+    const next = { ...s, takedaBeat: beat };
+    if (beat.includes("renji") && beat.includes("ignis") && !s.unlocked.includes("takeda")) {
+      next.unlocked = [...s.unlocked, "takeda"];
+      unlockedNow = true;
+    }
+    saveState(next);
+    return { unlockedNow, beat };
   }
 
   function hasAnyS1Clear(saveOpt) {
@@ -554,7 +584,7 @@
     const info = (hasCustom && COSTUME_INFO[h.id]?.[cid]) || null;
     return {
       img: IMG_CACHE[finalKey],
-      frames: BASE_FRAMES[h.id],
+      frames: (hasCustom && EXTRA_COSTUME_FRAMES[finalKey]) || BASE_FRAMES[h.id],
       idleN: 4,
       hover: HOVER_HEROES.has(h.id),   // floats a little above the ground (Astrella, Volt)
       costumeId: hasCustom ? cid : "default",
@@ -1118,7 +1148,7 @@
           }).join("")}
         </div>
         <div class="bc-costume-grid">
-          ${COSTUME_TIERS.map((t) => {
+          ${tiersFor(shopHero).map((t) => {
             const key = `${shopHero}_${t.id}`;
             const owned = t.id === "default" || s.ownedCostumes.includes(key);
             const equipped = eq === t.id;
@@ -1205,13 +1235,13 @@
                 <span class="muted">· ${vfxTab ? "Combat VFX Pack" : cLabel}</span>
               </div>
               ${vfxTab ? `<div class="bc-perk">${curVfx.desc}</div>` : `
-              <div class="bc-loyalty-box">
+              ${h.noLoyalty ? `<div class="bc-perk">No loyalty: a challenge hero.</div>` : `<div class="bc-loyalty-box">
                 <div class="bc-loyalty-row">
                   <span class="bc-loyalty-lv">★ Lv.${loy.level} ${loy.title}</span>
                   <span class="bc-loyalty-xp">${loy.level >= 10 ? "MAX XP" : `${loy.xp}/${loy.nextXp} XP`}${loy.s1Clear ? " · 👑 S1 Clear" : ""}</span>
                 </div>
                 <div class="bc-bar"><div class="bc-bar-fill loy" data-pct="${Math.max(5, loy.pct)}"></div></div>
-              </div>
+              </div>`}
               <div class="bc-spec-line">⚡ <b>${cSpec}</b></div>
               <div class="bc-perk">${tier.perk}</div>
               <div class="bc-stats">
@@ -1465,7 +1495,7 @@
       d.ownedBombs = BOMBS.map((b) => b.id);
       d.ownedTables = CARD_TABLES.map((t) => t.id);
       d.ownedBacks = CARD_BACKS.map((b) => b.id);
-      d.ownedCostumes = heroes.flatMap((h) => COSTUME_TIERS.filter((t) => t.id !== "default").map((t) => `${h}_${t.id}`));
+      d.ownedCostumes = heroes.flatMap((h) => tiersFor(h).filter((t) => t.id !== "default").map((t) => `${h}_${t.id}`));
       d.ownedVfx = VFX_PACKS.map((v) => v.id);
       d.ownedTitles = TITLES.map((t) => t.id);
       d.ownedFrames = FRAMES.map((f) => f.id);
@@ -1491,6 +1521,7 @@
     voss: "voss_lance_travel",
     ignis: "hit_spark",
     renji: "hit_spark",
+    takeda: "hit_spark",
   };
   const VFX_IMGS = {};
   function getVfxImg(sheet) {
@@ -1567,7 +1598,7 @@
   window.BeaconCosmetics = {
     HEROES, CORE_HERO_IDS, allCoreUnlocked, isHeroVisible, visibleHeroes, COSTUME_TIERS, COSTUME_INFO, BOMBS, COSTUMES_ENABLED,
     VFX_PACKS, TITLES, FRAMES, MUSIC_DISCS,
-    heroDef, tierDef, loadSave, saveState, getEquippedCostume, getSprite, getPortrait, getLoyalty, addLoyalty, canUnlockCostume,
+    heroDef, tierDef, tiersFor, recordTakedaBeat, loadSave, saveState, getEquippedCostume, getSprite, getPortrait, getLoyalty, addLoyalty, canUnlockCostume,
     hasAnyS1Clear, maxLoyaltyLevel, checkUnlockReq, getProfileCosmetics, getVfxPack, getJukebox, recordBossRushClear, recordCardStat, recordBrawlStat, checkChallengeProgress,
     renderLobbyRosterHtml, renderLobbyStatsHtml,
     spawnVfxBurst, drawVfxParticle, drawVfxImpact, drawVfx, drawProjectile,

@@ -28,13 +28,13 @@
 
   const SPECIAL2_NAMES = {
     renji: "Rising Ember", sakura: "Blossom Spiral", kuro: "Shadow Blink", volt: "Valkyrie Rise",
-    ignis: "Volcano Fist", chrono: "Phase Rewind", astrella: "Celestial Pillar", voss: "Loom Spire",
+    ignis: "Volcano Fist", chrono: "Phase Rewind", astrella: "Celestial Pillar", voss: "Loom Spire", takeda: "Spirit Palm",
   };
   const SUPER_NAMES = {
     renji: "CINDER-WARD OVERDRIVE", sakura: "KUROGANE STORM", kuro: "ASH-VEIL EXECUTION", volt: "OVERCLOCK RAILBEAM",
-    ignis: "CINDER CATACLYSM", chrono: "CHRONOS FRACTURE", astrella: "ECLIPSE CONVERGENCE", voss: "THE HOLLOWING",
+    ignis: "CINDER CATACLYSM", chrono: "CHRONOS FRACTURE", astrella: "ECLIPSE CONVERGENCE", voss: "THE HOLLOWING", takeda: "HOLLOW ECHO",
   };
-  const RUSH_SPECIAL_HEROES = new Set(["renji", "ignis"]);
+  const RUSH_SPECIAL_HEROES = new Set(["renji", "ignis", "takeda"]);
 
   const STAGE_IMGS = {};
   for (const st of STAGES) {

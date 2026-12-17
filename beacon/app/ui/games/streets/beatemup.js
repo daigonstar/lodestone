@@ -18,6 +18,7 @@
     { id: "chrono",   name: "Chrono",      title: "Time Phantom",         cost: 1200,  color: "#34d399", special: "Time Rift",    desc: "Blink-strike & temporal slash rift.",  speed: 270, hp: 126, atk: 18, jump: 515 },
     { id: "astrella", name: "Astrella",    title: "Astral Mage",          cost: 2500,  color: "#c084fc", special: "Astral Comet", desc: "Sovereign cosmic comet & starlight.",  speed: 255, hp: 125, atk: 20, jump: 525 },
     { id: "voss",     name: "Kaelen Voss", title: "The Hollow Architect", cost: 10000, color: "#a855f7", special: "Phase Lance",  desc: "Secret Boss. Commands the Phase-Weave.", speed: 275, hp: 155, atk: 22, jump: 525, secret: true },
+    { id: "takeda",   name: "Takeda",      title: "Master of the Blade",  cost: 0,     color: "#c084fc", special: "Hollow Echo",  desc: "Challenge hero. Patient sword master; spectral echo slashes.", speed: 245, hp: 140, atk: 19, jump: 500, secret: true, challenge: true },
   ];
   function visibleStreetsChars() {
     const unlocked = state?.save?.unlocked || [];
@@ -1107,6 +1108,7 @@
       if (ENEMY_TYPES[e.type]?.defeat) {
         // Story boss with a defeat animation: it plays, then the cutscene, then the boss collapses (state.defeat)
         e.deadTimer = 0.02;
+        if (e.type === "s1_boss_takeda" && state.ctx?.isHost !== false) noteTakedaBeaten();
         state.defeat = { sheet: ENEMY_TYPES[e.type].defeat, base: ENEMY_TYPES[e.type].ownSheet, x: e.x, z: e.z, face: e.face, t: 0, phase: "defeat", ready: false, fx: 0 };
       }
       e.vy = 230;
@@ -1671,11 +1673,12 @@
     ignis:    { name: "Inferno Slam",    kind: "slam",     dur: 1.1, pulses: 2, mult: 3.2, rx: 340, rz: 130 },
     chrono:   { name: "Time Stop",       kind: "timestop", dur: 2.0, pulses: 5, mult: 1.0, rx: 9999, rz: 9999 },
     astrella: { name: "Astral Cascade",  kind: "comet",    dur: 1.7, pulses: 8, mult: 0.95, rx: 110, rz: 80 },
+    takeda:   { name: "Hollow Echo",    kind: "rush",     dur: 1.2, pulses: 6, mult: 1.0, rx: 190, rz: 70 },
     voss:     { name: "Phase Collapse",  kind: "storm",    dur: 1.3, pulses: 8, mult: 0.9, rx: 260, rz: 130 },
   };
 
   // Dash specials: "pierce" for sword users, "push" for blunt (Ignis)
-  const RUSH_SPECIAL = { renji: "pierce", chrono: "pierce", ignis: "push" };
+  const RUSH_SPECIAL = { renji: "pierce", chrono: "pierce", ignis: "push", takeda: "pierce" };
 
   function visibleEnemies() {
     return state.enemies.filter((e) => !e.dead && e.x >= state.camX - 40 && e.x <= state.camX + W + 40);
@@ -1761,6 +1764,21 @@
       }
     }
     if (p.ultTimer <= 0) { p.ultTimer = 0; p.atkKind = 0; p.vy = -60; p.invuln = Math.max(p.invuln, 0.4); }
+  }
+
+  // Takeda is a challenge hero: beating him once with Renji and once with Ignis unlocks him (free)
+  function noteTakedaBeaten() {
+    const cs = window.BeaconCosmetics;
+    const me = state.save?.streetsChar;
+    if (!cs?.recordTakedaBeat || !me) return;
+    const r = cs.recordTakedaBeat(me);
+    if (r.unlockedNow) {
+      state.save.unlocked = cs.loadSave().unlocked;
+      state.ctx?.toast?.("⚔ Takeda unlocked as a hero! (beaten with Renji and Ignis)");
+    } else if (r.beat?.length) {
+      const need = ["renji", "ignis"].filter((h) => !r.beat.includes(h));
+      if (need.length) state.ctx?.toast?.(`Takeda beaten with ${me}. Still needed: ${need.join(" and ")}.`);
+    }
   }
 
   const DEFEAT_FRAME_TIME = 0.62;
@@ -3383,7 +3401,7 @@
     // motion between snapshots instead of position jumps (see smoothRemote).
     state.players = mergeSmooth(state.players, s.players || [], "id");
     state.enemies = mergeSmooth(state.enemies, s.enemies || [], "eid");
-    state.defeat = s.dfa || null;
+    { const hadDefeat = !!state.defeat; state.defeat = s.dfa || null; if (!hadDefeat && state.defeat?.sheet === "takeda_defeat") noteTakedaBeaten(); }
     state.props = s.props || [];
     state.pickups = mergeSmooth(state.pickups, s.pickups || [], "id");
     state.projs = s.projs || [];
