@@ -54,6 +54,7 @@
     { id: "chrono",   name: "Chrono",      title: "Time Phantom",         cost: 1200,  cd: 15, ability: "Phase Blink",     desc: "Blink 3 tiles forward through walls & crates!",     color: "#34d399", hair: "#064e3b", outfit: "#059669" },
     { id: "astrella", name: "Astrella",    title: "Astral Mage",          cost: 2500,  cd: 11, ability: "Star Detonation", desc: "Detonate your bombs & push nearby bombs away.",     color: "#c084fc", hair: "#fef08a", outfit: "#6d28d9" },
     { id: "voss",     name: "Kaelen Voss", title: "The Hollow Architect", cost: 10000, cd: 13, ability: "Phase Aegis",     desc: "Secret Boss. Phase-Weave shield + overcharged bomb.", color: "#a855f7", hair: "#cbd5e1", outfit: "#1e1b2e", secret: true },
+    { id: "takeda",   name: "Takeda",      title: "Master of the Blade",  cost: 0,     cd: 12, ability: "Echo Guard",      desc: "Challenge hero. Spirit shield + short overcharged bomb.", color: "#c084fc", hair: "#e5e7eb", outfit: "#1e293b", secret: true, challenge: true },
   ];
   function visibleBomberChars() {
     const unlocked = state?.save?.unlockedChars || state?.save?.unlocked || [];
@@ -586,6 +587,10 @@
         }
       }
       addBurst(p.x * TILE, p.y * TILE, "#38bdf8", 22);
+    } else if (ch.id === "takeda") {
+      p.shield = true;
+      p.overchargeTimer = 3.0;
+      addBurst(p.x * TILE, p.y * TILE, "#c084fc", 18);
     } else if (ch.id === "voss") {
       p.shield = true;
       p.overchargeTimer = 4.5;

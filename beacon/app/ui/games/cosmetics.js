@@ -4,7 +4,7 @@
   const SAVE_KEY = "beacon_bomber_save_v1";
   const COSTUMES_ENABLED = true;
   // Kaelen Voss costumes are unwired until his remaining 9 sheets are finished.
-  const COSTUME_HERO_SET = new Set(["renji", "sakura", "kuro", "volt", "ignis", "chrono", "astrella"]);
+  const COSTUME_HERO_SET = new Set(["renji", "sakura", "kuro", "volt", "ignis", "chrono", "astrella", "takeda"]);
 
   const HEROES = [
     { id: "renji",    name: "Renji",       title: "Beacon Striker",       cost: 0,     color: "#ff8426", special: "Flame Dash",   desc: "Blazing sword dash through crowds.",   speed: 255, hp: 130, atk: 16, jump: 500, brawlSpd: 330, weight: 1.00, brawlJump: 540, bomberAbility: "Flame Dash",   bomberCd: 11, scale: 1.00 },
@@ -15,6 +15,7 @@
     { id: "chrono",   name: "Chrono",      title: "Time Phantom",         cost: 1200,  color: "#34d399", special: "Time Rift",    desc: "Blink-strike & temporal slash rift.",  speed: 270, hp: 126, atk: 18, jump: 515, brawlSpd: 340, weight: 0.96, brawlJump: 555, bomberAbility: "Phase Blink",  bomberCd: 15, scale: 1.00 },
     { id: "astrella", name: "Astrella",    title: "Astral Mage",          cost: 2500,  color: "#c084fc", special: "Astral Comet", desc: "Sovereign cosmic comet & starlight.",  speed: 255, hp: 125, atk: 20, jump: 525, brawlSpd: 330, weight: 0.90, brawlJump: 570, bomberAbility: "Star Shield",  bomberCd: 14, scale: 1.00 },
     { id: "voss",     name: "Kaelen Voss", title: "The Hollow Architect", cost: 10000, color: "#a855f7", special: "Phase Lance",  desc: "Secret Boss. Commands the Phase-Weave.", speed: 275, hp: 155, atk: 22, jump: 525, brawlSpd: 350, weight: 1.04, brawlJump: 560, bomberAbility: "Phase Aegis",  bomberCd: 13, scale: 1.04, secret: true },
+    { id: "takeda",   name: "Takeda",      title: "Master of the Blade",  cost: 0,     color: "#c084fc", special: "Hollow Echo",  desc: "Challenge hero. Patient sword master; spectral echo slashes.", speed: 245, hp: 140, atk: 19, jump: 500, brawlSpd: 320, weight: 1.06, brawlJump: 540, bomberAbility: "Echo Guard", bomberCd: 12, scale: 1.0, secret: true, challenge: true, noLoyalty: true },
   ];
   const CORE_HERO_IDS = HEROES.filter((h) => !h.secret).map((h) => h.id);
   function allCoreUnlocked(unlocked) {
@@ -26,6 +27,7 @@
     if (!h) return false;
     if (!h.secret) return true;
     const list = Array.isArray(unlocked) ? unlocked : loadSave().unlocked;
+    if (h.challenge) return list.includes(heroId);   // Takeda: hidden until beaten once by Renji and once by Ignis
     return list.includes(heroId) || allCoreUnlocked(list);
   }
   function visibleHeroes(unlocked) {
@@ -34,7 +36,8 @@
   }
 
   // Hero Loyalty Ranks (Levels 1-10) + Ultimate Season 1 Prestige Feat
-  const LOYALTY_XP = [0, 0, 80, 200, 360, 560, 820, 1140, 1520, 1980, 2500];
+  // XP needed per level (doubled 2026-12-16: levelling was too quick)
+  const LOYALTY_XP = [0, 0, 160, 400, 720, 1120, 1640, 2280, 3040, 3960, 5000];
   const LOYALTY_TITLES = [
     "", "Rookie", "Initiate", "Regular", "Adept", "Veteran",
     "Specialist", "Champion", "Master", "Legend", "MAX LOYALTY",
@@ -47,11 +50,15 @@
     { id: "beach",   name: "Beachwear",       cost: 900,  reqLevel: 4,  reqS1: false, perk: "+15% Max HP & cool summer poise",         mods: { spdMult: 1.02, hpMult: 1.15, atkMult: 1.04, specialMult: 1.05, projScale: 1.05, projSpeed: 1.04, spMult: 1.05, cdMult: 0.96 } },
     { id: "yukata",  name: "Festival",        cost: 1400, reqLevel: 6,  reqS1: false, perk: "+25% Special Wave size & +18% SP gain",   mods: { spdMult: 1.02, hpMult: 1.00, atkMult: 1.02, specialMult: 1.08, projScale: 1.25, projSpeed: 1.05, spMult: 1.18, cdMult: 0.94 } },
     { id: "cyber",   name: "Cyber Suit",      cost: 2000, reqLevel: 8,  reqS1: false, perk: "+10% Attack & +25% Projectile velocity",  mods: { spdMult: 1.04, hpMult: 1.00, atkMult: 1.10, specialMult: 1.10, projScale: 1.08, projSpeed: 1.25, spMult: 1.08, cdMult: 0.92 } },
+    { id: "hollow",  name: "Hollowed", only: "takeda", cost: 2500, reqLevel: 1, reqS1: false, perk: "Hollowed form: +12% Attack, +10% Max HP & +20% Special Power", mods: { spdMult: 1.00, hpMult: 1.10, atkMult: 1.12, specialMult: 1.20, projScale: 1.00, projSpeed: 1.00, spMult: 1.05, cdMult: 0.95 } },
     { id: "legend",  name: "Ultimate",        cost: 3500, reqLevel: 10, reqS1: true,  perk: "Awakened Form + 20% Special Power",       mods: { spdMult: 1.06, hpMult: 1.10, atkMult: 1.12, specialMult: 1.20, projScale: 1.20, projSpeed: 1.15, spMult: 1.15, cdMult: 0.88 } },
   ];
 
   // Per-hero costume display names, elemental FX colors, and modified Special names
   const COSTUME_INFO = {
+    takeda: {
+      hollow: { label: "Hollowed Master", fxColor: "#a855f7", special: "Hollowed Echo" },
+    },
     renji: {
       street: { label: "Cinder Streetwear",  fxColor: "#ff8426", special: "Street Flame Dash" },
       beach:  { label: "Ember Boardshorts",  fxColor: "#fb923c", special: "Heatwave Dash" },
@@ -227,6 +234,7 @@
     astrella: [[[4,4,93,129,43],[101,6,94,127,44],[199,5,93,128,43],[296,6,94,127,43],[394,13,122,120,63],[520,7,119,126,61],[643,14,134,119,76],[781,10,123,123,67],[908,8,115,125,58],[1027,12,107,121,52]],[[4,137,93,129,42],[101,138,140,128,59],[245,138,93,128,43]],[[4,270,116,136,65],[124,283,159,123,75],[287,280,154,126,84],[445,283,123,123,66]],[[4,410,116,128,59],[124,411,128,127,68],[256,417,172,121,86],[432,412,149,126,75]],[[4,585,117,93,66],[125,542,115,136,59],[244,564,118,114,58],[366,564,100,114,48],[470,585,117,93,66]],[[4,691,107,118,63],[115,689,92,120,45],[211,682,105,127,45],[320,701,131,108,62],[455,758,153,51,76]],[[4,813,101,140,56],[109,836,141,117,68],[254,829,104,124,47]],[[4,972,99,94,48],[107,957,158,109,79],[269,958,129,108,53],[402,961,99,105,49]],[[4,1096,106,119,54],[114,1070,101,145,49],[219,1087,122,128,51],[345,1089,108,126,36]],[[4,1219,135,141,69],[143,1238,124,122,64],[271,1233,313,127,156],[588,1236,125,124,56],[717,1233,91,127,40]],[[4,1370,150,124,83],[158,1364,82,130,35]]],
     ignis: [[[4,7,91,123,42],[99,5,91,125,42],[194,11,91,119,40],[289,7,91,123,41],[384,7,80,123,42],[468,4,64,126,28],[536,5,73,125,35],[613,5,77,125,39],[694,4,66,126,28],[764,7,85,123,41]],[[4,134,91,123,42],[99,135,111,122,49],[214,134,90,123,41]],[[4,263,101,120,46],[109,269,90,114,56],[203,262,113,121,63],[320,261,109,122,57]],[[4,397,112,100,63],[120,397,161,100,80],[285,387,125,110,67],[414,391,112,106,53]],[[4,541,83,92,26],[91,501,84,132,47],[179,533,93,100,52],[276,519,97,114,51],[377,541,83,92,26]],[[4,643,85,116,39],[93,640,82,119,31],[179,637,94,122,30],[277,680,121,79,60],[402,712,144,47,72]],[[4,763,75,131,34],[83,782,87,112,44],[174,784,74,110,37]],[[4,912,83,84,34],[91,910,139,86,69],[234,913,130,83,65],[368,898,81,98,35]],[[4,1056,76,81,44],[84,1004,79,133,45],[167,1000,84,137,47],[255,1059,106,78,53]],[[4,1141,96,135,46],[104,1175,152,101,76],[260,1155,120,121,63],[384,1141,160,135,96],[548,1155,78,121,35]],[[4,1280,80,136,34],[88,1293,55,123,27]]],
     chrono: [[[4,7,107,120,51],[115,6,108,121,52],[227,9,108,118,50],[339,7,108,120,51],[451,7,107,120,49],[562,4,105,123,46],[671,5,105,122,47],[780,5,108,122,49],[892,4,104,123,46],[1000,7,108,120,49]],[[4,131,107,120,51],[115,135,160,116,80],[279,131,107,120,51]],[[4,270,120,115,60],[128,278,132,107,77],[264,255,154,130,84],[422,278,143,107,55]],[[4,403,107,120,53],[115,389,163,134,89],[282,408,166,115,83],[452,406,124,117,78]],[[4,566,111,90,55],[119,527,106,129,67],[229,559,120,97,72],[353,546,118,110,66],[475,566,111,90,55]],[[4,660,89,134,48],[97,678,86,116,36],[187,672,92,122,33],[283,711,118,83,59],[405,748,141,46,70]],[[4,798,108,132,63],[116,806,146,124,67],[266,814,95,116,46]],[[4,939,111,90,54],[119,945,158,84,79],[281,948,162,81,81],[447,934,89,95,45]],[[4,1070,111,102,51],[119,1068,126,104,72],[249,1033,129,139,79],[382,1090,98,82,52]],[[4,1176,118,131,60],[126,1209,143,98,71],[273,1177,167,130,96],[444,1197,155,110,77],[603,1184,70,123,34]],[[4,1311,134,133,82],[142,1320,64,124,31]]],
+    takeda: [[[33,17,181,170,69],[257,24,184,163,71],[486,15,181,172,71],[713,17,181,170,71],[29,206,188,173,67],[258,205,185,174,63],[479,206,191,172,72],[704,207,194,171,74],[925,209,200,168,74],[1156,208,194,169,75]],[[33,782,181,170,69],[231,792,224,160,71],[487,783,180,169,71]],[[6,971,180,173,116],[258,971,185,173,63],[469,964,209,178,88],[701,988,199,155,103]],[[23,1592,155,126,75],[231,1557,221,160,71],[458,1558,227,159,71],[713,1548,181,169,71]],[[30,427,190,143,65],[256,390,120,178,59],[469,391,147,179,82],[696,388,154,175,80],[943,411,135,157,76]],[[35,577,141,184,66],[271,596,124,165,63],[495,596,142,165,70],[709,599,166,129,100],[925,686,196,74,111]],[[30,1192,190,143,65],[241,1155,206,178,102],[465,1206,238,126,62],[717,1195,132,139,71]],[[16,1345,153,180,84],[261,1363,173,158,51],[492,1361,151,162,77],[685,1380,203,146,93],[927,1377,204,149,68]],[[21,1773,178,136,88],[270,1724,135,186,54],[481,1733,133,170,72],[694,1770,199,141,83]],[[24,1922,150,180,74],[174,1967,280,131,119],[454,1929,213,170,110],[667,1928,240,177,130],[907,1930,172,170,105]],[[69,2121,80,170,39],[260,2128,174,163,69],[480,2122,186,169,97],[733,2121,110,170,53]]],
     voss: [[[4,6,69,119,33],[77,6,78,119,38],[159,5,67,120,33],[230,6,69,119,33],[303,8,72,117,35],[379,4,58,121,34],[441,5,68,120,37],[513,5,66,120,35],[583,4,62,121,34],[649,7,76,118,35]],[[4,129,69,119,32],[77,129,133,119,46],[214,129,70,119,31]],[[4,255,75,118,38],[83,252,69,121,36],[156,254,146,119,79],[306,253,81,120,39]],[[4,377,134,119,52],[142,377,167,119,83],[313,377,114,119,42],[431,377,68,119,31]],[[4,539,102,88,47],[110,500,81,127,43],[195,532,96,95,51],[295,520,99,107,49],[398,539,102,88,47]],[[4,633,96,120,60],[104,640,85,113,35],[193,631,92,122,33],[289,670,116,83,58],[409,707,139,46,69]],[[4,762,73,121,41],[81,766,116,117,53],[201,757,75,126,35]],[[4,887,102,88,47],[110,891,148,84,74],[262,891,137,84,68],[403,888,101,87,49]],[[4,1010,111,110,57],[119,979,129,141,75],[252,981,111,139,54],[367,1004,78,116,38]],[[4,1142,90,119,46],[98,1124,170,137,81],[272,1130,313,131,156],[589,1138,135,123,67],[728,1142,61,119,31]],[[4,1265,80,122,38],[88,1265,54,122,28]]],
   };
 
@@ -234,12 +242,19 @@
   // Idle poses at the start of frame row 0; the rest of row 0 is the walk cycle.
   // Floaters: which idle poses to cycle (the base sheets' first pose is weaponless, so it is skipped and the weapon never pops in and out)
   const HOVER_HEROES = new Set(["astrella", "volt"]);
-  const IDLE_N = {"astrella":4,"astrella_armor":3,"astrella_cyber":2,"astrella_legend":2,"astrella_street":2,"astrella_yukata":2,"chrono":4,"chrono_armor":2,"chrono_cyber":3,"chrono_legend":2,"chrono_street":2,"chrono_yukata":2,"ignis":4,"ignis_armor":2,"ignis_cyber":3,"ignis_legend":2,"ignis_street":2,"ignis_yukata":2,"kuro":4,"kuro_armor":3,"kuro_cyber":2,"kuro_legend":2,"kuro_street":2,"kuro_yukata":3,"renji":4,"renji_armor":2,"renji_cyber":2,"renji_legend":2,"renji_street":2,"renji_yukata":3,"sakura":4,"sakura_armor":3,"sakura_cyber":3,"sakura_legend":3,"sakura_street":2,"sakura_yukata":2,"volt":4,"voss":4,"volt_armor":3,"volt_cyber":2,"volt_legend":3,"volt_street":2,"volt_yukata":2};
+  const IDLE_N = {"takeda":4,"astrella":4,"astrella_armor":3,"astrella_cyber":2,"astrella_legend":2,"astrella_street":2,"astrella_yukata":2,"chrono":4,"chrono_armor":2,"chrono_cyber":3,"chrono_legend":2,"chrono_street":2,"chrono_yukata":2,"ignis":4,"ignis_armor":2,"ignis_cyber":3,"ignis_legend":2,"ignis_street":2,"ignis_yukata":2,"kuro":4,"kuro_armor":3,"kuro_cyber":2,"kuro_legend":2,"kuro_street":2,"kuro_yukata":3,"renji":4,"renji_armor":2,"renji_cyber":2,"renji_legend":2,"renji_street":2,"renji_yukata":3,"sakura":4,"sakura_armor":3,"sakura_cyber":3,"sakura_legend":3,"sakura_street":2,"sakura_yukata":2,"volt":4,"voss":4,"volt_armor":3,"volt_cyber":2,"volt_legend":3,"volt_street":2,"volt_yukata":2};
+
+  // Costume sheets cut separately from the base sheet (own frame table)
+  const EXTRA_COSTUME_FRAMES = { takeda_hollow: [[[33,17,181,170,69],[257,24,184,163,71],[486,15,182,172,71],[713,18,181,169,71],[29,206,188,172,67],[258,205,185,173,63],[479,206,192,172,72],[704,207,194,171,74],[925,209,200,168,74],[1156,208,194,169,73]],[[33,782,181,170,70],[231,792,224,160,71],[487,783,180,169,70]],[[6,971,180,173,116],[258,971,185,172,64],[469,964,209,178,97],[701,988,199,155,106]],[[13,1569,148,148,71],[236,1556,213,161,92],[470,1560,199,157,60],[713,1548,181,169,71]],[[30,427,190,143,65],[256,390,120,178,59],[469,392,147,178,82],[696,388,154,175,80],[943,411,135,157,76]],[[35,577,145,184,65],[271,596,124,165,63],[495,596,142,165,70],[709,599,166,129,100],[925,685,196,78,112]],[[30,1192,190,143,65],[241,1155,206,178,102],[465,1206,238,126,62],[717,1195,131,140,70]],[[16,1345,153,180,84],[261,1360,174,161,46],[492,1361,151,162,77],[685,1380,203,146,89],[927,1377,203,149,68]],[[20,1764,180,149,89],[273,1727,131,188,46],[467,1733,154,175,81],[695,1798,206,112,83]],[[11,1937,208,167,94],[233,1959,216,134,81],[464,1926,203,173,98],[687,1926,215,178,108],[943,1924,180,176,81]],[[57,2118,106,173,51],[258,2118,157,173,65],[472,2112,202,179,57],[730,2118,118,173,65]]] };
 
   const IMG_CACHE = {};
   const PORTRAIT_CACHE = {};
 
   function heroDef(id) { return HEROES.find((h) => h.id === id) || HEROES[0]; }
+  // Which costume tiers a hero can wear: the shared ones, plus tiers made for that hero only. Takeda has just his Hollowed form.
+  function tiersFor(heroId) {
+    return COSTUME_TIERS.filter((t) => t.id === "default" || (t.only ? t.only === heroId : heroId !== "takeda"));
+  }
   function tierDef(cid) { return COSTUME_TIERS.find((t) => t.id === cid) || COSTUME_TIERS[0]; }
 
   function loadSave() {
@@ -340,6 +355,7 @@
 
   function addLoyalty(heroId, opts = {}) {
     if (!heroId || !HEROES.some((h) => h.id === heroId)) return null;
+    if (heroId === "takeda") return null;   // Takeda has no loyalty
     const s = loadSave();
     const cur = (s.heroLoyalty && s.heroLoyalty[heroId]) || { xp: 0, matches: 0, wins: 0, s1Clear: false };
     const oldLevel = loyaltyLevelForXp(cur.xp || 0);
@@ -378,6 +394,22 @@
     else if (!hasLevel) lockReason = `Needs Lv.${reqLevel} Loyalty (Now Lv.${loy.level})`;
     else if (!hasS1) lockReason = `Needs Season 1 Clear with ${heroDef(heroId).name}`;
     return { ok: hasLevel && hasS1 && hasBeacons, reqLevel, reqS1, hasLevel, hasS1, hasBeacons, lockReason, loy };
+  }
+
+  // Takeda is a challenge hero: beat him in Beacon Streets once with Renji and once with Ignis to unlock him (free).
+  function recordTakedaBeat(heroId) {
+    if (heroId !== "renji" && heroId !== "ignis") return { unlockedNow: false };
+    const s = loadSave();
+    const beat = Array.isArray(s.takedaBeat) ? s.takedaBeat.slice() : [];
+    if (!beat.includes(heroId)) beat.push(heroId);
+    let unlockedNow = false;
+    const next = { ...s, takedaBeat: beat };
+    if (beat.includes("renji") && beat.includes("ignis") && !s.unlocked.includes("takeda")) {
+      next.unlocked = [...s.unlocked, "takeda"];
+      unlockedNow = true;
+    }
+    saveState(next);
+    return { unlockedNow, beat };
   }
 
   function hasAnyS1Clear(saveOpt) {
@@ -552,7 +584,7 @@
     const info = (hasCustom && COSTUME_INFO[h.id]?.[cid]) || null;
     return {
       img: IMG_CACHE[finalKey],
-      frames: BASE_FRAMES[h.id],
+      frames: (hasCustom && EXTRA_COSTUME_FRAMES[finalKey]) || BASE_FRAMES[h.id],
       idleN: 4,
       hover: HOVER_HEROES.has(h.id),   // floats a little above the ground (Astrella, Volt)
       costumeId: hasCustom ? cid : "default",
@@ -710,6 +742,8 @@
 
   function closeShop() {
     if (shopRaf) { cancelAnimationFrame(shopRaf); shopRaf = null; }
+    // A preview left running would loop forever (the music watchdog keeps it alive), so stop it with the shop.
+    if (jukeboxPreviewPlaying) window.BeaconSfx?.stopBgm?.(false);
     jukeboxPreviewPlaying = null;
     if (modalEl) { modalEl.remove(); modalEl = null; }
   }
@@ -1116,7 +1150,7 @@
           }).join("")}
         </div>
         <div class="bc-costume-grid">
-          ${COSTUME_TIERS.map((t) => {
+          ${tiersFor(shopHero).map((t) => {
             const key = `${shopHero}_${t.id}`;
             const owned = t.id === "default" || s.ownedCostumes.includes(key);
             const equipped = eq === t.id;
@@ -1203,13 +1237,13 @@
                 <span class="muted">· ${vfxTab ? "Combat VFX Pack" : cLabel}</span>
               </div>
               ${vfxTab ? `<div class="bc-perk">${curVfx.desc}</div>` : `
-              <div class="bc-loyalty-box">
+              ${h.noLoyalty ? `<div class="bc-perk">No loyalty: a challenge hero.</div>` : `<div class="bc-loyalty-box">
                 <div class="bc-loyalty-row">
                   <span class="bc-loyalty-lv">★ Lv.${loy.level} ${loy.title}</span>
                   <span class="bc-loyalty-xp">${loy.level >= 10 ? "MAX XP" : `${loy.xp}/${loy.nextXp} XP`}${loy.s1Clear ? " · 👑 S1 Clear" : ""}</span>
                 </div>
                 <div class="bc-bar"><div class="bc-bar-fill loy" data-pct="${Math.max(5, loy.pct)}"></div></div>
-              </div>
+              </div>`}
               <div class="bc-spec-line">⚡ <b>${cSpec}</b></div>
               <div class="bc-perk">${tier.perk}</div>
               <div class="bc-stats">
@@ -1463,14 +1497,14 @@
       d.ownedBombs = BOMBS.map((b) => b.id);
       d.ownedTables = CARD_TABLES.map((t) => t.id);
       d.ownedBacks = CARD_BACKS.map((b) => b.id);
-      d.ownedCostumes = heroes.flatMap((h) => COSTUME_TIERS.filter((t) => t.id !== "default").map((t) => `${h}_${t.id}`));
+      d.ownedCostumes = heroes.flatMap((h) => tiersFor(h).filter((t) => t.id !== "default").map((t) => `${h}_${t.id}`));
       d.ownedVfx = VFX_PACKS.map((v) => v.id);
       d.ownedTitles = TITLES.map((t) => t.id);
       d.ownedFrames = FRAMES.map((f) => f.id);
       d.ownedMusic = MUSIC_DISCS.map((m) => m.id);
       d.bossRushClear = true;
       d.cardStats = { bjWins: 30, bjNaturals: 5, pokerHands: 20, pokerTables: 5, pokerBigHands: 5 };
-      d.heroLoyalty = Object.fromEntries(heroes.map((h) => [h, { xp: 2500, matches: 20, wins: 15, s1Clear: true }]));
+      d.heroLoyalty = Object.fromEntries(heroes.map((h) => [h, { xp: 5000, matches: 20, wins: 15, s1Clear: true }]));
       localStorage.setItem(SAVE_KEY, JSON.stringify(d));
     } catch {}
   }
@@ -1489,6 +1523,7 @@
     voss: "voss_lance_travel",
     ignis: "hit_spark",
     renji: "hit_spark",
+    takeda: "hit_spark",
   };
   const VFX_IMGS = {};
   function getVfxImg(sheet) {
@@ -1565,7 +1600,7 @@
   window.BeaconCosmetics = {
     HEROES, CORE_HERO_IDS, allCoreUnlocked, isHeroVisible, visibleHeroes, COSTUME_TIERS, COSTUME_INFO, BOMBS, COSTUMES_ENABLED,
     VFX_PACKS, TITLES, FRAMES, MUSIC_DISCS,
-    heroDef, tierDef, loadSave, saveState, getEquippedCostume, getSprite, getPortrait, getLoyalty, addLoyalty, canUnlockCostume,
+    heroDef, tierDef, tiersFor, recordTakedaBeat, loadSave, saveState, getEquippedCostume, getSprite, getPortrait, getLoyalty, addLoyalty, canUnlockCostume,
     hasAnyS1Clear, maxLoyaltyLevel, checkUnlockReq, getProfileCosmetics, getVfxPack, getJukebox, recordBossRushClear, recordCardStat, recordBrawlStat, checkChallengeProgress,
     renderLobbyRosterHtml, renderLobbyStatsHtml,
     spawnVfxBurst, drawVfxParticle, drawVfxImpact, drawVfx, drawProjectile,

@@ -12,6 +12,7 @@
       { id: "light",   label: "Light Combo",  keys: ["KeyJ", "KeyZ"],            pad: 2 },
       { id: "heavy",   label: "Heavy Attack", keys: ["KeyK", "KeyX"],            pad: 3 },
       { id: "special", label: "Special Move", keys: ["KeyL", "KeyC"],            pad: 1 },
+      { id: "ultimate", label: "Ultimate (full meter)", keys: ["KeyU", "KeyR"],   pad: 7 },
       { id: "jump",    label: "Jump",         keys: ["Space"],                   pad: 0 },
       { id: "dash",    label: "Dodge / Dash", keys: ["ShiftLeft", "ShiftRight"], pad: 5 },
       { id: "block",   label: "Guard / Parry", keys: ["KeyI", "ControlLeft"],    pad: 4 },
@@ -34,6 +35,7 @@
       { id: "light",   label: "Light Attack",      keys: ["KeyJ", "KeyE", "KeyZ"],     pad: 2 },
       { id: "heavy",   label: "Heavy Attack",      keys: ["KeyK", "KeyQ", "KeyX"],     pad: 3 },
       { id: "special", label: "Special Move",      keys: ["KeyL", "KeyC"],             pad: 1 },
+      { id: "throw",   label: "Throw (A)",         keys: ["KeyG", "KeyV"],             pad: 0 },
       { id: "super",   label: "Super Art",         keys: ["KeyF", "KeyR"],             pad: 5 },
       { id: "block",   label: "Guard / Block",     keys: ["ShiftLeft", "ShiftRight"],  pad: 4 },
     ],
@@ -86,6 +88,21 @@
   }
 
   let custom = loadAll();
+  // Controller layout v2: light = X/Square, heavy = Y/Triangle, special = B/Circle (and A/Cross = jump in Fighter).
+  // Older saves stored a pad button for every action, so drop those for these actions once; keyboard binds stay.
+  const PAD_LAYOUT = 3;
+  function migratePadLayout() {
+    if (custom.__padLayout === PAD_LAYOUT) return;
+    for (const g of Object.keys(custom)) {
+      if (g.startsWith("__") || !custom[g] || typeof custom[g] !== "object") continue;
+      for (const id of ["light", "heavy", "special", "jump", "throw"]) {
+        if (custom[g][id]) delete custom[g][id].pad;
+      }
+    }
+    custom.__padLayout = PAD_LAYOUT;
+    saveAll(custom);
+  }
+  migratePadLayout();
 
   function getBinds(gameId) {
     const defs = DEFAULTS[gameId] || [];
@@ -497,9 +514,16 @@
     const edge = d && !startPrev; startPrev = d; return edge;
   }
 
+  // Rising edge of any pad button, tracked per caller name (used for dialogue advance / skip).
+  const edgePrev = {};
+  function padEdge(name, idx) {
+    const gp = activeGamepad(); const d = !!(gp && gp.buttons[idx] && (gp.buttons[idx].pressed || gp.buttons[idx].value > 0.5));
+    const edge = d && !edgePrev[name]; edgePrev[name] = d; return edge;
+  }
+
   window.BeaconInput = {
     getBinds, isBoundKey, poll, clear, summaryHtml, openModal, closeModal, resetBinds,
-    isOpen: () => !!modalEl, padStart, activeGamepad,
+    isOpen: () => !!modalEl, padStart, padEdge, activeGamepad,
   };
   startNav();
   pollNative();
