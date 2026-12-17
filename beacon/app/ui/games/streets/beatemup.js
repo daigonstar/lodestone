@@ -1073,6 +1073,16 @@
     }
   }
 
+  // Ultimate meter: fills from hits dealt and taken; tells the player once when it is full.
+  function addUlt(p, amt) {
+    const was = p.ult || 0;
+    p.ult = Math.min(100, was + amt);
+    if (was < 100 && p.ult >= 100) {
+      addPopup(p.x, p.z, 150, "ULTIMATE READY!", "#fde047", true);
+      window.BeaconSfx?.play("crate");
+    }
+  }
+
   function hurtEnemy(e, dmg, kbX, attacker, isHeavy) {
     if (e.dead) return;
     e.hp = Math.max(0, e.hp - dmg);
@@ -1099,7 +1109,7 @@
       attacker.comboCount++;
       attacker.comboFade = 2.2;
       attacker.sp = Math.min(attacker.maxSp, attacker.sp + (isHeavy ? 9 : 5));
-      if (!(attacker.ultTimer > 0)) attacker.ult = Math.min(100, (attacker.ult || 0) + (isHeavy ? 4 : 2.5));
+      if (!(attacker.ultTimer > 0)) addUlt(attacker, isHeavy ? 6 : 4);
       if (attacker.comboCount > state.maxCombo) state.maxCombo = attacker.comboCount;
       state.score += dmg * 2;
     }
@@ -1179,7 +1189,7 @@
     }
 
     p.hp = Math.max(0, p.hp - dmg);
-    p.ult = Math.min(100, (p.ult || 0) + Math.min(10, dmg * 0.35));
+    addUlt(p, Math.min(15, dmg * 0.5));
     p.hurtTimer = 0.32;
     p.invuln = 0.85;
     p.vx = kbX;
