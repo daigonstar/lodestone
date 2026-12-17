@@ -324,6 +324,8 @@ pub fn start_playing(app: Shared) {
     tokio::spawn(async move {
         let mut current: Option<String> = None;
         let mut sent_at: Option<std::time::Instant> = None;
+        // When the current game was first seen (Unix seconds), sent along so others see how long you've played.
+        let mut started_at: Option<u64> = None;
         let mut cur_spotify: Option<serde_json::Value> = None;
         let mut spot_sent_at: Option<std::time::Instant> = None;
         loop {
@@ -348,7 +350,7 @@ pub fn start_playing(app: Shared) {
                         // Turned off while a game was shown: stop showing it.
                         for (url, c) in app.servers.all() {
                             if c.username().is_some() && c.server.signed_in() {
-                                let _ = c.set_playing(None).await;
+                                let _ = c.set_playing(None, None).await;
                                 let _ = app.events.send(json!({ "type": "profiles", "server": url }).to_string());
                             }
                         }
@@ -373,6 +375,9 @@ pub fn start_playing(app: Shared) {
                     let _ = app.events.send(json!({ "type": "game-started", "title": title, "emulated": emulated }).to_string());
                 }
             }
+            if changed {
+                started_at = now.as_ref().and_then(|_| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs());
+            }
             let renew = now.is_some() && sent_at.is_none_or(|t| t.elapsed() >= Duration::from_secs(5 * 60));
             if changed || renew {
                 for (url, c) in app.servers.all() {
@@ -383,7 +388,7 @@ pub fn start_playing(app: Shared) {
                     if invisible && now.is_some() {
                         continue;
                     }
-                    if c.set_playing(now.as_deref()).await.is_ok() {
+                    if c.set_playing(now.as_deref(), started_at).await.is_ok() {
                         let _ = app.events.send(json!({ "type": "profiles", "server": url }).to_string());
                     }
                 }

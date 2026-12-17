@@ -130,6 +130,9 @@ struct Payload {
     /// Spotify now-playing metadata `{ title, artist, track_id }`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     spotify: Option<Value>,
+    /// `activity`: when the sender started playing this game, in Unix seconds (their own clock).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    since: Option<u64>,
     /// Encrypted channel message history batch (for channels with `share_history` enabled).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     history: Option<Value>,
@@ -245,6 +248,8 @@ pub struct Client {
     /// What people are playing: username -> (game, when we heard it). Kept in memory only, and
     /// forgotten when it isn't renewed (people's clients repeat it every few minutes while playing).
     activities: std::sync::Mutex<std::collections::HashMap<String, (String, std::time::Instant)>>,
+    /// When each person started their current game (Unix seconds, as they sent it), by username.
+    activity_since: std::sync::Mutex<std::collections::HashMap<String, u64>>,
     /// What people are listening to on Spotify: username -> ({ title, artist, track_id }, when heard).
     spotify: std::sync::Mutex<std::collections::HashMap<String, (Value, std::time::Instant)>>,
     /// Channels where our profile should be (re-)sent: new members can't read anything older.
@@ -288,7 +293,7 @@ impl Client {
         let signer = SignatureKeyPair::from_raw(SignatureScheme::ED25519, key.to_bytes().to_vec(), public.clone());
         let storage = MemoryStorage::default();
         *storage.values.write().unwrap() = store.load_mls()?;
-        Ok(Self { store, provider: Provider { crypto: RustCrypto::default(), storage }, server: Server::new_with_transport(server_url, transport_url), key, signer, device: b64(&public), dir: dir.to_path_buf(), op: Default::default(), touched: Default::default(), activities: Default::default(), spotify: Default::default(), announce: Default::default() })
+        Ok(Self { store, provider: Provider { crypto: RustCrypto::default(), storage }, server: Server::new_with_transport(server_url, transport_url), key, signer, device: b64(&public), dir: dir.to_path_buf(), op: Default::default(), touched: Default::default(), activities: Default::default(), activity_since: Default::default(), spotify: Default::default(), announce: Default::default() })
     }
 
     pub fn device_key(&self) -> &str {
@@ -937,17 +942,28 @@ impl Client {
 
     /// Tell everyone in your communities what you're playing (None: nothing). End-to-end encrypted like
     /// everything else: the server doesn't see it. Repeat it every few minutes while playing.
-    pub async fn set_playing(&self, game: Option<&str>) -> Result<()> {
+    /// `since` is when you started playing it (Unix seconds); people see how long you've been at it.
+    pub async fn set_playing(&self, game: Option<&str>, since: Option<u64>) -> Result<()> {
         let _g = self.op.lock().await;
         let me = self.username().unwrap_or_default();
         {
             let mut a = self.activities.lock().unwrap();
+            let mut s = self.activity_since.lock().unwrap();
             match game {
-                Some(g) => a.insert(me.clone(), (g.to_string(), std::time::Instant::now())),
-                None => a.remove(&me),
-            };
+                Some(g) => {
+                    a.insert(me.clone(), (g.to_string(), std::time::Instant::now()));
+                    match since {
+                        Some(t) => s.insert(me.clone(), t),
+                        None => s.remove(&me),
+                    };
+                }
+                None => {
+                    a.remove(&me);
+                    s.remove(&me);
+                }
+            }
         }
-        let payload = Payload { t: "activity".into(), body: game.unwrap_or_default().chars().take(100).collect(), ..Default::default() };
+        let payload = Payload { t: "activity".into(), body: game.unwrap_or_default().chars().take(100).collect(), since: game.and(since), ..Default::default() };
         let bytes = serde_json::to_vec(&payload).map_err(local)?;
         for (channel, ..) in self.store.channels()? {
             let Some(mut group) = self.group(&channel)? else { continue };
@@ -965,6 +981,14 @@ impl Client {
         let mut a = self.activities.lock().unwrap();
         a.retain(|_, (_, at)| at.elapsed() < std::time::Duration::from_secs(12 * 60));
         a.iter().map(|(u, (g, _))| (u.clone(), g.clone())).collect()
+    }
+
+    /// When people started the game shown by `activities` (Unix seconds, from their clock), where they said.
+    pub fn activity_since(&self) -> std::collections::HashMap<String, u64> {
+        let live = self.activities();
+        let mut s = self.activity_since.lock().unwrap();
+        s.retain(|u, _| live.contains_key(u));
+        s.clone()
     }
 
     /// Tell everyone in your communities what you're listening to on Spotify (None: nothing).
@@ -1516,10 +1540,18 @@ impl Client {
                         if !name.starts_with('⚠') {
                             let game: String = p.body.chars().filter(|c| !c.is_control()).take(100).collect();
                             let mut a = self.activities.lock().unwrap();
+                            let mut since = self.activity_since.lock().unwrap();
                             if game.trim().is_empty() {
                                 a.remove(&name);
+                                since.remove(&name);
                             } else {
                                 a.insert(name.clone(), (game.trim().to_string(), std::time::Instant::now()));
+                                // Believe a start time only if it isn't in the future or more than a day old.
+                                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+                                match p.since.filter(|t| *t <= now + 60 && now.saturating_sub(*t) < 86_400) {
+                                    Some(t) => since.insert(name.clone(), t),
+                                    None => since.remove(&name),
+                                };
                             }
                             let mut t = self.touched.lock().unwrap();
                             if !t.iter().any(|c| c == "profiles") {

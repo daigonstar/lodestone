@@ -219,14 +219,16 @@ async fn what_youre_playing_reaches_your_server_encrypted() {
     alice.sync().await.unwrap();
     bob.sync().await.unwrap();
 
-    alice.set_playing(Some("Hades II")).await.unwrap();
+    let started = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() - 600;
+    alice.set_playing(Some("Hades II"), Some(started)).await.unwrap();
     bob.sync().await.unwrap();
     assert_eq!(bob.activities().get("alice").map(String::as_str), Some("Hades II"));
+    assert_eq!(bob.activity_since().get("alice"), Some(&started));
     // Not shown as a chat message.
     let general = bob.channels().unwrap()[0].0.clone();
     assert!(bob.messages(&general, 50).unwrap().iter().all(|m| !m.body.contains("Hades")));
 
-    alice.set_playing(None).await.unwrap();
+    alice.set_playing(None, None).await.unwrap();
     bob.sync().await.unwrap();
     assert_eq!(bob.activities().get("alice"), None);
 }

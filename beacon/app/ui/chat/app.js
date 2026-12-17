@@ -1349,7 +1349,7 @@ function viewMemberProfile(sp, m) {
         <div class="muted small">${esc(st)}${m.status_text ? " — " + esc(m.status_text) : ""}</div>
       </div>
     </div>
-    ${prof.playing && m.presence !== "offline" ? `<p class="playing">${ic("gamepad")} Playing <b>${esc(prof.playing)}</b></p>` : ""}
+    ${prof.playing && m.presence !== "offline" ? `<p class="playing">${ic("gamepad")} Playing <b>${esc(prof.playing)}</b>${playingFor(prof.playing_since)}</p>` : ""}
     ${prof.spotify?.title && m.presence !== "offline" ? `<p>${spotifyHTML(prof.spotify)}</p>` : ""}
     <p class="muted small">${m.devices.length} device${m.devices.length === 1 ? "" : "s"} registered</p>
   `, null);
@@ -2002,6 +2002,14 @@ async function loadPrefs() {
   voice.hideNoVideo = uiStore.get(HIDE_NOVIDEO_KEY) === "1";
   applyPrefs();
   if (voice.call) renderStage();
+}
+// " · 1h 20m" for how long someone has been playing (from the start time they shared), or "".
+function playingFor(since) {
+  if (!since) return "";
+  const mins = Math.floor((Date.now() / 1000 - since) / 60);
+  if (!Number.isFinite(mins) || mins < 0) return "";
+  const text = mins < 1 ? "just started" : mins < 60 ? mins + "m" : Math.floor(mins / 60) + "h " + (mins % 60) + "m";
+  return ` <span class="muted small">· ${text}</span>`;
 }
 function notificationsDialog() {
   const mode = state.prefs.notify_desktop || "all";

@@ -1130,19 +1130,20 @@ async fn profiles(State(app): State<Shared>, Query(q): Query<ServerQuery>) -> R 
     let (my_frame, my_title) = c.my_profile_cosmetics();
     let cosmetics = c.profile_cosmetics().unwrap_or_default();
     let playing = c.activities();
+    let since = c.activity_since();
     let spotify = c.spotify_activities();
     let mut list: Vec<Value> = c
         .profiles()?
         .into_iter()
         .map(|(user, name, color, has)| {
             let (frame, badge_title) = cosmetics.get(&user).cloned().unwrap_or_default();
-            json!({ "user": user, "name": name, "color": color, "has_avatar": has, "frame": frame, "badge_title": badge_title, "playing": playing.get(&user), "spotify": spotify.get(&user) })
+            json!({ "user": user, "name": name, "color": color, "has_avatar": has, "frame": frame, "badge_title": badge_title, "playing": playing.get(&user), "playing_since": since.get(&user), "spotify": spotify.get(&user) })
         })
         .collect();
     // People playing or listening who haven't set a profile.
     for (user, game) in &playing {
         if !list.iter().any(|p| p["user"] == json!(user)) {
-            list.push(json!({ "user": user, "name": "", "color": "", "has_avatar": false, "frame": "", "badge_title": "", "playing": game, "spotify": spotify.get(user) }));
+            list.push(json!({ "user": user, "name": "", "color": "", "has_avatar": false, "frame": "", "badge_title": "", "playing": game, "playing_since": since.get(user), "spotify": spotify.get(user) }));
         }
     }
     for (user, track) in &spotify {
@@ -1151,7 +1152,7 @@ async fn profiles(State(app): State<Shared>, Query(q): Query<ServerQuery>) -> R 
         }
     }
     let me = c.username().unwrap_or_default();
-    Ok(Json(json!({ "me": { "user": c.username(), "name": name, "color": color, "has_avatar": has_avatar, "frame": my_frame, "badge_title": my_title, "playing": playing.get(&me), "spotify": spotify.get(&me) }, "profiles": list })))
+    Ok(Json(json!({ "me": { "user": c.username(), "name": name, "color": color, "has_avatar": has_avatar, "frame": my_frame, "badge_title": my_title, "playing": playing.get(&me), "playing_since": since.get(&me), "spotify": spotify.get(&me) }, "profiles": list })))
 }
 
 #[derive(Deserialize)]
