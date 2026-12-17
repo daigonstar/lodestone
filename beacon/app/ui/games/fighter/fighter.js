@@ -464,7 +464,7 @@
       if (resetSuper) f.superMeter = state.mode === "arcade" ? 0 : (state.settings.startSuper || 0);
       f.grounded = true; f.crouching = false; f.blocking = false;
       f.action = "idle"; f.atkKind = ""; f.atkTimer = 0; f.atkDur = 0; f.atkHitDone = false;
-      f.hitStun = 0; f.knockTimer = 0; f.invuln = 0; f.comboCount = 0; f.comboTimer = 0;
+      f.hitStun = 0; f.knockTimer = 0; f.invuln = 0; f.comboCount = 0; f.comboTimer = 0; f.won = false; f._vStart = 0;
     }
     state.phase = "intro";
     state.bannerText = "3";
@@ -768,6 +768,7 @@
     if (winner) {
       winner.roundsWon += 1;
       winner.action = "victory";
+      winner.won = true; // the winning blow's own attack code can reset action later this frame, so keep a flag
       winner.atkTimer = 0;
     }
     const isPerfect = winner && winner.hp >= winner.maxHp;
@@ -852,7 +853,8 @@
     }
 
     // Round winner: locked in place, plays the victory pose once
-    if (f.action === "victory" && (state.phase === "round_end" || state.phase === "match_end")) {
+    if (f.won && (state.phase === "round_end" || state.phase === "match_end")) {
+      f.action = "victory"; f.atkKind = ""; f.atkTimer = 0;
       f.vx = 0; f.crouching = false; f.blocking = false;
       if (!f.grounded || f.y > 0) {
         f.y += f.vy * dt; f.vy -= GRAVITY * dt;
