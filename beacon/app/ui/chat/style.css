@@ -1880,3 +1880,7 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .hub-ic { font-size: 1.5em; }
 .hub-body { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .hub-body small { color: var(--muted); }
+.hub-logo, .hub-title-logo { flex: none !important; width: auto !important; min-height: 0; cursor: default !important; object-fit: contain; }
+.hub-logo { background: none !important; height: 58px; width: auto; flex-shrink: 0; }
+.hub-title-logo { background: none !important; height: 72px; width: auto; display: block; margin: -6px 0 -4px -4px; }
+.hub-head h3 { margin: 0; font-size: 1em; color: var(--muted); text-transform: uppercase; letter-spacing: .14em; }

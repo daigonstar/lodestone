@@ -4,11 +4,11 @@
 // `node --test beacon/app/ui/games/hub.test.js`) and the lobby screen. The wiring to the call is in chat/app.js.
 (function (root) {
   const GAMES = [
-    { kind: "bomber", icon: "💣", title: "Beacon Bombers", blurb: "Bomberman-style deathmatch, up to 8 players" },
-    { kind: "brawl", icon: "⚔️", title: "Beacon Brawl", blurb: "Platform fighter across 5 gimmick stages" },
-    { kind: "fighter", icon: "🔥", title: "Beacon Fighter", blurb: "1v1 arcade fighting game" },
-    { kind: "streets", icon: "🥊", title: "Beacon Streets", blurb: "Co-op beat 'em up" },
-    { kind: "cards", icon: "🃏", title: "Beacon Cards", blurb: "Texas Hold'em and Blackjack with the call" },
+    { kind: "bomber", logo: "bombers", icon: "💣", title: "Beacon Bombers", blurb: "Bomberman-style deathmatch, up to 8 players" },
+    { kind: "brawl", logo: "brawl", icon: "⚔️", title: "Beacon Brawl", blurb: "Platform fighter across 5 gimmick stages" },
+    { kind: "fighter", logo: "fighter", icon: "🔥", title: "Beacon Fighter", blurb: "1v1 arcade fighting game" },
+    { kind: "streets", logo: "streets", icon: "🥊", title: "Beacon Streets", blurb: "Co-op beat 'em up" },
+    { kind: "cards", logo: "cards", icon: "🃏", title: "Beacon Cards", blurb: "Texas Hold'em and Blackjack with the call" },
   ];
 
   class Model {
@@ -111,7 +111,7 @@
       const act = ctx.isHost
         ? `<button type="button" class="primary" data-hub-start="${g.kind}">${live ? "Resume" : "Start"} for everyone</button>`
         : (live ? `<button type="button" class="primary" data-hub-start="${g.kind}">Join now</button>` : `<span class="muted">Host picks</span>`);
-      return `<div class="hub-game${live ? " running" : ""}"><span class="hub-ic">${g.icon}</span><span class="hub-body"><b>${g.title}</b><small>${g.blurb}</small></span>${act}</div>`;
+      return `<div class="hub-game${live ? " running" : ""}"><img class="hub-logo" src="/logos/${g.logo}.png" alt="${g.title}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hub-ic',textContent:'${g.icon}'}))"><span class="hub-body"><b>${g.title}</b><small>${g.blurb}</small></span>${act}</div>`;
     }).join("");
     const waiting = users.length - 1;
     const status = running
@@ -120,7 +120,7 @@
         ? (waiting > 0 ? `${waiting} ${waiting === 1 ? "player is" : "players are"} here with you. Pick a game and everyone goes in together.` : "Waiting for people to join. Anyone who joins this call lands here automatically.")
         : `Waiting for ${nameOf(model.host)} to pick a game. You will go in together.`);
     box.innerHTML = `<div class="hub">
-      <div class="hub-head"><div><h3>🕹️ Beacon Games lobby</h3><p class="muted">${status}</p></div>
+      <div class="hub-head"><div><img class="hub-title-logo" src="/logos/lobby.png" alt="Beacon Games"><h3>Lobby</h3><p class="muted">${status}</p></div>
         <div class="hub-actions"><button type="button" class="ghost" data-hub-shop>✦ Shop</button>${ctx.isHost ? '<button type="button" class="ghost" data-hub-close>Close lobby</button>' : '<button type="button" class="ghost" data-hub-leave>Leave lobby</button>'}</div></div>
       <div class="hub-cols"><div class="hub-roster"><h4>In the lobby (${users.length})</h4><ul>${roster}</ul></div><div class="hub-games">${games}</div></div></div>`;
     box.querySelectorAll("[data-hub-start]").forEach((b) => { b.onclick = () => h.start(b.dataset.hubStart); });
