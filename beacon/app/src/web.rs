@@ -25,6 +25,13 @@ const SFX: &str = include_str!("../ui/games/sfx.js");
 const INPUT: &str = include_str!("../ui/games/input.js");
 const COSMETICS: &str = include_str!("../ui/games/cosmetics.js");
 const GAME_LOBBY: &str = include_str!("../ui/games/lobby.js");
+const LOGO_BOMBERS: &[u8] = include_bytes!("../ui/games/logos/bombers.png");
+const LOGO_BRAWL: &[u8] = include_bytes!("../ui/games/logos/brawl.png");
+const LOGO_FIGHTER: &[u8] = include_bytes!("../ui/games/logos/fighter.png");
+const LOGO_STREETS: &[u8] = include_bytes!("../ui/games/logos/streets.png");
+const LOGO_CARDS: &[u8] = include_bytes!("../ui/games/logos/cards.png");
+const LOGO_LOBBY: &[u8] = include_bytes!("../ui/games/logos/lobby.png");
+const GAME_HUB: &str = include_str!("../ui/games/hub.js");
 const MN_MENU_BOMBER_BG: &[u8] = include_bytes!("../ui/games/menu/menu_bomber_bg.jpg");
 const MN_MENU_BRAWL_BG: &[u8] = include_bytes!("../ui/games/menu/menu_brawl_bg.jpg");
 const MN_MENU_STREETS_BG: &[u8] = include_bytes!("../ui/games/menu/menu_streets_bg.jpg");
@@ -431,6 +438,13 @@ pub fn router(app: Shared) -> Router {
         .route("/input.js", get(|| async { page(INPUT, "text/javascript; charset=utf-8") }))
         .route("/cosmetics.js", get(|| async { page(COSMETICS, "text/javascript; charset=utf-8") }))
         .route("/lobby.js", get(|| async { page(GAME_LOBBY, "text/javascript; charset=utf-8") }))
+        .route("/logos/bombers.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], LOGO_BOMBERS) }))
+        .route("/logos/brawl.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], LOGO_BRAWL) }))
+        .route("/logos/fighter.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], LOGO_FIGHTER) }))
+        .route("/logos/streets.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], LOGO_STREETS) }))
+        .route("/logos/cards.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], LOGO_CARDS) }))
+        .route("/logos/lobby.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], LOGO_LOBBY) }))
+        .route("/hub.js", get(|| async { page(GAME_HUB, "text/javascript; charset=utf-8") }))
         .route("/menu/menu_bomber_bg.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], MN_MENU_BOMBER_BG) }))
         .route("/menu/menu_brawl_bg.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], MN_MENU_BRAWL_BG) }))
         .route("/menu/menu_streets_bg.jpg", get(|| async { ([(header::CONTENT_TYPE, "image/jpeg")], MN_MENU_STREETS_BG) }))
