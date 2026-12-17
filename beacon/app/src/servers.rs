@@ -326,11 +326,12 @@ pub fn start_playing(app: Shared) {
         let mut sent_at: Option<std::time::Instant> = None;
         // When the current game was first seen (Unix seconds), sent along so others see how long you've played.
         let mut started_at: Option<u64> = None;
+        let mut base_current: Option<String> = None;
         let mut cur_spotify: Option<serde_json::Value> = None;
         let mut spot_sent_at: Option<std::time::Instant> = None;
         loop {
             tokio::time::sleep(Duration::from_secs(10)).await;
-            let (now, emulated) = if app.bridge.connected() {
+            let (mut now, emulated) = if app.bridge.connected() {
                 match app.bridge.request("playing", json!({})).await {
                     Ok(v) => (v["title"].as_str().map(|t| t.chars().take(100).collect::<String>()), v["emulated"] == true),
                     // Not allowed (or an older Lodestone): ask again later.
@@ -367,15 +368,30 @@ pub fn start_playing(app: Shared) {
                 .flatten();
                 (found.map(|g| g.title.chars().take(100).collect::<String>()), false)
             };
+            // One of Beacon's own games is open: show it (with the stage) if no other game is running and
+            // you ticked "Show what I'm playing".
+            let mut base = now.clone();
+            let mut own_game = false;
+            if now.is_none() && show_status_enabled(&app) {
+                let own = app.game_activity.lock().unwrap().clone();
+                if let Some((title, detail, at)) = own.filter(|(_, _, at)| at.elapsed() < Duration::from_secs(30)) {
+                    let _ = at;
+                    own_game = true;
+                    base = Some(title.clone());
+                    now = Some(if detail.is_empty() { title } else { format!("{title} · {detail}") });
+                }
+            }
             let changed = now != current;
             // A game just started: the page offers to share it if you're in a call (or starts sharing,
             // as you chose in settings).
-            if changed {
+            if changed && !own_game {
                 if let Some(title) = &now {
                     let _ = app.events.send(json!({ "type": "game-started", "title": title, "emulated": emulated }).to_string());
                 }
             }
-            if changed {
+            // The clock restarts when the game changes, not when its stage does.
+            if base != base_current {
+                base_current = base.clone();
                 started_at = now.as_ref().and_then(|_| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs());
             }
             let renew = now.is_some() && sent_at.is_none_or(|t| t.elapsed() >= Duration::from_secs(5 * 60));
@@ -420,4 +436,12 @@ pub fn start_playing(app: Shared) {
             }
         }
     });
+}
+
+/// Whether you ticked "Show what I'm playing" (off by default).
+fn show_status_enabled(app: &Shared) -> bool {
+    std::fs::read_to_string(app.servers.prefs_file())
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .is_some_and(|p| p["detect_games"].as_bool() == Some(true))
 }

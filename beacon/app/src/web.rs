@@ -353,6 +353,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/avatar", get(avatar))
         .route("/api/prefs", get(get_prefs).post(set_prefs))
         .route("/api/prefs/ui", post(set_ui_prefs))
+        .route("/api/activity/game", post(set_game_activity))
         .route("/api/prefs/notifications", post(set_notify_prefs))
         .route("/api/prefs/notifications/test", post(test_notify))
         .route("/api/news", get(news))
@@ -1273,6 +1274,23 @@ async fn set_ui_prefs(State(app): State<Shared>, Json(patch): Json<serde_json::M
         return Err(Fail("UI preferences exceed maximum size".into()));
     }
     std::fs::write(app.servers.prefs_file(), serialized).map_err(|e| Fail(e.to_string()))?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct GameActivity {
+    /// The Beacon game's name, or empty when none is open.
+    title: String,
+    #[serde(default)]
+    detail: String,
+}
+
+/// The page tells Beacon which of its own games is open (and where in it you are). Kept in memory only;
+/// it is shared with your communities only if you ticked "Show what I'm playing".
+async fn set_game_activity(State(app): State<Shared>, Json(r): Json<GameActivity>) -> R {
+    let clean = |s: &str, n: usize| s.chars().filter(|c| !c.is_control()).take(n).collect::<String>().trim().to_string();
+    let (title, detail) = (clean(&r.title, 40), clean(&r.detail, 40));
+    *app.game_activity.lock().unwrap() = (!title.is_empty()).then(|| (title, detail, std::time::Instant::now()));
     Ok(Json(json!({ "ok": true })))
 }
 
