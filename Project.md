@@ -12,6 +12,8 @@ to the AUR. The packaging work is done and kept up to date in the repository, so
 again as soon as an account exists. Meanwhile, the release channels below that don't need the AUR
 carry on.
 
+**Games anywhere and call bar (2026-12-17).** New Games button in Beacon's top bar (gamepad, next to Home) opens Beacon Games and the Shop without a call: each game runs solo in its own full-window layer (you are the host, nothing is sent). In a call, a game in fullscreen now shows everyone in the call along the bottom in a bar of large tiles (camera when on, avatar otherwise, speaking glow). Jukebox: music files are served with byte ranges (checked with curl, 206) and the loop code is unchanged since rc.9, so no regression found in code; real WebKitGTK audio could not be tested in the cloud container (no working audio there). One real bug fixed: a Jukebox preview kept playing after closing the Shop. UI untested on real WebKitGTK; solo launch checked in headless Chromium. Needs Robb to retest music in the real app.
+
 **Round 2 (2026-12-16, same PR). Hero Loyalty XP per level doubled (max level now 5000 XP); saves keep XP so existing levels drop. Fighter: A/Cross is now Throw (keys G/V; Fighter 2P: P2 Numpad4/Backslash) instead of Jump.
 Throws show a purple pulsing tell during wind-up; pressing throw in that window techs it (both pushed apart).
 Up-special is a launcher (opponent floats in hit-stun, juggle hits scale down and the 5th knocks down).
