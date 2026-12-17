@@ -2877,7 +2877,7 @@ dependencies = [
 
 [[package]]
 name = "lodestone-beacon"
-version = "0.3.2-rc.12"
+version = "0.3.2-rc.13"
 dependencies = [
  "axum",
  "base64 0.22.1",
