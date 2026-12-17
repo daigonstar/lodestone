@@ -2895,7 +2895,8 @@ function channelDialog(opts = {}) {
 document.addEventListener("click", (e) => {
   const s = e.target.closest("[data-community]");
   if (s) { state.wizard = null; state.home = false; state.sel = { server: s.dataset.server, community: s.dataset.community, channel: "" }; return loadState(); }
-  if (e.target.closest("#games-btn")) return soloGamesDialog();
+  if (e.target.closest("#games-btn")) return voice.call ? openHub() : soloGamesDialog();
+  if (e.target.closest("[data-join-hub]")) return openHub();
   if (e.target.closest("#home-btn")) { state.home = true; voice.view = false; renderStage(); return render(); }
   const c = e.target.closest("[data-channel]");
   if (c) { state.sel.channel = c.dataset.channel; voice.view = false; clearMentions(state.sel.server, c.dataset.channel); renderStage(); return render(); }
@@ -2920,7 +2921,7 @@ document.addEventListener("click", (e) => {
   if (e.target.closest("[data-leave-app]")) {
     if (callApp.kind in GAME_TITLES) {
       const k = callApp.kind, h = callApp.host;
-      leaveGameSession().then(() => { resetCallApp(); noteGameSession(k, h); renderStage(); renderVoice(); });
+      leaveGameSession().then(() => { resetCallApp(); afterGameExit(false); noteGameSession(k, h); renderStage(); renderVoice(); });
       return;
     }
     callApp.joined = false;
@@ -3126,6 +3127,8 @@ async function callAction(act) {
         try { await sendCallApp({ app: callApp.kind, action: "stop", host: me }); } catch {}
       }
       await leaveGameSession();
+      if (hub.model && hub.host === me) { try { await sendCallApp({ app: "hub", action: "close", host: me, session: me }); } catch {} }
+      hubReset();
       voice.call = null; voice.view = false; voice.camsOn = false;
       resetCallApp();
       renderVoice(); renderStage();
@@ -3821,7 +3824,10 @@ function updateShareBanner() {
     const hostName = esc(profileOf(callApp.host).name || callApp.host);
     items.push(`<span class="sb-item">${ic("tv")}<span><b>${hostName}</b> started ${esc(callAppTitle())}</span><button type="button" class="primary" data-join-app="1">Join</button></span>`);
   }
-  for (const g of call ? otherGameSessions() : []) {
+  if (call && hub.model && hub.host && hub.host !== myCallUsername() && callApp.kind !== "hub" && !(callApp.kind in GAME_TITLES && callApp.joined)) {
+    items.push(`<span class="sb-item">${ic("tv")}<span><b>${esc(profileOf(hub.host).name || hub.host)}</b> opened the Beacon Games lobby</span><button type="button" class="primary" data-join-hub="1">Join</button></span>`);
+  }
+  for (const g of call && callApp.kind !== "hub" ? otherGameSessions() : []) {
     const gHost = esc(profileOf(g.host).name || g.host);
     items.push(`<span class="sb-item">${ic("tv")}<span><b>${gHost}</b> is playing ${esc(GAME_TITLES[g.kind])}</span><button type="button" class="primary" data-join-session="${esc(g.kind)}:${esc(g.host)}">Join</button></span>`);
   }
@@ -3888,6 +3894,10 @@ function migrateHost(kind, oldHost, newHost) {
   const oldKey = `${kind}:${oldHost}`;
   const newKey = `${kind}:${newHost}`;
   migratedHosts.set(oldKey, newHost);
+  if (hub.model?.game && hub.model.game.kind === kind && hub.model.game.host === oldHost) {
+    hub.model.game.host = newHost;
+    if (hub.host === me) sendHubState();
+  }
   gameSessions.delete(oldKey);
   gameSessions.set(newKey, { kind, host: newHost });
   const mem = sessionMembers.get(oldKey) || new Set();
@@ -3975,7 +3985,8 @@ function handleGameApp(kind, mod, ctxFn, d, me) {
   }
   if (d.action === "stop") {
     gameSessions.delete(`${kind}:${sessionHost}`);
-    if (callApp.kind === kind && callApp.host === sessionHost) { resetCallApp(); renderStage(); renderVoice(); }
+    if (hub.model?.game && hub.model.game.kind === kind && hub.model.game.host === sessionHost && hub.host === me && hub.model.endGame()) sendHubState();
+    if (callApp.kind === kind && callApp.host === sessionHost) { resetCallApp(); afterGameExit(false); renderStage(); renderVoice(); }
     else { updateShareBanner(); renderVoice(); }
     return;
   }
@@ -4012,6 +4023,7 @@ function callAppTitle() {
   if (callApp.kind === "youtube") return "YouTube";
   if (callApp.kind === "jellyfin") return callApp.title || "Jellyfin";
   if (callApp.kind === "emu") return callApp.title || "Play Together";
+  if (callApp.kind === "hub") return "Beacon Games lobby";
   if (callApp.kind === "bomber") return "Beacon Bombers";
   if (callApp.kind === "brawl") return "Beacon Brawl";
   if (callApp.kind === "fighter") return "Beacon Fighter";
@@ -4036,6 +4048,221 @@ function parseYouTubeId(raw) {
   } catch {}
   return null;
 }
+
+// ---------- Beacon Games lobby (shared by everyone in the call) ----------
+// One lobby per call, owned by its host. Anyone in the call who isn't busy with something else lands in it
+// on their own, the host sees who is there, and when the host starts a game everyone in the lobby goes into
+// it together. When the game ends everyone comes back to the lobby. Messages are { app: "hub", session: host }.
+const hub = { host: "", model: null, optOut: new Set(), skipNonce: "", lastBeat: 0, heardAt: 0 };
+
+function hubReset() {
+  hub.host = ""; hub.model = null; hub.optOut.clear(); hub.skipNonce = ""; hub.lastBeat = 0; hub.heardAt = 0;
+}
+
+function sendHubState() {
+  if (!hub.model || hub.host !== myCallUsername()) return;
+  hub.lastBeat = Date.now();
+  return sendCallApp({ app: "hub", action: "state", session: hub.host, ...hub.model.snapshot() });
+}
+
+function hubCtx() {
+  const me = myCallUsername();
+  return { me, host: hub.host, isHost: hub.host === me, profileOf, esc };
+}
+
+function mountHubStage(box) {
+  if (!box || !hub.model || !window.BeaconHub) return;
+  const me = myCallUsername();
+  box.innerHTML = '<div id="hub-view"></div>';
+  drawHub();
+  void me;
+}
+
+function drawHub() {
+  const view = document.querySelector("#call-app-stage #hub-view");
+  if (!view || callApp.kind !== "hub" || !hub.model) return;
+  window.BeaconHub.render(view, hub.model, hubCtx(), {
+    start: hubStartGame,
+    shop: () => window.BeaconCosmetics?.openShop?.(),
+    leave: hubLeave,
+    close: hubClose,
+  });
+  if (!view.querySelector("[data-hub-extra]")) {
+    const bar = view.querySelector(".hub-actions");
+    if (bar) {
+      bar.insertAdjacentHTML("afterbegin", '<button type="button" class="ghost" data-hub-extra="solo" title="Play on your own while staying in the call">Solo</button><button type="button" class="ghost" data-hub-extra="debug" title="Record network debug for lag or game errors">🐞</button>');
+      bar.querySelector('[data-hub-extra="solo"]').onclick = soloGamesDialog;
+      bar.querySelector('[data-hub-extra="debug"]').onclick = netDebugDialog;
+    }
+  }
+}
+
+function refreshHubView() { if (callApp.kind === "hub") drawHub(); }
+
+async function openHub() {
+  if (!voice.call) return soloGamesDialog();
+  const me = myCallUsername();
+  if (hub.model && hub.host) hub.optOut.delete(hub.host);
+  else {
+    hubReset();
+    hub.host = me;
+    hub.model = new window.BeaconHub.Model(me);
+  }
+  await enterHub();
+  if (hub.host === me) sendHubState();
+}
+
+// Show the lobby (you stay in whatever game you were in only until you ask for the lobby).
+async function enterHub() {
+  const me = myCallUsername();
+  if (!hub.model) return;
+  if (callApp.kind in GAME_TITLES && callApp.joined) await leaveGameSession();
+  if (callApp.kind) resetCallApp();
+  Object.assign(callApp, { kind: "hub", host: hub.host, id: "hub", title: "Beacon Games", joined: true, hidden: false });
+  voice.view = true;
+  renderStage();
+  renderVoice();
+  if (hub.host !== me) {
+    hub.model.join(me);
+    await sendCallApp({ app: "hub", action: "join", user: me, session: hub.host });
+  }
+}
+
+// Straight into the game the host started. The lobby membership stays: when the game ends you land back here.
+function hubEnterGame(game) {
+  if (!game || !(game.kind in GAME_TITLES)) return;
+  hub.skipNonce = "";
+  if (callApp.kind) resetCallApp();
+  Object.assign(callApp, { kind: game.kind, host: game.host, id: game.kind, title: GAME_TITLES[game.kind], joined: true, hidden: false });
+  noteGameSession(game.kind, game.host);
+  voice.view = true;
+  renderStage();
+  renderVoice();
+}
+
+async function hubStartGame(kind) {
+  const me = myCallUsername();
+  if (!hub.model || !(kind in GAME_TITLES)) return;
+  const running = hub.model.game;
+  if (running && running.kind === kind) return hubEnterGame(running); // already going: just join it
+  if (hub.host !== me) return;
+  const g = hub.model.startGame(kind, me);
+  if (callApp.kind) resetCallApp();
+  Object.assign(callApp, { kind, host: me, id: kind, title: GAME_TITLES[kind], joined: true, hidden: false });
+  noteGameSession(kind, me);
+  voice.view = true;
+  await sendCallApp({ app: kind, action: "lobby", host: me, session: me });
+  await sendHubState();
+  renderStage();
+  renderVoice();
+  void g;
+}
+
+// A game I was in has ended (or I left it): go back to the lobby, and don't get pulled straight back in.
+function afterGameExit(hosted) {
+  if (!hub.model || !hub.host) return;
+  const me = myCallUsername();
+  if (hosted && hub.host === me && hub.model.endGame()) sendHubState();
+  if (hub.model.game) hub.skipNonce = hub.model.game.nonce;
+  if (!hub.optOut.has(hub.host) && hub.model.members.has(me)) {
+    Object.assign(callApp, { kind: "hub", host: hub.host, id: "hub", title: "Beacon Games", joined: true, hidden: false });
+  }
+}
+
+async function hubLeave() {
+  const me = myCallUsername();
+  if (!hub.model || hub.host === me) return;
+  hub.optOut.add(hub.host);
+  hub.model.leave(me);
+  await sendCallApp({ app: "hub", action: "leave", user: me, session: hub.host });
+  if (callApp.kind === "hub") resetCallApp();
+  renderStage();
+  renderVoice();
+}
+
+async function hubClose() {
+  const me = myCallUsername();
+  if (hub.host !== me) return;
+  if (callApp.kind in GAME_TITLES && callApp.joined) await leaveGameSession();
+  await sendCallApp({ app: "hub", action: "close", host: me, session: me });
+  hubReset();
+  if (callApp.kind) resetCallApp();
+  renderStage();
+  renderVoice();
+}
+
+function handleHubApp(d, me) {
+  const host = d.session || d.host;
+  if (!host) return;
+  if (d.action === "state") {
+    if (host === me) return;
+    if (hub.host === me && hub.model) { if (host > me) return; } // two lobbies: the alphabetically first host wins
+    if (hub.host !== host || !hub.model) { hub.host = host; hub.model = new window.BeaconHub.Model(host); hub.optOut.delete(host); }
+    hub.model.applySync(d);
+    hub.heardAt = Date.now();
+    // The host's list is missing me (it dropped me while the call list caught up): say hello again.
+    if (callApp.kind === "hub" && !hub.model.members.has(me) && !hub.optOut.has(host)) {
+      hub.model.join(me);
+      sendCallApp({ app: "hub", action: "join", user: me, session: host });
+    }
+    hubTick();
+    refreshHubView();
+    updateShareBanner();
+    return;
+  }
+  if (d.action === "join" && hub.host === me && hub.model) {
+    if (d.user && hub.model.join(d.user)) { sendHubState(); refreshHubView(); }
+    return;
+  }
+  if (d.action === "leave" && hub.host === me && hub.model) {
+    if (d.user && hub.model.leave(d.user)) { sendHubState(); refreshHubView(); }
+    return;
+  }
+  if (d.action === "close" && hub.host === host && host !== me) {
+    hubReset();
+    if (callApp.kind === "hub") { resetCallApp(); renderStage(); renderVoice(); } else { updateShareBanner(); renderVoice(); }
+  }
+}
+
+// Once a second: the host's heartbeat (so late arrivals find the lobby), the host leaving, people landing
+// in the lobby on their own, and everyone following the host into a game.
+function hubTick() {
+  const call = voice.call;
+  if (!hub.model || !hub.host) return;
+  if (!call?.connected || !call.participants.length) return;
+  const me = myCallUsername();
+  const present = new Set(call.participants.map((p) => p.username));
+  if (hub.host === me) {
+    if (hub.model.prune(present, Date.now(), 8000)) { sendHubState(); refreshHubView(); }
+    else if (Date.now() - hub.lastBeat > 3000) sendHubState();
+    return;
+  }
+  if (!present.has(hub.host)) {
+    const next = hub.model.successor(present);
+    if (!next) { hubReset(); if (callApp.kind === "hub") { resetCallApp(); renderStage(); renderVoice(); } return; }
+    const g = hub.model.game;
+    hub.model.setHost(next);
+    hub.host = next;
+    if (g && !present.has(g.host)) {
+      const alt = [...gameSessions.values()].find((x) => x.kind === g.kind && present.has(x.host));
+      if (alt) g.host = alt.host; else hub.model.game = null;
+    }
+    if (callApp.kind === "hub") callApp.host = next;
+    if (next === me) {
+      toast("You are now the host of the Beacon Games lobby", false);
+      if (!callApp.kind) { enterHub(); }
+      sendHubState();
+    }
+    refreshHubView();
+    renderVoice();
+    return;
+  }
+  if (hub.optOut.has(hub.host)) return;
+  if (!callApp.kind && !callApp.joined) { enterHub(); return; }
+  const g = hub.model.game;
+  if (callApp.kind === "hub" && g && g.nonce !== hub.skipNonce && present.has(g.host)) hubEnterGame(g);
+}
+setInterval(hubTick, 1000);
 
 // ---------- Network debug log (the player's own, switched on in Beacon Games) ----------
 // Records call-app traffic on this PC so a lag or lost-message report can be diagnosed: message type,
@@ -4220,54 +4447,26 @@ function soloGamesDialog() {
 
 function beaconGamesDialog() {
   if (!voice.call) return soloGamesDialog();
-  ask("Beacon Games", `
-    <p class="muted">Built-in arcade games with controller support &amp; Beacons currency.</p>
-    <div class="app-cards">
-      <button type="button" class="app-card" id="app-bomber"><span class="app-card-ic">💣</span><span class="app-card-body"><b>Beacon Bombers (Deathmatch)</b><small>2D anime-stylized Bomberman arena for everyone in the call; earn Beacons by winning</small></span></button>
-      <button type="button" class="app-card" id="app-brawl"><span class="app-card-ic">⚔️</span><span class="app-card-body"><b>Beacon Brawl (Platform Fighter)</b><small>32-bit Smash-style fighter across 5 gimmick stages; knock rivals out of the arena</small></span></button>
-      <button type="button" class="app-card" id="app-fighter"><span class="app-card-ic">🔥</span><span class="app-card-body"><b>Beacon Fighter (1v1 Arcade)</b><small>Classic 32-bit 1v1 fighting game: 7 Season 1 story stages, Super Arts &amp; Secret Boss Voss</small></span></button>
-      <button type="button" class="app-card" id="app-streets"><span class="app-card-ic">🥊</span><span class="app-card-body"><b>Beacon Streets (Beat 'Em Up)</b><small>32-bit 4-stage scrolling co-op brawler: Rooftop, Volcano, Military Base &amp; Lab</small></span></button>
-      <button type="button" class="app-card" id="app-cards"><span class="app-card-ic">🃏</span><span class="app-card-body"><b>Beacon Cards (Poker &amp; Blackjack)</b><small>Texas Hold'em or Blackjack at one table with the call; Beacon fighters take the empty seats</small></span></button>
-      <button type="button" class="app-card" id="app-beacon-shop"><span class="app-card-ic">✦</span><span class="app-card-body"><b>Beacon Shop &amp; Costumes</b><small>Unlock &amp; equip heroes, bomb skins, card tables &amp; backs across all 4 Beacon games</small></span></button>
-    </div>
-    <div class="row mt-sm">
-      <button type="button" class="ghost" id="app-games-back">← Back to Call Apps</button>
-    </div>
+  openHub();
+}
+
+function netDebugDialog() {
+  ask("Network debug", `
     <div class="row mt-sm">
       <button type="button" class="ghost" id="app-netlog-toggle">${NetLog.on ? "⏹ Stop network debug" : "🐞 Record network debug"}</button>
       <button type="button" class="ghost" id="app-netlog-dl">Download log${NetLog.lines.length ? ` (${NetLog.lines.length})` : ""}</button>
     </div>
     <p class="muted">For lag or game errors: record while it happens, then download the log and send it to your server admin. It has no chat, cards or sign-in data, and stays on this PC unless you send it.</p>
   `, null);
-  $("#app-games-back").onclick = () => { $("#dlg").close(); callAppsDialog(); };
   $("#app-netlog-toggle").onclick = () => {
     NetLog.set(!NetLog.on);
     toast(NetLog.on ? "Recording network debug (stops after 30 min)" : "Network debug recording stopped");
-    beaconGamesDialog();
+    netDebugDialog();
   };
   $("#app-netlog-dl").onclick = () => {
     if (!NetLog.lines.length) return toast("Nothing recorded yet", true);
     NetLog.download();
   };
-  $("#app-beacon-shop").onclick = () => { $("#dlg").close(); window.BeaconCosmetics?.openShop?.(); };
-  const launchGame = async (kind, title) => {
-    $("#dlg").close();
-    const me = myCallUsername();
-    // Starting a game never ends someone else's: we just leave whatever we were in.
-    // (Our own running game is stopped first: one game per host.)
-    await leaveGameSession();
-    if (callApp.kind) resetCallApp();
-    Object.assign(callApp, { kind, host: me, id: kind, title, joined: true, hidden: false });
-    voice.view = true;
-    await sendCallApp({ app: kind, action: "lobby", host: me, session: me });
-    renderStage();
-    renderVoice();
-  };
-  $("#app-bomber").onclick = () => launchGame("bomber", "Beacon Bombers");
-  $("#app-brawl").onclick = () => launchGame("brawl", "Beacon Brawl");
-  $("#app-fighter").onclick = () => launchGame("fighter", "Beacon Fighter");
-  $("#app-streets").onclick = () => launchGame("streets", "Beacon Streets");
-  $("#app-cards").onclick = () => launchGame("cards", "Beacon Cards");
 }
 
 function youtubeSignInDialog(cfg, returnToPicker) {
@@ -4697,6 +4896,8 @@ function mountCallAppStage() {
     mountJellyfinStage(box, isHost, me);
   } else if (callApp.kind === "emu") {
     mountEmuStage(box, isHost, me);
+  } else if (callApp.kind === "hub") {
+    mountHubStage(box);
   } else if (callApp.kind === "bomber") {
     window.BeaconBomber?.mount(box, bomberCtx(isHost, me));
     attachGameFullscreenBtn(box);
@@ -4832,14 +5033,14 @@ function cardsCtx(isHost, me) {
     onHideControls: () => { callApp.hideControls = true; renderStage(); },
     onLeave: async () => {
       await leaveGameSession();
-      resetCallApp();
+      resetCallApp(); afterGameExit(false);
       renderStage();
       renderVoice();
     },
     onStop: async () => {
       await sendCallApp({ app: "cards", action: "stop", host: me, session: me });
       gameSessions.delete("cards:" + me);
-      resetCallApp();
+      resetCallApp(); afterGameExit(true);
       renderStage();
       renderVoice();
     },
@@ -4860,7 +5061,7 @@ function streetsCtx(isHost, me) {
     onStop: async () => {
       await sendCallApp({ app: "streets", action: "stop", host: me, session: me });
       gameSessions.delete("streets:" + me);
-      resetCallApp();
+      resetCallApp(); afterGameExit(true);
       renderStage();
       renderVoice();
     },
@@ -4870,11 +5071,11 @@ function streetsCtx(isHost, me) {
 function fighterCtx(isHost, me) {
   return {
     me, isHost, host: callApp.host, sendApp: gameSend, profileOf, esc, toast,
-    onLeave: async () => { await leaveGameSession(); resetCallApp(); renderStage(); renderVoice(); },
+    onLeave: async () => { await leaveGameSession(); resetCallApp(); afterGameExit(false); renderStage(); renderVoice(); },
     onStop: async () => {
       await sendCallApp({ app: "fighter", action: "stop", host: me, session: me });
       gameSessions.delete("fighter:" + me);
-      resetCallApp(); renderStage(); renderVoice();
+      resetCallApp(); afterGameExit(true); renderStage(); renderVoice();
     },
   };
 }
@@ -4893,7 +5094,7 @@ function brawlCtx(isHost, me) {
     onStop: async () => {
       await sendCallApp({ app: "brawl", action: "stop", host: me, session: me });
       gameSessions.delete("brawl:" + me);
-      resetCallApp();
+      resetCallApp(); afterGameExit(true);
       renderStage();
       renderVoice();
     },
@@ -4916,7 +5117,7 @@ function bomberCtx(isHost, me) {
     onStop: async () => {
       await sendCallApp({ app: "bomber", action: "stop", host: me, session: me });
       gameSessions.delete("bomber:" + me);
-      resetCallApp();
+      resetCallApp(); afterGameExit(true);
       renderStage();
       renderVoice();
     },
@@ -5002,6 +5203,8 @@ function handleCallApp(d) {
     handleJellyfinApp(d, me);
   } else if (d.app === "emu") {
     handleEmuApp(d, me);
+  } else if (d.app === "hub") {
+    handleHubApp(d, me);
   } else if (d.app === "bomber") {
     handleBomberApp(d, me);
   } else if (d.app === "brawl") {
@@ -6695,6 +6898,7 @@ function renderStage() {
     const peopleBox = stage.querySelector(".stage-people");
     if (peopleBox) peopleBox.innerHTML = "";
     gameSessions.clear(); sessionMembers.clear(); migratedHosts.clear();
+    hubReset();
     if (callApp.kind) resetCallApp();
   } else {
     pruneGameSessions(call);
@@ -6702,7 +6906,7 @@ function renderStage() {
       const mod = GAME_MODS()[callApp.kind];
       mod?.pruneAbsent?.(new Set(call.participants.map((p) => p.username)));
     }
-    if (call.connected && callApp.kind && callApp.host && callApp.host !== myCallUsername()
+    if (call.connected && callApp.kind && callApp.kind !== "hub" && callApp.host && callApp.host !== myCallUsername()
       && call.participants.length > 0 && !call.participants.some((p) => p.username === callApp.host)) {
       const hostName = profileOf(callApp.host).name || callApp.host;
       const appTitle = callAppTitle();
