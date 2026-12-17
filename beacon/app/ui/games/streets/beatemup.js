@@ -37,6 +37,13 @@
     voss: [[[4,6,69,119,33],[77,6,78,119,38],[159,5,67,120,33],[230,6,69,119,33],[303,8,72,117,35],[379,4,58,121,34],[441,5,68,120,37],[513,5,66,120,35],[583,4,62,121,34],[649,7,76,118,35]],[[4,129,69,119,32],[77,129,133,119,46],[214,129,70,119,31]],[[4,255,75,118,38],[83,252,69,121,36],[156,254,146,119,79],[306,253,81,120,39]],[[4,377,134,119,52],[142,377,167,119,83],[313,377,114,119,42],[431,377,68,119,31]],[[4,539,102,88,47],[110,500,81,127,43],[195,532,96,95,51],[295,520,99,107,49],[398,539,102,88,47]],[[4,633,96,120,60],[104,640,85,113,35],[193,631,92,122,33],[289,670,116,83,58],[409,707,139,46,69]],[[4,762,73,121,41],[81,766,116,117,53],[201,757,75,126,35]],[[4,887,102,88,47],[110,891,148,84,74],[262,891,137,84,68],[403,888,101,87,49]],[[4,1010,111,110,57],[119,979,129,141,75],[252,981,111,139,54],[367,1004,78,116,38]],[[4,1142,90,119,46],[98,1124,170,137,81],[272,1130,313,131,156],[589,1138,135,123,67],[728,1142,61,119,31]],[[4,1265,80,122,38],[88,1265,54,122,28]]],
   };
 
+  // Boss-only sheets in the hero layout (rows: idle+walk, light, heavy, special, jump, hurt, extras)
+  const OWN_SHEETS = {
+    takeda_hollow: { src: "/sprites/takeda_hollow.png", frames: [[[33,17,181,170,69],[257,24,184,163,71],[486,15,182,172,71],[713,18,181,169,71],[29,206,188,172,67],[258,205,185,173,63],[479,206,192,172,72],[704,207,194,171,74],[925,209,200,168,74],[1156,208,194,169,73]],[[33,782,181,170,70],[231,792,224,160,71],[487,783,180,169,70]],[[6,971,180,173,116],[258,971,185,172,64],[469,964,209,178,97],[701,988,199,155,106]],[[13,1569,148,148,71],[236,1556,213,161,92],[470,1560,199,157,60],[713,1548,181,169,71]],[[30,427,190,143,65],[256,390,120,178,59],[469,392,147,178,82],[696,388,154,175,80],[943,411,135,157,76]],[[35,577,145,184,65],[271,596,124,165,63],[495,596,142,165,70],[709,599,166,129,100],[925,685,196,78,112]],[[30,1192,190,143,65],[241,1155,206,178,102],[465,1206,238,126,62],[717,1195,131,140,70]],[[16,1345,153,180,84],[261,1360,174,161,46],[492,1361,151,162,77],[685,1380,203,146,89],[927,1377,203,149,68]],[[20,1764,180,149,89],[273,1727,131,188,46],[467,1733,154,175,81],[695,1798,206,112,83]],[[11,1937,208,167,94],[233,1959,216,134,81],[464,1926,203,173,98],[687,1926,215,178,108],[943,1924,180,176,81]],[[57,2118,106,173,51],[258,2118,157,173,65],[472,2112,202,179,57],[730,2118,118,173,65]]] },
+    // One row: Hollowed Takeda being freed (defeat animation), scaled to match takeda_hollow
+    takeda_defeat: { src: "/sprites/takeda_defeat.png", frames: [[[4,12,131,187,57],[134,41,139,159,75],[272,75,129,123,67],[400,80,138,118,76],[537,70,138,128,77],[674,55,138,145,78]]] },
+  };
+
   // Exact enemy & boss sprite frames extracted from the 12 32-bit sprite sheets
   const ENEMY_FRAMES = {
     s1_hollow: [
@@ -192,7 +199,7 @@
     s1_boss_choir:         { name: "GLASS CHOIR ARCH-CANTOR",hp: 400, atk: 22, spd: 124, range: 230, scale: 1.28, score: 1400, boss: true, ranged: true, projColor: "#c084fc", color: "#c084fc" },
     s1_boss_pyro:          { name: "FOUNDRY PYRO-JUGGERNAUT",hp: 420, atk: 24, spd: 104, range: 118, scale: 1.42, score: 1500, boss: true, ranged: true, projColor: "#f97316", color: "#f97316" },
     s1_boss_vex:           { name: "ECHO-09 (VEX)",          hp: 420, atk: 22, spd: 148, range: 112, scale: 1.24, score: 1500, boss: true, color: "#f43f5e" },
-    s1_boss_takeda:        { name: "HOLLOWED MASTER TAKEDA", hp: 500, atk: 24, spd: 118, range: 124, scale: 1.28, score: 1900, boss: true, ranged: true, projColor: "#a855f7", color: "#c084fc" },
+    s1_boss_takeda:        { name: "HOLLOWED MASTER TAKEDA", hp: 500, atk: 24, spd: 118, range: 124, scale: 1.28, score: 1900, boss: true, ranged: true, projColor: "#a855f7", color: "#c084fc", ownSheet: "takeda_hollow", defeat: "takeda_defeat" },
     boss_ignis:            { name: "IGNIS — EMBER BRAWLER",  hp: 440, atk: 24, spd: 144, range: 112, scale: 1.18, score: 1650, boss: true, ranged: true, projColor: "#f97316", color: "#fbbf24", heroSprite: "ignis" },
     boss_chrono:           { name: "CHRONO — TIME KEEPER",   hp: 520, atk: 25, spd: 156, range: 120, scale: 1.18, score: 2050, boss: true, ranged: true, projColor: "#34d399", color: "#34d399", heroSprite: "chrono" },
     boss_voss:             { name: "KAELEN VOSS — WEAVE ARCHITECT", hp: 680, atk: 29, spd: 146, range: 132, scale: 1.24, score: 2900, boss: true, ranged: true, projColor: "#a855f7", color: "#c084fc", heroSprite: "voss" },
@@ -449,6 +456,8 @@
   for (const npcPort of ["lantern", "takeda", "vex", "archon_commander", "exo_captain", "arch_cantor", "pyro_juggernaut", "shadow_captain"]) {
     const p = new Image(); p.src = `/portraits/${npcPort}.png`; IMGS.portraits[npcPort] = p;
   }
+  IMGS.own = {};
+  for (const [k, o] of Object.entries(OWN_SHEETS)) { const im = new Image(); im.src = o.src; IMGS.own[k] = im; }
   for (const k of Object.keys(ENEMY_FRAMES)) {
     const im = new Image(); im.src = `/beatemup/enemies/${k}.png`; IMGS.enemies[k] = im;
   }
@@ -644,6 +653,7 @@
     state.stageTimer = 0;
     state.cutscene = { active: false, stageIdx: idx, beat: "", lines: [], idx: 0, typed: 0, zoom: 1, targetZoom: 1, focusX: W / 2, focusY: H / 2, letterbox: 0, actors: [], onDone: null };
     state.enemies = [];
+    state.defeat = null;
     state.pickups = [];
     state.projs = [];
     state.ultFx = [];
@@ -1094,6 +1104,11 @@
     if (e.hp <= 0) {
       e.dead = true;
       e.deadTimer = 0.65;
+      if (ENEMY_TYPES[e.type]?.defeat) {
+        // Story boss with a defeat animation: it plays, then the cutscene, then the boss collapses (state.defeat)
+        e.deadTimer = 0.02;
+        state.defeat = { sheet: ENEMY_TYPES[e.type].defeat, base: ENEMY_TYPES[e.type].ownSheet, x: e.x, z: e.z, face: e.face, t: 0, phase: "defeat", ready: false, fx: 0 };
+      }
       e.vy = 230;
       e.vx = kbX * 1.1;
       state.score += e.score;
@@ -1457,6 +1472,13 @@
       { id: "fan",    name: "TIME SHARDS",  w: 3, kind: 2, dur: 0.70, minD: 130, maxD: 560, dm: 0.85 },
       { id: "nova",   name: "TIME PULSE",   w: 2, kind: 2, dur: 0.85, maxD: 180, dm: 1.0, radius: 160 },
     ],
+    s1_boss_takeda: [
+      { id: "melee",  name: "",              w: 2, kind: 1, dur: 0.66, maxD: 130 },
+      { id: "lunge",  name: "HOLLOW DRAW",   w: 3, kind: 2, dur: 0.70, minD: 130, maxD: 460, dm: 1.3 },
+      { id: "nova",   name: "SPIRIT BURST",  w: 2, kind: 2, dur: 0.90, maxD: 180, dm: 1.1, radius: 160 },
+      { id: "fan",    name: "SPIRIT BLADES", w: 3, kind: 2, dur: 0.75, minD: 150, maxD: 540, dm: 0.9 },
+      { id: "blink",  name: "ECHO STEP",     w: 2, kind: 1, dur: 0.70, minD: 130, maxD: 520, dm: 1.2 },
+    ],
     boss_voss: [
       { id: "melee",  name: "",              w: 2, kind: 1, dur: 0.62, maxD: 130 },
       { id: "pull",   name: "PHASE PULL",    w: 3, kind: 2, dur: 1.00, minD: 140, maxD: 520, dm: 1.2, radius: 120 },
@@ -1741,8 +1763,30 @@
     if (p.ultTimer <= 0) { p.ultTimer = 0; p.atkKind = 0; p.vy = -60; p.invuln = Math.max(p.invuln, 0.4); }
   }
 
+  const DEFEAT_FRAME_TIME = 0.62;
+  function defeatBlocking() { return !!(state.defeat && state.defeat.phase === "defeat" && !state.defeat.ready); }
+  function startDefeatCollapse() {
+    if (!state.defeat || state.defeat.phase === "collapse") return;
+    state.defeat.phase = "collapse"; state.defeat.t = 0;
+    window.BeaconSfx?.play("win");
+  }
+  function stepDefeat(dt) {
+    const d = state.defeat; if (!d) return;
+    d.t += dt;
+    if (d.phase === "defeat") {
+      const frames = OWN_SHEETS[d.sheet].frames[0];
+      if (d.t >= frames.length * DEFEAT_FRAME_TIME + 0.6) d.ready = true;
+      if (d.ready && state.bossRush?.active) startDefeatCollapse();   // no cutscene in boss rush
+    } else {
+      d.fx -= dt;
+      if (d.fx <= 0) { d.fx = 0.07; addParticles(d.x + (Math.random() - 0.5) * 40, d.z, 20 + Math.random() * 50, "#fde68a", 3, 90); }
+      if (d.t >= 2.4) state.defeat = null;
+    }
+  }
+
   function stepSim(dt) {
     if (state.phase !== "playing") return;
+    stepDefeat(dt);
     if (state.ultFx && state.ultFx.length) { for (const f of state.ultFx) f.life -= dt; state.ultFx = state.ultFx.filter((f) => f.life > 0); }
     if (state.ultFlash) { state.ultFlash.life -= dt; if (state.ultFlash.life <= 0) state.ultFlash = null; }
     stepCutscene(dt);
@@ -1947,7 +1991,7 @@
     if (!state.waveActive && !state.partExitReady && nextWave && leadX >= nextWave.triggerX) {
       triggerWave(nextWave);
     }
-    if (state.waveActive && state.enemies.length === 0) {
+    if (state.waveActive && state.enemies.length === 0 && !defeatBlocking()) {
       state.waveActive = false;
       state.lockX = null;
       state.waveIdx++;
@@ -1994,8 +2038,9 @@
             window.BeaconSfx?.play("pickup");
           };
           if (STORY_SCENES[state.stageIdx]?.partAOutro && state.ctx?.isHost !== false) {
-            startCutscene(state.stageIdx, "partAOutro", openPartExit);
+            startCutscene(state.stageIdx, "partAOutro", () => { startDefeatCollapse(); openPartExit(); });
           } else {
+            startDefeatCollapse();
             openPartExit();
           }
         } else {
@@ -2279,6 +2324,7 @@
       const sx = e.x - state.camX;
       if (sx < -180 || sx > W + 180) continue;
       drawables.push({ z: e.z, draw: () => {
+        if (e.dead && ENEMY_TYPES[e.type]?.defeat) return;   // the defeat animation (state.defeat) takes over
         if (e.dead && Math.floor(now / 50) % 2 === 0) return;
         const th = Math.round(118 * e.scale);
         ctx.fillStyle = "rgba(0,0,0,0.42)";
@@ -2291,11 +2337,12 @@
           gr.addColorStop(0, (e.color || "#ef4444") + (e.enraged ? "66" : "40")); gr.addColorStop(1, (e.color || "#ef4444") + "00");
           ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(sx, e.z - th * 0.5 - e.y, ar, 0, Math.PI * 2); ctx.fill();
         }
-        if (def?.heroSprite) {
+        if (def?.heroSprite || def?.ownSheet) {
           // Story rival / boss backed by a full 6-row Nano Banana 3 hero sprite sheet (Ignis, Chrono, Voss)
-          const cos = window.BeaconCosmetics?.getSprite?.(def.heroSprite, "default");
-          const hImg = cos?.img || IMGS.heroes[def.heroSprite];
-          const hRows = cos?.frames || HERO_FRAMES[def.heroSprite] || HERO_FRAMES.renji;
+          const own = def.ownSheet ? OWN_SHEETS[def.ownSheet] : null;
+          const cos = own ? null : window.BeaconCosmetics?.getSprite?.(def.heroSprite, "default");
+          const hImg = own ? IMGS.own[def.ownSheet] : (cos?.img || IMGS.heroes[def.heroSprite]);
+          const hRows = own ? own.frames : (cos?.frames || HERO_FRAMES[def.heroSprite] || HERO_FRAMES.renji);
           const hBaseH = hRows?.[0]?.[0]?.[3] || 130;
           let hFrame = hRows[0][0];
           if ((e.hurtTimer > 0 || e.dead) && hRows[5]?.length >= 2) {
@@ -2411,6 +2458,35 @@
     }
 
     // Cutscene Live NPC Actors on stage (Z-sorted with players & props)
+    if (state.defeat) {
+      const d = state.defeat;
+      drawables.push({ z: d.z, draw: () => {
+        const sheet = OWN_SHEETS[d.sheet], img = IMGS.own[d.sheet];
+        if (!sheet || !img?.complete || !img.naturalWidth) return;
+        const fr = sheet.frames[0];
+        const sx = d.x - state.camX;
+        const baseH = OWN_SHEETS[d.base]?.frames?.[0]?.[0]?.[3] || 170;
+        const th = 134;
+        let idx = Math.min(fr.length - 1, Math.floor(d.t / DEFEAT_FRAME_TIME));
+        if (d.phase === "collapse") idx = fr.length - 1;
+        ctx.fillStyle = "rgba(0,0,0,0.42)";
+        ctx.beginPath(); ctx.ellipse(sx, d.z + 4, 44, 12, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.save();
+        if (d.phase === "collapse") {
+          // Topples forward from the kneel, sinks, then fades into golden light
+          const p = Math.min(1, d.t / 2.4);
+          const ang = d.face * Math.pow(p, 1.7) * 1.5;
+          ctx.translate(sx, d.z + 4 + p * 10);
+          ctx.rotate(ang);
+          ctx.globalAlpha = 1 - Math.max(0, (p - 0.55) / 0.45);
+          drawSpriteFrame(ctx, img, fr[idx], 0, 0, 0, d.face, th, false, 1 - p * 0.12, baseH, null);
+        } else {
+          drawSpriteFrame(ctx, img, fr[idx], sx, d.z + 4, 0, d.face, th, false, 1, baseH, null);
+        }
+        ctx.restore();
+      }});
+    }
+
     for (const a of state.cutscene.actors) {
       const sx = a.x - state.camX;
       drawables.push({ z: a.z, draw: () => {
@@ -3289,6 +3365,7 @@
         hp: e.hp, maxHp: e.maxHp, atkKind: e.atkKind, atkTimer: e.atkTimer, atkDur: e.atkDur,
         hurtTimer: e.hurtTimer, flash: e.flash, walkAnim: e.walkAnim, dead: e.dead,
       })),
+      dfa: state.defeat ? { sheet: state.defeat.sheet, base: state.defeat.base, x: Math.round(state.defeat.x), z: Math.round(state.defeat.z), face: state.defeat.face, t: state.defeat.t, phase: state.defeat.phase } : null,
       props: state.props.map((pr) => ({ pid: pr.pid, sheet: pr.sheet, frameIdx: pr.frameIdx, x: pr.x, z: pr.z, broken: pr.broken, flash: pr.flash })),
       pickups: state.pickups.map((pk) => ({ id: pk.id, kind: pk.kind, frameIdx: pk.frameIdx, x: Math.round(pk.x), z: Math.round(pk.z), y: Math.round(pk.y) })),
       ultFx: (state.ultFx || []).map((f) => ({ kind: f.kind, x: Math.round(f.x), z: Math.round(f.z), y: Math.round(f.y || 0), r: f.r, color: f.color, life: +f.life.toFixed(2), max: f.max })),
@@ -3306,6 +3383,7 @@
     // motion between snapshots instead of position jumps (see smoothRemote).
     state.players = mergeSmooth(state.players, s.players || [], "id");
     state.enemies = mergeSmooth(state.enemies, s.enemies || [], "eid");
+    state.defeat = s.dfa || null;
     state.props = s.props || [];
     state.pickups = mergeSmooth(state.pickups, s.pickups || [], "id");
     state.projs = s.projs || [];
@@ -3525,6 +3603,7 @@
     state.screen = "mode";
     state.players = [];
     state.enemies = [];
+    state.defeat = null;
     state.joinedUsers.clear();
     state.readyUsers.clear();
     state.spectators.clear();
