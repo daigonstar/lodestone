@@ -18,6 +18,7 @@
     { id: "chrono",   name: "Chrono",      title: "Time Phantom",         cost: 1200,  color: "#34d399", special: "Time Rift",    desc: "Blink-strike & temporal slash rift.",  speed: 270, hp: 126, atk: 18, jump: 515 },
     { id: "astrella", name: "Astrella",    title: "Astral Mage",          cost: 2500,  color: "#c084fc", special: "Astral Comet", desc: "Sovereign cosmic comet & starlight.",  speed: 255, hp: 125, atk: 20, jump: 525 },
     { id: "voss",     name: "Kaelen Voss", title: "The Hollow Architect", cost: 10000, color: "#a855f7", special: "Phase Lance",  desc: "Secret Boss. Commands the Phase-Weave.", speed: 275, hp: 155, atk: 22, jump: 525, secret: true },
+    { id: "takeda",   name: "Takeda",      title: "Master of the Blade",  cost: 0,     color: "#c084fc", special: "Hollow Echo",  desc: "Challenge hero. Patient sword master; spectral echo slashes.", speed: 245, hp: 140, atk: 19, jump: 500, secret: true, challenge: true },
   ];
   function visibleStreetsChars() {
     const unlocked = state?.save?.unlocked || [];
@@ -33,7 +34,15 @@
     astrella: [[[4,4,93,129,43],[101,6,94,127,44],[199,5,93,128,43],[296,6,94,127,43],[394,13,122,120,63],[520,7,119,126,61],[643,14,134,119,76],[781,10,123,123,67],[908,8,115,125,58],[1027,12,107,121,52]],[[4,137,93,129,42],[101,138,140,128,59],[245,138,93,128,43]],[[4,270,116,136,65],[124,283,159,123,75],[287,280,154,126,84],[445,283,123,123,66]],[[4,410,116,128,59],[124,411,128,127,68],[256,417,172,121,86],[432,412,149,126,75]],[[4,585,117,93,66],[125,542,115,136,59],[244,564,118,114,58],[366,564,100,114,48],[470,585,117,93,66]],[[4,691,107,118,63],[115,689,92,120,45],[211,682,105,127,45],[320,701,131,108,62],[455,758,153,51,76]],[[4,813,101,140,56],[109,836,141,117,68],[254,829,104,124,47]],[[4,972,99,94,48],[107,957,158,109,79],[269,958,129,108,53],[402,961,99,105,49]],[[4,1096,106,119,54],[114,1070,101,145,49],[219,1087,122,128,51],[345,1089,108,126,36]],[[4,1219,135,141,69],[143,1238,124,122,64],[271,1233,313,127,156],[588,1236,125,124,56],[717,1233,91,127,40]],[[4,1370,150,124,83],[158,1364,82,130,35]]],
     ignis: [[[4,7,91,123,42],[99,5,91,125,42],[194,11,91,119,40],[289,7,91,123,41],[384,7,80,123,42],[468,4,64,126,28],[536,5,73,125,35],[613,5,77,125,39],[694,4,66,126,28],[764,7,85,123,41]],[[4,134,91,123,42],[99,135,111,122,49],[214,134,90,123,41]],[[4,263,101,120,46],[109,269,90,114,56],[203,262,113,121,63],[320,261,109,122,57]],[[4,397,112,100,63],[120,397,161,100,80],[285,387,125,110,67],[414,391,112,106,53]],[[4,541,83,92,26],[91,501,84,132,47],[179,533,93,100,52],[276,519,97,114,51],[377,541,83,92,26]],[[4,643,85,116,39],[93,640,82,119,31],[179,637,94,122,30],[277,680,121,79,60],[402,712,144,47,72]],[[4,763,75,131,34],[83,782,87,112,44],[174,784,74,110,37]],[[4,912,83,84,34],[91,910,139,86,69],[234,913,130,83,65],[368,898,81,98,35]],[[4,1056,76,81,44],[84,1004,79,133,45],[167,1000,84,137,47],[255,1059,106,78,53]],[[4,1141,96,135,46],[104,1175,152,101,76],[260,1155,120,121,63],[384,1141,160,135,96],[548,1155,78,121,35]],[[4,1280,80,136,34],[88,1293,55,123,27]]],
     chrono: [[[4,7,107,120,51],[115,6,108,121,52],[227,9,108,118,50],[339,7,108,120,51],[451,7,107,120,49],[562,4,105,123,46],[671,5,105,122,47],[780,5,108,122,49],[892,4,104,123,46],[1000,7,108,120,49]],[[4,131,107,120,51],[115,135,160,116,80],[279,131,107,120,51]],[[4,270,120,115,60],[128,278,132,107,77],[264,255,154,130,84],[422,278,143,107,55]],[[4,403,107,120,53],[115,389,163,134,89],[282,408,166,115,83],[452,406,124,117,78]],[[4,566,111,90,55],[119,527,106,129,67],[229,559,120,97,72],[353,546,118,110,66],[475,566,111,90,55]],[[4,660,89,134,48],[97,678,86,116,36],[187,672,92,122,33],[283,711,118,83,59],[405,748,141,46,70]],[[4,798,108,132,63],[116,806,146,124,67],[266,814,95,116,46]],[[4,939,111,90,54],[119,945,158,84,79],[281,948,162,81,81],[447,934,89,95,45]],[[4,1070,111,102,51],[119,1068,126,104,72],[249,1033,129,139,79],[382,1090,98,82,52]],[[4,1176,118,131,60],[126,1209,143,98,71],[273,1177,167,130,96],[444,1197,155,110,77],[603,1184,70,123,34]],[[4,1311,134,133,82],[142,1320,64,124,31]]],
+    takeda: [[[33,17,181,170,69],[257,24,184,163,71],[486,15,181,172,71],[713,17,181,170,71],[29,206,188,173,67],[258,205,185,174,63],[479,206,191,172,72],[704,207,194,171,74],[925,209,200,168,74],[1156,208,194,169,75]],[[33,782,181,170,69],[231,792,224,160,71],[487,783,180,169,71]],[[6,971,180,173,116],[258,971,185,173,63],[469,964,209,178,88],[701,988,199,155,103]],[[23,1592,155,126,75],[231,1557,221,160,71],[458,1558,227,159,71],[713,1548,181,169,71]],[[30,427,190,143,65],[256,390,120,178,59],[469,391,147,179,82],[696,388,154,175,80],[943,411,135,157,76]],[[35,577,141,184,66],[271,596,124,165,63],[495,596,142,165,70],[709,599,166,129,100],[925,686,196,74,111]],[[30,1192,190,143,65],[241,1155,206,178,102],[465,1206,238,126,62],[717,1195,132,139,71]],[[16,1345,153,180,84],[261,1363,173,158,51],[492,1361,151,162,77],[685,1380,203,146,93],[927,1377,204,149,68]],[[21,1773,178,136,88],[270,1724,135,186,54],[481,1733,133,170,72],[694,1770,199,141,83]],[[24,1922,150,180,74],[174,1967,280,131,119],[454,1929,213,170,110],[667,1928,240,177,130],[907,1930,172,170,105]],[[69,2121,80,170,39],[260,2128,174,163,69],[480,2122,186,169,97],[733,2121,110,170,53]]],
     voss: [[[4,6,69,119,33],[77,6,78,119,38],[159,5,67,120,33],[230,6,69,119,33],[303,8,72,117,35],[379,4,58,121,34],[441,5,68,120,37],[513,5,66,120,35],[583,4,62,121,34],[649,7,76,118,35]],[[4,129,69,119,32],[77,129,133,119,46],[214,129,70,119,31]],[[4,255,75,118,38],[83,252,69,121,36],[156,254,146,119,79],[306,253,81,120,39]],[[4,377,134,119,52],[142,377,167,119,83],[313,377,114,119,42],[431,377,68,119,31]],[[4,539,102,88,47],[110,500,81,127,43],[195,532,96,95,51],[295,520,99,107,49],[398,539,102,88,47]],[[4,633,96,120,60],[104,640,85,113,35],[193,631,92,122,33],[289,670,116,83,58],[409,707,139,46,69]],[[4,762,73,121,41],[81,766,116,117,53],[201,757,75,126,35]],[[4,887,102,88,47],[110,891,148,84,74],[262,891,137,84,68],[403,888,101,87,49]],[[4,1010,111,110,57],[119,979,129,141,75],[252,981,111,139,54],[367,1004,78,116,38]],[[4,1142,90,119,46],[98,1124,170,137,81],[272,1130,313,131,156],[589,1138,135,123,67],[728,1142,61,119,31]],[[4,1265,80,122,38],[88,1265,54,122,28]]],
+  };
+
+  // Boss-only sheets in the hero layout (rows: idle+walk, light, heavy, special, jump, hurt, extras)
+  const OWN_SHEETS = {
+    takeda_hollow: { src: "/sprites/takeda_hollow.png", frames: [[[33,17,181,170,69],[257,24,184,163,71],[486,15,182,172,71],[713,18,181,169,71],[29,206,188,172,67],[258,205,185,173,63],[479,206,192,172,72],[704,207,194,171,74],[925,209,200,168,74],[1156,208,194,169,73]],[[33,782,181,170,70],[231,792,224,160,71],[487,783,180,169,70]],[[6,971,180,173,116],[258,971,185,172,64],[469,964,209,178,97],[701,988,199,155,106]],[[13,1569,148,148,71],[236,1556,213,161,92],[470,1560,199,157,60],[713,1548,181,169,71]],[[30,427,190,143,65],[256,390,120,178,59],[469,392,147,178,82],[696,388,154,175,80],[943,411,135,157,76]],[[35,577,145,184,65],[271,596,124,165,63],[495,596,142,165,70],[709,599,166,129,100],[925,685,196,78,112]],[[30,1192,190,143,65],[241,1155,206,178,102],[465,1206,238,126,62],[717,1195,131,140,70]],[[16,1345,153,180,84],[261,1360,174,161,46],[492,1361,151,162,77],[685,1380,203,146,89],[927,1377,203,149,68]],[[20,1764,180,149,89],[273,1727,131,188,46],[467,1733,154,175,81],[695,1798,206,112,83]],[[11,1937,208,167,94],[233,1959,216,134,81],[464,1926,203,173,98],[687,1926,215,178,108],[943,1924,180,176,81]],[[57,2118,106,173,51],[258,2118,157,173,65],[472,2112,202,179,57],[730,2118,118,173,65]]] },
+    // One row: Hollowed Takeda being freed (defeat animation), scaled to match takeda_hollow
+    takeda_defeat: { src: "/sprites/takeda_defeat.png", frames: [[[4,12,131,187,57],[134,41,139,159,75],[272,75,129,123,67],[400,80,138,118,76],[537,70,138,128,77],[674,55,138,145,78]]] },
   };
 
   // Exact enemy & boss sprite frames extracted from the 12 32-bit sprite sheets
@@ -62,6 +71,11 @@
       [[80, 192, 131, 188, 65], [279, 198, 101, 182, 50], [446, 241, 267, 139, 133], [741, 244, 177, 136, 88]],
       [[92, 411, 146, 150, 73], [276, 407, 168, 154, 84], [474, 413, 208, 131, 104], [724, 507, 183, 59, 91]],
     ],
+    // Bosses with their own redesigned sheets (2026-12-16): rows = walk 6, attack 4 (used for both attack kinds), hurt/fall 4
+    s1_boss_bruiser: Object.assign([[[13,2,226,247,120],[239,0,226,250,126],[465,7,220,242,107],[685,5,227,245,118],[912,0,218,250,121],[1130,4,224,246,136]],[[6,267,320,236,223],[359,261,284,240,75],[670,264,301,247,154],[1001,265,250,240,124]],[[6,267,320,236,223],[359,261,284,240,75],[670,264,301,247,154],[1001,265,250,240,124]],[[23,516,238,242,140],[286,539,203,219,78],[516,543,264,207,161],[799,609,292,151,144]]], { fullWalk: true }),
+    s1_boss_shinobi: Object.assign([[[50,57,192,201,137],[273,70,176,186,65],[501,58,146,203,54],[697,55,185,199,57],[907,63,191,194,64],[1139,58,167,199,57]],[[209,285,162,213,81],[414,313,235,185,56],[670,294,281,203,119],[963,322,209,176,53]],[[209,285,162,213,81],[414,313,235,185,56],[670,294,281,203,119],[963,322,209,176,53]],[[212,528,169,210,86],[441,528,154,208,88],[624,529,236,192,137],[891,649,256,86,123]]], { fullWalk: true }),
+    s1_boss_choir: Object.assign([[[33,18,175,227,60],[243,18,189,225,68],[453,20,212,225,89],[691,23,201,221,77],[915,22,201,222,77],[1159,18,172,227,59]],[[104,254,180,251,97],[355,257,158,248,68],[581,299,373,206,79],[984,303,239,202,70]],[[104,254,180,251,97],[355,257,158,248,68],[581,299,373,206,79],[984,303,239,202,70]],[[122,524,195,222,80],[366,525,224,221,95],[629,544,277,179,124],[940,673,265,79,151]]], { fullWalk: true }),
+    s1_boss_pyro: Object.assign([[[21,0,218,249,115],[245,0,219,250,97],[471,0,216,249,74],[690,0,220,250,86],[919,0,210,250,89],[1135,0,219,250,101]],[[18,258,308,245,131],[357,258,296,244,77],[670,258,302,253,154],[1001,258,238,248,97]],[[18,258,308,245,131],[357,258,296,244,77],[670,258,302,253,154],[1001,258,238,248,97]],[[21,512,242,246,142],[263,512,241,246,101],[504,543,277,207,178],[781,511,310,249,154]]], { fullWalk: true }),
     s1_bruiser: [
       [[16, 17, 152, 170, 76], [185, 15, 153, 173, 76], [355, 22, 150, 165, 75], [520, 20, 153, 168, 76], [692, 17, 146, 171, 73], [855, 20, 153, 168, 76]],
       [[14, 208, 216, 170, 108], [271, 219, 213, 158, 106], [505, 220, 220, 164, 110], [754, 222, 167, 158, 83]],
@@ -181,12 +195,12 @@
     s1_choir_cantor:       { name: "Glass Choir Cantor",     hp: 96,  atk: 17, spd: 118, range: 245, scale: 1.10, score: 280, boss: false, ranged: true, projColor: "#f43f5e", color: "#fb7185", baseSprite: "s1_choir", tintFilter: "hue-rotate(140deg) saturate(1.5)" },
     s1_bruiser:            { name: "Syndicate Exo-Bruiser",  hp: 155, atk: 19, spd: 102, range: 94,  scale: 1.24, score: 340, boss: false, color: "#f59e0b" },
     s1_bruiser_pyro:       { name: "Foundry Pyro-Mech",      hp: 175, atk: 22, spd: 98,  range: 98,  scale: 1.28, score: 390, boss: false, color: "#ef4444", baseSprite: "s1_bruiser", tintFilter: "hue-rotate(-28deg) saturate(1.65) contrast(1.08)" },
-    s1_boss_bruiser:       { name: "TUNNEL EXO-CAPTAIN",     hp: 340, atk: 20, spd: 108, range: 104, scale: 1.36, score: 1100, boss: true, color: "#38bdf8", baseSprite: "s1_bruiser", tintFilter: "hue-rotate(175deg) saturate(1.35)" },
-    s1_boss_shinobi:       { name: "ASH-VEIL SHADOW CAPTAIN",hp: 360, atk: 20, spd: 185, range: 92,  scale: 1.24, score: 1250, boss: true, color: "#f43f5e", baseSprite: "s1_shinobi", tintFilter: "hue-rotate(-30deg) saturate(1.7) contrast(1.1)" },
-    s1_boss_choir:         { name: "GLASS CHOIR ARCH-CANTOR",hp: 400, atk: 22, spd: 124, range: 230, scale: 1.28, score: 1400, boss: true, ranged: true, projColor: "#c084fc", color: "#c084fc", baseSprite: "s1_choir", tintFilter: "hue-rotate(155deg) saturate(1.65) brightness(1.08)" },
-    s1_boss_pyro:          { name: "FOUNDRY PYRO-JUGGERNAUT",hp: 420, atk: 24, spd: 104, range: 118, scale: 1.42, score: 1500, boss: true, ranged: true, projColor: "#f97316", color: "#f97316", baseSprite: "s1_bruiser", tintFilter: "hue-rotate(-32deg) saturate(1.85) brightness(1.08)" },
+    s1_boss_bruiser:       { name: "TUNNEL EXO-CAPTAIN",     hp: 340, atk: 20, spd: 108, range: 104, scale: 1.36, score: 1100, boss: true, color: "#38bdf8" },
+    s1_boss_shinobi:       { name: "ASH-VEIL SHADOW CAPTAIN",hp: 360, atk: 20, spd: 185, range: 92,  scale: 1.24, score: 1250, boss: true, color: "#f43f5e" },
+    s1_boss_choir:         { name: "GLASS CHOIR ARCH-CANTOR",hp: 400, atk: 22, spd: 124, range: 230, scale: 1.28, score: 1400, boss: true, ranged: true, projColor: "#c084fc", color: "#c084fc" },
+    s1_boss_pyro:          { name: "FOUNDRY PYRO-JUGGERNAUT",hp: 420, atk: 24, spd: 104, range: 118, scale: 1.42, score: 1500, boss: true, ranged: true, projColor: "#f97316", color: "#f97316" },
     s1_boss_vex:           { name: "ECHO-09 (VEX)",          hp: 420, atk: 22, spd: 148, range: 112, scale: 1.24, score: 1500, boss: true, color: "#f43f5e" },
-    s1_boss_takeda:        { name: "HOLLOWED MASTER TAKEDA", hp: 500, atk: 24, spd: 118, range: 124, scale: 1.28, score: 1900, boss: true, ranged: true, projColor: "#a855f7", color: "#c084fc" },
+    s1_boss_takeda:        { name: "HOLLOWED MASTER TAKEDA", hp: 500, atk: 24, spd: 118, range: 124, scale: 1.28, score: 1900, boss: true, ranged: true, projColor: "#a855f7", color: "#c084fc", ownSheet: "takeda_hollow", defeat: "takeda_defeat" },
     boss_ignis:            { name: "IGNIS — EMBER BRAWLER",  hp: 440, atk: 24, spd: 144, range: 112, scale: 1.18, score: 1650, boss: true, ranged: true, projColor: "#f97316", color: "#fbbf24", heroSprite: "ignis" },
     boss_chrono:           { name: "CHRONO — TIME KEEPER",   hp: 520, atk: 25, spd: 156, range: 120, scale: 1.18, score: 2050, boss: true, ranged: true, projColor: "#34d399", color: "#34d399", heroSprite: "chrono" },
     boss_voss:             { name: "KAELEN VOSS — WEAVE ARCHITECT", hp: 680, atk: 29, spd: 146, range: 132, scale: 1.24, score: 2900, boss: true, ranged: true, projColor: "#a855f7", color: "#c084fc", heroSprite: "voss" },
@@ -314,7 +328,7 @@
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "Bullets shatter on Phase-Weave. Good thing my blade burns hotter than lead." },
       ],
       captain_intro: [
-        { speaker: "EXO-CAPTAIN [ARCHON]", portrait: "archon_commander", color: "#38bdf8", focus: "player", text: "Convoy lockdown engaged! Surrender the stolen beacon relay or be crushed under Archon steel!" },
+        { speaker: "EXO-CAPTAIN [ARCHON]", portrait: "exo_captain", color: "#38bdf8", focus: "player", text: "Convoy lockdown engaged! Surrender the stolen beacon relay or be crushed under Archon steel!" },
         { speaker: "RENJI", portrait: "renji", color: "#ff8426", focus: "player", text: "That's the escort commander. Break his guard and the Sector 4 relay is ours!" },
       ],
       outro: [
@@ -330,7 +344,7 @@
         { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "player", text: "Then we cut through the rooftops and reach the Underground Temple before the Glass Choir does!" },
       ],
       rooftop_intro: [
-        { speaker: "ASH-VEIL CAPTAIN", portrait: "vex", color: "#f43f5e", focus: "player", text: "No witnesses on the Veil skyline. Eliminate the Kurogane girl and the ronin!" },
+        { speaker: "ASH-VEIL CAPTAIN", portrait: "shadow_captain", color: "#f43f5e", focus: "player", text: "No witnesses on the Veil skyline. Eliminate the Kurogane girl and the ronin!" },
         { speaker: "KURO", portrait: "kuro", color: "#f43f5e", focus: "actor:kuro", spawnActor: { id: "kuro", charId: "kuro", dx: -92, dropFromAir: true, face: 1 }, text: "Watch their shadow dashes—time your parry and break their stance." },
       ],
       partAOutro: [
@@ -340,7 +354,7 @@
         { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 136, dropFromAir: true, face: -1 }, text: "The Glass Choir has chained the Starlight Shrine to Voss's grid! Break the Arch-Cantor's choir!" },
       ],
       choir_intro: [
-        { speaker: "ARCH-CANTOR [GLASS CHOIR]", portrait: "archon_commander", color: "#c084fc", focus: "player", text: "Heretics in the sacred vault! Your voices will be harmonized into Voss's Loom!" },
+        { speaker: "ARCH-CANTOR [GLASS CHOIR]", portrait: "arch_cantor", color: "#c084fc", focus: "player", text: "Heretics in the sacred vault! Your voices will be harmonized into Voss's Loom!" },
         { speaker: "SAKURA", portrait: "sakura", color: "#f472b6", focus: "player", text: "Not a chance! Shut that Choir down and free the shrine!" },
       ],
       outro: [
@@ -365,7 +379,7 @@
         { speaker: "ASTRELLA", portrait: "astrella", color: "#c084fc", focus: "actor:astrella", spawnActor: { id: "astrella", charId: "astrella", dx: 136, dropFromAir: true, face: -1 }, text: "The Loom's resonance is strongest inside the Foundry Crucible. Shatter the Pyro-Juggernaut guarding the core!" },
       ],
       pyro_intro: [
-        { speaker: "PYRO-JUGGERNAUT [ARCHON]", portrait: "archon_commander", color: "#f97316", focus: "player", text: "Crucible purge authorized. Incinerating all unauthorized intruders!" },
+        { speaker: "PYRO-JUGGERNAUT [ARCHON]", portrait: "pyro_juggernaut", color: "#f97316", focus: "player", text: "Crucible purge authorized. Incinerating all unauthorized intruders!" },
         { speaker: "IGNIS", portrait: "ignis", color: "#fbbf24", focus: "actor:ignis", spawnActor: { id: "ignis", charId: "ignis", dx: -92, dropFromAir: true, face: 1 }, text: "Heh, fire against fire? Watch me melt that tin can!" },
       ],
       outro: [
@@ -427,20 +441,30 @@
     },
   ];
 
+  // Each boss gets its own face (dialogue + boss bar); heroes-as-bosses use their hero portrait
+  const BOSS_PORTRAIT = {
+    s1_boss_bruiser: "exo_captain", s1_boss_shinobi: "shadow_captain", s1_boss_choir: "arch_cantor",
+    s1_boss_pyro: "pyro_juggernaut", s1_boss_vex: "vex", s1_boss_takeda: "takeda",
+    boss_ignis: "ignis", boss_chrono: "chrono", boss_voss: "voss",
+  };
+
   // Preload images
   const IMGS = { portraits: {}, heroes: {}, enemies: {}, bgs: {}, props: {} };
   for (const c of CHARACTERS) {
     const p = new Image(); p.src = `/portraits/${c.id}.png`; IMGS.portraits[c.id] = p;
     const s = new Image(); s.src = `/sprites/${c.id}.png`; IMGS.heroes[c.id] = s;
   }
-  for (const npcPort of ["lantern", "takeda", "vex", "archon_commander"]) {
+  for (const npcPort of ["lantern", "takeda", "vex", "archon_commander", "exo_captain", "arch_cantor", "pyro_juggernaut", "shadow_captain"]) {
     const p = new Image(); p.src = `/portraits/${npcPort}.png`; IMGS.portraits[npcPort] = p;
   }
+  IMGS.own = {};
+  for (const [k, o] of Object.entries(OWN_SHEETS)) { const im = new Image(); im.src = o.src; IMGS.own[k] = im; }
   for (const k of Object.keys(ENEMY_FRAMES)) {
     const im = new Image(); im.src = `/beatemup/enemies/${k}.png`; IMGS.enemies[k] = im;
   }
   for (const [k, def] of Object.entries(ENEMY_TYPES)) {
-    if (def.baseSprite && ENEMY_FRAMES[def.baseSprite]) {
+    // A boss with its own frame table + sheet (/beatemup/enemies/<type>.png) keeps it; otherwise it borrows the base sprite
+    if (def.baseSprite && ENEMY_FRAMES[def.baseSprite] && !ENEMY_FRAMES[k]) {
       ENEMY_FRAMES[k] = ENEMY_FRAMES[def.baseSprite];
       IMGS.enemies[k] = IMGS.enemies[def.baseSprite];
     }
@@ -630,6 +654,7 @@
     state.stageTimer = 0;
     state.cutscene = { active: false, stageIdx: idx, beat: "", lines: [], idx: 0, typed: 0, zoom: 1, targetZoom: 1, focusX: W / 2, focusY: H / 2, letterbox: 0, actors: [], onDone: null };
     state.enemies = [];
+    state.defeat = null;
     state.pickups = [];
     state.projs = [];
     state.ultFx = [];
@@ -1080,6 +1105,12 @@
     if (e.hp <= 0) {
       e.dead = true;
       e.deadTimer = 0.65;
+      if (ENEMY_TYPES[e.type]?.defeat) {
+        // Story boss with a defeat animation: it plays, then the cutscene, then the boss collapses (state.defeat)
+        e.deadTimer = 0.02;
+        if (e.type === "s1_boss_takeda" && state.ctx?.isHost !== false) noteTakedaBeaten();
+        state.defeat = { sheet: ENEMY_TYPES[e.type].defeat, base: ENEMY_TYPES[e.type].ownSheet, x: e.x, z: e.z, face: e.face, t: 0, phase: "defeat", ready: false, fx: 0 };
+      }
       e.vy = 230;
       e.vx = kbX * 1.1;
       state.score += e.score;
@@ -1427,6 +1458,111 @@
     }
   }
 
+  // ---- Rival boss move sets (Ignis, Chrono, Voss). The old AI only had a swing and a single shot.
+  // kind: 1 = melee frames, 2 = special frames. minD/maxD = horizontal distance to the target where the move is allowed.
+  const ENEMY_MOVES = {
+    boss_ignis: [
+      { id: "melee",  name: "",             w: 3, kind: 1, dur: 0.62, maxD: 120 },
+      { id: "lunge",  name: "FLAME DASH",   w: 3, kind: 2, dur: 0.70, minD: 130, maxD: 460, dm: 1.2 },
+      { id: "slam",   name: "MAGMA SLAM",   w: 3, kind: 2, dur: 0.95, maxD: 220, dm: 1.4, radius: 170 },
+      { id: "nova",   name: "EMBER BURST",  w: 2, kind: 2, dur: 0.85, maxD: 170, dm: 1.1, radius: 150 },
+      { id: "fan",    name: "FIREBALLS",    w: 3, kind: 2, dur: 0.75, minD: 150, maxD: 520, dm: 0.9 },
+    ],
+    boss_chrono: [
+      { id: "melee",  name: "",             w: 2, kind: 1, dur: 0.58, maxD: 120 },
+      { id: "blink",  name: "BLINK STRIKE", w: 4, kind: 1, dur: 0.70, minD: 120, maxD: 520, dm: 1.3 },
+      { id: "fan",    name: "TIME SHARDS",  w: 3, kind: 2, dur: 0.70, minD: 130, maxD: 560, dm: 0.85 },
+      { id: "nova",   name: "TIME PULSE",   w: 2, kind: 2, dur: 0.85, maxD: 180, dm: 1.0, radius: 160 },
+    ],
+    s1_boss_takeda: [
+      { id: "melee",  name: "",              w: 2, kind: 1, dur: 0.66, maxD: 130 },
+      { id: "lunge",  name: "HOLLOW DRAW",   w: 3, kind: 2, dur: 0.70, minD: 130, maxD: 460, dm: 1.3 },
+      { id: "nova",   name: "SPIRIT BURST",  w: 2, kind: 2, dur: 0.90, maxD: 180, dm: 1.1, radius: 160 },
+      { id: "fan",    name: "SPIRIT BLADES", w: 3, kind: 2, dur: 0.75, minD: 150, maxD: 540, dm: 0.9 },
+      { id: "blink",  name: "ECHO STEP",     w: 2, kind: 1, dur: 0.70, minD: 130, maxD: 520, dm: 1.2 },
+    ],
+    boss_voss: [
+      { id: "melee",  name: "",              w: 2, kind: 1, dur: 0.62, maxD: 130 },
+      { id: "pull",   name: "PHASE PULL",    w: 3, kind: 2, dur: 1.00, minD: 140, maxD: 520, dm: 1.2, radius: 120 },
+      { id: "blink",  name: "WEAVE STEP",    w: 3, kind: 1, dur: 0.70, minD: 120, maxD: 560, dm: 1.3 },
+      { id: "barrage",name: "PHASE LANCES",  w: 3, kind: 2, dur: 0.90, minD: 150, maxD: 600, dm: 0.8 },
+      { id: "slam",   name: "WEAVE COLLAPSE",w: 2, kind: 2, dur: 1.00, maxD: 230, dm: 1.5, radius: 190 },
+    ],
+  };
+
+  function bossShot(e, vx, vz, dm, xOff = 0) {
+    state.projs.push({
+      id: state.nextId++, fromPlayer: null, charId: ENEMY_TYPES[e.type]?.heroSprite || null, color: e.projColor,
+      x: e.x + e.face * (45 + xOff), z: e.z, y: 52, vx: e.face * vx, vz, dmg: Math.round(e.atk * dm), r: 26, life: 1.8,
+      hitSet: new Set(), pierce: false,
+    });
+  }
+
+  function bossRing(e, r, life) {
+    state.ultFx.push({ kind: "ring", x: e.x, z: e.z, y: 0, r, color: e.color || "#fff", life, max: life });
+  }
+
+  function runBossMove(e, alivePlayers) {
+    const m = e.move; if (!m) return;
+    const dm = m.dm || 1;
+    const hurtNear = (rx, rz, needGround) => {
+      for (const p of alivePlayers) {
+        if (Math.abs(p.x - e.x) <= rx && Math.abs(p.z - e.z) <= rz && (!needGround || p.y < 40)) {
+          hurtPlayer(p, Math.round(e.atk * dm), (p.x >= e.x ? 1 : -1) * 230, e);
+        }
+      }
+    };
+    const tgt = alivePlayers.reduce((b, p) => (!b || Math.abs(p.x - e.x) < Math.abs(b.x - e.x) ? p : b), null);
+    switch (m.id) {
+      case "lunge": case "blink": {
+        if (!tgt) break;
+        const fx = e.x;
+        // Flame dash charges in front of the target; blink / weave step vanishes and appears behind it
+        e.x = clamp(m.id === "blink" ? tgt.x - tgt.face * 62 : tgt.x - e.face * 56, 10, STAGE_LEN + 180);
+        e.z = clamp(tgt.z, Z_MIN, Z_MAX);
+        e.face = tgt.x >= e.x ? 1 : -1;
+        state.ultFx.push({ kind: "slash", x: (fx + e.x) / 2, z: e.z, y: 40, r: Math.min(260, Math.abs(e.x - fx) + 80), color: e.color || "#fff", life: 0.3, max: 0.3 });
+        addParticles(e.x, e.z, 50, e.color || "#fff", 18, 240);
+        hurtNear(100, 44, false);
+        break;
+      }
+      case "slam":
+        bossRing(e, m.radius, 0.5); state.shake = Math.max(state.shake, 12);
+        hurtNear(m.radius, 62, true);   // a jump clears it
+        break;
+      case "nova":
+        bossRing(e, m.radius, 0.45); state.shake = Math.max(state.shake, 8);
+        hurtNear(m.radius, 70, false);
+        break;
+      case "pull":
+        for (const p of alivePlayers) { if (Math.abs(p.x - e.x) <= 520) p.x += (e.x - p.x) * 0.55; }
+        bossRing(e, 300, 0.4); bossRing(e, m.radius, 0.6); state.shake = Math.max(state.shake, 10);
+        hurtNear(m.radius, 60, false);
+        break;
+      case "fan": {
+        const n = e.enraged ? 5 : 3;
+        for (let k = 0; k < n; k++) bossShot(e, 360, (k - (n - 1) / 2) * 85, m.dm);
+        break;
+      }
+      case "barrage": {
+        const n = e.enraged ? 7 : 5;
+        for (let k = 0; k < n; k++) bossShot(e, 420 + k * 30, (k - (n - 1) / 2) * 60, m.dm, k * 26);
+        break;
+      }
+    }
+    window.BeaconSfx?.play("special");
+  }
+
+  function pickBossMove(e, ad) {
+    const set = ENEMY_MOVES[e.type];
+    if (!set) return null;
+    const opts = set.filter((m) => ad >= (m.minD || 0) && ad <= (m.maxD || 9999));
+    if (!opts.length) return null;
+    let tot = opts.reduce((a, m) => a + m.w, 0) * Math.random();
+    for (const m of opts) { tot -= m.w; if (tot <= 0) return m; }
+    return opts[opts.length - 1];
+  }
+
   function stepEnemies(dt) {
     const alivePlayers = state.players.filter((p) => p.alive);
     for (let i = state.enemies.length - 1; i >= 0; i--) {
@@ -1451,7 +1587,9 @@
         const progress = 1 - e.atkTimer / Math.max(0.01, e.atkDur);
         if (!e.atkDidHit && progress >= 0.48) {
           e.atkDidHit = true;
-          if (e.ranged && (e.atkKind === 2 || e.atkKind === 3)) {
+          if (e.move && e.move.id !== "melee") {
+            runBossMove(e, alivePlayers);
+          } else if (e.ranged && (e.atkKind === 2 || e.atkKind === 3)) {
             state.projs.push({
               id: state.nextId++, fromPlayer: null, charId: ENEMY_TYPES[e.type]?.heroSprite || null, color: e.projColor,
               x: e.x + e.face * 45, z: e.z, y: 52,
@@ -1488,7 +1626,18 @@
         const mz = dz;
         const dist = Math.hypot(mx, mz);
 
-        if (Math.abs(dx) <= e.range + (e.boss ? 24 : 0) && Math.abs(dz) <= (e.boss ? 34 : 28) && e.aiCd <= 0) {
+        const mv = ENEMY_MOVES[e.type] && e.aiCd <= 0 && Math.abs(dz) <= 220 ? pickBossMove(e, Math.abs(dx)) : null;
+        if (mv && (mv.id !== "melee" || Math.abs(dz) <= 34)) {
+          e.move = mv;
+          e.atkKind = mv.kind;
+          e.atkDur = mv.dur * (e.enraged ? 0.8 : 1);
+          e.atkTimer = e.atkDur; e.atkDidHit = false;
+          e.aiCd = e.enraged ? 0.35 : 0.8;
+          e.vx = 0; e.vz = 0;
+          if (mv.name) addPopup(e.x, e.z, 150, mv.name, e.color || "#fde047", true);
+          if (mv.radius) bossRing(e, mv.radius, e.atkDur * 0.5);
+        } else if (Math.abs(dx) <= e.range + (e.boss ? 24 : 0) && Math.abs(dz) <= (e.boss ? 34 : 28) && e.aiCd <= 0) {
+          e.move = null;
           e.atkKind = (e.boss && Math.random() < 0.45) || e.ranged ? 2 : 1;
           e.atkDur = e.boss ? (e.enraged ? 0.6 : 0.74) : 0.62;
           e.atkTimer = e.atkDur;
@@ -1524,11 +1673,12 @@
     ignis:    { name: "Inferno Slam",    kind: "slam",     dur: 1.1, pulses: 2, mult: 3.2, rx: 340, rz: 130 },
     chrono:   { name: "Time Stop",       kind: "timestop", dur: 2.0, pulses: 5, mult: 1.0, rx: 9999, rz: 9999 },
     astrella: { name: "Astral Cascade",  kind: "comet",    dur: 1.7, pulses: 8, mult: 0.95, rx: 110, rz: 80 },
+    takeda:   { name: "Hollow Echo",    kind: "rush",     dur: 1.2, pulses: 6, mult: 1.0, rx: 190, rz: 70 },
     voss:     { name: "Phase Collapse",  kind: "storm",    dur: 1.3, pulses: 8, mult: 0.9, rx: 260, rz: 130 },
   };
 
   // Dash specials: "pierce" for sword users, "push" for blunt (Ignis)
-  const RUSH_SPECIAL = { renji: "pierce", chrono: "pierce", ignis: "push" };
+  const RUSH_SPECIAL = { renji: "pierce", chrono: "pierce", ignis: "push", takeda: "pierce" };
 
   function visibleEnemies() {
     return state.enemies.filter((e) => !e.dead && e.x >= state.camX - 40 && e.x <= state.camX + W + 40);
@@ -1616,8 +1766,40 @@
     if (p.ultTimer <= 0) { p.ultTimer = 0; p.atkKind = 0; p.vy = -60; p.invuln = Math.max(p.invuln, 0.4); }
   }
 
+  // Takeda is a challenge hero: beating him once with Renji and once with Ignis unlocks him (free)
+  function noteTakedaBeaten() {
+    const cs = window.BeaconCosmetics;
+    const me = state.save?.streetsChar;
+    if (!cs?.recordTakedaBeat || !me) return;
+    const r = cs.recordTakedaBeat(me);
+    // silent on purpose: Takeda is a hidden character, so no toast reveals the unlock or progress
+    if (r.unlockedNow) state.save.unlocked = cs.loadSave().unlocked;
+  }
+
+  const DEFEAT_FRAME_TIME = 0.62;
+  function defeatBlocking() { return !!(state.defeat && state.defeat.phase === "defeat" && !state.defeat.ready); }
+  function startDefeatCollapse() {
+    if (!state.defeat || state.defeat.phase === "collapse") return;
+    state.defeat.phase = "collapse"; state.defeat.t = 0;
+    window.BeaconSfx?.play("win");
+  }
+  function stepDefeat(dt) {
+    const d = state.defeat; if (!d) return;
+    d.t += dt;
+    if (d.phase === "defeat") {
+      const frames = OWN_SHEETS[d.sheet].frames[0];
+      if (d.t >= frames.length * DEFEAT_FRAME_TIME + 0.6) d.ready = true;
+      if (d.ready && state.bossRush?.active) startDefeatCollapse();   // no cutscene in boss rush
+    } else {
+      d.fx -= dt;
+      if (d.fx <= 0) { d.fx = 0.07; addParticles(d.x + (Math.random() - 0.5) * 40, d.z, 20 + Math.random() * 50, "#fde68a", 3, 90); }
+      if (d.t >= 2.4) state.defeat = null;
+    }
+  }
+
   function stepSim(dt) {
     if (state.phase !== "playing") return;
+    stepDefeat(dt);
     if (state.ultFx && state.ultFx.length) { for (const f of state.ultFx) f.life -= dt; state.ultFx = state.ultFx.filter((f) => f.life > 0); }
     if (state.ultFlash) { state.ultFlash.life -= dt; if (state.ultFlash.life <= 0) state.ultFlash = null; }
     stepCutscene(dt);
@@ -1700,6 +1882,7 @@
     for (let i = state.projs.length - 1; i >= 0; i--) {
       const pr = state.projs[i];
       pr.x += pr.vx * dt;
+      if (pr.vz) pr.z = clamp(pr.z + pr.vz * dt, Z_MIN, Z_MAX);
       pr.life -= dt;
       if (pr.fromPlayer) {
         const owner = state.players.find((p) => p.id === pr.fromPlayer);
@@ -1821,7 +2004,7 @@
     if (!state.waveActive && !state.partExitReady && nextWave && leadX >= nextWave.triggerX) {
       triggerWave(nextWave);
     }
-    if (state.waveActive && state.enemies.length === 0) {
+    if (state.waveActive && state.enemies.length === 0 && !defeatBlocking()) {
       state.waveActive = false;
       state.lockX = null;
       state.waveIdx++;
@@ -1868,8 +2051,9 @@
             window.BeaconSfx?.play("pickup");
           };
           if (STORY_SCENES[state.stageIdx]?.partAOutro && state.ctx?.isHost !== false) {
-            startCutscene(state.stageIdx, "partAOutro", openPartExit);
+            startCutscene(state.stageIdx, "partAOutro", () => { startDefeatCollapse(); openPartExit(); });
           } else {
+            startDefeatCollapse();
             openPartExit();
           }
         } else {
@@ -1988,6 +2172,7 @@
     }
     const r0 = rows[0];
     if (Math.abs(e.vx) > 8 || Math.abs(e.vz) > 8) {
+      if (rows.fullWalk) { const f = r0[Math.floor(e.walkAnim) % r0.length]; return f; }
       const wFrames = r0.length >= 7 ? r0.slice(1) : (r0.length >= 4 ? r0.slice(Math.max(1, r0.length - 3)) : r0);
       const seq = wFrames.length === 3 ? [0, 1, 2, 1] : wFrames.map((_, i) => i);
       const f = wFrames[seq[Math.floor(e.walkAnim) % seq.length]];
@@ -2152,16 +2337,25 @@
       const sx = e.x - state.camX;
       if (sx < -180 || sx > W + 180) continue;
       drawables.push({ z: e.z, draw: () => {
+        if (e.dead && ENEMY_TYPES[e.type]?.defeat) return;   // the defeat animation (state.defeat) takes over
         if (e.dead && Math.floor(now / 50) % 2 === 0) return;
         const th = Math.round(118 * e.scale);
         ctx.fillStyle = "rgba(0,0,0,0.42)";
         ctx.beginPath(); ctx.ellipse(sx, e.z + 2, e.boss ? 42 : 24, e.boss ? 12 : 8, 0, 0, Math.PI * 2); ctx.fill();
         const def = ENEMY_TYPES[e.type];
-        if (def?.heroSprite) {
+        if (e.boss && !e.dead) {
+          // Boss aura in the boss's own colour, pulsing faster once enraged
+          const ar = th * 0.62 + Math.sin(now / (e.enraged ? 110 : 260)) * 5;
+          const gr = ctx.createRadialGradient(sx, e.z - th * 0.5 - e.y, 6, sx, e.z - th * 0.5 - e.y, ar);
+          gr.addColorStop(0, (e.color || "#ef4444") + (e.enraged ? "66" : "40")); gr.addColorStop(1, (e.color || "#ef4444") + "00");
+          ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(sx, e.z - th * 0.5 - e.y, ar, 0, Math.PI * 2); ctx.fill();
+        }
+        if (def?.heroSprite || def?.ownSheet) {
           // Story rival / boss backed by a full 6-row Nano Banana 3 hero sprite sheet (Ignis, Chrono, Voss)
-          const cos = window.BeaconCosmetics?.getSprite?.(def.heroSprite, "default");
-          const hImg = cos?.img || IMGS.heroes[def.heroSprite];
-          const hRows = cos?.frames || HERO_FRAMES[def.heroSprite] || HERO_FRAMES.renji;
+          const own = def.ownSheet ? OWN_SHEETS[def.ownSheet] : null;
+          const cos = own ? null : window.BeaconCosmetics?.getSprite?.(def.heroSprite, "default");
+          const hImg = own ? IMGS.own[def.ownSheet] : (cos?.img || IMGS.heroes[def.heroSprite]);
+          const hRows = own ? own.frames : (cos?.frames || HERO_FRAMES[def.heroSprite] || HERO_FRAMES.renji);
           const hBaseH = hRows?.[0]?.[0]?.[3] || 130;
           let hFrame = hRows[0][0];
           if ((e.hurtTimer > 0 || e.dead) && hRows[5]?.length >= 2) {
@@ -2277,6 +2471,35 @@
     }
 
     // Cutscene Live NPC Actors on stage (Z-sorted with players & props)
+    if (state.defeat) {
+      const d = state.defeat;
+      drawables.push({ z: d.z, draw: () => {
+        const sheet = OWN_SHEETS[d.sheet], img = IMGS.own[d.sheet];
+        if (!sheet || !img?.complete || !img.naturalWidth) return;
+        const fr = sheet.frames[0];
+        const sx = d.x - state.camX;
+        const baseH = OWN_SHEETS[d.base]?.frames?.[0]?.[0]?.[3] || 170;
+        const th = 134;
+        let idx = Math.min(fr.length - 1, Math.floor(d.t / DEFEAT_FRAME_TIME));
+        if (d.phase === "collapse") idx = fr.length - 1;
+        ctx.fillStyle = "rgba(0,0,0,0.42)";
+        ctx.beginPath(); ctx.ellipse(sx, d.z + 4, 44, 12, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.save();
+        if (d.phase === "collapse") {
+          // Topples forward from the kneel, sinks, then fades into golden light
+          const p = Math.min(1, d.t / 2.4);
+          const ang = d.face * Math.pow(p, 1.7) * 1.5;
+          ctx.translate(sx, d.z + 4 + p * 10);
+          ctx.rotate(ang);
+          ctx.globalAlpha = 1 - Math.max(0, (p - 0.55) / 0.45);
+          drawSpriteFrame(ctx, img, fr[idx], 0, 0, 0, d.face, th, false, 1 - p * 0.12, baseH, null);
+        } else {
+          drawSpriteFrame(ctx, img, fr[idx], sx, d.z + 4, 0, d.face, th, false, 1, baseH, null);
+        }
+        ctx.restore();
+      }});
+    }
+
     for (const a of state.cutscene.actors) {
       const sx = a.x - state.camX;
       drawables.push({ z: a.z, draw: () => {
@@ -2711,6 +2934,12 @@
         ctx.font = "900 12px system-ui, sans-serif"; ctx.textAlign = "left";
         ctx.fillStyle = "#fff"; ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.lineWidth = 3;
         ctx.strokeText(boss.name, bx + 112 * sc, by + 44 * sc); ctx.fillText(boss.name, bx + 112 * sc, by + 44 * sc);
+        const bpim = IMGS.portraits[BOSS_PORTRAIT[boss.type]];
+        if (bpim && bpim.complete && bpim.naturalWidth) {
+          const ps = 54;
+          ctx.drawImage(bpim, bx - ps + 4, by + 62 * sc - ps / 2, ps, ps);
+          ctx.strokeStyle = boss.color || "#ef4444"; ctx.lineWidth = 2.5; ctx.strokeRect(bx - ps + 4, by + 62 * sc - ps / 2, ps, ps);
+        }
       } else {
         const bw = 500, bx = (W - bw) / 2, by = H - 36;
         ctx.fillStyle = "rgba(8, 12, 24, 0.85)"; ctx.fillRect(bx - 6, by - 18, bw + 12, 34);
@@ -3149,10 +3378,11 @@
         hp: e.hp, maxHp: e.maxHp, atkKind: e.atkKind, atkTimer: e.atkTimer, atkDur: e.atkDur,
         hurtTimer: e.hurtTimer, flash: e.flash, walkAnim: e.walkAnim, dead: e.dead,
       })),
+      dfa: state.defeat ? { sheet: state.defeat.sheet, base: state.defeat.base, x: Math.round(state.defeat.x), z: Math.round(state.defeat.z), face: state.defeat.face, t: state.defeat.t, phase: state.defeat.phase } : null,
       props: state.props.map((pr) => ({ pid: pr.pid, sheet: pr.sheet, frameIdx: pr.frameIdx, x: pr.x, z: pr.z, broken: pr.broken, flash: pr.flash })),
       pickups: state.pickups.map((pk) => ({ id: pk.id, kind: pk.kind, frameIdx: pk.frameIdx, x: Math.round(pk.x), z: Math.round(pk.z), y: Math.round(pk.y) })),
       ultFx: (state.ultFx || []).map((f) => ({ kind: f.kind, x: Math.round(f.x), z: Math.round(f.z), y: Math.round(f.y || 0), r: f.r, color: f.color, life: +f.life.toFixed(2), max: f.max })),
-      projs: state.projs.map((pr) => ({ x: Math.round(pr.x), z: Math.round(pr.z), y: Math.round(pr.y), vx: Math.round(pr.vx || 0), r: pr.r, color: pr.color, charId: pr.charId || null })),
+      projs: state.projs.map((pr) => ({ x: Math.round(pr.x), z: Math.round(pr.z), y: Math.round(pr.y), vx: Math.round(pr.vx || 0), vz: Math.round(pr.vz || 0), r: pr.r, color: pr.color, charId: pr.charId || null })),
     };
   }
 
@@ -3166,6 +3396,7 @@
     // motion between snapshots instead of position jumps (see smoothRemote).
     state.players = mergeSmooth(state.players, s.players || [], "id");
     state.enemies = mergeSmooth(state.enemies, s.enemies || [], "eid");
+    { const hadDefeat = !!state.defeat; state.defeat = s.dfa || null; if (!hadDefeat && state.defeat?.sheet === "takeda_defeat") noteTakedaBeaten(); }
     state.props = s.props || [];
     state.pickups = mergeSmooth(state.pickups, s.pickups || [], "id");
     state.projs = s.projs || [];
@@ -3385,6 +3616,7 @@
     state.screen = "mode";
     state.players = [];
     state.enemies = [];
+    state.defeat = null;
     state.joinedUsers.clear();
     state.readyUsers.clear();
     state.spectators.clear();
