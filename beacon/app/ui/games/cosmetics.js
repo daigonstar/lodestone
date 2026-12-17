@@ -742,6 +742,8 @@
 
   function closeShop() {
     if (shopRaf) { cancelAnimationFrame(shopRaf); shopRaf = null; }
+    // A preview left running would loop forever (the music watchdog keeps it alive), so stop it with the shop.
+    if (jukeboxPreviewPlaying) window.BeaconSfx?.stopBgm?.(false);
     jukeboxPreviewPlaying = null;
     if (modalEl) { modalEl.remove(); modalEl = null; }
   }

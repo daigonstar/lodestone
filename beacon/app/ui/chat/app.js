@@ -701,7 +701,7 @@ function renderGate(el) {
 function render() {
   if (syncGate()) return;
   const all = communities();
-  $("#communities-list").innerHTML = `<span class="logo">${ic("beacon")} Beacon</span><button class="srv home ${state.home || !all.length ? "on" : ""}" id="home-btn" title="Home: join or create communities">${ic("home")}</button><div class="srv-sep"></div>` + all.map((s) => `<button class="srv ${!state.home && s.server === state.sel.server && s.id === state.sel.community ? "on" : ""}" data-community="${esc(s.id)}" data-server="${esc(s.server)}" title="${esc(s.name)}"><span class="srv-ic">${iconHTML(s)}</span><span class="srv-name">${esc(s.name)}</span></button>`).join("")
+  $("#communities-list").innerHTML = `<span class="logo">${ic("beacon")} Beacon</span><button class="srv home ${state.home || !all.length ? "on" : ""}" id="home-btn" title="Home: join or create communities">${ic("home")}</button><button class="srv home" id="games-btn" title="Beacon Games and Shop: play on your own, no call needed">${ic("gamepad")}</button><div class="srv-sep"></div>` + all.map((s) => `<button class="srv ${!state.home && s.server === state.sel.server && s.id === state.sel.community ? "on" : ""}" data-community="${esc(s.id)}" data-server="${esc(s.server)}" title="${esc(s.name)}"><span class="srv-ic">${iconHTML(s)}</span><span class="srv-name">${esc(s.name)}</span></button>`).join("")
     + `<button class="srv add" id="add-community" title="Join or create a community">${ic("plus")}</button>`;
   const { sp, ch } = current();
   if (!sp || state.home) return renderHome();
@@ -2895,6 +2895,7 @@ function channelDialog(opts = {}) {
 document.addEventListener("click", (e) => {
   const s = e.target.closest("[data-community]");
   if (s) { state.wizard = null; state.home = false; state.sel = { server: s.dataset.server, community: s.dataset.community, channel: "" }; return loadState(); }
+  if (e.target.closest("#games-btn")) return soloGamesDialog();
   if (e.target.closest("#home-btn")) { state.home = true; voice.view = false; renderStage(); return render(); }
   const c = e.target.closest("[data-channel]");
   if (c) { state.sel.channel = c.dataset.channel; voice.view = false; clearMentions(state.sel.server, c.dataset.channel); renderStage(); return render(); }
@@ -4177,8 +4178,48 @@ function callAppsDialog() {
   $("#app-beacon-games").onclick = () => { $("#dlg").close(); beaconGamesDialog(); };
 }
 
+// Solo play: Beacon Games and the shop work anywhere, with no call. The game gets its own full-window
+// layer, you are the host, and nothing is sent to anyone (sendApp does nothing).
+let soloGame = null; // { kind, mod }
+function closeSoloGame() {
+  const layer = document.getElementById("solo-games");
+  if (soloGame) { try { soloGame.mod?.unmount?.(); } catch {} soloGame = null; }
+  if (document.fullscreenElement && layer && document.fullscreenElement === layer) document.exitFullscreen?.().catch(() => {});
+  if (layer) layer.remove();
+}
+function soloLaunch(kind) {
+  const me = current().sp?.me || "You";
+  closeSoloGame();
+  const mod = GAME_MODS()[kind];
+  if (!mod) return toast("That game isn't available", true);
+  const layer = document.createElement("div");
+  layer.id = "solo-games";
+  layer.innerHTML = `<div class="solo-bar"><b>${esc(GAME_TITLES[kind])}</b> <span class="muted">Solo, nothing is sent to anyone</span><span class="grow"></span><button type="button" class="ghost" data-solo-shop>${ic("beacon")} Shop</button><button type="button" class="ghost" data-solo-close>${ic("close")} Close</button></div><div id="solo-stage" class="solo-stage"></div>`;
+  document.body.appendChild(layer);
+  const stage = layer.querySelector("#solo-stage");
+  const ctx = {
+    me, isHost: true, host: me, server: "local", sendApp: async () => {}, profileOf, ic, esc, toast,
+    onHide: closeSoloGame, onHideControls: () => {}, onLeave: closeSoloGame, onStop: closeSoloGame,
+  };
+  layer.querySelector("[data-solo-close]").onclick = closeSoloGame;
+  layer.querySelector("[data-solo-shop]").onclick = () => window.BeaconCosmetics?.openShop?.();
+  soloGame = { kind, mod };
+  mod.mount(stage, ctx);
+}
+function soloGamesDialog() {
+  ask("Beacon Games", `
+    <p class="muted">Play on your own, no call needed. Your Beacons and unlocks carry over to calls.</p>
+    <div class="app-cards">
+      ${Object.keys(GAME_TITLES).map((k) => `<button type="button" class="app-card" data-solo="${k}"><span class="app-card-ic">🕹️</span><span class="app-card-body"><b>${esc(GAME_TITLES[k])}</b><small>Single player</small></span></button>`).join("")}
+      <button type="button" class="app-card" id="solo-shop"><span class="app-card-ic">✦</span><span class="app-card-body"><b>Beacon Shop &amp; Costumes</b><small>Unlock &amp; equip heroes, bomb skins, card tables, backs and music</small></span></button>
+    </div>
+  `, null);
+  document.querySelectorAll("#dlg [data-solo]").forEach((b) => { b.onclick = () => { $("#dlg").close(); soloLaunch(b.dataset.solo); }; });
+  $("#solo-shop").onclick = () => { $("#dlg").close(); window.BeaconCosmetics?.openShop?.(); };
+}
+
 function beaconGamesDialog() {
-  if (!voice.call) return toast("Join a voice channel first", true);
+  if (!voice.call) return soloGamesDialog();
   ask("Beacon Games", `
     <p class="muted">Built-in arcade games with controller support &amp; Beacons currency.</p>
     <div class="app-cards">
@@ -4688,6 +4729,7 @@ function toggleGameFullscreen(box) {
   } else {
     box.classList.add("game-fullscreen");
   }
+  setTimeout(updateGameFsPeople, 0);
   const btn = box.querySelector("[data-game-fullscreen]");
   if (btn) {
     const isFs = document.fullscreenElement === box || box.classList.contains("game-fullscreen");
@@ -4715,6 +4757,36 @@ document.addEventListener("keydown", (e) => {
   }
   requestAnimationFrame(padFullscreenLoop);
 })();
+
+// While a game is fullscreen in a call, everyone in the call shows in their own bar along the bottom,
+// with their camera when it is on, so the game doesn't hide the people you're playing with.
+function updateGameFsPeople() {
+  const box = document.querySelector("#call-app-stage");
+  if (!box) return;
+  const call = voice.call;
+  const isFs = !!call && (document.fullscreenElement === box || box.classList.contains("game-fullscreen")) && gameIsOpen();
+  let bar = box.querySelector(":scope > .game-fs-people");
+  if (!isFs) { bar?.remove(); return; }
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.className = "game-fs-people";
+    box.appendChild(bar);
+  }
+  const html = call.participants.map((p) => {
+    const cam = p.me ? call.camera : p.camera && call.cameras.includes(p.slot);
+    const name = esc(profileOf(p.username).name || p.username) + (p.me ? " (you)" : "");
+    return `<div class="fs-tile ${p.speaking ? "speaking" : ""}" data-fs-slot="${p.slot}">${cam ? `<img data-stream="c${p.slot}" alt="${name}'s camera">` : avatarHTML(p.username)}<span class="fs-name">${name}</span></div>`;
+  }).join("");
+  if (bar._html !== html) {
+    bar._html = html;
+    bar.innerHTML = html;
+    for (const img of bar.querySelectorAll("img[data-stream]")) {
+      const u = streams.get(img.dataset.stream)?.url;
+      if (u) img.src = u;
+    }
+  }
+}
+document.addEventListener("fullscreenchange", () => updateGameFsPeople());
 
 function attachGameFullscreenBtn(box) {
   if (!box || box.querySelector("[data-game-fullscreen]")) return;
@@ -6839,6 +6911,7 @@ function renderStage() {
     }
   }
   renderStagePeople(stage, call, cams, screens, appActive, who);
+  updateGameFsPeople();
   if (gridMode) layoutGrid(stage, call, cams, screens);
   syncStreamMutes(stage, watching);
   updateRehearsalStats(stage, call);
