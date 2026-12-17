@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the Lodestone Beacon Flatpak from this checkout (offline, like Flathub) and install it for the
-# current user. Needs: org.freedesktop.Sdk//26.08 and org.freedesktop.Sdk.Extension.rust-stable//26.08.
+# current user. Needs: org.gnome.Sdk//51 and org.freedesktop.Sdk.Extension.rust-stable//26.08.
 set -euo pipefail
 cd "$(dirname "$0")"
 app=io.github.daigonstar.Lodestone.Beacon
