@@ -1884,3 +1884,6 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .hub-logo { background: none !important; height: 58px; width: auto; flex-shrink: 0; }
 .hub-title-logo { background: none !important; height: 72px; width: auto; display: block; margin: -6px 0 -4px -4px; }
 .hub-head h3 { margin: 0; font-size: 1em; color: var(--muted); text-transform: uppercase; letter-spacing: .14em; }
+.hub-votes { font-size: .85em; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.hub-votes.top { color: #ffe27a; border-color: #ffe27a99; box-shadow: 0 0 8px #ffe27a44; }
+.hub-game .hub-body { margin-right: auto; }

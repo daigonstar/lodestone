@@ -18,6 +18,8 @@
       this.game = null; // { kind, host, nonce } while the host has a game running
       this.rev = 0;
       this.missing = new Map();
+      this.voting = false; // the host lets people vote for the next game
+      this.votes = new Map(); // user -> game kind
       if (this.host) this.members.add(this.host);
     }
 
@@ -28,8 +30,33 @@
       return true;
     }
 
+    setVoting(on) {
+      this.voting = !!on;
+      if (!this.voting) this.votes.clear();
+      this.rev++;
+    }
+
+    // One vote each; voting for the same game again takes it back.
+    vote(user, kind) {
+      if (!this.voting || !this.members.has(user) || !GAMES.some((g) => g.kind === kind)) return false;
+      if (this.votes.get(user) === kind) this.votes.delete(user); else this.votes.set(user, kind);
+      this.rev++;
+      return true;
+    }
+
+    tally() {
+      const t = {};
+      for (const k of this.votes.values()) t[k] = (t[k] || 0) + 1;
+      return t;
+    }
+
+    voters(kind) {
+      return [...this.votes].filter(([, k]) => k === kind).map(([u]) => u).sort();
+    }
+
     leave(user) {
       if (!user || user === this.host) return false;
+      this.votes.delete(user);
       const had = this.members.delete(user);
       if (had) this.rev++;
       return had;
@@ -43,13 +70,14 @@
         if (u === this.host || present.has(u)) { this.missing.delete(u); continue; }
         const since = this.missing.get(u) ?? now;
         this.missing.set(u, since);
-        if (now - since >= graceMs) { this.members.delete(u); this.missing.delete(u); changed = true; }
+        if (now - since >= graceMs) { this.members.delete(u); this.missing.delete(u); this.votes.delete(u); changed = true; }
       }
       if (changed) this.rev++;
       return changed;
     }
 
     startGame(kind, host) {
+      this.votes.clear();
       this.game = { kind, host: host || this.host, nonce: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` };
       this.rev++;
       return this.game;
@@ -80,7 +108,7 @@
     }
 
     snapshot() {
-      return { host: this.host, members: [...this.members], game: this.game ? { ...this.game } : null };
+      return { host: this.host, members: [...this.members], game: this.game ? { ...this.game } : null, voting: this.voting, votes: Object.fromEntries(this.votes) };
     }
 
     applySync(s) {
@@ -88,6 +116,8 @@
       if (s.host) this.host = s.host;
       this.members = new Set(s.members.filter((u) => typeof u === "string" && u));
       if (this.host) this.members.add(this.host);
+      this.voting = !!s.voting;
+      this.votes = new Map(Object.entries(s.votes || {}).filter(([u, k]) => this.members.has(u) && GAMES.some((g) => g.kind === k)));
       const g = s.game;
       this.game = g && GAMES.some((x) => x.kind === g.kind) && g.nonce ? { kind: g.kind, host: String(g.host || this.host), nonce: String(g.nonce) } : null;
     }
@@ -108,24 +138,33 @@
     }).join("");
     const games = GAMES.map((g) => {
       const live = running && running.kind === g.kind;
-      const act = ctx.isHost
+      const votes = model.voting && !running ? model.voters(g.kind) : [];
+      const mine = model.votes.get(ctx.me) === g.kind;
+      const top = model.voting && !running && votes.length && votes.length === Math.max(...Object.values(model.tally()));
+      const voteBtn = model.voting && !running ? `<button type="button" class="${mine ? "primary" : "ghost"}" data-hub-vote="${g.kind}">${mine ? "✓ Voted" : "Vote"}</button>` : "";
+      const tally = votes.length ? `<span class="hub-votes${top ? " top" : ""}" title="${votes.map((u) => esc(ctx.profileOf?.(u)?.name || u)).join(", ")}">👍 ${votes.length}</span>` : "";
+      const act = tally + voteBtn + (ctx.isHost
         ? `<button type="button" class="primary" data-hub-start="${g.kind}">${live ? "Resume" : "Start"} for everyone</button>`
-        : (live ? `<button type="button" class="primary" data-hub-start="${g.kind}">Join now</button>` : `<span class="muted">Host picks</span>`);
+        : (live ? `<button type="button" class="primary" data-hub-start="${g.kind}">Join now</button>` : (model.voting ? "" : `<span class="muted">Host picks</span>`)));
       return `<div class="hub-game${live ? " running" : ""}"><img class="hub-logo" src="/logos/${g.logo}.png" alt="${g.title}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hub-ic',textContent:'${g.icon}'}))"><span class="hub-body"><small>${g.blurb}</small></span>${act}</div>`;
     }).join("");
     const waiting = users.length - 1;
-    const status = running
+    const status = model.voting && !running
+      ? (ctx.isHost ? "Votes are on. Pick the favourite or any game." : "Vote for the game you want. The host picks.")
+      : running
       ? `${esc(GAMES.find((g) => g.kind === running.kind)?.title || "A game")} is running`
       : (ctx.isHost
         ? (waiting > 0 ? `${waiting} ${waiting === 1 ? "player is" : "players are"} here with you. Pick a game and everyone goes in together.` : "Waiting for people to join. Anyone who joins this call lands here automatically.")
         : `Waiting for ${nameOf(model.host)} to pick a game. You will go in together.`);
     box.innerHTML = `<div class="hub">
       <div class="hub-head"><div><img class="hub-title-logo" src="/logos/lobby.png" alt="Beacon Games"><h3>Lobby</h3><p class="muted">${status}</p></div>
-        <div class="hub-actions"><button type="button" class="ghost" data-hub-shop>✦ Shop</button>${ctx.isHost ? '<button type="button" class="ghost" data-hub-close>Close lobby</button>' : '<button type="button" class="ghost" data-hub-leave>Leave lobby</button>'}</div></div>
+        <div class="hub-actions">${ctx.isHost && !running ? `<button type="button" class="${model.voting ? "primary" : "ghost"}" data-hub-voting title="Let everyone vote for the next game">👍 Votes: ${model.voting ? "on" : "off"}</button>` : ""}<button type="button" class="ghost" data-hub-shop>✦ Shop</button>${ctx.isHost ? '<button type="button" class="ghost" data-hub-close>Close lobby</button>' : '<button type="button" class="ghost" data-hub-leave>Leave lobby</button>'}</div></div>
       <div class="hub-cols"><div class="hub-roster"><h4>In the lobby (${users.length})</h4><ul>${roster}</ul></div><div class="hub-games">${games}</div></div></div>`;
     box.querySelectorAll("[data-hub-start]").forEach((b) => { b.onclick = () => h.start(b.dataset.hubStart); });
     const q = (s, fn) => { const el = box.querySelector(s); if (el) el.onclick = fn; };
     q("[data-hub-shop]", () => h.shop());
+    q("[data-hub-voting]", () => h.toggleVoting());
+    box.querySelectorAll("[data-hub-vote]").forEach((b) => { b.onclick = () => h.vote(b.dataset.hubVote); });
     q("[data-hub-leave]", () => h.leave());
     q("[data-hub-close]", () => h.close());
   }

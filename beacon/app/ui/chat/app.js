@@ -4083,6 +4083,8 @@ function drawHub() {
   if (!view || callApp.kind !== "hub" || !hub.model) return;
   window.BeaconHub.render(view, hub.model, hubCtx(), {
     start: hubStartGame,
+    vote: hubVote,
+    toggleVoting: hubToggleVoting,
     shop: () => window.BeaconCosmetics?.openShop?.(),
     leave: hubLeave,
     close: hubClose,
@@ -4169,6 +4171,24 @@ function afterGameExit(hosted) {
   }
 }
 
+function hubVote(kind) {
+  const me = myCallUsername();
+  if (!hub.model || !hub.model.voting) return;
+  if (hub.host === me) {
+    if (hub.model.vote(me, kind)) { refreshHubView(); sendHubState(); }
+  } else {
+    // The host counts it (a second press on the same game takes the vote back) and sends the lobby on.
+    sendCallApp({ app: "hub", action: "vote", user: me, kind, session: hub.host });
+  }
+}
+
+function hubToggleVoting() {
+  if (!hub.model || hub.host !== myCallUsername()) return;
+  hub.model.setVoting(!hub.model.voting);
+  refreshHubView();
+  sendHubState();
+}
+
 async function hubLeave() {
   const me = myCallUsername();
   if (!hub.model || hub.host === me) return;
@@ -4212,6 +4232,10 @@ function handleHubApp(d, me) {
   }
   if (d.action === "join" && hub.host === me && hub.model) {
     if (d.user && hub.model.join(d.user)) { sendHubState(); refreshHubView(); }
+    return;
+  }
+  if (d.action === "vote" && hub.host === me && hub.model) {
+    if (d.user && hub.model.vote(d.user, d.kind)) { sendHubState(); refreshHubView(); }
     return;
   }
   if (d.action === "leave" && hub.host === me && hub.model) {

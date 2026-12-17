@@ -65,3 +65,23 @@ test("prune waits out the grace period before dropping someone", () => {
   assert.ok(!m.prune(new Set(), 9500, 5000));
   assert.deepStrictEqual(m.users(), ["ann", "cy"]);
 });
+
+test("voting: one vote each, toggles, clears on start, ignores when off", () => {
+  const m = new Model("ann");
+  m.join("bob"); m.join("cy");
+  assert.ok(!m.vote("bob", "cards")); // voting is off
+  m.setVoting(true);
+  assert.ok(m.vote("bob", "cards")); assert.ok(m.vote("cy", "cards")); assert.ok(m.vote("ann", "bomber"));
+  assert.deepStrictEqual(m.tally(), { cards: 2, bomber: 1 });
+  assert.ok(m.vote("bob", "bomber"));
+  assert.deepStrictEqual(m.voters("bomber"), ["ann", "bob"]);
+  assert.ok(m.vote("bob", "bomber")); // same again: taken back
+  assert.ok(!m.vote("bob", "nope"));
+  assert.ok(!m.vote("zed", "cards")); // not in the lobby
+  const b = new Model(""); b.applySync(m.snapshot());
+  assert.deepStrictEqual(b.tally(), m.tally());
+  m.leave("cy");
+  assert.deepStrictEqual(m.tally(), { bomber: 1 });
+  m.startGame("cards");
+  assert.deepStrictEqual(m.tally(), {});
+});
