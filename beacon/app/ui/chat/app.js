@@ -1349,7 +1349,7 @@ function viewMemberProfile(sp, m) {
         <div class="muted small">${esc(st)}${m.status_text ? " — " + esc(m.status_text) : ""}</div>
       </div>
     </div>
-    ${prof.playing && m.presence !== "offline" ? `<p class="playing">${ic("gamepad")} Playing <b>${esc(prof.playing)}</b></p>` : ""}
+    ${prof.playing && m.presence !== "offline" ? `<p class="playing">${ic("gamepad")} Playing <b>${esc(prof.playing)}</b>${playingFor(prof.playing_since)}</p>` : ""}
     ${prof.spotify?.title && m.presence !== "offline" ? `<p>${spotifyHTML(prof.spotify)}</p>` : ""}
     <p class="muted small">${m.devices.length} device${m.devices.length === 1 ? "" : "s"} registered</p>
   `, null);
@@ -2003,6 +2003,27 @@ async function loadPrefs() {
   applyPrefs();
   if (voice.call) renderStage();
 }
+// " · 1h 20m" for how long someone has been playing (from the start time they shared), or "".
+function playingFor(since) {
+  if (!since) return "";
+  const mins = Math.floor((Date.now() / 1000 - since) / 60);
+  if (!Number.isFinite(mins) || mins < 0) return "";
+  const text = mins < 1 ? "just started" : mins < 60 ? mins + "m" : Math.floor(mins / 60) + "h " + (mins % 60) + "m";
+  return ` <span class="muted small">· ${text}</span>`;
+}
+// Tell Beacon which of its own games is open and where you are in it, so "Show what I'm playing" can
+// share it (the app only does so if you ticked that box). Nothing leaves this page otherwise.
+let lastGameActivity = "";
+setInterval(() => {
+  const kind = soloGame?.kind || (callApp.kind in GAME_TITLES && callApp.joined !== false ? callApp.kind : "");
+  const title = kind ? GAME_TITLES[kind] : "";
+  const detail = kind ? String(window.BeaconActivityDetail?.[kind] || "") : "";
+  const key = title + "|" + detail;
+  // Resent every ~10 s even when unchanged: the app drops it after 30 s of silence (game closed).
+  if (!title && !lastGameActivity) return;
+  lastGameActivity = key === "|" ? "" : key;
+  api("/api/activity/game", { title, detail }).catch(() => {});
+}, 10000);
 function notificationsDialog() {
   const mode = state.prefs.notify_desktop || "all";
   const activity = state.prefs.notify_activity !== false;
@@ -2015,6 +2036,7 @@ function notificationsDialog() {
       </select>
     </label>
     <label class="row m-0"><input type="checkbox" name="notify_activity" ${activity ? "checked" : ""} class="w-auto"> Show a grey diamond (◆) next to channels with new activity</label>
+    <label class="row m-0"><input type="checkbox" name="detect_games" ${state.prefs.detect_games ? "checked" : ""} class="w-auto"> Show what I'm playing to my communities: ${state.bridge ? "" : "the Steam game found on this PC, and "}Beacon's own games with the stage. Only the title, stage and start time are shared.</label>
     <div class="row"><button type="button" class="ghost" id="notify-test-btn">Test desktop notification</button></div>
     <p class="muted small">Saved on this PC. End-to-end encrypted message text is never sent to desktop notifications.</p>
   `, "Save", async (f) => {
@@ -2022,6 +2044,7 @@ function notificationsDialog() {
       notify_desktop: String(f.get("notify_desktop") || "all"),
       notify_activity: !!f.get("notify_activity"),
     };
+    body.detect_games = !!f.get("detect_games");
     await api("/api/prefs/notifications", body);
     state.prefs = { ...state.prefs, ...body };
     render();

@@ -6,6 +6,7 @@ license = "GPL-3.0-or-later"
 description = "Lodestone Beacon: end-to-end encrypted chat as a Lodestone plug-in"
 
 [dependencies]
+lodestone-gamedetect = { path = "../gamedetect" }
 lodestone-beacon-client = { path = "../client" }
 lodestone-beacon-media = { path = "../media" }
 lodestone-beacon-voicefx = { path = "../voicefx" }

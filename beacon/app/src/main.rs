@@ -41,6 +41,8 @@ pub struct App {
     pub pair_keys: std::sync::Mutex<std::collections::HashMap<String, [u8; 32]>>,
     /// Controllers read natively, for pages whose web view can't see any (see pad.rs).
     pub pads: pad::Pads,
+    /// The Beacon game you have open and a short detail (the stage), told by the page every few seconds.
+    pub game_activity: std::sync::Mutex<Option<(String, String, std::time::Instant)>>,
 }
 
 pub type Shared = Arc<App>;
@@ -140,6 +142,7 @@ async fn run(ready: Option<std::sync::mpsc::Sender<String>>) {
         identity: std::sync::Mutex::new(lodestone_beacon_client::identity::Identity::load(&data_dir().join("identity.json"))),
         pair_keys: Default::default(),
         pads: pad::start(),
+        game_activity: Default::default(),
         bridge: bridge::Bridge::default(),
         token: token.clone(),
         authority: format!("127.0.0.1:{port}"),

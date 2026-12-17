@@ -353,6 +353,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/avatar", get(avatar))
         .route("/api/prefs", get(get_prefs).post(set_prefs))
         .route("/api/prefs/ui", post(set_ui_prefs))
+        .route("/api/activity/game", post(set_game_activity))
         .route("/api/prefs/notifications", post(set_notify_prefs))
         .route("/api/prefs/notifications/test", post(test_notify))
         .route("/api/news", get(news))
@@ -1130,19 +1131,20 @@ async fn profiles(State(app): State<Shared>, Query(q): Query<ServerQuery>) -> R 
     let (my_frame, my_title) = c.my_profile_cosmetics();
     let cosmetics = c.profile_cosmetics().unwrap_or_default();
     let playing = c.activities();
+    let since = c.activity_since();
     let spotify = c.spotify_activities();
     let mut list: Vec<Value> = c
         .profiles()?
         .into_iter()
         .map(|(user, name, color, has)| {
             let (frame, badge_title) = cosmetics.get(&user).cloned().unwrap_or_default();
-            json!({ "user": user, "name": name, "color": color, "has_avatar": has, "frame": frame, "badge_title": badge_title, "playing": playing.get(&user), "spotify": spotify.get(&user) })
+            json!({ "user": user, "name": name, "color": color, "has_avatar": has, "frame": frame, "badge_title": badge_title, "playing": playing.get(&user), "playing_since": since.get(&user), "spotify": spotify.get(&user) })
         })
         .collect();
     // People playing or listening who haven't set a profile.
     for (user, game) in &playing {
         if !list.iter().any(|p| p["user"] == json!(user)) {
-            list.push(json!({ "user": user, "name": "", "color": "", "has_avatar": false, "frame": "", "badge_title": "", "playing": game, "spotify": spotify.get(user) }));
+            list.push(json!({ "user": user, "name": "", "color": "", "has_avatar": false, "frame": "", "badge_title": "", "playing": game, "playing_since": since.get(user), "spotify": spotify.get(user) }));
         }
     }
     for (user, track) in &spotify {
@@ -1151,7 +1153,7 @@ async fn profiles(State(app): State<Shared>, Query(q): Query<ServerQuery>) -> R 
         }
     }
     let me = c.username().unwrap_or_default();
-    Ok(Json(json!({ "me": { "user": c.username(), "name": name, "color": color, "has_avatar": has_avatar, "frame": my_frame, "badge_title": my_title, "playing": playing.get(&me), "spotify": spotify.get(&me) }, "profiles": list })))
+    Ok(Json(json!({ "me": { "user": c.username(), "name": name, "color": color, "has_avatar": has_avatar, "frame": my_frame, "badge_title": my_title, "playing": playing.get(&me), "playing_since": since.get(&me), "spotify": spotify.get(&me) }, "profiles": list })))
 }
 
 #[derive(Deserialize)]
@@ -1244,6 +1246,8 @@ async fn get_prefs(State(app): State<Shared>) -> R {
         "nightly": is_nightly(),
         "notify_desktop": notify_desktop,
         "notify_activity": notify_activity,
+        // Standalone Beacon only: look for the Steam game you're playing (off until you turn it on).
+        "detect_games": p["detect_games"].as_bool().unwrap_or(false),
         "ui": ui,
     })))
 }
@@ -1274,9 +1278,28 @@ async fn set_ui_prefs(State(app): State<Shared>, Json(patch): Json<serde_json::M
 }
 
 #[derive(Deserialize)]
+struct GameActivity {
+    /// The Beacon game's name, or empty when none is open.
+    title: String,
+    #[serde(default)]
+    detail: String,
+}
+
+/// The page tells Beacon which of its own games is open (and where in it you are). Kept in memory only;
+/// it is shared with your communities only if you ticked "Show what I'm playing".
+async fn set_game_activity(State(app): State<Shared>, Json(r): Json<GameActivity>) -> R {
+    let clean = |s: &str, n: usize| s.chars().filter(|c| !c.is_control()).take(n).collect::<String>().trim().to_string();
+    let (title, detail) = (clean(&r.title, 40), clean(&r.detail, 40));
+    *app.game_activity.lock().unwrap() = (!title.is_empty()).then(|| (title, detail, std::time::Instant::now()));
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
 struct NotifyPrefs {
     notify_desktop: String,
     notify_activity: bool,
+    #[serde(default)]
+    detect_games: Option<bool>,
 }
 
 async fn set_notify_prefs(State(app): State<Shared>, Json(r): Json<NotifyPrefs>) -> R {
@@ -1286,6 +1309,9 @@ async fn set_notify_prefs(State(app): State<Shared>, Json(r): Json<NotifyPrefs>)
     let mut p: Value = std::fs::read_to_string(app.servers.prefs_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(json!({}));
     p["notify_desktop"] = json!(r.notify_desktop);
     p["notify_activity"] = json!(r.notify_activity);
+    if let Some(d) = r.detect_games {
+        p["detect_games"] = json!(d);
+    }
     std::fs::write(app.servers.prefs_file(), p.to_string()).map_err(|e| Fail(e.to_string()))?;
     Ok(Json(json!({ "ok": true })))
 }
