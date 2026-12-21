@@ -476,6 +476,23 @@
     if (st.sceneA && !IMGS.bgs[st.sceneA]) { const sa = new Image(); sa.src = `/beatemup/backgrounds/${st.sceneA}`; IMGS.bgs[st.sceneA] = sa; }
     if (st.sceneB && !IMGS.bgs[st.sceneB]) { const sb = new Image(); sb.src = `/beatemup/backgrounds/${st.sceneB}`; IMGS.bgs[st.sceneB] = sb; }
   }
+  function ensureImg(map, key, url) {
+    if (!key) return;
+    const cur = map[key];
+    if (!cur || (cur.complete && !cur.naturalWidth)) {
+      const im = new Image();
+      im.src = url;
+      map[key] = im;
+    }
+  }
+  function ensureStageAssets(st) {
+    if (!st) return;
+    ensureImg(IMGS.bgs, st.bg, `/beatemup/backgrounds/${st.bg}.jpg`);
+    ensureImg(IMGS.bgs, st.floor, `/beatemup/backgrounds/${st.floor}.jpg`);
+    ensureImg(IMGS.props, st.props, `/beatemup/props/${st.props}.png`);
+    if (st.sceneA) ensureImg(IMGS.bgs, st.sceneA, `/beatemup/backgrounds/${st.sceneA}`);
+    if (st.sceneB) ensureImg(IMGS.bgs, st.sceneB, `/beatemup/backgrounds/${st.sceneB}`);
+  }
   // HUD art from the UI kits (menu/kit/*.png, sliced from menu/ui_hud_kit.png and ui_menu_kit.png)
   const KIT = {};
   for (const k of ["hud_player_empty", "hud_boss_empty", "go_arrow", "warn", "star", "header"]) {
@@ -648,6 +665,7 @@
     state.partExitX = 0;
     state.transition = { active: false, phase: "idle", alpha: 0, timer: 0 };
     const st = STAGES[idx];
+    ensureStageAssets(st);
     state.camX = 0;
     state.lockX = null;
     state.waveIdx = 0;
@@ -1953,6 +1971,9 @@
       window.BeaconSfx?.stopBgm();
       window.BeaconSfx?.play("lose");
       renderOverlay();
+      if (state.ctx?.isHost) {
+        state.ctx.sendApp({ app: "streets", action: "gameover", host: state.ctx.host, score: state.score, maxCombo: state.maxCombo, beaconsEarned: state.beaconsEarned });
+      }
       return;
     }
 
@@ -3365,16 +3386,35 @@
           </div>
         </div>`;
       const ab = ov.querySelector("#streets-again");
-      if (ab) ab.onclick = () => isRush ? startBossRush() : (won ? startRun(0) : loadStage(state.stageIdx, false));
-      ov.querySelector("#streets-lobby").onclick = () => { state.phase = "lobby"; state.screen = "mode"; state.bossRush.active = false; renderOverlay(); };
+      if (ab) ab.onclick = () => {
+        if (isRush) startBossRush();
+        else if (won) startRun(0);
+        else {
+          loadStage(state.stageIdx, false);
+          if (state.ctx?.isHost) state.ctx.sendApp({ app: "streets", action: "start", host: state.ctx.host, snapshot: packSnapshot() });
+        }
+      };
+      ov.querySelector("#streets-lobby").onclick = () => {
+        state.phase = "lobby"; state.screen = "mode"; state.bossRush.active = false; renderOverlay();
+        if (state.ctx?.isHost) state.ctx.sendApp({ app: "streets", action: "lobby", host: state.ctx.host });
+      };
     }
   }
 
   // ---- Co-op Sync Helpers ----
   function packSnapshot() {
     return {
-      phase: state.phase, stageIdx: state.stageIdx, camX: Math.round(state.camX),
+      phase: state.phase, stageIdx: state.stageIdx, stagePart: state.stagePart, camX: Math.round(state.camX),
       lockX: state.lockX, waveIdx: state.waveIdx, score: state.score, goTimer: state.goTimer, countdown: state.countdown,
+      banner: state.banner && state.banner.timer > 0
+        ? { text: state.banner.text, sub: state.banner.sub, color: state.banner.color, timer: Number(state.banner.timer.toFixed(2)) }
+        : null,
+      transition: state.transition && (state.transition.active || state.transition.alpha > 0.005)
+        ? { active: !!state.transition.active, phase: state.transition.phase, alpha: Number((state.transition.alpha || 0).toFixed(3)) }
+        : null,
+      bossRush: state.bossRush?.active
+        ? { active: true, idx: state.bossRush.idx, elapsedMs: Math.round(state.bossRush.elapsedMs || 0) }
+        : null,
       players: state.players.map((p) => ({
         id: p.id, name: p.name, charId: p.charId, costumeId: p.costumeId || "default", color: p.color,
         x: Math.round(p.x), z: Math.round(p.z), y: Math.round(p.y),
@@ -3398,12 +3438,69 @@
     };
   }
 
+  function stageBgmKey(st, part) {
+    return (part === 1 && st?.partBKey) ? st.partBKey : (st?.key || "rooftop");
+  }
+
   function applySnapshot(s) {
     if (!s) return;
-    if (s.stageIdx !== state.stageIdx) initWeather(STAGES[s.stageIdx] || STAGES[0]);
-    state.phase = s.phase; state.stageIdx = s.stageIdx; state.camX = s.camX;
+    const rawStage = Number(s.stageIdx);
+    const nextStage = Number.isInteger(rawStage) && STAGES[rawStage] ? rawStage : state.stageIdx;
+    const nextPart = s.stagePart === 1 ? 1 : (s.stagePart === 0 ? 0 : state.stagePart);
+    const stageChanged = nextStage !== state.stageIdx;
+    const partChanged = nextPart !== state.stagePart;
+    const st = STAGES[nextStage] || STAGES[0];
+    if (stageChanged || partChanged) {
+      state.stageIdx = nextStage;
+      state.stagePart = nextPart;
+      ensureStageAssets(st);
+      if (stageChanged) {
+        initWeather(st);
+        state.particles = [];
+        state.popups = [];
+        state.players = [];
+        state.enemies = [];
+        state.pickups = [];
+      }
+      window.BeaconSfx?.startBgm(stageBgmKey(st, nextPart));
+    }
+    if (s.phase) state.phase = s.phase;
+    state.stageIdx = nextStage;
+    state.stagePart = nextPart;
+    state.camX = s.camX;
     state.lockX = s.lockX; state.waveIdx = s.waveIdx; state.score = s.score; state.goTimer = s.goTimer;
     if (s.countdown !== undefined) state.countdown = s.countdown;
+    if (s.transition) {
+      state.transition = { active: !!s.transition.active, phase: s.transition.phase || "idle", alpha: Number(s.transition.alpha || 0), timer: 0 };
+    } else if (s.transition === null) {
+      state.transition = { active: false, phase: "idle", alpha: 0, timer: 0 };
+    }
+    if (s.bossRush && s.bossRush.active) {
+      state.bossRush.active = true;
+      state.bossRush.idx = s.bossRush.idx || 0;
+      state.bossRush.elapsedMs = s.bossRush.elapsedMs || 0;
+    } else if (s.bossRush === null) {
+      state.bossRush.active = false;
+    }
+    if (s.banner && s.banner.timer > 0) {
+      const isNewBossWarn = s.banner.text !== state.banner.text && /WARNING/i.test(s.banner.text);
+      state.banner = {
+        text: s.banner.text || "",
+        sub: s.banner.sub || "",
+        color: s.banner.color || st.accent,
+        timer: Number(s.banner.timer) || 0,
+      };
+      if (isNewBossWarn) {
+        window.BeaconSfx?.play("bossWarn");
+        window.BeaconSfx?.startBgm("boss");
+      }
+    } else if (s.banner === null) {
+      state.banner.timer = 0;
+    } else if ((stageChanged || partChanged) && state.phase === "playing") {
+      state.banner = nextPart === 1
+        ? { text: st.partB || "PART 2", sub: "ADVANCE!", color: st.accent, timer: 2.4 }
+        : { text: st.name, sub: st.partA || "FIGHT THROUGH TO THE BOSS!", color: st.accent, timer: 2.6 };
+    }
     // Keep the objects we already show and only move their targets, so non-hosts see smooth
     // motion between snapshots instead of position jumps (see smoothRemote).
     state.players = mergeSmooth(state.players, s.players || [], "id");
@@ -3433,6 +3530,8 @@
   }
 
   function smoothRemote(dt) {
+    if (state.banner.timer > 0) state.banner.timer = Math.max(0, state.banner.timer - dt);
+    if (state.goTimer > 0) state.goTimer = Math.max(0, state.goTimer - dt);
     const k = 1 - Math.exp(-dt * 22);
     for (const list of [state.players, state.enemies, state.pickups]) {
       for (const o of list) {
@@ -3627,6 +3726,12 @@
     unmount();
     state.phase = "lobby";
     state.screen = "mode";
+    state.stageIdx = 0;
+    state.stagePart = 0;
+    state.camX = 0;
+    state.transition = { active: false, phase: "idle", alpha: 0, timer: 0 };
+    state.banner = { text: "", sub: "", color: "#38bdf8", timer: 0 };
+    state.bossRush.active = false;
     state.players = [];
     state.enemies = [];
     state.defeat = null;
@@ -3735,25 +3840,35 @@
     }
     if (d.host === ctx.me) return;
     if (d.action === "lobby") {
-      state.phase = "lobby"; state.shopOpen = false;
+      state.phase = "lobby"; state.shopOpen = false; state.banner.timer = 0;
       if (state.screen === "char_select") window.BeaconSfx?.startBgm("select");
       else window.BeaconSfx?.startBgm("lobby_streets", { isLobby: true });
       renderOverlay();
     } else if (d.action === "start" && d.snapshot) {
       state.awarded = false; state.shopOpen = false;
       applySnapshot(d.snapshot);
+      const st = STAGES[state.stageIdx] || STAGES[0];
+      ensureStageAssets(st);
+      if (!state.banner || state.banner.timer <= 0) {
+        state.banner = state.stagePart === 1
+          ? { text: st.partB || "PART 2", sub: "ADVANCE!", color: st.accent, timer: 2.4 }
+          : { text: st.name, sub: st.partA || "FIGHT THROUGH TO THE BOSS!", color: st.accent, timer: 2.6 };
+      }
       window.BeaconSfx?.play("start");
-      window.BeaconSfx?.startBgm(STAGES[state.stageIdx]?.key || "rooftop");
+      window.BeaconSfx?.startBgm(stageBgmKey(st, state.stagePart));
       renderOverlay();
     } else if (d.action === "state" && d.snapshot) {
-      const wasLobby = state.phase === "lobby";
+      const prevPhase = state.phase;
       const prevStage = state.stageIdx;
       applySnapshot(d.snapshot);
-      if (wasLobby && state.phase !== "lobby") {
-        window.BeaconSfx?.startBgm(STAGES[state.stageIdx]?.key || "rooftop");
+      if (prevPhase !== state.phase) {
+        const hasBossWarn = state.banner.timer > 0 && /WARNING/i.test(state.banner.text);
+        if (prevPhase === "lobby" && state.phase === "playing" && !hasBossWarn) {
+          window.BeaconSfx?.startBgm(stageBgmKey(STAGES[state.stageIdx], state.stagePart));
+        }
         renderOverlay();
-      } else if (state.phase === "playing" && state.stageIdx !== prevStage) {
-        window.BeaconSfx?.startBgm(STAGES[state.stageIdx]?.key || "rooftop");
+      } else if (state.phase === "stage_clear" && prevStage !== state.stageIdx) {
+        renderOverlay();
       }
       syncDropInBtn();
     } else if (d.action === "cutscene") {
@@ -3771,10 +3886,19 @@
     } else if (d.action === "cutscene-end") {
       finishCutscene(true);
     } else if (d.action === "stage-clear") {
-      state.phase = "stage_clear"; state.score = d.score || state.score; state.beaconsEarned = d.beaconsEarned || 0;
+      const rawStage = Number(d.stageIdx);
+      if (Number.isInteger(rawStage) && STAGES[rawStage]) state.stageIdx = rawStage;
+      state.phase = "stage_clear"; state.banner.timer = 0;
+      state.score = d.score ?? state.score; state.beaconsEarned = d.beaconsEarned ?? state.beaconsEarned;
       window.BeaconSfx?.startBgm("victory"); window.BeaconSfx?.play("win"); renderOverlay();
+    } else if (d.action === "gameover") {
+      state.phase = "gameover"; state.banner.timer = 0;
+      state.score = d.score ?? state.score; state.maxCombo = d.maxCombo ?? state.maxCombo;
+      state.beaconsEarned = d.beaconsEarned ?? state.beaconsEarned;
+      awardBeacons(false); window.BeaconSfx?.stopBgm(); window.BeaconSfx?.play("lose"); renderOverlay();
     } else if (d.action === "victory") {
-      state.phase = "victory"; state.score = d.score || state.score; state.maxCombo = d.maxCombo || state.maxCombo;
+      state.phase = "victory"; state.banner.timer = 0;
+      state.score = d.score ?? state.score; state.maxCombo = d.maxCombo ?? state.maxCombo;
       awardBeacons(true); window.BeaconSfx?.startBgm("victory"); window.BeaconSfx?.play("win"); renderOverlay();
     }
   }
