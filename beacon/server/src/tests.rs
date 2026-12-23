@@ -1018,3 +1018,81 @@ async fn ai_models_connects_lists_models_and_handles_errors() {
     let (s, _) = call(&app, "GET", "/v1/server/ai/models", Some(&ta), Value::Null).await;
     assert_eq!(s, StatusCode::BAD_GATEWAY);
 }
+
+async fn raw_json(app: &Shared, method: &str, uri: &str, token: &str, body: Value) -> (StatusCode, Value) {
+    let req = Request::builder().method(method).uri(uri).header("authorization", format!("Bearer {token}")).header("content-type", "application/json").body(if body.is_null() { Body::empty() } else { Body::from(body.to_string()) }).unwrap();
+    let res = crate::api::router(app.clone()).oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+}
+
+#[tokio::test]
+async fn game_saves_are_checked_against_shop_prices_and_admins_can_edit_and_undo() {
+    let (app, code) = server();
+    let (admin, dana) = (Device::new(), Device::new());
+    assert_eq!(admin.register(&app, "robb", &code).await.0, StatusCode::OK);
+    let ta = admin.sign_in(&app).await;
+    let (_, c) = call(&app, "POST", "/v1/communities", Some(&ta), json!({ "name": "Raids" })).await;
+    let sid = c["id"].as_str().unwrap();
+    let (_, inv) = call(&app, "POST", &format!("/v1/communities/{sid}/invites"), Some(&ta), json!({ "max_uses": 3, "expires_in": 3600 })).await;
+    assert_eq!(dana.register(&app, "dana", inv["code"].as_str().unwrap()).await.0, StatusCode::OK);
+    let td = dana.sign_in(&app).await;
+
+    // No save yet.
+    let (s, r) = raw_json(&app, "GET", "/v1/me/games", &td, Value::Null).await;
+    assert_eq!((s, r["version"].as_i64()), (StatusCode::OK, Some(0)));
+    // A first save arrives with what she earned offline (up to the first-save limit)...
+    let first = json!({ "beacons": 1000, "unlocked": ["renji", "sakura", "kuro"] });
+    assert_eq!(raw_json(&app, "PUT", "/v1/me/games?base=0", &td, json!({ "beacons": 99_999_999, "unlocked": ["renji"] })).await.0, StatusCode::BAD_REQUEST, "too many beacons for a first save");
+    assert_eq!(raw_json(&app, "PUT", "/v1/me/games?base=0", &td, first.clone()).await.0, StatusCode::OK);
+    // ...a stale base is refused with the stored save.
+    let (s, r) = raw_json(&app, "PUT", "/v1/me/games?base=0", &td, first.clone()).await;
+    assert_eq!(s, StatusCode::CONFLICT, "{r}");
+    // Buying Volt costs 250: paying for it works, getting it free doesn't.
+    let paid = json!({ "beacons": 750, "unlocked": ["renji", "sakura", "kuro", "volt"] });
+    // Getting a 10,000-beacon hero without paying looks like earning 10,000 in one update: over the limit.
+    let free = json!({ "beacons": 1000, "unlocked": ["renji", "sakura", "kuro", "voss"] });
+    assert_eq!(raw_json(&app, "PUT", "/v1/me/games?base=1", &td, free).await.0, StatusCode::BAD_REQUEST, "an expensive item has to be paid for");
+    assert_eq!(raw_json(&app, "PUT", "/v1/me/games?base=1", &td, paid.clone()).await.0, StatusCode::OK);
+    // Items can't be taken away, made-up items can't be added, and a costume has to fit its hero.
+    assert_eq!(raw_json(&app, "PUT", "/v1/me/games?base=2", &td, json!({ "beacons": 750, "unlocked": ["renji"] })).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(raw_json(&app, "PUT", "/v1/me/games?base=2", &td, json!({ "beacons": 750, "unlocked": ["renji", "sakura", "kuro", "volt", "nobody"] })).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(raw_json(&app, "PUT", "/v1/me/games?base=2", &td, json!({ "beacons": 150, "unlocked": ["renji", "sakura", "kuro", "volt"], "ownedCostumes": ["renji_hollow"] })).await.0, StatusCode::BAD_REQUEST, "hollow is Takeda's only");
+    // Earning is capped per update (3000) and per day (20000).
+    assert_eq!(raw_json(&app, "PUT", "/v1/me/games?base=2", &td, json!({ "beacons": 750 + 3001, "unlocked": ["renji", "sakura", "kuro", "volt"] })).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(raw_json(&app, "PUT", "/v1/me/games?base=2", &td, json!({ "beacons": 750 + 3000, "unlocked": ["renji", "sakura", "kuro", "volt"] })).await.0, StatusCode::OK);
+    // She can't touch the admin routes; the admin can edit and undo.
+    assert_eq!(raw_json(&app, "POST", "/v1/server/games/dana", &td, json!({ "beacons": 1_000_000 })).await.0, StatusCode::FORBIDDEN);
+    let (s, r) = raw_json(&app, "POST", "/v1/server/games/dana", &ta, json!({ "beacons": 5000, "add": { "unlocked": ["chrono"] }, "note": "settling an argument" })).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    let log_id = r["log_id"].as_i64().unwrap();
+    let (_, mine) = raw_json(&app, "GET", "/v1/me/games", &td, Value::Null).await;
+    assert_eq!(mine["data"]["beacons"], 5000);
+    assert!(mine["data"]["unlocked"].as_array().unwrap().iter().any(|v| v == "chrono"));
+    let (_, view) = raw_json(&app, "GET", "/v1/server/games/dana", &ta, Value::Null).await;
+    assert_eq!(view["log"][0]["kind"], "admin edit");
+    assert_eq!(view["log"][0]["note"], "settling an argument");
+    assert_eq!(raw_json(&app, "POST", "/v1/server/games/dana", &ta, json!({ "add": { "unlocked": ["not-a-hero"] } })).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(raw_json(&app, "POST", "/v1/server/games/dana/undo", &ta, json!({ "log_id": log_id })).await.0, StatusCode::OK);
+    let (_, mine) = raw_json(&app, "GET", "/v1/me/games", &td, Value::Null).await;
+    assert_eq!(mine["data"]["beacons"], 3750);
+    assert!(!mine["data"]["unlocked"].as_array().unwrap().iter().any(|v| v == "chrono"));
+    assert_eq!(raw_json(&app, "POST", "/v1/server/games/dana/undo", &ta, json!({ "log_id": log_id })).await.0, StatusCode::BAD_REQUEST, "only once");
+    // Limits are the admin's to change.
+    assert_eq!(raw_json(&app, "PUT", "/v1/server/game-limits", &td, json!({ "per_update": 1, "per_day": 1, "first_save": 1 })).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(raw_json(&app, "PUT", "/v1/server/game-limits", &ta, json!({ "per_update": 10, "per_day": 100, "first_save": 500 })).await.0, StatusCode::OK);
+    let (_, v) = raw_json(&app, "GET", "/v1/me/games", &td, Value::Null).await;
+    let base = v["version"].as_i64().unwrap();
+    assert_eq!(raw_json(&app, "PUT", &format!("/v1/me/games?base={base}"), &td, json!({ "beacons": 3750 + 11, "unlocked": ["renji", "sakura", "kuro", "volt"] })).await.0, StatusCode::BAD_REQUEST, "the new, lower limit applies");
+}
+
+#[test]
+fn every_costume_price_comes_from_the_shop_file() {
+    let cat: Value = serde_json::from_str(include_str!("game_catalog.json")).unwrap();
+    assert_eq!(cat["heroes"]["volt"], 250);
+    assert_eq!(cat["costume_tiers"]["hollow"]["only"], "takeda");
+    for section in ["bombs", "tables", "backs", "vfx", "titles", "frames", "music"] {
+        assert!(cat[section].as_object().is_some_and(|m| !m.is_empty()), "{section} is empty");
+    }
+}

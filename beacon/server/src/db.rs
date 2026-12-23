@@ -126,6 +126,36 @@ CREATE TABLE IF NOT EXISTS pairing_blobs (
     device_key TEXT PRIMARY KEY REFERENCES devices(key) ON DELETE CASCADE,
     blob TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS game_saves (
+    account INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    data TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    updated INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS game_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    actor INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    old TEXT NOT NULL,
+    new TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    undone INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS game_log_account ON game_log(account, id);
+CREATE TABLE IF NOT EXISTS game_earned (
+    account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    day INTEGER NOT NULL,
+    amount INTEGER NOT NULL,
+    PRIMARY KEY (account, day)
+);
+CREATE TABLE IF NOT EXISTS game_limits (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    per_update INTEGER NOT NULL,
+    per_day INTEGER NOT NULL,
+    first_save INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS pairing_history (
     device_key TEXT PRIMARY KEY,
     account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,

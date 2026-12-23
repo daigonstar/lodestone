@@ -1,0 +1,134 @@
+{
+ "backs": {
+  "cobalt": 220,
+  "crimson": 0,
+  "emerald": 300,
+  "indigo": 120,
+  "obsidian": 160
+ },
+ "bombs": {
+  "beacon": 0,
+  "chrono_bomb": 450,
+  "crown_bomb": 1600,
+  "cyber": 420,
+  "kunai": 170,
+  "magma": 250,
+  "sakura": 120,
+  "storm_bomb": 700,
+  "void": 660,
+  "voss_bomb": 1100
+ },
+ "costume_tiers": {
+  "beach": {
+   "cost": 900,
+   "only": null
+  },
+  "cyber": {
+   "cost": 2000,
+   "only": null
+  },
+  "default": {
+   "cost": 0,
+   "only": null
+  },
+  "hollow": {
+   "cost": 2500,
+   "only": "takeda"
+  },
+  "legend": {
+   "cost": 3500,
+   "only": null
+  },
+  "street": {
+   "cost": 600,
+   "only": null
+  },
+  "yukata": {
+   "cost": 1400,
+   "only": null
+  }
+ },
+ "frames": {
+  "ace": 750,
+  "astral": 1000,
+  "chip": 950,
+  "chrono": 750,
+  "cyber": 550,
+  "ember": 300,
+  "none": 0,
+  "royal": 1400,
+  "sakura": 400,
+  "sovereign": 1500,
+  "velvet": 450
+ },
+ "heroes": {
+  "astrella": 2500,
+  "chrono": 1200,
+  "ignis": 450,
+  "kuro": 0,
+  "renji": 0,
+  "sakura": 0,
+  "takeda": 0,
+  "volt": 250,
+  "voss": 10000
+ },
+ "music": {
+  "bomber": 250,
+  "boss": 550,
+  "brawl": 0,
+  "cards": 250,
+  "lab": 500,
+  "lobby": 0,
+  "lobby_bomber": 0,
+  "lobby_brawl": 0,
+  "lobby_fighter": 0,
+  "lobby_streets": 0,
+  "military": 450,
+  "rooftop": 300,
+  "select": 0,
+  "shrine": 350,
+  "victory": 350,
+  "volcano": 400,
+  "voss": 800
+ },
+ "tables": {
+  "astrella": 200,
+  "chrono": 450,
+  "dealer": 0,
+  "ignis": 250,
+  "kuro": 250,
+  "renji": 200,
+  "sakura": 300,
+  "volt": 350
+ },
+ "titles": {
+  "all_in": 750,
+  "bluff_master": 450,
+  "boss_slayer": 1500,
+  "brawl_champ": 900,
+  "brawler": 700,
+  "card_shark": 250,
+  "choir_bane": 500,
+  "devoted": 600,
+  "duelist": 550,
+  "grandmaster": 1100,
+  "high_roller": 1200,
+  "house_breaker": 850,
+  "legend": 1200,
+  "natural_21": 500,
+  "none": 0,
+  "ring_out": 500,
+  "rooftop": 350,
+  "striker": 200,
+  "time_scar": 900
+ },
+ "vfx": {
+  "classic": 0,
+  "glitch": 600,
+  "lightning": 450,
+  "sakura": 350,
+  "solar": 750,
+  "starfall": 950,
+  "void": 1400
+ }
+}

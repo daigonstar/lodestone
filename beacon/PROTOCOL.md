@@ -368,3 +368,13 @@ without decoding it. Clients encrypt every audio frame before sending, so the re
 - Sound from shared windows; choosing which camera with a preview.
 - Message edits (as encrypted application messages).
 - Safety-number checks between members (comparing everyone's keys out of band).
+
+
+## Game progress on the server (phase 1)
+
+Each server keeps its own Beacon Games save per account: beacons, unlocked heroes, costumes and shop items, and the rest of the save as JSON (up to 256 KiB). Only that account (signed in) and the server's admins can read or change it.
+
+- `GET /v1/me/games` returns `{ version, data }` (`version` 0 and `data` null before the first save). `PUT /v1/me/games?base=<version>` replaces it; a `base` that isn't the stored version gets 409 with `{ version, data }` in the error, to merge.
+- The server checks each change against the previous save. Owned items (`unlocked`, `ownedCostumes` as `<hero>_<tier>`, `ownedBombs`, `ownedTables`, `ownedBacks`, `ownedVfx`, `ownedTitles`, `ownedFrames`, `ownedMusic`) can't be removed and can only be added if the shop sells them (prices come from `game_catalog.json`, made from the shop's own file by `scripts/gen-game-catalog.py`). Beacons *earned* (new balance minus old balance plus the price of what was added) are capped per update (default 3000) and per day (default 20000); a first save can arrive with at most 50000 (existing local progress). The games run on players' PCs, so the server can't see a match and can't stop a determined cheat; the caps keep it small.
+- Every change that moves beacons or items is logged. Admins: `GET /v1/server/games/{username}` (save and log), `POST /v1/server/games/{username}` (`{ beacons?, add: {field: [ids]}, remove: {...}, note }`, logged with the old save), `POST /v1/server/games/{username}/undo` (`{ log_id }`, only the newest change, only an admin edit), `GET/PUT /v1/server/game-limits`.
+- Not wired into the games yet: they still keep their save locally. Phase 2 (shop through the server) and phase 3 (earning and the first import) follow.
