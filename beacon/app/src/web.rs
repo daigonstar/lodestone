@@ -1192,13 +1192,15 @@ struct ProfileReq {
 struct AcceptReq {
     server: String,
     username: String,
+    /// The fingerprint the person was shown (`none` if the server showed no identity).
+    fingerprint: String,
 }
 
 /// Trust the identity a member now shows (after checking with them), clearing the "identity changed" warning.
 async fn identity_accept(State(app): State<Shared>, Json(r): Json<AcceptReq>) -> R {
     let c = client(&app, &r.server)?;
     ensure_signed_in(&c).await?;
-    c.accept_identity(&r.username).await?;
+    c.accept_identity(&r.username, &r.fingerprint).await?;
     let _ = app.events.send(json!({ "type": "state" }).to_string());
     Ok(Json(json!({ "ok": true })))
 }

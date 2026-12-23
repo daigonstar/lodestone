@@ -1492,7 +1492,7 @@ function openMemberMenu(e, username) {
 
   menu.innerHTML = `
     <div class="menu-title">${esc(prof.name || m.username)}<small>@${esc(m.username)} · ${esc(m.role)}</small></div>
-    ${m.identity_status === "changed" ? `<div class="id-warn-box">Identity changed. The account @${esc(m.username)} used to belong to <code>${esc(m.pinned_fingerprint || "")}</code> and now shows <code>${esc(m.identity_fingerprint || "")}</code>. It may be a genuine new device after a recovery, or someone taking the name over. Ask them (call or in person) to read you their fingerprint before you trust it.</div><button type="button" data-mm="trust">I've checked, trust the new identity</button><hr>` : ""}
+    ${m.identity_status === "changed" ? `<div class="id-warn-box">Identity changed. The account @${esc(m.username)} used to belong to <code>${esc(m.pinned_fingerprint || "")}</code> and now shows ${m.identity_missing ? "<b>no identity at all</b>" : `<code>${esc(m.identity_fingerprint || "")}</code>`}. It may be a genuine new device after a recovery, or someone taking the name over. Ask them (call or in person) to read you their fingerprint before you trust it.</div><button type="button" data-mm="trust">I've checked, trust the new identity</button><hr>` : ""}
     <button type="button" data-mm="profile">View profile</button>
     ${!me ? `<button type="button" data-mm="dm">Direct message</button><button type="button" data-mm="dmwin">Open in a small window</button>` : ""}
     ${(canRoles || canKick || canBan) ? "<hr>" : ""}
@@ -1516,8 +1516,8 @@ function openMemberMenu(e, username) {
     try {
       if (act === "profile") viewMemberProfile(sp, m);
       else if (act === "trust") {
-        if (await confirmBox(`Only trust ${u}'s new identity if they confirmed it to you (fingerprint ${m.identity_fingerprint}).`, "Trust it")) {
-          await api("/api/identity/accept", { server: sp.server, username: u });
+        if (await confirmBox(`Only trust ${u}'s new identity if they confirmed it to you (fingerprint ${m.identity_fingerprint || "none"}).`, "Trust it")) {
+          await api("/api/identity/accept", { server: sp.server, username: u, fingerprint: m.identity_fingerprint || "none" });
           toast(`Trusting ${u}'s new identity`);
           await loadState();
         }
