@@ -9,7 +9,8 @@ phone yet.** Chat, voice and notifications are not in it.
 
 ## What it does
 
-- Make a new identity (24 recovery words) or restore one from its words.
+- Make a new identity (no words to write down at setup; they stay available from the home screen as a last-resort backup) or restore one from its words, plus one server you were on: the phone signs in there and brings back all your other servers.
+- Keeps your server list, locked with a key from your identity, on every server it is on, so any other device that signs in with the identity gets them all back.
 - Add a server: register with an invite or setup code, or get into the account you already have there (your
   identity proves it, no approval needed).
 - Approve a PC: on the PC choose **Sign in with my phone** (first-run screen, or your name, Devices, Sign in with

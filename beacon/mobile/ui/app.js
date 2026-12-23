@@ -33,22 +33,25 @@ async function home() {
 function fatal(e) { app.innerHTML = `<h1>Something went wrong</h1><p class="err">${esc(e)}</p><button id="again">Try again</button>`; document.getElementById("again").onclick = home; }
 
 function setup(tab, err) {
-  app.innerHTML = `<h1>Set up your identity</h1>
-    <p class="muted">Your identity is a key that lives on this phone. It's your name on every Beacon server, and it lets you approve new PCs. Nobody else keeps a copy.</p>
-    <div class="tabs"><button data-t="new" class="${tab === "new" ? "on" : ""}">New identity</button><button data-t="restore" class="${tab === "restore" ? "on" : ""}">Restore from words</button></div>
+  app.innerHTML = `<h1>Welcome to Beacon</h1>
+    <p class="muted">Beacon makes a private key for you on this phone. It's your name on every Beacon server, and it lets you sign in on your PCs by scanning a QR code. Nobody else keeps a copy.</p>
+    <div class="tabs"><button data-t="new" class="${tab === "new" ? "on" : ""}">I'm new</button><button data-t="restore" class="${tab === "restore" ? "on" : ""}">Advanced: recovery words</button></div>
     <form id="f" class="stack">
-      ${tab === "restore" ? `<label>Your 24 recovery words<textarea name="phrase" required autocomplete="off" spellcheck="false" autocapitalize="none"></textarea></label>` : ""}
-      <label>Username<input name="username" required maxlength="32" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="2 to 32: a-z 0-9 _ . -"></label>
+      ${tab === "restore" ? `<label>Your 24 recovery words<textarea name="phrase" required autocomplete="off" spellcheck="false" autocapitalize="none"></textarea></label>
+      <label>One server you were on<input name="server" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="beacon.yourdomain.com"></label>
+      <p class="muted">Beacon signs in there and brings back all your other servers from it. Leave it empty to restore only the identity.</p>` : ""}
+      <label>Username${tab === "restore" ? " (only if you left the server empty)" : ""}<input name="username" ${tab === "restore" ? "" : "required"} maxlength="32" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="2 to 32: a-z 0-9 _ . -"></label>
       <p class="err" id="err">${esc(err || "")}</p>
-      <button class="primary">${tab === "restore" ? "Restore" : "Create my identity"}</button>
+      <button class="primary">${tab === "restore" ? "Restore" : "Continue"}</button>
     </form>`;
   app.querySelectorAll("[data-t]").forEach((b) => (b.onclick = () => setup(b.dataset.t)));
   document.getElementById("f").onsubmit = async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
     try {
-      if (tab === "restore") { await invoke("identity_restore", { phrase: String(f.get("phrase")), username: String(f.get("username")) }); home(); }
-      else { const r = await invoke("identity_create", { username: String(f.get("username")) }); words(r.phrase, true); }
+      if (tab === "restore") { await invoke("identity_restore", { phrase: String(f.get("phrase")), username: String(f.get("username") || ""), server: String(f.get("server") || "") }); home(); }
+      // No recovery words to write down at setup; they stay available from the home screen as a last-resort backup.
+      else { await invoke("identity_create", { username: String(f.get("username")) }); home(); }
     } catch (x) { setup(tab, x); }
   };
 }

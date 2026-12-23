@@ -51,6 +51,45 @@ impl Data {
     }
 }
 
+fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|t| t.as_millis() as i64).unwrap_or(0)
+}
+
+/// Save the list of servers on this phone to every server it has an account on, locked with a key from the identity
+/// (the servers can't read it), so any other device that signs in with the identity gets them all back. Best effort:
+/// a server that can't be reached is left for next time, and a server holding a newer copy keeps it.
+async fn publish_list(d: &Data) {
+    let Some((id, _)) = d.identity() else { return };
+    let urls = d.servers();
+    let version = now_ms();
+    for url in &urls {
+        let Ok(c) = d.client(url) else { continue };
+        if c.username().is_none() || c.sign_in().await.is_err() {
+            continue;
+        }
+        let _ = c.put_vault(&id, &urls, version).await;
+    }
+}
+
+/// After getting into one server with the identity: read the saved list from it and get into the others too.
+/// Servers that can't be reached stay on this phone's list (so they stay on the saved list) and are retried by hand.
+async fn restore_list(d: &Data, from: &Client, id: &Identity) -> (Vec<String>, Vec<String>) {
+    let Ok(Some((_, list))) = from.get_vault(id).await else { return (vec![], vec![]) };
+    let (mut ok, mut failed) = (vec![], vec![]);
+    for url in list {
+        let _ = d.remember_server(&url);
+        let Ok(c) = d.client(&url) else { failed.push(url); continue };
+        if c.username().is_some() {
+            continue;
+        }
+        match c.recover(id).await {
+            Ok(_) => ok.push(url),
+            Err(_) => failed.push(url),
+        }
+    }
+    (ok, failed)
+}
+
 fn need_identity(d: &Data) -> Result<(Identity, String), String> {
     d.identity().ok_or_else(|| "Set up your identity first".to_string())
 }
@@ -83,16 +122,28 @@ fn identity_create(d: tauri::State<Data>, username: String) -> R {
     Ok(json!({ "phrase": id.phrase(), "fingerprint": id.fingerprint() }))
 }
 
-/// Bring an identity back from its 24 words.
+/// Bring an identity back from its 24 words. With `server` (one server you were on) it also signs in there, takes
+/// your username from the account, and brings back every server on the saved list.
 #[tauri::command]
-fn identity_restore(d: tauri::State<Data>, phrase: String, username: String) -> R {
+async fn identity_restore(d: tauri::State<'_, Data>, phrase: String, username: String, server: String) -> R {
     if d.identity().is_some() {
         return Err("This phone already has an identity".into());
     }
-    let name = valid_username(&username)?;
     let id = Identity::from_phrase(&phrase)?;
+    if server.trim().is_empty() {
+        let name = valid_username(&username)?;
+        id.save(&d.identity_file(), &name).map_err(|e| format!("Can't save your identity: {e}"))?;
+        return Ok(json!({ "fingerprint": id.fingerprint(), "restored": [], "failed": [] }));
+    }
+    let url = discover::discover(&server).await?;
+    let c = d.client(&url)?;
+    let name = c.recover(&id).await.map_err(|e| e.to_string())?;
     id.save(&d.identity_file(), &name).map_err(|e| format!("Can't save your identity: {e}"))?;
-    Ok(json!({ "fingerprint": id.fingerprint() }))
+    d.remember_server(&url)?;
+    let (mut restored, failed) = restore_list(&d, &c, &id).await;
+    restored.insert(0, url);
+    publish_list(&d).await;
+    Ok(json!({ "fingerprint": id.fingerprint(), "username": name, "restored": restored, "failed": failed }))
 }
 
 /// Show the recovery words again (the screen asks for a tap first).
@@ -123,7 +174,10 @@ async fn server_add(d: tauri::State<'_, Data>, server: String, username: String,
         name
     };
     d.remember_server(&url)?;
-    Ok(json!({ "server": url, "username": name }))
+    // A new server: if you signed in to an old account, bring back the rest of your list; either way save the list.
+    let restored = if mode == "recover" { restore_list(&d, &c, &id).await.0 } else { vec![] };
+    publish_list(&d).await;
+    Ok(json!({ "server": url, "username": name, "restored": restored }))
 }
 
 /// A parsed `beacon-pair:2|server|device key|time|signature|key` QR code from a PC.
