@@ -9,6 +9,64 @@ use std::time::{Duration, Instant};
 
 static LAST: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 
+/// This device's own copy of the list: servers it knows you use (some may not have signed in here yet, e.g. one that
+/// was offline during a restore), and servers you took off the list. Kept so a partial restore doesn't shrink the
+/// list that gets saved back to your servers.
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct Known {
+    servers: Vec<String>,
+    removed: Vec<String>,
+}
+
+fn known_path() -> std::path::PathBuf {
+    crate::data_dir().join("server-list.json")
+}
+
+fn load_known() -> Known {
+    std::fs::read_to_string(known_path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+fn save_known(k: &Known) {
+    let path = known_path();
+    let tmp = path.with_extension("tmp");
+    if std::fs::write(&tmp, serde_json::to_string(k).unwrap_or_default()).is_ok() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+        }
+        let _ = std::fs::rename(&tmp, &path);
+    }
+}
+
+/// The list to save: servers you have an account on here, plus ones known from a restore, minus ones you removed.
+fn wanted(app: &Shared) -> Vec<String> {
+    let mut k = load_known();
+    let mine: Vec<String> = app.servers.all().into_iter().filter(|(_, c)| c.username().is_some()).map(|(u, _)| u).collect();
+    let mut list: Vec<String> = k.servers.iter().chain(mine.iter()).filter(|u| mine.contains(u) || !k.removed.contains(u)).cloned().collect();
+    list.sort();
+    list.dedup();
+    if k.servers != list || k.removed.iter().any(|u| mine.contains(u)) {
+        k.servers = list.clone();
+        k.removed.retain(|u| !mine.contains(u));
+        save_known(&k);
+    }
+    list
+}
+
+/// Take a server off your list (the next save drops it from every server's copy, so it won't come back when you
+/// sign in again).
+#[allow(dead_code)]
+pub fn forget(url: &str) {
+    let mut k = load_known();
+    k.servers.retain(|u| u != url);
+    if !k.removed.iter().any(|u| u == url) {
+        k.removed.push(url.to_string());
+    }
+    save_known(&k);
+    *LAST.lock().unwrap() = None;
+}
+
 fn my_identity(app: &Shared) -> Option<Identity> {
     app.identity.lock().unwrap().as_ref().map(|(id, _)| Identity::from_seed(id.seed()))
 }
@@ -21,8 +79,7 @@ fn now_ms() -> i64 {
 /// that was offline catches up). Quiet when there's nothing to do.
 pub async fn publish(app: &Shared) {
     let Some(id) = my_identity(app) else { return };
-    let mut urls: Vec<String> = app.servers.all().into_iter().filter(|(_, c)| c.username().is_some()).map(|(u, _)| u).collect();
-    urls.sort();
+    let urls = wanted(app);
     if urls.is_empty() {
         return;
     }
@@ -66,6 +123,16 @@ pub async fn restore_from(app: &Shared, from: &lodestone_beacon_client::Client) 
     let Some(id) = my_identity(app) else { return (vec![], vec![]) };
     let Ok(Some((_, list))) = from.get_vault(&id).await else { return (vec![], vec![]) };
     let (mut ok, mut failed) = (vec![], vec![]);
+    {
+        // Remember the whole list, so servers that can't be reached now stay on it.
+        let mut k = load_known();
+        for u in &list {
+            if !k.servers.contains(u) && !k.removed.contains(u) {
+                k.servers.push(u.clone());
+            }
+        }
+        save_known(&k);
+    }
     for url in list {
         if app.servers.get(&url).is_some_and(|c| c.username().is_some()) {
             continue;
