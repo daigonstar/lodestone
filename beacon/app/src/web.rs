@@ -384,6 +384,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/identity/create", post(identity_create))
         .route("/api/identity/restore", post(identity_restore))
         .route("/api/identity/phrase", get(identity_phrase))
+        .route("/api/identity/recovery", get(identity_recovery))
         .route("/api/identity/accept", post(identity_accept))
         .route("/api/server/remove", post(server_remove))
         .route("/api/wipe", post(wipe_all))
@@ -1806,19 +1807,52 @@ async fn identity_create(State(app): State<Shared>, Json(r): Json<IdentityReq>) 
 }
 
 /// First run on a new PC: bring your identity back from its 24 words.
+/// A recovery code is `beacon-recover:1|<identity key, base64>|<server>|<server>…`: the identity plus where to sign
+/// back in. It is as secret as the 24 words (anyone who has it is you), so it is only ever shown on request.
+const RECOVERY_PREFIX: &str = "beacon-recover:1";
+
+fn parse_recovery(text: &str) -> Option<(lodestone_beacon_client::identity::Identity, Vec<String>)> {
+    let mut parts = text.trim().split('|');
+    if parts.next()? != RECOVERY_PREFIX {
+        return None;
+    }
+    let seed: [u8; 32] = lodestone_beacon_client::server::unb64(parts.next()?)?.try_into().ok()?;
+    Some((lodestone_beacon_client::identity::Identity::from_seed(seed), parts.filter(|s| !s.is_empty()).map(String::from).collect()))
+}
+
 async fn identity_restore(State(app): State<Shared>, Json(r): Json<IdentityReq>) -> R {
     let mut username = r.username.trim().to_ascii_lowercase();
     if app.identity.lock().unwrap().is_some() {
         return Err(Fail("You already have an identity on this PC".into()));
     }
-    let id = lodestone_beacon_client::identity::Identity::from_phrase(&r.phrase).map_err(Fail)?;
+    // The 24 words, or a recovery code (which also names servers to try).
+    let (id, mut candidates) = match parse_recovery(&r.phrase) {
+        Some(x) => x,
+        None => (lodestone_beacon_client::identity::Identity::from_phrase(&r.phrase).map_err(Fail)?, Vec::new()),
+    };
+    if !r.server.trim().is_empty() {
+        candidates.insert(0, r.server.trim().to_string());
+    }
     let fingerprint = id.fingerprint();
     let (mut restored, mut failed) = (Vec::new(), Vec::new());
-    if !r.server.trim().is_empty() {
-        // Get into your account on that server with the identity, then bring the rest of your servers back.
-        let server = lodestone_beacon_client::discover::discover(&r.server).await.map_err(Fail)?;
-        let c = app.servers.open(&server).map_err(Fail)?;
-        let name = c.recover(&id).await?;
+    if !candidates.is_empty() {
+        // Get into your account on the first server that answers, then bring the rest of your servers back.
+        let mut last = Fail("Couldn't reach any of those servers".into());
+        let mut got = None;
+        for cand in &candidates {
+            let attempt = async {
+                let server = lodestone_beacon_client::discover::discover(cand).await.map_err(Fail)?;
+                let c = app.servers.open(&server).map_err(Fail)?;
+                let name = c.recover(&id).await?;
+                Ok::<_, Fail>((server, c, name))
+            }
+            .await;
+            match attempt {
+                Ok(x) => { got = Some(x); break; }
+                Err(e) => last = e,
+            }
+        }
+        let Some((server, c, name)) = got else { return Err(last) };
         username = name;
         install_identity(&app, lodestone_beacon_client::identity::Identity::from_seed(id.seed()), username.clone())?;
         let _ = c.sync().await;
@@ -1831,6 +1865,20 @@ async fn identity_restore(State(app): State<Shared>, Json(r): Json<IdentityReq>)
         install_identity(&app, id, username.clone())?;
     }
     Ok(Json(json!({ "fingerprint": fingerprint, "username": username, "restored": restored, "failed": failed })))
+}
+
+/// Your recovery code (identity plus up to three of your servers), to show as a QR code or save. Only on request.
+async fn identity_recovery(State(app): State<Shared>) -> R {
+    let seed = {
+        let guard = app.identity.lock().unwrap();
+        guard.as_ref().ok_or_else(|| Fail("No identity yet".into()))?.0.seed()
+    };
+    let mut text = format!("{RECOVERY_PREFIX}|{}", lodestone_beacon_client::server::b64(&seed));
+    for (url, _) in app.servers.all().into_iter().filter(|(_, c)| c.username().is_some()).take(3) {
+        text.push('|');
+        text.push_str(&url);
+    }
+    Ok(Json(json!({ "text": text })))
 }
 
 async fn identity_phrase(State(app): State<Shared>) -> R {

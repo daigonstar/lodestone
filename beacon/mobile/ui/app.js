@@ -25,12 +25,20 @@ async function home() {
     <button class="primary" id="scan" ${s.servers.length ? "" : "disabled"}>Approve a PC (scan its QR code)</button>
     <h2>Backup</h2>
     <button class="ghost" id="phrase">Show my 24 recovery words</button>
+    <button class="ghost" id="recovery">Show my recovery code</button>
+    <div id="recbox"></div>
     <h2>This phone</h2>
     <p class="muted">Removes your identity, keys, server list and stored messages from this phone. Your accounts on the servers stay.</p>
     <button class="ghost" id="wipe">Remove all accounts from this phone…</button>`;
   document.getElementById("add").onclick = addServer;
   document.getElementById("scan").onclick = scan;
   document.getElementById("phrase").onclick = showPhrase;
+  document.getElementById("recovery").onclick = async () => {
+    try {
+      const r = await invoke("identity_recovery");
+      document.getElementById("recbox").innerHTML = `<p class="muted"><b>Keep this private.</b> Anyone who has this code is you. Paste it on a new device under “Advanced: recovery words” to get back in.</p><textarea readonly rows="4">${esc(r.text)}</textarea>`;
+    } catch (e) { fatal(e); }
+  };
   app.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = async () => {
     if (!confirm(`Remove ${b.dataset.rm} from this phone? Its keys and messages here are deleted. Your account on the server stays.`)) return;
     try { await invoke("server_remove", { server: b.dataset.rm }); } catch (e) { return fatal(e); }
@@ -51,7 +59,7 @@ function setup(tab, err) {
     <p class="muted">Beacon makes a private key for you on this phone. It's your name on every Beacon server, and it lets you sign in on your PCs by scanning a QR code. Nobody else keeps a copy.</p>
     <div class="tabs"><button data-t="new" class="${tab === "new" ? "on" : ""}">I'm new</button><button data-t="restore" class="${tab === "restore" ? "on" : ""}">Advanced: recovery words</button></div>
     <form id="f" class="stack">
-      ${tab === "restore" ? `<label>Your 24 recovery words<textarea name="phrase" required autocomplete="off" spellcheck="false" autocapitalize="none"></textarea></label>
+      ${tab === "restore" ? `<label>Your 24 recovery words, or your recovery code<textarea name="phrase" required autocomplete="off" spellcheck="false" autocapitalize="none"></textarea></label>
       <label>One server you were on<input name="server" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="beacon.yourdomain.com"></label>
       <p class="muted">Beacon signs in there and brings back all your other servers from it. Leave it empty to restore only the identity.</p>` : ""}
       <label>Username${tab === "restore" ? " (only if you left the server empty)" : ""}<input name="username" ${tab === "restore" ? "" : "required"} maxlength="32" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="2 to 32: a-z 0-9 _ . -"></label>

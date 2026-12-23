@@ -645,7 +645,7 @@ function renderGate(el) {
     <p class="muted">Beacon makes a private key for you on this PC. It's your name on every Beacon server, and it's how your other devices sign in. No company holds it. If you already use Beacon on another device, link to it and all your servers come back.</p>
     <div class="gate-tabs"><button type="button" data-g="new" class="${tab === "new" ? "on" : ""}">I'm new</button><button type="button" data-g="link" class="${tab === "link" ? "on" : ""}">Sign in with my other device</button><button type="button" data-g="restore" class="${tab === "restore" ? "on" : ""}">Advanced: recovery words</button></div>
     ${tab === "new" ? `<form id="g-form" class="stack"><label>Choose your username<input name="username" maxlength="32" autocomplete="off" spellcheck="false" required placeholder="2 to 32: a-z 0-9 _ . -"></label><p class="err" id="g-err"></p><button class="primary">Continue</button></form>` : ""}
-    ${tab === "restore" ? `<form id="g-form" class="stack"><label>Your 24 recovery words<textarea name="phrase" rows="3" required autocomplete="off" spellcheck="false"></textarea></label><label>One server you were on<input name="server" autocomplete="off" spellcheck="false" placeholder="beacon.yourdomain.com"></label><p class="muted">Beacon signs in there and brings back all your other servers from it. Leave it empty to restore only the identity.</p><label>Your username (only if you left the server empty)<input name="username" maxlength="32" autocomplete="off" spellcheck="false" placeholder="The name you use on your servers"></label><p class="err" id="g-err"></p><button class="primary">Restore</button></form>` : ""}
+    ${tab === "restore" ? `<form id="g-form" class="stack"><label>Your 24 recovery words, or your recovery code<textarea name="phrase" rows="3" required autocomplete="off" spellcheck="false"></textarea></label><label>One server you were on<input name="server" autocomplete="off" spellcheck="false" placeholder="beacon.yourdomain.com"></label><p class="muted">Beacon signs in there and brings back all your other servers from it. Leave it empty to restore only the identity.</p><label>Your username (only if you left the server empty)<input name="username" maxlength="32" autocomplete="off" spellcheck="false" placeholder="The name you use on your servers"></label><p class="err" id="g-err"></p><button class="primary">Restore</button></form>` : ""}
     ${tab === "link" ? (gate.link ? `<div class="stack"><p>Waiting for approval. On your other device, approve the request only if it shows:</p><p><code class="big">${esc(gate.link.fingerprint)}</code></p><p class="muted" id="g-status">Waiting…</p></div>`
       : `<form id="g-form" class="stack"><p class="muted">On your other device open your name → <b>Devices…</b> → <b>Add a device</b>, and copy the pairing text it shows (or scan its QR code with the phone app, once there is one). Paste it here.</p><label>Pairing text<input name="link" autocomplete="off" spellcheck="false" required placeholder="beacon-pair:1|…"></label><p class="err" id="g-err"></p><button class="primary">Link this PC</button></form>
       <form id="g-phone" class="stack"><p class="muted">Or use your phone: the Beacon phone app scans a QR code shown here and approves this PC, handing over your identity.</p><label>Server's domain<input name="server" autocomplete="off" spellcheck="false" placeholder="beacon.yourdomain.com"></label><p class="err" id="g-perr"></p><button type="submit" class="ghost">Show a QR code for my phone</button></form><div id="g-phone-box"></div>`) : ""}
@@ -1833,7 +1833,7 @@ function profileDialog() {
         <div class="row mt-sm"><button type="button" id="pf-pic">Choose picture…</button><button type="button" class="ghost" id="pf-rm">Remove picture</button><button type="button" class="ghost" id="pf-cosmetics">✦ Frame &amp; Title</button></div>
       </div></div>
       <p class="muted">Your profile is sent end-to-end encrypted to the people in your communities; the server can't see it. Others always see your @username beside your display name.</p>
-      <div class="set-row"><div class="grow"><b>Your identity</b><br><span class="muted">Fingerprint</span> <code>${esc(state.identity?.fingerprint || "")}</code></div><button type="button" class="ghost" id="pf-phrase">Show recovery phrase</button></div>
+      <div class="set-row"><div class="grow"><b>Your identity</b><br><span class="muted">Fingerprint</span> <code>${esc(state.identity?.fingerprint || "")}</code></div><button type="button" class="ghost" id="pf-phrase">Show recovery phrase</button><button type="button" class="ghost" id="pf-recqr">Recovery QR…</button></div>
       <div id="pf-phrase-box"></div>
       <div class="set-row"><div class="grow"><b>This PC</b><br><span class="muted">Take a server off this PC, or remove every account from it. Your accounts on the servers are not deleted.</span></div></div>
       ${(state.servers || []).filter((x) => x.username).map((x) => `<div class="set-row"><div class="grow"><code>${esc(x.url.replace(/^https?:\/\//, ""))}</code> as @${esc(x.username)}</div><button type="button" class="ghost danger-text" data-rmsrv="${esc(x.url)}">Remove from this PC</button></div>`).join("")}
@@ -1872,6 +1872,13 @@ function profileDialog() {
     try {
       const { phrase } = await api("/api/identity/phrase");
       $("#pf-phrase-box").innerHTML = `<p class="muted">Anyone with these words is you. Keep them private.</p><ol class="phrase">${phrase.split(" ").map((w) => `<li><span>${esc(w)}</span></li>`).join("")}</ol>`;
+    } catch (e) { toast(e.message, true); }
+  };
+  $("#pf-recqr").onclick = async () => {
+    try {
+      const { text } = await api("/api/identity/recovery");
+      $("#pf-phrase-box").innerHTML = `<p class="muted"><b>Keep this private.</b> Anyone who has this code is you. Save a screenshot or print it somewhere safe (not a shared photo album). To get back in on a new device, choose “Advanced: recovery words” and paste the text below, or scan the QR code with the Beacon phone app.</p><div class="pair-qr"><img id="rec-qr" alt="Recovery QR code" width="180" height="180"></div><textarea readonly rows="3" class="w-full">${esc(text)}</textarea>`;
+      qrInto("#rec-qr", text);
     } catch (e) { toast(e.message, true); }
   };
   $("#pf-pic").onclick = () => $("#avatar-file").click();

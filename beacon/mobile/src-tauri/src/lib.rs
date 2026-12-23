@@ -122,28 +122,70 @@ fn identity_create(d: tauri::State<Data>, username: String) -> R {
     Ok(json!({ "phrase": id.phrase(), "fingerprint": id.fingerprint() }))
 }
 
-/// Bring an identity back from its 24 words. With `server` (one server you were on) it also signs in there, takes
-/// your username from the account, and brings back every server on the saved list.
+/// A recovery code is `beacon-recover:1|<identity key, base64>|<server>|<server>…` (the desktop app makes one from
+/// the profile dialog): the identity plus where to sign back in. As secret as the 24 words.
+const RECOVERY_PREFIX: &str = "beacon-recover:1";
+
+fn parse_recovery(text: &str) -> Option<(Identity, Vec<String>)> {
+    let mut parts = text.trim().split('|');
+    if parts.next()? != RECOVERY_PREFIX {
+        return None;
+    }
+    let seed: [u8; 32] = server::unb64(parts.next()?)?.try_into().ok()?;
+    Some((Identity::from_seed(seed), parts.filter(|s| !s.is_empty()).map(String::from).collect()))
+}
+
+/// Bring an identity back from its 24 words or a recovery code. With a server (typed, or named in the code) it also
+/// signs in there, takes your username from the account, and brings back every server on the saved list.
 #[tauri::command]
 async fn identity_restore(d: tauri::State<'_, Data>, phrase: String, username: String, server: String) -> R {
     if d.identity().is_some() {
         return Err("This phone already has an identity".into());
     }
-    let id = Identity::from_phrase(&phrase)?;
-    if server.trim().is_empty() {
+    let (id, mut candidates) = match parse_recovery(&phrase) {
+        Some(x) => x,
+        None => (Identity::from_phrase(&phrase)?, Vec::new()),
+    };
+    if !server.trim().is_empty() {
+        candidates.insert(0, server.trim().to_string());
+    }
+    if candidates.is_empty() {
         let name = valid_username(&username)?;
         id.save(&d.identity_file(), &name).map_err(|e| format!("Can't save your identity: {e}"))?;
         return Ok(json!({ "fingerprint": id.fingerprint(), "restored": [], "failed": [] }));
     }
-    let url = discover::discover(&server).await?;
-    let c = d.client(&url)?;
-    let name = c.recover(&id).await.map_err(|e| e.to_string())?;
+    let mut last = "Couldn't reach any of those servers".to_string();
+    let mut got = None;
+    for cand in &candidates {
+        let url = match discover::discover(cand).await {
+            Ok(u) => u,
+            Err(e) => { last = e; continue }
+        };
+        let c = d.client(&url)?;
+        match c.recover(&id).await {
+            Ok(name) => { got = Some((url, c, name)); break }
+            Err(e) => last = e.to_string(),
+        }
+    }
+    let Some((url, c, name)) = got else { return Err(last) };
     id.save(&d.identity_file(), &name).map_err(|e| format!("Can't save your identity: {e}"))?;
     d.remember_server(&url)?;
     let (mut restored, failed) = restore_list(&d, &c, &id).await;
     restored.insert(0, url);
     publish_list(&d).await;
     Ok(json!({ "fingerprint": id.fingerprint(), "username": name, "restored": restored, "failed": failed }))
+}
+
+/// Your recovery code (identity plus up to three servers), shown only when the person asks.
+#[tauri::command]
+fn identity_recovery(d: tauri::State<Data>) -> R {
+    let (id, _) = need_identity(&d)?;
+    let mut text = format!("{RECOVERY_PREFIX}|{}", server::b64(&id.seed()));
+    for url in d.servers().iter().filter(|u| d.client(u).ok().and_then(|c| c.username()).is_some()).take(3) {
+        text.push('|');
+        text.push_str(url);
+    }
+    Ok(json!({ "text": text }))
 }
 
 /// Show the recovery words again (the screen asks for a tap first).
@@ -260,7 +302,7 @@ pub fn run() {
             app.manage(Data(dir));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![status, identity_create, identity_restore, identity_phrase, server_add, server_remove, wipe, scan_inspect, approve])
+        .invoke_handler(tauri::generate_handler![status, identity_create, identity_restore, identity_phrase, identity_recovery, server_add, server_remove, wipe, scan_inspect, approve])
         .run(tauri::generate_context!())
         .expect("error while running Lodestone Beacon");
 }
