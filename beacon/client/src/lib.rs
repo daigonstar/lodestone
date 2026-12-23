@@ -127,6 +127,13 @@ fn pin_identities(store: &Store, community: &mut Value) {
     }
 }
 
+fn parse_vault(sealed: &[u8], id: &identity::Identity) -> Option<(i64, Vec<String>)> {
+    let plain = identity::Identity::open_bytes(sealed, &id.vault_key())?;
+    let v: Value = serde_json::from_slice(&plain).ok()?;
+    let servers = v["servers"].as_array()?.iter().filter_map(|s| s.as_str().map(str::to_string)).collect();
+    Some((v["version"].as_i64()?, servers))
+}
+
 fn identity_of(c: &Credential) -> Option<(String, String)> {
     let basic = BasicCredential::try_from(c.clone()).ok()?;
     let s = String::from_utf8(basic.identity().to_vec()).ok()?;
@@ -352,6 +359,26 @@ impl Client {
         pin_identities(&self.store, community);
     }
 
+    /// Save the list of servers you use on this server, locked with a key from your identity (see `vault` in
+    /// PROTOCOL.md). `version` is a timestamp; the server keeps the newest copy.
+    pub async fn put_vault(&self, id: &identity::Identity, servers: &[String], version: i64) -> Result<()> {
+        let plain = json!({ "v": 1, "version": version, "servers": servers }).to_string();
+        let sealed = identity::Identity::seal_bytes(plain.as_bytes(), &id.vault_key());
+        self.server.put_raw(&format!("/v1/me/vault?version={version}"), sealed).await?;
+        Ok(())
+    }
+
+    /// The list of servers stored on this server, as `(version, servers)`; `None` when nothing is stored, or it
+    /// can't be opened with this identity.
+    pub async fn get_vault(&self, id: &identity::Identity) -> Result<Option<(i64, Vec<String>)>> {
+        let sealed = match self.server.get_raw("/v1/me/vault").await {
+            Ok((b, _)) => b,
+            Err(e) if e.status == 404 => return Ok(None),
+            Err(e) => return Err(e.into()),
+        };
+        Ok(parse_vault(&sealed, id))
+    }
+
     /// Trust the identity the person was shown. `expected` is the fingerprint on screen when they chose to trust
     /// it (`"none"` when the server showed no identity); if the server shows something else now, nothing is pinned.
     pub async fn accept_identity(&self, username: &str, expected: &str) -> Result<()> {
@@ -435,6 +462,29 @@ impl Client {
             "device_signature": self.sign(&format!("lodestone-beacon/v1 recover-device {url} {} {nonce}", self.device)),
         });
         let r = self.server.post("/v1/recover", body).await?;
+        let username = r["username"].as_str().unwrap_or_default().to_string();
+        self.store.set("username", &username)?;
+        self.sign_in().await?;
+        self.top_up_key_packages().await?;
+        Ok(username)
+    }
+
+    /// Server admin: make a one-time code that lets `username`'s new identity take over their account.
+    pub async fn issue_reconnect(&self, username: &str) -> Result<String> {
+        let r = self.server.post("/v1/server/reconnect", json!({ "username": username })).await?;
+        Ok(r["code"].as_str().unwrap_or_default().to_string())
+    }
+
+    /// With a code from the server's admin: make your (new) identity the owner of the account the code names, with this
+    /// device as its only device. Old devices and their sessions end. Returns the username.
+    pub async fn reconnect(&self, identity: &identity::Identity, code: &str) -> Result<String> {
+        let (url, code) = (&self.server.url, code.trim());
+        let body = json!({
+            "code": code, "identity_key": identity.public(), "device_key": self.device,
+            "identity_signature": identity.sign(&format!("lodestone-beacon/v1 reconnect {url} {} {} {code}", identity.public(), self.device)),
+            "device_signature": self.sign(&format!("lodestone-beacon/v1 reconnect-device {url} {} {code}", self.device)),
+        });
+        let r = self.server.post("/v1/reconnect", body).await?;
         let username = r["username"].as_str().unwrap_or_default().to_string();
         self.store.set("username", &username)?;
         self.sign_in().await?;
@@ -1917,6 +1967,21 @@ fn verified_sender(member: &Member, devices: &HashMap<String, String>) -> (Strin
 
 fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod vault_tests {
+    use super::*;
+
+    #[test]
+    fn the_note_opens_only_with_the_same_identity() {
+        let id = identity::Identity::generate();
+        let plain = json!({ "v": 1, "version": 5, "servers": ["https://a.example", "https://b.example"] }).to_string();
+        let sealed = identity::Identity::seal_bytes(plain.as_bytes(), &id.vault_key());
+        assert_eq!(parse_vault(&sealed, &id), Some((5, vec!["https://a.example".to_string(), "https://b.example".to_string()])));
+        assert_eq!(parse_vault(&sealed, &identity::Identity::generate()), None);
+        assert!(!String::from_utf8_lossy(&sealed).contains("a.example"));
+    }
 }
 
 #[cfg(test)]

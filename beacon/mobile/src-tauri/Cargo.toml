@@ -22,6 +22,12 @@ lodestone-beacon-client = { path = "../../client" }
 tauri = { version = "2", features = [] }
 serde_json = "1"
 
+# Only on the phone, to call the Android Keystore (see src/android.rs). Both are the usual, widely used crates for
+# talking to Java from Rust on Android; neither collects data or contacts anything.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-context = "0.1"
+
 [profile.release]
 opt-level = "s"
 lto = true

@@ -35,7 +35,10 @@ pub fn router(app: Shared) -> Router {
         .route("/v1/pairing/approve", post(crate::pairing::approve))
         .route("/v1/pairing/refuse", post(crate::pairing::refuse))
         .route("/v1/pairing/adopt", post(crate::pairing::adopt))
+        .route("/v1/server/reconnect", post(crate::reconnect::issue))
+        .route("/v1/reconnect", post(crate::reconnect::reconnect))
         .route("/v1/me", get(me))
+        .route("/v1/me/vault", get(crate::vault::get).put(crate::vault::put))
         .route("/v1/me/status", axum::routing::put(crate::presence::set_status))
         .route("/v1/server/giphy", get(giphy_status).put(set_giphy_key))
         .route("/v1/giphy/search", get(giphy_search))
@@ -306,14 +309,14 @@ async fn get_community(State(app): State<Shared>, me: Auth, Path(community): Pat
             .collect::<Result<_, _>>()?;
         // Members with their device keys: clients check MLS credentials against these.
         let mut members: Vec<Value> = Vec::new();
-        let mut stmt = c.prepare("SELECT a.id, a.username, m.role, a.status, a.status_text, a.identity_key FROM members m JOIN accounts a ON a.id = m.account WHERE m.community = ?1 ORDER BY a.username")?;
-        let rows: Vec<(i64, String, String, String, String, Option<String>)> = stmt.query_map([&community], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect::<Result<_, _>>()?;
-        for (id, username, role, status, status_text, identity) in rows {
+        let mut stmt = c.prepare("SELECT a.id, a.username, m.role, a.status, a.status_text, a.identity_key, a.identity_changed FROM members m JOIN accounts a ON a.id = m.account WHERE m.community = ?1 ORDER BY a.username")?;
+        let rows: Vec<(i64, String, String, String, String, Option<String>, Option<i64>)> = stmt.query_map([&community], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))?.collect::<Result<_, _>>()?;
+        for (id, username, role, status, status_text, identity, identity_changed) in rows {
             let devices: Vec<String> = c.prepare("SELECT key FROM devices WHERE account = ?1 ORDER BY created")?.query_map([id], |r| r.get(0))?.collect::<Result<_, _>>()?;
             let presence = crate::presence::shown(&app, id, &status);
             // Someone who looks offline shows no status message either.
             let text = if presence == "offline" { String::new() } else { status_text };
-            members.push(json!({ "username": username, "role": role, "devices": devices, "presence": presence, "status_text": text, "identity": identity }));
+            members.push(json!({ "username": username, "role": role, "devices": devices, "presence": presence, "status_text": text, "identity": identity, "identity_changed": identity_changed }));
         }
         Ok(json!({ "id": community, "name": name, "description": description, "has_icon": has_icon, "has_banner": has_banner, "your_role": role, "your_permissions": your_permissions, "roles": roles, "channels": channels, "categories": categories, "members": members }))
     })?;

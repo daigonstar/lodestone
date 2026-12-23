@@ -15,6 +15,7 @@ mod pad;
 mod bridge;
 mod local;
 mod servers;
+mod vault;
 mod voice;
 mod web;
 

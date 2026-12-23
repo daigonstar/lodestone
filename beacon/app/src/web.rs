@@ -384,7 +384,12 @@ pub fn router(app: Shared) -> Router {
         .route("/api/identity/create", post(identity_create))
         .route("/api/identity/restore", post(identity_restore))
         .route("/api/identity/phrase", get(identity_phrase))
+        .route("/api/identity/recovery", get(identity_recovery))
         .route("/api/identity/accept", post(identity_accept))
+        .route("/api/server/remove", post(server_remove))
+        .route("/api/reconnect", post(reconnect_with_code))
+        .route("/api/reconnect/issue", post(reconnect_issue))
+        .route("/api/wipe", post(wipe_all))
         .route("/api/recover", post(recover))
         .route("/api/qr", get(qr))
         .route("/api/voice", get(voice_status))
@@ -1205,6 +1210,93 @@ async fn identity_accept(State(app): State<Shared>, Json(r): Json<AcceptReq>) ->
     Ok(Json(json!({ "ok": true })))
 }
 
+#[derive(Deserialize)]
+struct ReconnectReq {
+    server: String,
+    code: String,
+}
+
+/// With a code from the server's admin: make this PC's identity the owner of the account the code names.
+async fn reconnect_with_code(State(app): State<Shared>, Json(r): Json<ReconnectReq>) -> R {
+    let (_, identity) = my_identity(&app)?;
+    let server = lodestone_beacon_client::discover::discover(&r.server).await.map_err(Fail)?;
+    let c = app.servers.open(&server).map_err(Fail)?;
+    if c.username().is_some() {
+        return Err(Fail("This PC already has an account on that server. Remove it first (profile, This PC).".into()));
+    }
+    let username = c.reconnect(&identity, &r.code).await?;
+    let _ = c.sync().await;
+    let _ = app.events.send(json!({ "type": "state" }).to_string());
+    Ok(Json(json!({ "server": server, "username": username })))
+}
+
+#[derive(Deserialize)]
+struct IssueReconnectReq {
+    server: String,
+    username: String,
+}
+
+/// Server admin: a one-time code to give someone (in person or on a call) so their new identity can take over their account.
+async fn reconnect_issue(State(app): State<Shared>, Json(r): Json<IssueReconnectReq>) -> R {
+    let c = client(&app, &r.server)?;
+    ensure_signed_in(&c).await?;
+    let code = c.issue_reconnect(&r.username).await?;
+    Ok(Json(json!({ "code": code })))
+}
+
+#[derive(Deserialize)]
+struct RemoveServerReq {
+    server: String,
+}
+
+/// Take one server off this PC (its keys and messages here are deleted, and it stays off your saved server list).
+/// Your account on the server is not deleted: signing in again with your identity brings it back.
+async fn server_remove(State(app): State<Shared>, Json(r): Json<RemoveServerReq>) -> R {
+    let c = client(&app, &r.server)?;
+    let url = c.server.url.clone();
+    drop(c);
+    crate::vault::forget(&url);
+    if !app.servers.remove(&url) {
+        return Err(Fail("Couldn't delete everything for that server. Close Beacon and try again.".into()));
+    }
+    // The saved list is updated now so the removal reaches your other servers.
+    crate::vault::publish(&app).await;
+    let _ = app.events.send(json!({ "type": "state" }).to_string());
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct WipeReq {
+    /// Must be exactly `wipe`: a guard against a stray call.
+    confirm: String,
+}
+
+/// Wipe every account from this PC: identity, keys, server list and stored messages. Accounts on the servers stay
+/// (this device's key stays listed there until you remove it from another device). Beacon Games saves (beacons, unlocks) are kept. Local only: nothing is
+/// deleted on any server.
+async fn wipe_all(State(app): State<Shared>, Json(r): Json<WipeReq>) -> R {
+    if r.confirm != "wipe" {
+        return Err(Fail("Not confirmed".into()));
+    }
+    // Leave voice first so nothing is using a server while its data goes.
+    crate::voice::leave(&app).await;
+    let servers = app.servers.all();
+    let mut failed = Vec::new();
+    for (url, c) in servers {
+        drop(c);
+        if !app.servers.remove(&url) {
+            failed.push(url);
+        }
+    }
+    *app.identity.lock().unwrap() = None;
+    let dir = crate::data_dir();
+    let _ = std::fs::remove_file(dir.join("identity.json"));
+    let _ = std::fs::remove_file(dir.join("server-list.json"));
+    crate::vault::forget_all();
+    let _ = app.events.send(json!({ "type": "state" }).to_string());
+    Ok(Json(json!({ "ok": failed.is_empty(), "failed": failed })))
+}
+
 /// Set your profile on every server you've joined (sent end-to-end encrypted to your communities).
 async fn set_profile(State(app): State<Shared>, Json(r): Json<ProfileReq>) -> R {
     let avatar = match &r.avatar {
@@ -1652,6 +1744,9 @@ async fn pair_check(State(app): State<Shared>, Json(r): Json<ServerQuery>) -> R 
             history = c.pair_fetch_history(&key).await.unwrap_or(0);
         }
         imported = import_identity(&app, &c, blob);
+        if imported {
+            let _ = crate::vault::restore_from(&app, &c).await;
+        }
     }
     if status != "waiting" {
         let _ = app.events.send(json!({ "type": "state" }).to_string());
@@ -1680,6 +1775,9 @@ async fn pair_offer_check(State(app): State<Shared>, Json(r): Json<ServerQuery>)
     let c = app.servers.get(&r.server).ok_or_else(|| Fail("Unknown server".into()))?;
     let (status, blob) = c.adopt_check().await?;
     let imported = status == "approved" && import_identity(&app, &c, blob);
+    if imported {
+        let _ = crate::vault::restore_from(&app, &c).await;
+    }
     if status == "approved" {
         let _ = app.events.send(json!({ "type": "state" }).to_string());
     }
@@ -1714,7 +1812,11 @@ async fn identity_info(State(app): State<Shared>) -> R {
 struct IdentityReq {
     #[serde(default)]
     phrase: String,
+    #[serde(default)]
     username: String,
+    /// Restoring: one server you were on. Your account name and all your other servers come back from it.
+    #[serde(default)]
+    server: String,
 }
 
 fn install_identity(app: &Shared, id: lodestone_beacon_client::identity::Identity, username: String) -> Result<(), Fail> {
@@ -1741,18 +1843,78 @@ async fn identity_create(State(app): State<Shared>, Json(r): Json<IdentityReq>) 
 }
 
 /// First run on a new PC: bring your identity back from its 24 words.
-async fn identity_restore(State(app): State<Shared>, Json(r): Json<IdentityReq>) -> R {
-    let username = r.username.trim().to_ascii_lowercase();
-    if !valid_username(&username) {
-        return Err(Fail("Usernames need 2 to 32 characters: a-z, 0-9, _ . -".into()));
+/// A recovery code is `beacon-recover:1|<identity key, base64>|<server>|<server>…`: the identity plus where to sign
+/// back in. It is as secret as the 24 words (anyone who has it is you), so it is only ever shown on request.
+const RECOVERY_PREFIX: &str = "beacon-recover:1";
+
+fn parse_recovery(text: &str) -> Option<(lodestone_beacon_client::identity::Identity, Vec<String>)> {
+    let mut parts = text.trim().split('|');
+    if parts.next()? != RECOVERY_PREFIX {
+        return None;
     }
+    let seed: [u8; 32] = lodestone_beacon_client::server::unb64(parts.next()?)?.try_into().ok()?;
+    Some((lodestone_beacon_client::identity::Identity::from_seed(seed), parts.filter(|s| !s.is_empty()).map(String::from).collect()))
+}
+
+async fn identity_restore(State(app): State<Shared>, Json(r): Json<IdentityReq>) -> R {
+    let mut username = r.username.trim().to_ascii_lowercase();
     if app.identity.lock().unwrap().is_some() {
         return Err(Fail("You already have an identity on this PC".into()));
     }
-    let id = lodestone_beacon_client::identity::Identity::from_phrase(&r.phrase).map_err(Fail)?;
+    // The 24 words, or a recovery code (which also names servers to try).
+    let (id, mut candidates) = match parse_recovery(&r.phrase) {
+        Some(x) => x,
+        None => (lodestone_beacon_client::identity::Identity::from_phrase(&r.phrase).map_err(Fail)?, Vec::new()),
+    };
+    if !r.server.trim().is_empty() {
+        candidates.insert(0, r.server.trim().to_string());
+    }
     let fingerprint = id.fingerprint();
-    install_identity(&app, id, username.clone())?;
-    Ok(Json(json!({ "fingerprint": fingerprint, "username": username })))
+    let (mut restored, mut failed) = (Vec::new(), Vec::new());
+    if !candidates.is_empty() {
+        // Get into your account on the first server that answers, then bring the rest of your servers back.
+        let mut last = Fail("Couldn't reach any of those servers".into());
+        let mut got = None;
+        for cand in &candidates {
+            let attempt = async {
+                let server = lodestone_beacon_client::discover::discover(cand).await.map_err(Fail)?;
+                let c = app.servers.open(&server).map_err(Fail)?;
+                let name = c.recover(&id).await?;
+                Ok::<_, Fail>((server, c, name))
+            }
+            .await;
+            match attempt {
+                Ok(x) => { got = Some(x); break; }
+                Err(e) => last = e,
+            }
+        }
+        let Some((server, c, name)) = got else { return Err(last) };
+        username = name;
+        install_identity(&app, lodestone_beacon_client::identity::Identity::from_seed(id.seed()), username.clone())?;
+        let _ = c.sync().await;
+        (restored, failed) = crate::vault::restore_from(&app, &c).await;
+        restored.insert(0, server);
+    } else {
+        if !valid_username(&username) {
+            return Err(Fail("Usernames need 2 to 32 characters: a-z, 0-9, _ . -".into()));
+        }
+        install_identity(&app, id, username.clone())?;
+    }
+    Ok(Json(json!({ "fingerprint": fingerprint, "username": username, "restored": restored, "failed": failed })))
+}
+
+/// Your recovery code (identity plus up to three of your servers), to show as a QR code or save. Only on request.
+async fn identity_recovery(State(app): State<Shared>) -> R {
+    let seed = {
+        let guard = app.identity.lock().unwrap();
+        guard.as_ref().ok_or_else(|| Fail("No identity yet".into()))?.0.seed()
+    };
+    let mut text = format!("{RECOVERY_PREFIX}|{}", lodestone_beacon_client::server::b64(&seed));
+    for (url, _) in app.servers.all().into_iter().filter(|(_, c)| c.username().is_some()).take(3) {
+        text.push('|');
+        text.push_str(&url);
+    }
+    Ok(Json(json!({ "text": text })))
 }
 
 async fn identity_phrase(State(app): State<Shared>) -> R {
@@ -1776,8 +1938,10 @@ async fn recover(State(app): State<Shared>, Json(r): Json<RecoverReq>) -> R {
     }
     let username = c.recover(&identity).await?;
     let _ = c.sync().await;
+    // The servers you used before come back too, from the list saved on this one.
+    let (restored, failed) = crate::vault::restore_from(&app, &c).await;
     let _ = app.events.send(json!({ "type": "state" }).to_string());
-    Ok(Json(json!({ "server": server, "username": username })))
+    Ok(Json(json!({ "server": server, "username": username, "restored": restored, "failed": failed })))
 }
 
 #[derive(Deserialize)]

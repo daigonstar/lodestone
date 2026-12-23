@@ -2892,7 +2892,9 @@ dependencies = [
 name = "lodestone-beacon-mobile"
 version = "0.1.0"
 dependencies = [
+ "jni 0.21.1",
  "lodestone-beacon-client",
+ "ndk-context",
  "serde_json",
  "tauri",
  "tauri-build",

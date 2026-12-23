@@ -641,11 +641,11 @@ function renderGate(el) {
     return;
   }
   const tab = gate.step === "restore" ? "restore" : gate.step === "link" ? "link" : "new";
-  el.innerHTML = `<div class="gate-card">${logo}<h1>Set up your identity</h1>
-    <p class="muted">Your identity is a key that stays on this PC. It's your name on every Beacon server, and how you get back in on a new PC or phone. No company holds it, and you can keep your own name on each server you join (if it isn't taken).</p>
-    <div class="gate-tabs"><button type="button" data-g="new" class="${tab === "new" ? "on" : ""}">New identity</button><button type="button" data-g="restore" class="${tab === "restore" ? "on" : ""}">Restore from phrase</button><button type="button" data-g="link" class="${tab === "link" ? "on" : ""}">Link to my other device</button></div>
-    ${tab === "new" ? `<form id="g-form" class="stack"><label>Choose your username<input name="username" maxlength="32" autocomplete="off" spellcheck="false" required placeholder="2 to 32: a-z 0-9 _ . -"></label><p class="err" id="g-err"></p><button class="primary">Create my identity</button></form>` : ""}
-    ${tab === "restore" ? `<form id="g-form" class="stack"><label>Your 24 recovery words<textarea name="phrase" rows="3" required autocomplete="off" spellcheck="false"></textarea></label><label>Your username<input name="username" maxlength="32" autocomplete="off" spellcheck="false" required placeholder="The name you use on your servers"></label><p class="err" id="g-err"></p><button class="primary">Restore</button></form>` : ""}
+  el.innerHTML = `<div class="gate-card">${logo}<h1>Welcome to Beacon</h1>
+    <p class="muted">Beacon makes a private key for you on this PC. It's your name on every Beacon server, and it's how your other devices sign in. No company holds it. If you already use Beacon on another device, link to it and all your servers come back.</p>
+    <div class="gate-tabs"><button type="button" data-g="new" class="${tab === "new" ? "on" : ""}">I'm new</button><button type="button" data-g="link" class="${tab === "link" ? "on" : ""}">Sign in with my other device</button><button type="button" data-g="restore" class="${tab === "restore" ? "on" : ""}">Advanced: recovery words</button></div>
+    ${tab === "new" ? `<form id="g-form" class="stack"><label>Choose your username<input name="username" maxlength="32" autocomplete="off" spellcheck="false" required placeholder="2 to 32: a-z 0-9 _ . -"></label><p class="err" id="g-err"></p><button class="primary">Continue</button></form>` : ""}
+    ${tab === "restore" ? `<form id="g-form" class="stack"><label>Your 24 recovery words, or your recovery code<textarea name="phrase" rows="3" required autocomplete="off" spellcheck="false"></textarea></label><label>One server you were on<input name="server" autocomplete="off" spellcheck="false" placeholder="beacon.yourdomain.com"></label><p class="muted">Beacon signs in there and brings back all your other servers from it. Leave it empty to restore only the identity.</p><label>Your username (only if you left the server empty)<input name="username" maxlength="32" autocomplete="off" spellcheck="false" placeholder="The name you use on your servers"></label><p class="err" id="g-err"></p><button class="primary">Restore</button></form>` : ""}
     ${tab === "link" ? (gate.link ? `<div class="stack"><p>Waiting for approval. On your other device, approve the request only if it shows:</p><p><code class="big">${esc(gate.link.fingerprint)}</code></p><p class="muted" id="g-status">Waiting…</p></div>`
       : `<form id="g-form" class="stack"><p class="muted">On your other device open your name → <b>Devices…</b> → <b>Add a device</b>, and copy the pairing text it shows (or scan its QR code with the phone app, once there is one). Paste it here.</p><label>Pairing text<input name="link" autocomplete="off" spellcheck="false" required placeholder="beacon-pair:1|…"></label><p class="err" id="g-err"></p><button class="primary">Link this PC</button></form>
       <form id="g-phone" class="stack"><p class="muted">Or use your phone: the Beacon phone app scans a QR code shown here and approves this PC, handing over your identity.</p><label>Server's domain<input name="server" autocomplete="off" spellcheck="false" placeholder="beacon.yourdomain.com"></label><p class="err" id="g-perr"></p><button type="submit" class="ghost">Show a QR code for my phone</button></form><div id="g-phone-box"></div>`) : ""}
@@ -670,15 +670,17 @@ function renderGate(el) {
     try {
       if (tab === "new") {
         const r = await api("/api/identity/create", { username: f.get("username") });
-        Object.assign(gate, { step: "phrase", phrase: r.phrase, fingerprint: r.fingerprint, username: r.username });
+        // No recovery words to write down: sign in on other devices by QR. The words stay under your profile as a last-resort backup.
+        Object.assign(gate, { step: "choose", phrase: "", fingerprint: r.fingerprint, username: r.username });
         await loadState();
         render();
+        toast("You're set up. To use Beacon on another device, link it from your name → Devices. Your recovery words are under your profile if you ever need them.");
       } else if (tab === "restore") {
-        await api("/api/identity/restore", { phrase: f.get("phrase"), username: f.get("username") });
+        const rr = await api("/api/identity/restore", { phrase: f.get("phrase"), username: f.get("username") || "", server: f.get("server") || "" });
         gate.step = "choose";
         await loadState();
         render();
-        toast("Identity restored. Use “Reconnect to a server” on the home page for servers you were on.");
+        toast(rr.restored?.length ? `Welcome back. ${rr.restored.length} server${rr.restored.length === 1 ? "" : "s"} restored.${rr.failed?.length ? ` ${rr.failed.length} couldn't be reached; use “Reconnect to a server” on the home page later.` : ""}` : "Identity restored. Use “Reconnect to a server” on the home page for servers you were on.");
       } else {
         const r = await api("/api/pair/claim", { link: String(f.get("link")) });
         gate.link = { fingerprint: r.fingerprint, server: r.server };
@@ -1493,8 +1495,10 @@ function openMemberMenu(e, username) {
   menu.innerHTML = `
     <div class="menu-title">${esc(prof.name || m.username)}<small>@${esc(m.username)} · ${esc(m.role)}</small></div>
     ${m.identity_status === "changed" ? `<div class="id-warn-box">Identity changed. The account @${esc(m.username)} used to belong to <code>${esc(m.pinned_fingerprint || "")}</code> and now shows ${m.identity_missing ? "<b>no identity at all</b>" : `<code>${esc(m.identity_fingerprint || "")}</code>`}. It may be a genuine new device after a recovery, or someone taking the name over. Ask them (call or in person) to read you their fingerprint before you trust it.</div><button type="button" data-mm="trust">I've checked, trust the new identity</button><hr>` : ""}
+    ${m.identity_changed ? `<div class="muted id-note">Identity changed on ${esc(fmtDate(m.identity_changed))} (their account was reconnected by the server's admin).</div>` : ""}
     <button type="button" data-mm="profile">View profile</button>
     ${!me ? `<button type="button" data-mm="dm">Direct message</button><button type="button" data-mm="dmwin">Open in a small window</button>` : ""}
+    ${!me && (state.servers || []).find((h) => h.url === sp.server)?.server_admin ? `<button type="button" data-mm="letin">Let back in on a new identity…</button>` : ""}
     ${(canRoles || canKick || canBan) ? "<hr>" : ""}
     ${canRoles && m.role === "member" && roles.some((r) => r.name === "admin") ? `<button type="button" data-mm="promote">Promote to Admin</button>` : ""}
     ${canRoles ? `<button type="button" data-mm="role">Change role…</button>` : ""}
@@ -1515,6 +1519,12 @@ function openMemberMenu(e, username) {
     const u = m.username;
     try {
       if (act === "profile") viewMemberProfile(sp, m);
+      else if (act === "letin") {
+        if (await confirmBox(`Only do this if ${u} really lost their identity and you've confirmed it is them (for example on a call). The code replaces the identity on their account: their old devices stop working, everyone in the community will see their identity changed, and they can read new messages only. Make a code for @${u}?`, "Make a code")) {
+          const r = await api("/api/reconnect/issue", { server: sp.server, username: u });
+          ask("Give them this code", `<p>Give @${esc(u)} this one-time code (valid 24 hours). They choose <b>Reconnect to a server</b> on their new identity and enter it.</p><p><code class="big">${esc(r.code)}</code></p>`, "Done", async () => {});
+        }
+      }
       else if (act === "trust") {
         if (await confirmBox(`Only trust ${u}'s new identity if they confirmed it to you (fingerprint ${m.identity_fingerprint || "none"}).`, "Trust it")) {
           await api("/api/identity/accept", { server: sp.server, username: u, fingerprint: m.identity_fingerprint || "none" });
@@ -1831,8 +1841,11 @@ function profileDialog() {
         <div class="row mt-sm"><button type="button" id="pf-pic">Choose picture…</button><button type="button" class="ghost" id="pf-rm">Remove picture</button><button type="button" class="ghost" id="pf-cosmetics">✦ Frame &amp; Title</button></div>
       </div></div>
       <p class="muted">Your profile is sent end-to-end encrypted to the people in your communities; the server can't see it. Others always see your @username beside your display name.</p>
-      <div class="set-row"><div class="grow"><b>Your identity</b><br><span class="muted">Fingerprint</span> <code>${esc(state.identity?.fingerprint || "")}</code></div><button type="button" class="ghost" id="pf-phrase">Show recovery phrase</button></div>
-      <div id="pf-phrase-box"></div>`,
+      <div class="set-row"><div class="grow"><b>Your identity</b><br><span class="muted">Fingerprint</span> <code>${esc(state.identity?.fingerprint || "")}</code></div><button type="button" class="ghost" id="pf-phrase">Show recovery phrase</button><button type="button" class="ghost" id="pf-recqr">Recovery QR…</button></div>
+      <div id="pf-phrase-box"></div>
+      <div class="set-row"><div class="grow"><b>This PC</b><br><span class="muted">Take a server off this PC, or remove every account from it. Your accounts on the servers are not deleted.</span></div></div>
+      ${(state.servers || []).filter((x) => x.username).map((x) => `<div class="set-row"><div class="grow"><code>${esc(x.url.replace(/^https?:\/\//, ""))}</code> as @${esc(x.username)}</div><button type="button" class="ghost danger-text" data-rmsrv="${esc(x.url)}">Remove from this PC</button></div>`).join("")}
+      <div class="set-row"><div class="grow"><b>Remove all accounts from this PC</b></div><button type="button" class="ghost danger-text" id="pf-wipe">Remove everything…</button></div>`,
     "Save", async (f) => {
       const body = { name: String(f.get("name") || ""), color: f.get("nocolor") ? "" : String(f.get("color") || "") };
       if (pic !== undefined) body.avatar = pic;
@@ -1841,10 +1854,39 @@ function profileDialog() {
       await loadProfiles(h.url);
       render();
     });
+  document.querySelectorAll("[data-rmsrv]").forEach((b) => (b.onclick = async () => {
+    const url = b.dataset.rmsrv;
+    if (!(await confirmBox(`Remove ${url.replace(/^https?:\/\//, "")} from this PC? Its keys and messages here are deleted. Your account on the server stays, and signing in again with your identity brings it back.`, "Remove"))) return;
+    try { await api("/api/server/remove", { server: url }); toast("Removed from this PC"); await loadState(); render(); } catch (e) { toast(e.message, true); }
+  }));
+  $("#pf-wipe").onclick = async () => {
+    // Is there another way back in? Another device on any server counts.
+    let other = false;
+    for (const x of (state.servers || []).filter((v) => v.username)) {
+      try { const d = await api(`/api/devices?server=${encodeURIComponent(x.url)}`); if ((d.devices || []).some((v) => !v.this)) other = true; } catch {}
+    }
+    const warn = other
+      ? "This removes your identity, keys, server list and stored messages from this PC. Your accounts on the servers stay, and your other device can still sign you in. Beacon Games saves are kept."
+      : "WARNING: this is the only device we know of for your account, and there may be no saved recovery method. If you wipe it and don't have your 24 recovery words, your account can't be recovered, and nobody (including the server owner) can get your messages back. Your accounts on the servers stay, but you'd be locked out. Beacon Games saves are kept.";
+    if (!(await confirmBox(warn, other ? "Remove everything" : "I understand, remove everything", "wipe"))) return;
+    try {
+      const r = await api("/api/wipe", { confirm: "wipe" });
+      document.querySelector("dialog")?.close?.();
+      await loadState(); render();
+      toast(r.ok ? "This PC has been wiped." : "Wiped, but some data couldn't be deleted. Close Beacon and delete the rest by hand.", !r.ok);
+    } catch (e) { toast(e.message, true); }
+  };
   $("#pf-phrase").onclick = async () => {
     try {
       const { phrase } = await api("/api/identity/phrase");
       $("#pf-phrase-box").innerHTML = `<p class="muted">Anyone with these words is you. Keep them private.</p><ol class="phrase">${phrase.split(" ").map((w) => `<li><span>${esc(w)}</span></li>`).join("")}</ol>`;
+    } catch (e) { toast(e.message, true); }
+  };
+  $("#pf-recqr").onclick = async () => {
+    try {
+      const { text } = await api("/api/identity/recovery");
+      $("#pf-phrase-box").innerHTML = `<p class="muted"><b>Keep this private.</b> Anyone who has this code is you. Save a screenshot or print it somewhere safe (not a shared photo album). To get back in on a new device, choose “Advanced: recovery words” and paste the text below, or scan the QR code with the Beacon phone app.</p><div class="pair-qr"><img id="rec-qr" alt="Recovery QR code" width="180" height="180"></div><textarea readonly rows="3" class="w-full">${esc(text)}</textarea>`;
+      qrInto("#rec-qr", text);
     } catch (e) { toast(e.message, true); }
   };
   $("#pf-pic").onclick = () => $("#avatar-file").click();
@@ -2693,8 +2735,10 @@ function joinDialog() {
 // On a PC with your restored identity: get back into the account you had on a server, with no approval needed.
 function reconnectDialog() {
   ask("Reconnect to a server", `<p class="muted">If you restored your identity from its recovery phrase, this brings this PC back into your account on a server you were already on. Your username there is kept.</p>
-    <label>Server's domain<input name="server" placeholder="beacon.yourdomain.com" autocomplete="off" spellcheck="false" required></label>`, "Reconnect", async (f) => {
-      const r = await api("/api/recover", { server: String(f.get("server")) });
+    <label>Server's domain<input name="server" placeholder="beacon.yourdomain.com" autocomplete="off" spellcheck="false" required></label>
+    <label>Code from the server's admin <span class="muted">(only if you lost your old identity completely; the admin can give you one, and everyone in the community will see your identity changed)</span><input name="code" autocomplete="off" spellcheck="false"></label>`, "Reconnect", async (f) => {
+      const code = String(f.get("code") || "").trim();
+      const r = await api(code ? "/api/reconnect" : "/api/recover", code ? { server: String(f.get("server")), code } : { server: String(f.get("server")) });
       await loadState();
       toast(`Back in as @${r.username}. Your channels appear as other members' apps add this PC; older messages stay on your old PC.`);
     });

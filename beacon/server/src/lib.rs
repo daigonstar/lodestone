@@ -29,6 +29,8 @@ pub mod db;
 pub mod live;
 pub mod netdebug;
 pub mod pairing;
+pub mod reconnect;
+pub mod vault;
 pub mod presence;
 pub mod runtime_config;
 pub mod settings;

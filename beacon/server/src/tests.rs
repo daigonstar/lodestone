@@ -1018,3 +1018,76 @@ async fn ai_models_connects_lists_models_and_handles_errors() {
     let (s, _) = call(&app, "GET", "/v1/server/ai/models", Some(&ta), Value::Null).await;
     assert_eq!(s, StatusCode::BAD_GATEWAY);
 }
+
+
+#[tokio::test]
+async fn the_account_note_keeps_the_newest_copy_and_nothing_else() {
+    let (app, code) = server();
+    let dev = Device::new();
+    let sig = dev.sign(&format!("lodestone-beacon/v1 register {SERVER} dana {}", dev.public()));
+    let (s, r) = call(&app, "POST", "/v1/register", None, json!({ "username": "dana", "device_key": dev.public(), "signature": sig, "invite": code })).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    let t = dev.sign_in(&app).await;
+    let raw = |method: &str, uri: &str, token: &str, body: Vec<u8>| {
+        let app = app.clone();
+        let (method, uri, token) = (method.to_string(), uri.to_string(), token.to_string());
+        async move {
+            let req = Request::builder().method(method.as_str()).uri(uri.as_str()).header("authorization", format!("Bearer {token}")).body(Body::from(body)).unwrap();
+            let res = crate::api::router(app).oneshot(req).await.unwrap();
+            let status = res.status();
+            (status, res.into_body().collect().await.unwrap().to_bytes().to_vec())
+        }
+    };
+    assert_eq!(raw("GET", "/v1/me/vault", &t, vec![]).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(raw("PUT", "/v1/me/vault?version=10", &t, b"first".to_vec()).await.0, StatusCode::OK);
+    assert_eq!(raw("PUT", "/v1/me/vault?version=5", &t, b"older".to_vec()).await.0, StatusCode::CONFLICT, "an older copy doesn't replace a newer one");
+    assert_eq!(raw("PUT", "/v1/me/vault?version=11", &t, b"second".to_vec()).await.0, StatusCode::OK);
+    assert_eq!(raw("GET", "/v1/me/vault", &t, vec![]).await, (StatusCode::OK, b"second".to_vec()));
+    assert_eq!(raw("PUT", "/v1/me/vault?version=12", &t, vec![0u8; 33 * 1024]).await.0, StatusCode::BAD_REQUEST, "too big");
+    assert_eq!(raw("GET", "/v1/me/vault", "nope", vec![]).await.0, StatusCode::UNAUTHORIZED, "needs a sign-in");
+}
+
+#[tokio::test]
+async fn only_an_admin_can_let_someone_back_in_on_a_new_identity() {
+    let (app, code) = server();
+    let (admin, dana, new_id, new_dev) = (Device::new(), Device::new(), Device::new(), Device::new());
+    let (old_id, dana_dev) = (Device::new(), Device::new());
+    let reg = |dev: &Device, id: &Device, user: &str, invite: &str| {
+        let sig = dev.sign(&format!("lodestone-beacon/v1 register {SERVER} {user} {}", dev.public()));
+        let id_sig = id.sign(&format!("lodestone-beacon/v1 identity {SERVER} {user} {}", dev.public()));
+        json!({ "username": user, "device_key": dev.public(), "signature": sig, "invite": invite, "identity_key": id.public(), "identity_signature": id_sig })
+    };
+    // The first account (setup code) is the admin.
+    assert_eq!(call(&app, "POST", "/v1/register", None, reg(&admin, &admin, "robb", &code)).await.0, StatusCode::OK);
+    let t_admin = admin.sign_in(&app).await;
+    let (_, c) = call(&app, "POST", "/v1/communities", Some(&t_admin), json!({ "name": "Raids" })).await;
+    let sid = c["id"].as_str().unwrap().to_string();
+    let (_, inv) = call(&app, "POST", &format!("/v1/communities/{sid}/invites"), Some(&t_admin), json!({ "max_uses": 3, "expires_in": 3600 })).await;
+    let invite = inv["code"].as_str().unwrap().to_string();
+    assert_eq!(call(&app, "POST", "/v1/register", None, reg(&dana_dev, &old_id, "dana", &invite)).await.0, StatusCode::OK);
+    let t_dana = dana_dev.sign_in(&app).await;
+    let _ = dana;
+    // Dana can't make a code for herself or anyone.
+    assert_eq!(call(&app, "POST", "/v1/server/reconnect", Some(&t_dana), json!({ "username": "dana" })).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(call(&app, "POST", "/v1/server/reconnect", Some(&t_admin), json!({ "username": "nobody" })).await.0, StatusCode::NOT_FOUND);
+    let (s, r) = call(&app, "POST", "/v1/server/reconnect", Some(&t_admin), json!({ "username": "dana" })).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    let rc = r["code"].as_str().unwrap().to_string();
+    let body = |code: &str, id: &Device, dev: &Device| json!({
+        "code": code, "identity_key": id.public(), "device_key": dev.public(),
+        "identity_signature": id.sign(&format!("lodestone-beacon/v1 reconnect {SERVER} {} {} {code}", id.public(), dev.public())),
+        "device_signature": dev.sign(&format!("lodestone-beacon/v1 reconnect-device {SERVER} {} {code}", dev.public())),
+    });
+    assert_eq!(call(&app, "POST", "/v1/reconnect", None, body("wrongcode", &new_id, &new_dev)).await.0, StatusCode::UNAUTHORIZED);
+    let (s, r) = call(&app, "POST", "/v1/reconnect", None, body(&rc, &new_id, &new_dev)).await;
+    assert_eq!((s, r["username"].as_str()), (StatusCode::OK, Some("dana")), "{r}");
+    assert_eq!(call(&app, "POST", "/v1/reconnect", None, body(&rc, &new_id, &new_dev)).await.0, StatusCode::UNAUTHORIZED, "single use");
+    // The old device can no longer sign in; the new one can, and the member list shows the new identity and the date.
+    assert_ne!(new_dev.sign_in(&app).await.len(), 0);
+    let (_, community) = call(&app, "GET", &format!("/v1/communities/{sid}"), Some(&t_admin), Value::Null).await;
+    let dana_row = community["members"].as_array().unwrap().iter().find(|m| m["username"] == "dana").unwrap();
+    assert_eq!(dana_row["identity"], new_id.public());
+    assert!(dana_row["identity_changed"].as_i64().unwrap() > 0);
+    assert_eq!(dana_row["devices"].as_array().unwrap().len(), 1);
+    assert_eq!(call(&app, "GET", "/v1/me", Some(&t_dana), Value::Null).await.0, StatusCode::UNAUTHORIZED, "the old session is gone");
+}

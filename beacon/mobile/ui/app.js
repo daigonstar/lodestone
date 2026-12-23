@@ -16,7 +16,7 @@ async function home() {
   try { s = await invoke("status"); } catch (e) { return fatal(e); }
   if (!s.identity) return setup("new");
   const servers = s.servers.length
-    ? `<ul class="list">${s.servers.map((v) => `<li><b>${esc(v.url.replace(/^https?:\/\//, ""))}</b><br><span class="muted">signed in as ${esc(v.username || "?")}</span></li>`).join("")}</ul>`
+    ? `<ul class="list">${s.servers.map((v) => `<li><b>${esc(v.url.replace(/^https?:\/\//, ""))}</b><br><span class="muted">signed in as ${esc(v.username || "?")}</span> <button class="ghost" data-rm="${esc(v.url)}">Remove from this phone</button></li>`).join("")}</ul>`
     : `<p class="muted">No servers yet. Add the server your PC uses, so this phone can approve that PC.</p>`;
   app.innerHTML = `<h1>Lodestone Beacon</h1>
     <p class="muted">This phone holds your identity and approves new PCs.</p>
@@ -24,31 +24,56 @@ async function home() {
     <div class="card"><b>Servers</b>${servers}<p><button class="ghost" id="add">Add a server</button></p></div>
     <button class="primary" id="scan" ${s.servers.length ? "" : "disabled"}>Approve a PC (scan its QR code)</button>
     <h2>Backup</h2>
-    <button class="ghost" id="phrase">Show my 24 recovery words</button>`;
+    <button class="ghost" id="phrase">Show my 24 recovery words</button>
+    <button class="ghost" id="recovery">Show my recovery code</button>
+    <div id="recbox"></div>
+    <h2>This phone</h2>
+    <p class="muted">Removes your identity, keys, server list and stored messages from this phone. Your accounts on the servers stay.</p>
+    <button class="ghost" id="wipe">Remove all accounts from this phone…</button>`;
   document.getElementById("add").onclick = addServer;
   document.getElementById("scan").onclick = scan;
   document.getElementById("phrase").onclick = showPhrase;
+  document.getElementById("recovery").onclick = async () => {
+    try {
+      const r = await invoke("identity_recovery");
+      document.getElementById("recbox").innerHTML = `<p class="muted"><b>Keep this private.</b> Anyone who has this code is you. Paste it on a new device under “Advanced: recovery words” to get back in.</p><textarea readonly rows="4">${esc(r.text)}</textarea>`;
+    } catch (e) { fatal(e); }
+  };
+  app.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = async () => {
+    if (!confirm(`Remove ${b.dataset.rm} from this phone? Its keys and messages here are deleted. Your account on the server stays.`)) return;
+    try { await invoke("server_remove", { server: b.dataset.rm }); } catch (e) { return fatal(e); }
+    home();
+  }));
+  document.getElementById("wipe").onclick = async () => {
+    const msg = "This removes your identity, keys and server list from this phone. Your accounts on the servers stay.\n\nIf this phone is the only place your key is kept and you have no other linked device or saved recovery words, your account can't be recovered and you'd be locked out.\n\nType wipe to continue.";
+    if (prompt(msg) !== "wipe") return;
+    try { await invoke("wipe", { confirm: "wipe" }); } catch (e) { return fatal(e); }
+    home();
+  };
 }
 
 function fatal(e) { app.innerHTML = `<h1>Something went wrong</h1><p class="err">${esc(e)}</p><button id="again">Try again</button>`; document.getElementById("again").onclick = home; }
 
 function setup(tab, err) {
-  app.innerHTML = `<h1>Set up your identity</h1>
-    <p class="muted">Your identity is a key that lives on this phone. It's your name on every Beacon server, and it lets you approve new PCs. Nobody else keeps a copy.</p>
-    <div class="tabs"><button data-t="new" class="${tab === "new" ? "on" : ""}">New identity</button><button data-t="restore" class="${tab === "restore" ? "on" : ""}">Restore from words</button></div>
+  app.innerHTML = `<h1>Welcome to Beacon</h1>
+    <p class="muted">Beacon makes a private key for you on this phone. It's your name on every Beacon server, and it lets you sign in on your PCs by scanning a QR code. Nobody else keeps a copy.</p>
+    <div class="tabs"><button data-t="new" class="${tab === "new" ? "on" : ""}">I'm new</button><button data-t="restore" class="${tab === "restore" ? "on" : ""}">Advanced: recovery words</button></div>
     <form id="f" class="stack">
-      ${tab === "restore" ? `<label>Your 24 recovery words<textarea name="phrase" required autocomplete="off" spellcheck="false" autocapitalize="none"></textarea></label>` : ""}
-      <label>Username<input name="username" required maxlength="32" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="2 to 32: a-z 0-9 _ . -"></label>
+      ${tab === "restore" ? `<label>Your 24 recovery words, or your recovery code<textarea name="phrase" required autocomplete="off" spellcheck="false" autocapitalize="none"></textarea></label>
+      <label>One server you were on<input name="server" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="beacon.yourdomain.com"></label>
+      <p class="muted">Beacon signs in there and brings back all your other servers from it. Leave it empty to restore only the identity.</p>` : ""}
+      <label>Username${tab === "restore" ? " (only if you left the server empty)" : ""}<input name="username" ${tab === "restore" ? "" : "required"} maxlength="32" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="2 to 32: a-z 0-9 _ . -"></label>
       <p class="err" id="err">${esc(err || "")}</p>
-      <button class="primary">${tab === "restore" ? "Restore" : "Create my identity"}</button>
+      <button class="primary">${tab === "restore" ? "Restore" : "Continue"}</button>
     </form>`;
   app.querySelectorAll("[data-t]").forEach((b) => (b.onclick = () => setup(b.dataset.t)));
   document.getElementById("f").onsubmit = async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
     try {
-      if (tab === "restore") { await invoke("identity_restore", { phrase: String(f.get("phrase")), username: String(f.get("username")) }); home(); }
-      else { const r = await invoke("identity_create", { username: String(f.get("username")) }); words(r.phrase, true); }
+      if (tab === "restore") { await invoke("identity_restore", { phrase: String(f.get("phrase")), username: String(f.get("username") || ""), server: String(f.get("server") || "") }); home(); }
+      // No recovery words to write down at setup; they stay available from the home screen as a last-resort backup.
+      else { await invoke("identity_create", { username: String(f.get("username")) }); home(); }
     } catch (x) { setup(tab, x); }
   };
 }
