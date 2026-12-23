@@ -1887,3 +1887,7 @@ input[type="color"] { width: 52px; height: 36px; padding: 2px; cursor: pointer; 
 .hub-votes { font-size: .85em; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
 .hub-votes.top { color: #ffe27a; border-color: #ffe27a99; box-shadow: 0 0 8px #ffe27a44; }
 .hub-game .hub-body { margin-right: auto; }
+
+.id-warn { color: #ff6b6b; margin-right: 4px; }
+.id-warn .i { width: 14px; height: 14px; }
+.id-warn-box { padding: 8px 10px; margin: 4px; border: 1px solid #ff6b6b; border-radius: 8px; font-size: 12px; max-width: 280px; }

@@ -384,6 +384,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/identity/create", post(identity_create))
         .route("/api/identity/restore", post(identity_restore))
         .route("/api/identity/phrase", get(identity_phrase))
+        .route("/api/identity/accept", post(identity_accept))
         .route("/api/recover", post(recover))
         .route("/api/qr", get(qr))
         .route("/api/voice", get(voice_status))
@@ -776,6 +777,7 @@ async fn state(State(app): State<Shared>) -> R {
             for s in me["communities"].as_array().into_iter().flatten() {
                 let id = s["id"].as_str().unwrap_or_default();
                 let mut sp = c.server.get(&format!("/v1/communities/{id}")).await?;
+                c.check_identities(&mut sp);
                 for ch in sp["channels"].as_array_mut().into_iter().flatten() {
                     let ready = ch["id"].as_str().is_some_and(|i| joined.iter().any(|j| j == i));
                     ch["ready"] = json!(ready);
@@ -1184,6 +1186,21 @@ struct ProfileReq {
     /// Equipped title badge id (e.g. "champion", or "" / "none").
     #[serde(default)]
     badge_title: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct AcceptReq {
+    server: String,
+    username: String,
+}
+
+/// Trust the identity a member now shows (after checking with them), clearing the "identity changed" warning.
+async fn identity_accept(State(app): State<Shared>, Json(r): Json<AcceptReq>) -> R {
+    let c = client(&app, &r.server)?;
+    ensure_signed_in(&c).await?;
+    c.accept_identity(&r.username).await?;
+    let _ = app.events.send(json!({ "type": "state" }).to_string());
+    Ok(Json(json!({ "ok": true })))
 }
 
 /// Set your profile on every server you've joined (sent end-to-end encrypted to your communities).
