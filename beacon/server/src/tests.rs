@@ -1018,3 +1018,31 @@ async fn ai_models_connects_lists_models_and_handles_errors() {
     let (s, _) = call(&app, "GET", "/v1/server/ai/models", Some(&ta), Value::Null).await;
     assert_eq!(s, StatusCode::BAD_GATEWAY);
 }
+
+
+#[tokio::test]
+async fn the_account_note_keeps_the_newest_copy_and_nothing_else() {
+    let (app, code) = server();
+    let dev = Device::new();
+    let sig = dev.sign(&format!("lodestone-beacon/v1 register {SERVER} dana {}", dev.public()));
+    let (s, r) = call(&app, "POST", "/v1/register", None, json!({ "username": "dana", "device_key": dev.public(), "signature": sig, "invite": code })).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    let t = dev.sign_in(&app).await;
+    let raw = |method: &str, uri: &str, token: &str, body: Vec<u8>| {
+        let app = app.clone();
+        let (method, uri, token) = (method.to_string(), uri.to_string(), token.to_string());
+        async move {
+            let req = Request::builder().method(method.as_str()).uri(uri.as_str()).header("authorization", format!("Bearer {token}")).body(Body::from(body)).unwrap();
+            let res = crate::api::router(app).oneshot(req).await.unwrap();
+            let status = res.status();
+            (status, res.into_body().collect().await.unwrap().to_bytes().to_vec())
+        }
+    };
+    assert_eq!(raw("GET", "/v1/me/vault", &t, vec![]).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(raw("PUT", "/v1/me/vault?version=10", &t, b"first".to_vec()).await.0, StatusCode::OK);
+    assert_eq!(raw("PUT", "/v1/me/vault?version=5", &t, b"older".to_vec()).await.0, StatusCode::CONFLICT, "an older copy doesn't replace a newer one");
+    assert_eq!(raw("PUT", "/v1/me/vault?version=11", &t, b"second".to_vec()).await.0, StatusCode::OK);
+    assert_eq!(raw("GET", "/v1/me/vault", &t, vec![]).await, (StatusCode::OK, b"second".to_vec()));
+    assert_eq!(raw("PUT", "/v1/me/vault?version=12", &t, vec![0u8; 33 * 1024]).await.0, StatusCode::BAD_REQUEST, "too big");
+    assert_eq!(raw("GET", "/v1/me/vault", "nope", vec![]).await.0, StatusCode::UNAUTHORIZED, "needs a sign-in");
+}

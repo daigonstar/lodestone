@@ -36,6 +36,7 @@ pub fn router(app: Shared) -> Router {
         .route("/v1/pairing/refuse", post(crate::pairing::refuse))
         .route("/v1/pairing/adopt", post(crate::pairing::adopt))
         .route("/v1/me", get(me))
+        .route("/v1/me/vault", get(crate::vault::get).put(crate::vault::put))
         .route("/v1/me/status", axum::routing::put(crate::presence::set_status))
         .route("/v1/server/giphy", get(giphy_status).put(set_giphy_key))
         .route("/v1/giphy/search", get(giphy_search))

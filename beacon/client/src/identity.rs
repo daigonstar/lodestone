@@ -71,6 +71,15 @@ impl Identity {
         b64(&[nonce.as_slice(), &ct].concat())
     }
 
+    /// The key that locks the note kept on your servers (the list of servers you use). It comes from the identity, so
+    /// only someone with the identity can open it; the servers can't.
+    pub fn vault_key(&self) -> [u8; 32] {
+        let mut h = sha2::Sha256::new();
+        h.update(b"lodestone-beacon/v1 vault");
+        h.update(self.key.to_bytes());
+        h.finalize().into()
+    }
+
     /// Encrypt bytes with a pairing key: a random nonce, then the AES-256-GCM ciphertext.
     pub fn seal_bytes(data: &[u8], key: &[u8; 32]) -> Vec<u8> {
         let mut nonce = [0u8; 12];
