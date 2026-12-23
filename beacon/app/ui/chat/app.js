@@ -1326,7 +1326,7 @@ function renderMembers(sp) {
     const fCls = profileFrameClass(m.username);
     const tBadge = profileTitleBadgeHTML(m.username);
     return `<div class="member ${m.presence}" data-member="${esc(m.username)}" title="Click or right-click for options · ${esc(STATUS_WORDS[m.presence] || m.presence)}${m.status_text ? " · " + esc(m.status_text) : ""}">
-      <span class="av-wrap ${fCls}" data-avatar-user="${esc(m.username)}">${avatarHTML(m.username)}<span class="dot ${esc(m.presence)}"></span></span><span class="grow"><span class="mline"><span class="mname" ${prof.color ? `data-color="${esc(prof.color)}"` : ""}>${esc(prof.name || m.username)}</span>${tBadge ? " " + tBadge : ""}${dmBadge(sp, m.username)}${m.role === "owner" ? '<span class="badge" title="Owner">' + ic("crown") + '</span>' : m.role === "admin" ? '<span class="badge" title="Admin">' + ic("shield") + '</span>' : ""}</span>
+      <span class="av-wrap ${fCls}" data-avatar-user="${esc(m.username)}">${avatarHTML(m.username)}<span class="dot ${esc(m.presence)}"></span></span><span class="grow"><span class="mline">${m.identity_status === "changed" ? `<span class="id-warn" title="This person's identity changed since you first saw them. Right-click for details.">${ic("shield")}</span>` : ""}<span class="mname" ${prof.color ? `data-color="${esc(prof.color)}"` : ""}>${esc(prof.name || m.username)}</span>${tBadge ? " " + tBadge : ""}${dmBadge(sp, m.username)}${m.role === "owner" ? '<span class="badge" title="Owner">' + ic("crown") + '</span>' : m.role === "admin" ? '<span class="badge" title="Admin">' + ic("shield") + '</span>' : ""}</span>
       <small>${prof.name && prof.name !== m.username ? "@" + esc(m.username) + (m.status_text ? " · " : "") : ""}${esc(m.status_text || "")}</small>${prof.playing && m.presence !== "offline" ? `<small class="playing" title="Playing ${esc(prof.playing)}">${ic("gamepad")} ${esc(prof.playing)}</small>` : ""}${m.presence !== "offline" ? spotifyHTML(prof.spotify) : ""}</span></div>`;
   };
   el.innerHTML = `<div class="members-head"><span>Members (${sp.members.length})</span><button type="button" class="ghost" id="close-members" title="Close members list">×</button></div><h4>Online — ${on.length}</h4>${on.map(row).join("")}<h4>Offline — ${off.length}</h4>${off.map(row).join("")}`;
@@ -1492,6 +1492,7 @@ function openMemberMenu(e, username) {
 
   menu.innerHTML = `
     <div class="menu-title">${esc(prof.name || m.username)}<small>@${esc(m.username)} · ${esc(m.role)}</small></div>
+    ${m.identity_status === "changed" ? `<div class="id-warn-box">Identity changed. The account @${esc(m.username)} used to belong to <code>${esc(m.pinned_fingerprint || "")}</code> and now shows <code>${esc(m.identity_fingerprint || "")}</code>. It may be a genuine new device after a recovery, or someone taking the name over. Ask them (call or in person) to read you their fingerprint before you trust it.</div><button type="button" data-mm="trust">I've checked, trust the new identity</button><hr>` : ""}
     <button type="button" data-mm="profile">View profile</button>
     ${!me ? `<button type="button" data-mm="dm">Direct message</button><button type="button" data-mm="dmwin">Open in a small window</button>` : ""}
     ${(canRoles || canKick || canBan) ? "<hr>" : ""}
@@ -1514,6 +1515,13 @@ function openMemberMenu(e, username) {
     const u = m.username;
     try {
       if (act === "profile") viewMemberProfile(sp, m);
+      else if (act === "trust") {
+        if (await confirmBox(`Only trust ${u}'s new identity if they confirmed it to you (fingerprint ${m.identity_fingerprint}).`, "Trust it")) {
+          await api("/api/identity/accept", { server: sp.server, username: u });
+          toast(`Trusting ${u}'s new identity`);
+          await loadState();
+        }
+      }
       else if (act === "dm") await openDmWith(sp, u);
       else if (act === "dmwin") await openDmPopout(sp, u);
       else if (act === "promote") {

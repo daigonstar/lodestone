@@ -85,6 +85,30 @@ impl OpenMlsProvider for Provider {
 }
 
 /// `<username>:<device key>` from an MLS credential.
+/// The pin check behind `Client::check_identities`.
+fn pin_identities(store: &Store, community: &mut Value) {
+    for m in community["members"].as_array_mut().into_iter().flatten() {
+        let user = m["username"].as_str().unwrap_or_default().to_string();
+        let Some(now_key) = m["identity"].as_str().map(str::to_string) else {
+            m["identity_status"] = json!("unknown");
+            continue;
+        };
+        m["identity_fingerprint"] = json!(identity::fingerprint_of(&now_key));
+        let k = format!("idpin:{user}");
+        match store.get(&k) {
+            None => {
+                let _ = store.set(&k, &now_key);
+                m["identity_status"] = json!("pinned");
+            }
+            Some(old) if old == now_key => m["identity_status"] = json!("same"),
+            Some(old) => {
+                m["identity_status"] = json!("changed");
+                m["pinned_fingerprint"] = json!(identity::fingerprint_of(&old));
+            }
+        }
+    }
+}
+
 fn identity_of(c: &Credential) -> Option<(String, String)> {
     let basic = BasicCredential::try_from(c.clone()).ok()?;
     let s = String::from_utf8(basic.identity().to_vec()).ok()?;
@@ -298,6 +322,34 @@ impl Client {
 
     pub fn device_key(&self) -> &str {
         &self.device
+    }
+
+    /// Check each member's identity key against what this device saw the first time it met that username on this
+    /// server ("trust on first use"), and mark every member in `community`:
+    /// `identity_status` is `"unknown"` (the server sent no identity, an older account), `"pinned"` (first time seen,
+    /// now remembered) or `"same"`, or `"changed"` (a different identity than before: `pinned_fingerprint` and
+    /// `identity_fingerprint` say which). A changed identity stays flagged until `accept_identity` is called, and
+    /// the old one stays remembered meanwhile. Nothing is sent anywhere; the pins live in this device's own store.
+    pub fn check_identities(&self, community: &mut Value) {
+        pin_identities(&self.store, community);
+    }
+
+    /// Trust the identity the server currently shows for `username` (after the person has checked it with them).
+    pub async fn accept_identity(&self, username: &str) -> Result<()> {
+        let me = self.server.get("/v1/me").await?;
+        for s in me["communities"].as_array().into_iter().flatten() {
+            let id = s["id"].as_str().unwrap_or_default();
+            let c = self.server.get(&format!("/v1/communities/{id}")).await?;
+            for m in c["members"].as_array().into_iter().flatten() {
+                if m["username"].as_str() == Some(username) {
+                    if let Some(key) = m["identity"].as_str() {
+                        self.store.set(&format!("idpin:{username}"), key)?;
+                        return Ok(());
+                    }
+                }
+            }
+        }
+        Err(Error::Local("That person isn't in any of your communities on this server".into()))
     }
 
     pub fn username(&self) -> Option<String> {
@@ -1849,4 +1901,42 @@ fn verified_sender(member: &Member, devices: &HashMap<String, String>) -> (Strin
 
 fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod identity_pin_tests {
+    use super::*;
+
+    fn community(key: Option<&str>) -> Value {
+        let mut m = json!({ "username": "dana" });
+        if let Some(k) = key {
+            m["identity"] = json!(k);
+        }
+        json!({ "members": [m] })
+    }
+
+    #[test]
+    fn warns_when_a_username_shows_a_different_identity() {
+        let dir = std::env::temp_dir().join(format!("beacon-pin-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Store::open(&dir).unwrap();
+        let mut c = community(Some("KEY-A"));
+        pin_identities(&store, &mut c);
+        assert_eq!(c["members"][0]["identity_status"], "pinned");
+        let mut c = community(Some("KEY-A"));
+        pin_identities(&store, &mut c);
+        assert_eq!(c["members"][0]["identity_status"], "same");
+        let mut c = community(Some("KEY-B"));
+        pin_identities(&store, &mut c);
+        assert_eq!(c["members"][0]["identity_status"], "changed");
+        // Still flagged on the next look: it is not forgotten.
+        let mut c = community(Some("KEY-B"));
+        pin_identities(&store, &mut c);
+        assert_eq!(c["members"][0]["identity_status"], "changed");
+        // Older accounts with no identity are not flagged.
+        let mut c = community(None);
+        pin_identities(&store, &mut c);
+        assert_eq!(c["members"][0]["identity_status"], "unknown");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

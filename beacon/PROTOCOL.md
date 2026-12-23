@@ -124,7 +124,8 @@ new device. Nobody holds an account database: each server stores only public key
   its `device_key` (and any `code`): when it is `approved` the answer also carries the `username`, so a PC that has
   never had an account learns it. Anyone who can see the QR code can make their own phone adopt that PC, so the
   PC's fingerprint must be compared and the code is short-lived.
-- **Not done yet:** clients don't pin or warn when a username shows up with a different identity, and history
+- **Identity change warning (client side, no protocol change).** The server already sends each member's `identity` key. The app remembers the first identity it saw for each username on each server (in its own store, `idpin:<username>`) and flags a member whose identity later differs. The member list shows a warning, and the member menu offers "I've checked, trust the new identity" (`POST /api/identity/accept` on the app's local API), which re-pins it. Accounts with no identity (older ones) are not flagged. Nothing extra is sent anywhere.
+- **Not done yet:** history
   older than the last 300 messages per channel, or sent after pairing, only reaches a new device through the
   channels as usual (an encrypted server backup is a later step; see Project.md).
 
