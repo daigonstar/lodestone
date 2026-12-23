@@ -1652,6 +1652,9 @@ async fn pair_check(State(app): State<Shared>, Json(r): Json<ServerQuery>) -> R 
             history = c.pair_fetch_history(&key).await.unwrap_or(0);
         }
         imported = import_identity(&app, &c, blob);
+        if imported {
+            let _ = crate::vault::restore_from(&app, &c).await;
+        }
     }
     if status != "waiting" {
         let _ = app.events.send(json!({ "type": "state" }).to_string());
@@ -1680,6 +1683,9 @@ async fn pair_offer_check(State(app): State<Shared>, Json(r): Json<ServerQuery>)
     let c = app.servers.get(&r.server).ok_or_else(|| Fail("Unknown server".into()))?;
     let (status, blob) = c.adopt_check().await?;
     let imported = status == "approved" && import_identity(&app, &c, blob);
+    if imported {
+        let _ = crate::vault::restore_from(&app, &c).await;
+    }
     if status == "approved" {
         let _ = app.events.send(json!({ "type": "state" }).to_string());
     }
@@ -1714,7 +1720,11 @@ async fn identity_info(State(app): State<Shared>) -> R {
 struct IdentityReq {
     #[serde(default)]
     phrase: String,
+    #[serde(default)]
     username: String,
+    /// Restoring: one server you were on. Your account name and all your other servers come back from it.
+    #[serde(default)]
+    server: String,
 }
 
 fn install_identity(app: &Shared, id: lodestone_beacon_client::identity::Identity, username: String) -> Result<(), Fail> {
@@ -1742,17 +1752,30 @@ async fn identity_create(State(app): State<Shared>, Json(r): Json<IdentityReq>) 
 
 /// First run on a new PC: bring your identity back from its 24 words.
 async fn identity_restore(State(app): State<Shared>, Json(r): Json<IdentityReq>) -> R {
-    let username = r.username.trim().to_ascii_lowercase();
-    if !valid_username(&username) {
-        return Err(Fail("Usernames need 2 to 32 characters: a-z, 0-9, _ . -".into()));
-    }
+    let mut username = r.username.trim().to_ascii_lowercase();
     if app.identity.lock().unwrap().is_some() {
         return Err(Fail("You already have an identity on this PC".into()));
     }
     let id = lodestone_beacon_client::identity::Identity::from_phrase(&r.phrase).map_err(Fail)?;
     let fingerprint = id.fingerprint();
-    install_identity(&app, id, username.clone())?;
-    Ok(Json(json!({ "fingerprint": fingerprint, "username": username })))
+    let (mut restored, mut failed) = (Vec::new(), Vec::new());
+    if !r.server.trim().is_empty() {
+        // Get into your account on that server with the identity, then bring the rest of your servers back.
+        let server = lodestone_beacon_client::discover::discover(&r.server).await.map_err(Fail)?;
+        let c = app.servers.open(&server).map_err(Fail)?;
+        let name = c.recover(&id).await?;
+        username = name;
+        install_identity(&app, lodestone_beacon_client::identity::Identity::from_seed(id.seed()), username.clone())?;
+        let _ = c.sync().await;
+        (restored, failed) = crate::vault::restore_from(&app, &c).await;
+        restored.insert(0, server);
+    } else {
+        if !valid_username(&username) {
+            return Err(Fail("Usernames need 2 to 32 characters: a-z, 0-9, _ . -".into()));
+        }
+        install_identity(&app, id, username.clone())?;
+    }
+    Ok(Json(json!({ "fingerprint": fingerprint, "username": username, "restored": restored, "failed": failed })))
 }
 
 async fn identity_phrase(State(app): State<Shared>) -> R {
@@ -1776,8 +1799,10 @@ async fn recover(State(app): State<Shared>, Json(r): Json<RecoverReq>) -> R {
     }
     let username = c.recover(&identity).await?;
     let _ = c.sync().await;
+    // The servers you used before come back too, from the list saved on this one.
+    let (restored, failed) = crate::vault::restore_from(&app, &c).await;
     let _ = app.events.send(json!({ "type": "state" }).to_string());
-    Ok(Json(json!({ "server": server, "username": username })))
+    Ok(Json(json!({ "server": server, "username": username, "restored": restored, "failed": failed })))
 }
 
 #[derive(Deserialize)]

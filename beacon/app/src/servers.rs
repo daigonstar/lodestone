@@ -135,6 +135,7 @@ pub fn start_sync(app: Shared) {
     tokio::spawn(async move {
         let mut known: HashMap<String, usize> = HashMap::new();
         loop {
+            crate::vault::publish(&app).await;
             for (url, c) in app.servers.all() {
                 if c.username().is_none() {
                     continue;

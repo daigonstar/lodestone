@@ -641,11 +641,11 @@ function renderGate(el) {
     return;
   }
   const tab = gate.step === "restore" ? "restore" : gate.step === "link" ? "link" : "new";
-  el.innerHTML = `<div class="gate-card">${logo}<h1>Set up your identity</h1>
-    <p class="muted">Your identity is a key that stays on this PC. It's your name on every Beacon server, and how you get back in on a new PC or phone. No company holds it, and you can keep your own name on each server you join (if it isn't taken).</p>
-    <div class="gate-tabs"><button type="button" data-g="new" class="${tab === "new" ? "on" : ""}">New identity</button><button type="button" data-g="restore" class="${tab === "restore" ? "on" : ""}">Restore from phrase</button><button type="button" data-g="link" class="${tab === "link" ? "on" : ""}">Link to my other device</button></div>
-    ${tab === "new" ? `<form id="g-form" class="stack"><label>Choose your username<input name="username" maxlength="32" autocomplete="off" spellcheck="false" required placeholder="2 to 32: a-z 0-9 _ . -"></label><p class="err" id="g-err"></p><button class="primary">Create my identity</button></form>` : ""}
-    ${tab === "restore" ? `<form id="g-form" class="stack"><label>Your 24 recovery words<textarea name="phrase" rows="3" required autocomplete="off" spellcheck="false"></textarea></label><label>Your username<input name="username" maxlength="32" autocomplete="off" spellcheck="false" required placeholder="The name you use on your servers"></label><p class="err" id="g-err"></p><button class="primary">Restore</button></form>` : ""}
+  el.innerHTML = `<div class="gate-card">${logo}<h1>Welcome to Beacon</h1>
+    <p class="muted">Beacon makes a private key for you on this PC. It's your name on every Beacon server, and it's how your other devices sign in. No company holds it. If you already use Beacon on another device, link to it and all your servers come back.</p>
+    <div class="gate-tabs"><button type="button" data-g="new" class="${tab === "new" ? "on" : ""}">I'm new</button><button type="button" data-g="link" class="${tab === "link" ? "on" : ""}">Sign in with my other device</button><button type="button" data-g="restore" class="${tab === "restore" ? "on" : ""}">Advanced: recovery words</button></div>
+    ${tab === "new" ? `<form id="g-form" class="stack"><label>Choose your username<input name="username" maxlength="32" autocomplete="off" spellcheck="false" required placeholder="2 to 32: a-z 0-9 _ . -"></label><p class="err" id="g-err"></p><button class="primary">Continue</button></form>` : ""}
+    ${tab === "restore" ? `<form id="g-form" class="stack"><label>Your 24 recovery words<textarea name="phrase" rows="3" required autocomplete="off" spellcheck="false"></textarea></label><label>One server you were on<input name="server" autocomplete="off" spellcheck="false" placeholder="beacon.yourdomain.com"></label><p class="muted">Beacon signs in there and brings back all your other servers from it. Leave it empty to restore only the identity.</p><label>Your username (only if you left the server empty)<input name="username" maxlength="32" autocomplete="off" spellcheck="false" placeholder="The name you use on your servers"></label><p class="err" id="g-err"></p><button class="primary">Restore</button></form>` : ""}
     ${tab === "link" ? (gate.link ? `<div class="stack"><p>Waiting for approval. On your other device, approve the request only if it shows:</p><p><code class="big">${esc(gate.link.fingerprint)}</code></p><p class="muted" id="g-status">Waiting…</p></div>`
       : `<form id="g-form" class="stack"><p class="muted">On your other device open your name → <b>Devices…</b> → <b>Add a device</b>, and copy the pairing text it shows (or scan its QR code with the phone app, once there is one). Paste it here.</p><label>Pairing text<input name="link" autocomplete="off" spellcheck="false" required placeholder="beacon-pair:1|…"></label><p class="err" id="g-err"></p><button class="primary">Link this PC</button></form>
       <form id="g-phone" class="stack"><p class="muted">Or use your phone: the Beacon phone app scans a QR code shown here and approves this PC, handing over your identity.</p><label>Server's domain<input name="server" autocomplete="off" spellcheck="false" placeholder="beacon.yourdomain.com"></label><p class="err" id="g-perr"></p><button type="submit" class="ghost">Show a QR code for my phone</button></form><div id="g-phone-box"></div>`) : ""}
@@ -670,15 +670,17 @@ function renderGate(el) {
     try {
       if (tab === "new") {
         const r = await api("/api/identity/create", { username: f.get("username") });
-        Object.assign(gate, { step: "phrase", phrase: r.phrase, fingerprint: r.fingerprint, username: r.username });
+        // No recovery words to write down: sign in on other devices by QR. The words stay under your profile as a last-resort backup.
+        Object.assign(gate, { step: "choose", phrase: "", fingerprint: r.fingerprint, username: r.username });
         await loadState();
         render();
+        toast("You're set up. To use Beacon on another device, link it from your name → Devices. Your recovery words are under your profile if you ever need them.");
       } else if (tab === "restore") {
-        await api("/api/identity/restore", { phrase: f.get("phrase"), username: f.get("username") });
+        const rr = await api("/api/identity/restore", { phrase: f.get("phrase"), username: f.get("username") || "", server: f.get("server") || "" });
         gate.step = "choose";
         await loadState();
         render();
-        toast("Identity restored. Use “Reconnect to a server” on the home page for servers you were on.");
+        toast(rr.restored?.length ? `Welcome back. ${rr.restored.length} server${rr.restored.length === 1 ? "" : "s"} restored.${rr.failed?.length ? ` ${rr.failed.length} couldn't be reached; use “Reconnect to a server” on the home page later.` : ""}` : "Identity restored. Use “Reconnect to a server” on the home page for servers you were on.");
       } else {
         const r = await api("/api/pair/claim", { link: String(f.get("link")) });
         gate.link = { fingerprint: r.fingerprint, server: r.server };
