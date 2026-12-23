@@ -85,12 +85,30 @@ impl OpenMlsProvider for Provider {
 }
 
 /// `<username>:<device key>` from an MLS credential.
+/// Pin `current` for `username` only if its fingerprint is the one the person was shown.
+fn accept_pin(store: &Store, username: &str, current: Option<&str>, expected: &str) -> Result<()> {
+    let shown = current.map(identity::fingerprint_of).unwrap_or_else(|| "none".into());
+    if shown != expected {
+        return Err(Error::Local("Their identity changed again while you were checking. Look at the new one before trusting it.".into()));
+    }
+    store.set(&format!("idpin:{username}"), current.unwrap_or(""))?;
+    Ok(())
+}
+
 /// The pin check behind `Client::check_identities`.
 fn pin_identities(store: &Store, community: &mut Value) {
     for m in community["members"].as_array_mut().into_iter().flatten() {
         let user = m["username"].as_str().unwrap_or_default().to_string();
         let Some(now_key) = m["identity"].as_str().map(str::to_string) else {
-            m["identity_status"] = json!("unknown");
+            // No identity sent. If we had pinned one, that is a change (a server hiding it must not silence the warning).
+            match store.get(&format!("idpin:{user}")) {
+                Some(old) if !old.is_empty() => {
+                    m["identity_status"] = json!("changed");
+                    m["identity_missing"] = json!(true);
+                    m["pinned_fingerprint"] = json!(identity::fingerprint_of(&old));
+                }
+                _ => m["identity_status"] = json!("unknown"),
+            }
             continue;
         };
         m["identity_fingerprint"] = json!(identity::fingerprint_of(&now_key));
@@ -361,18 +379,16 @@ impl Client {
         Ok(parse_vault(&sealed, id))
     }
 
-    /// Trust the identity the server currently shows for `username` (after the person has checked it with them).
-    pub async fn accept_identity(&self, username: &str) -> Result<()> {
+    /// Trust the identity the person was shown. `expected` is the fingerprint on screen when they chose to trust
+    /// it (`"none"` when the server showed no identity); if the server shows something else now, nothing is pinned.
+    pub async fn accept_identity(&self, username: &str, expected: &str) -> Result<()> {
         let me = self.server.get("/v1/me").await?;
         for s in me["communities"].as_array().into_iter().flatten() {
             let id = s["id"].as_str().unwrap_or_default();
             let c = self.server.get(&format!("/v1/communities/{id}")).await?;
             for m in c["members"].as_array().into_iter().flatten() {
                 if m["username"].as_str() == Some(username) {
-                    if let Some(key) = m["identity"].as_str() {
-                        self.store.set(&format!("idpin:{username}"), key)?;
-                        return Ok(());
-                    }
+                    return accept_pin(&self.store, username, m["identity"].as_str(), expected);
                 }
             }
         }
@@ -1975,8 +1991,26 @@ mod identity_pin_tests {
         let mut c = community(Some("KEY-B"));
         pin_identities(&store, &mut c);
         assert_eq!(c["members"][0]["identity_status"], "changed");
-        // Older accounts with no identity are not flagged.
+        // The server hiding the identity of someone we pinned is a change too.
         let mut c = community(None);
+        pin_identities(&store, &mut c);
+        assert_eq!(c["members"][0]["identity_status"], "changed");
+        assert_eq!(c["members"][0]["identity_missing"], true);
+        // Trusting needs the fingerprint that was on screen.
+        let shown = identity::fingerprint_of("KEY-B");
+        assert!(accept_pin(&store, "dana", Some("KEY-C"), &shown).is_err());
+        assert!(accept_pin(&store, "dana", Some("KEY-B"), &shown).is_ok());
+        let mut c = community(Some("KEY-B"));
+        pin_identities(&store, &mut c);
+        assert_eq!(c["members"][0]["identity_status"], "same");
+        // Accepting "no identity" is explicit, then it is fine.
+        assert!(accept_pin(&store, "dana", None, &shown).is_err());
+        assert!(accept_pin(&store, "dana", None, "none").is_ok());
+        let mut c = community(None);
+        pin_identities(&store, &mut c);
+        assert_eq!(c["members"][0]["identity_status"], "unknown");
+        // Older accounts with no identity and no pin are not flagged.
+        let mut c = json!({ "members": [{ "username": "eve" }] });
         pin_identities(&store, &mut c);
         assert_eq!(c["members"][0]["identity_status"], "unknown");
         let _ = std::fs::remove_dir_all(&dir);
