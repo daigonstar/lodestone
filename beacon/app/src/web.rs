@@ -385,6 +385,8 @@ pub fn router(app: Shared) -> Router {
         .route("/api/identity/restore", post(identity_restore))
         .route("/api/identity/phrase", get(identity_phrase))
         .route("/api/identity/accept", post(identity_accept))
+        .route("/api/server/remove", post(server_remove))
+        .route("/api/wipe", post(wipe_all))
         .route("/api/recover", post(recover))
         .route("/api/qr", get(qr))
         .route("/api/voice", get(voice_status))
@@ -1203,6 +1205,59 @@ async fn identity_accept(State(app): State<Shared>, Json(r): Json<AcceptReq>) ->
     c.accept_identity(&r.username, &r.fingerprint).await?;
     let _ = app.events.send(json!({ "type": "state" }).to_string());
     Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct RemoveServerReq {
+    server: String,
+}
+
+/// Take one server off this PC (its keys and messages here are deleted, and it stays off your saved server list).
+/// Your account on the server is not deleted: signing in again with your identity brings it back.
+async fn server_remove(State(app): State<Shared>, Json(r): Json<RemoveServerReq>) -> R {
+    let c = client(&app, &r.server)?;
+    let url = c.server.url.clone();
+    drop(c);
+    crate::vault::forget(&url);
+    if !app.servers.remove(&url) {
+        return Err(Fail("Couldn't delete everything for that server. Close Beacon and try again.".into()));
+    }
+    // The saved list is updated now so the removal reaches your other servers.
+    crate::vault::publish(&app).await;
+    let _ = app.events.send(json!({ "type": "state" }).to_string());
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct WipeReq {
+    /// Must be exactly `wipe`: a guard against a stray call.
+    confirm: String,
+}
+
+/// Wipe every account from this PC: identity, keys, server list and stored messages. Accounts on the servers stay
+/// (this device's key stays listed there until you remove it from another device). Beacon Games saves (beacons, unlocks) are kept. Local only: nothing is
+/// deleted on any server.
+async fn wipe_all(State(app): State<Shared>, Json(r): Json<WipeReq>) -> R {
+    if r.confirm != "wipe" {
+        return Err(Fail("Not confirmed".into()));
+    }
+    // Leave voice first so nothing is using a server while its data goes.
+    crate::voice::leave(&app).await;
+    let servers = app.servers.all();
+    let mut failed = Vec::new();
+    for (url, c) in servers {
+        drop(c);
+        if !app.servers.remove(&url) {
+            failed.push(url);
+        }
+    }
+    *app.identity.lock().unwrap() = None;
+    let dir = crate::data_dir();
+    let _ = std::fs::remove_file(dir.join("identity.json"));
+    let _ = std::fs::remove_file(dir.join("server-list.json"));
+    crate::vault::forget_all();
+    let _ = app.events.send(json!({ "type": "state" }).to_string());
+    Ok(Json(json!({ "ok": failed.is_empty(), "failed": failed })))
 }
 
 /// Set your profile on every server you've joined (sent end-to-end encrypted to your communities).

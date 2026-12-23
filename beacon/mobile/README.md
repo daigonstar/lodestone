@@ -18,6 +18,8 @@ phone yet.** Chat, voice and notifications are not in it.
   screens, tap Approve. The PC is added to your account and receives your identity, sealed so the server can't read
   it (see "Adding a PC by scanning its QR code with your phone" in `../PROTOCOL.md`).
 
+- **Remove from this phone** (one server) and **Remove all accounts from this phone** (wipe: identity, keys, server list, stored messages; nothing is deleted on any server). The wipe asks you to type `wipe`. The dialogs use the web view's own confirm/prompt boxes, which are not tested on a phone yet.
+
 ## What it needs and stores
 
 - **Camera**, only on the scan screen, to read the QR code. Nothing is recorded or sent.

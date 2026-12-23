@@ -65,6 +65,19 @@ impl Servers {
         self.clients.lock().unwrap().get(url.trim_end_matches('/')).cloned()
     }
 
+    /// Take one server off this device: forget it and delete its local data (keys, messages). The account on the
+    /// server isn't touched.
+    pub fn remove(&self, url: &str) -> bool {
+        let url = url.trim_end_matches('/');
+        let mut map = self.clients.lock().unwrap();
+        let Some(c) = map.remove(url) else { return false };
+        let urls: Vec<&String> = map.keys().collect();
+        let _ = std::fs::write(self.dir.join("servers.json"), serde_json::to_string(&urls).unwrap_or_default());
+        drop(map);
+        drop(c);
+        std::fs::remove_dir_all(self.dir.join("servers").join(folder(url))).is_ok()
+    }
+
     /// The client for a server, opening (and remembering) it if it's new.
     pub fn open(&self, url: &str) -> Result<Arc<Client>, String> {
         let url = url.trim_end_matches('/').to_string();

@@ -16,7 +16,7 @@ async function home() {
   try { s = await invoke("status"); } catch (e) { return fatal(e); }
   if (!s.identity) return setup("new");
   const servers = s.servers.length
-    ? `<ul class="list">${s.servers.map((v) => `<li><b>${esc(v.url.replace(/^https?:\/\//, ""))}</b><br><span class="muted">signed in as ${esc(v.username || "?")}</span></li>`).join("")}</ul>`
+    ? `<ul class="list">${s.servers.map((v) => `<li><b>${esc(v.url.replace(/^https?:\/\//, ""))}</b><br><span class="muted">signed in as ${esc(v.username || "?")}</span> <button class="ghost" data-rm="${esc(v.url)}">Remove from this phone</button></li>`).join("")}</ul>`
     : `<p class="muted">No servers yet. Add the server your PC uses, so this phone can approve that PC.</p>`;
   app.innerHTML = `<h1>Lodestone Beacon</h1>
     <p class="muted">This phone holds your identity and approves new PCs.</p>
@@ -24,10 +24,24 @@ async function home() {
     <div class="card"><b>Servers</b>${servers}<p><button class="ghost" id="add">Add a server</button></p></div>
     <button class="primary" id="scan" ${s.servers.length ? "" : "disabled"}>Approve a PC (scan its QR code)</button>
     <h2>Backup</h2>
-    <button class="ghost" id="phrase">Show my 24 recovery words</button>`;
+    <button class="ghost" id="phrase">Show my 24 recovery words</button>
+    <h2>This phone</h2>
+    <p class="muted">Removes your identity, keys, server list and stored messages from this phone. Your accounts on the servers stay.</p>
+    <button class="ghost" id="wipe">Remove all accounts from this phone…</button>`;
   document.getElementById("add").onclick = addServer;
   document.getElementById("scan").onclick = scan;
   document.getElementById("phrase").onclick = showPhrase;
+  app.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = async () => {
+    if (!confirm(`Remove ${b.dataset.rm} from this phone? Its keys and messages here are deleted. Your account on the server stays.`)) return;
+    try { await invoke("server_remove", { server: b.dataset.rm }); } catch (e) { return fatal(e); }
+    home();
+  }));
+  document.getElementById("wipe").onclick = async () => {
+    const msg = "This removes your identity, keys and server list from this phone. Your accounts on the servers stay.\n\nIf this phone is the only place your key is kept and you have no other linked device or saved recovery words, your account can't be recovered and you'd be locked out.\n\nType wipe to continue.";
+    if (prompt(msg) !== "wipe") return;
+    try { await invoke("wipe", { confirm: "wipe" }); } catch (e) { return fatal(e); }
+    home();
+  };
 }
 
 function fatal(e) { app.innerHTML = `<h1>Something went wrong</h1><p class="err">${esc(e)}</p><button id="again">Try again</button>`; document.getElementById("again").onclick = home; }

@@ -1834,7 +1834,10 @@ function profileDialog() {
       </div></div>
       <p class="muted">Your profile is sent end-to-end encrypted to the people in your communities; the server can't see it. Others always see your @username beside your display name.</p>
       <div class="set-row"><div class="grow"><b>Your identity</b><br><span class="muted">Fingerprint</span> <code>${esc(state.identity?.fingerprint || "")}</code></div><button type="button" class="ghost" id="pf-phrase">Show recovery phrase</button></div>
-      <div id="pf-phrase-box"></div>`,
+      <div id="pf-phrase-box"></div>
+      <div class="set-row"><div class="grow"><b>This PC</b><br><span class="muted">Take a server off this PC, or remove every account from it. Your accounts on the servers are not deleted.</span></div></div>
+      ${(state.servers || []).filter((x) => x.username).map((x) => `<div class="set-row"><div class="grow"><code>${esc(x.url.replace(/^https?:\/\//, ""))}</code> as @${esc(x.username)}</div><button type="button" class="ghost danger-text" data-rmsrv="${esc(x.url)}">Remove from this PC</button></div>`).join("")}
+      <div class="set-row"><div class="grow"><b>Remove all accounts from this PC</b></div><button type="button" class="ghost danger-text" id="pf-wipe">Remove everything…</button></div>`,
     "Save", async (f) => {
       const body = { name: String(f.get("name") || ""), color: f.get("nocolor") ? "" : String(f.get("color") || "") };
       if (pic !== undefined) body.avatar = pic;
@@ -1843,6 +1846,28 @@ function profileDialog() {
       await loadProfiles(h.url);
       render();
     });
+  document.querySelectorAll("[data-rmsrv]").forEach((b) => (b.onclick = async () => {
+    const url = b.dataset.rmsrv;
+    if (!(await confirmBox(`Remove ${url.replace(/^https?:\/\//, "")} from this PC? Its keys and messages here are deleted. Your account on the server stays, and signing in again with your identity brings it back.`, "Remove"))) return;
+    try { await api("/api/server/remove", { server: url }); toast("Removed from this PC"); await loadState(); render(); } catch (e) { toast(e.message, true); }
+  }));
+  $("#pf-wipe").onclick = async () => {
+    // Is there another way back in? Another device on any server counts.
+    let other = false;
+    for (const x of (state.servers || []).filter((v) => v.username)) {
+      try { const d = await api(`/api/devices?server=${encodeURIComponent(x.url)}`); if ((d.devices || []).some((v) => !v.this)) other = true; } catch {}
+    }
+    const warn = other
+      ? "This removes your identity, keys, server list and stored messages from this PC. Your accounts on the servers stay, and your other device can still sign you in. Beacon Games saves are kept."
+      : "WARNING: this is the only device we know of for your account, and there may be no saved recovery method. If you wipe it and don't have your 24 recovery words, your account can't be recovered, and nobody (including the server owner) can get your messages back. Your accounts on the servers stay, but you'd be locked out. Beacon Games saves are kept.";
+    if (!(await confirmBox(warn, other ? "Remove everything" : "I understand, remove everything", "wipe"))) return;
+    try {
+      const r = await api("/api/wipe", { confirm: "wipe" });
+      document.querySelector("dialog")?.close?.();
+      await loadState(); render();
+      toast(r.ok ? "This PC has been wiped." : "Wiped, but some data couldn't be deleted. Close Beacon and delete the rest by hand.", !r.ok);
+    } catch (e) { toast(e.message, true); }
+  };
   $("#pf-phrase").onclick = async () => {
     try {
       const { phrase } = await api("/api/identity/phrase");

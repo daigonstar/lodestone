@@ -180,6 +180,30 @@ async fn server_add(d: tauri::State<'_, Data>, server: String, username: String,
     Ok(json!({ "server": url, "username": name, "restored": restored }))
 }
 
+/// Take one server off this phone: its keys and messages here are deleted and it leaves the saved server list (the
+/// next save to your other servers drops it). Your account on the server is not deleted.
+#[tauri::command]
+async fn server_remove(d: tauri::State<'_, Data>, server: String) -> R {
+    let list: Vec<String> = d.servers().into_iter().filter(|u| *u != server).collect();
+    std::fs::write(d.servers_file(), json!(list).to_string()).map_err(|e| format!("Can't save: {e}"))?;
+    std::fs::remove_dir_all(d.server_dir(&server)).map_err(|e| format!("Couldn't delete everything for that server: {e}"))?;
+    publish_list(&d).await;
+    Ok(json!({ "ok": true }))
+}
+
+/// Wipe every account from this phone: identity, keys, server list and stored messages. Nothing is deleted on any
+/// server. `confirm` must be exactly `wipe`.
+#[tauri::command]
+fn wipe(d: tauri::State<Data>, confirm: String) -> R {
+    if confirm != "wipe" {
+        return Err("Not confirmed".into());
+    }
+    let _ = std::fs::remove_file(d.identity_file());
+    let _ = std::fs::remove_file(d.servers_file());
+    let failed = std::fs::remove_dir_all(d.0.join("servers")).is_err() && d.0.join("servers").exists();
+    Ok(json!({ "ok": !failed }))
+}
+
 /// A parsed `beacon-pair:2|server|device key|time|signature|key` QR code from a PC.
 struct Scan {
     server: String,
@@ -236,7 +260,7 @@ pub fn run() {
             app.manage(Data(dir));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![status, identity_create, identity_restore, identity_phrase, server_add, scan_inspect, approve])
+        .invoke_handler(tauri::generate_handler![status, identity_create, identity_restore, identity_phrase, server_add, server_remove, wipe, scan_inspect, approve])
         .run(tauri::generate_context!())
         .expect("error while running Lodestone Beacon");
 }

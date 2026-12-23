@@ -56,7 +56,6 @@ fn wanted(app: &Shared) -> Vec<String> {
 
 /// Take a server off your list (the next save drops it from every server's copy, so it won't come back when you
 /// sign in again).
-#[allow(dead_code)]
 pub fn forget(url: &str) {
     let mut k = load_known();
     k.servers.retain(|u| u != url);
@@ -148,4 +147,10 @@ pub async fn restore_from(app: &Shared, from: &lodestone_beacon_client::Client) 
     }
     let _ = app.events.send(serde_json::json!({ "type": "state" }).to_string());
     (ok, failed)
+}
+
+/// Forget everything this device knows about your list (after wiping the PC).
+pub fn forget_all() {
+    let _ = std::fs::remove_file(known_path());
+    *LAST.lock().unwrap() = None;
 }
