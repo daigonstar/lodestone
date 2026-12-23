@@ -108,14 +108,24 @@ impl Identity {
 
     /// Load the saved identity and its chosen username.
     pub fn load(path: &Path) -> Option<(Self, String)> {
-        let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+        Self::from_json(&std::fs::read_to_string(path).ok()?)
+    }
+
+    /// The identity file's content, for apps that keep it somewhere safer than a plain file (it holds the key).
+    pub fn to_json(&self, username: &str) -> String {
+        serde_json::json!({ "seed": b64(&self.key.to_bytes()), "username": username }).to_string()
+    }
+
+    /// The other half of `to_json`.
+    pub fn from_json(text: &str) -> Option<(Self, String)> {
+        let v: serde_json::Value = serde_json::from_str(text).ok()?;
         let seed: [u8; 32] = unb64(v["seed"].as_str()?)?.try_into().ok()?;
         Some((Self::from_seed(seed), v["username"].as_str().unwrap_or_default().to_string()))
     }
 
     /// Save it, readable only by the user (the file holds the key).
     pub fn save(&self, path: &Path, username: &str) -> std::io::Result<()> {
-        let text = serde_json::json!({ "seed": b64(&self.key.to_bytes()), "username": username }).to_string();
+        let text = self.to_json(username);
         #[cfg(unix)]
         {
             use std::io::Write;

@@ -10,14 +10,27 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 use tauri::Manager;
 
+#[cfg(target_os = "android")]
+mod android;
+mod secure_store;
+
+/// The phone's secure key store where there is one; otherwise the plain file is used, as before.
+fn wrapper() -> Box<dyn secure_store::Wrapper> {
+    #[cfg(target_os = "android")]
+    {
+        Box::new(android::KeyWrap)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        Box::new(secure_store::NoWrap)
+    }
+}
+
 type R = Result<Value, String>;
 
 struct Data(PathBuf);
 
 impl Data {
-    fn identity_file(&self) -> PathBuf {
-        self.0.join("identity.json")
-    }
     fn servers_file(&self) -> PathBuf {
         self.0.join("servers.json")
     }
@@ -27,7 +40,10 @@ impl Data {
         self.0.join("servers").join(name)
     }
     fn identity(&self) -> Option<(Identity, String)> {
-        Identity::load(&self.identity_file())
+        Identity::from_json(&secure_store::load(&self.0, wrapper().as_ref())?)
+    }
+    fn save_identity(&self, id: &Identity, username: &str) -> Result<(), String> {
+        secure_store::save(&self.0, wrapper().as_ref(), &id.to_json(username)).map_err(|e| format!("Can't save your identity: {e}"))
     }
     fn servers(&self) -> Vec<String> {
         std::fs::read_to_string(self.servers_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
@@ -118,7 +134,7 @@ fn identity_create(d: tauri::State<Data>, username: String) -> R {
     }
     let name = valid_username(&username)?;
     let id = Identity::generate();
-    id.save(&d.identity_file(), &name).map_err(|e| format!("Can't save your identity: {e}"))?;
+    d.save_identity(&id, &name)?;
     Ok(json!({ "phrase": id.phrase(), "fingerprint": id.fingerprint() }))
 }
 
@@ -151,7 +167,7 @@ async fn identity_restore(d: tauri::State<'_, Data>, phrase: String, username: S
     }
     if candidates.is_empty() {
         let name = valid_username(&username)?;
-        id.save(&d.identity_file(), &name).map_err(|e| format!("Can't save your identity: {e}"))?;
+        d.save_identity(&id, &name)?;
         return Ok(json!({ "fingerprint": id.fingerprint(), "restored": [], "failed": [] }));
     }
     let mut last = "Couldn't reach any of those servers".to_string();
@@ -168,7 +184,7 @@ async fn identity_restore(d: tauri::State<'_, Data>, phrase: String, username: S
         }
     }
     let Some((url, c, name)) = got else { return Err(last) };
-    id.save(&d.identity_file(), &name).map_err(|e| format!("Can't save your identity: {e}"))?;
+    d.save_identity(&id, &name)?;
     d.remember_server(&url)?;
     let (mut restored, failed) = restore_list(&d, &c, &id).await;
     restored.insert(0, url);
@@ -240,7 +256,7 @@ fn wipe(d: tauri::State<Data>, confirm: String) -> R {
     if confirm != "wipe" {
         return Err("Not confirmed".into());
     }
-    let _ = std::fs::remove_file(d.identity_file());
+    secure_store::remove(&d.0);
     let _ = std::fs::remove_file(d.servers_file());
     let failed = std::fs::remove_dir_all(d.0.join("servers")).is_err() && d.0.join("servers").exists();
     Ok(json!({ "ok": !failed }))
