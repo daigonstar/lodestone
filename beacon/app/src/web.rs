@@ -387,6 +387,8 @@ pub fn router(app: Shared) -> Router {
         .route("/api/identity/recovery", get(identity_recovery))
         .route("/api/identity/accept", post(identity_accept))
         .route("/api/server/remove", post(server_remove))
+        .route("/api/reconnect", post(reconnect_with_code))
+        .route("/api/reconnect/issue", post(reconnect_issue))
         .route("/api/wipe", post(wipe_all))
         .route("/api/recover", post(recover))
         .route("/api/qr", get(qr))
@@ -1206,6 +1208,40 @@ async fn identity_accept(State(app): State<Shared>, Json(r): Json<AcceptReq>) ->
     c.accept_identity(&r.username, &r.fingerprint).await?;
     let _ = app.events.send(json!({ "type": "state" }).to_string());
     Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct ReconnectReq {
+    server: String,
+    code: String,
+}
+
+/// With a code from the server's admin: make this PC's identity the owner of the account the code names.
+async fn reconnect_with_code(State(app): State<Shared>, Json(r): Json<ReconnectReq>) -> R {
+    let (_, identity) = my_identity(&app)?;
+    let server = lodestone_beacon_client::discover::discover(&r.server).await.map_err(Fail)?;
+    let c = app.servers.open(&server).map_err(Fail)?;
+    if c.username().is_some() {
+        return Err(Fail("This PC already has an account on that server. Remove it first (profile, This PC).".into()));
+    }
+    let username = c.reconnect(&identity, &r.code).await?;
+    let _ = c.sync().await;
+    let _ = app.events.send(json!({ "type": "state" }).to_string());
+    Ok(Json(json!({ "server": server, "username": username })))
+}
+
+#[derive(Deserialize)]
+struct IssueReconnectReq {
+    server: String,
+    username: String,
+}
+
+/// Server admin: a one-time code to give someone (in person or on a call) so their new identity can take over their account.
+async fn reconnect_issue(State(app): State<Shared>, Json(r): Json<IssueReconnectReq>) -> R {
+    let c = client(&app, &r.server)?;
+    ensure_signed_in(&c).await?;
+    let code = c.issue_reconnect(&r.username).await?;
+    Ok(Json(json!({ "code": code })))
 }
 
 #[derive(Deserialize)]

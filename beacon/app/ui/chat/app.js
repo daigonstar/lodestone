@@ -1495,8 +1495,10 @@ function openMemberMenu(e, username) {
   menu.innerHTML = `
     <div class="menu-title">${esc(prof.name || m.username)}<small>@${esc(m.username)} · ${esc(m.role)}</small></div>
     ${m.identity_status === "changed" ? `<div class="id-warn-box">Identity changed. The account @${esc(m.username)} used to belong to <code>${esc(m.pinned_fingerprint || "")}</code> and now shows ${m.identity_missing ? "<b>no identity at all</b>" : `<code>${esc(m.identity_fingerprint || "")}</code>`}. It may be a genuine new device after a recovery, or someone taking the name over. Ask them (call or in person) to read you their fingerprint before you trust it.</div><button type="button" data-mm="trust">I've checked, trust the new identity</button><hr>` : ""}
+    ${m.identity_changed ? `<div class="muted id-note">Identity changed on ${esc(fmtDate(m.identity_changed))} (their account was reconnected by the server's admin).</div>` : ""}
     <button type="button" data-mm="profile">View profile</button>
     ${!me ? `<button type="button" data-mm="dm">Direct message</button><button type="button" data-mm="dmwin">Open in a small window</button>` : ""}
+    ${!me && (state.servers || []).find((h) => h.url === sp.server)?.server_admin ? `<button type="button" data-mm="letin">Let back in on a new identity…</button>` : ""}
     ${(canRoles || canKick || canBan) ? "<hr>" : ""}
     ${canRoles && m.role === "member" && roles.some((r) => r.name === "admin") ? `<button type="button" data-mm="promote">Promote to Admin</button>` : ""}
     ${canRoles ? `<button type="button" data-mm="role">Change role…</button>` : ""}
@@ -1517,6 +1519,12 @@ function openMemberMenu(e, username) {
     const u = m.username;
     try {
       if (act === "profile") viewMemberProfile(sp, m);
+      else if (act === "letin") {
+        if (await confirmBox(`Only do this if ${u} really lost their identity and you've confirmed it is them (for example on a call). The code replaces the identity on their account: their old devices stop working, everyone in the community will see their identity changed, and they can read new messages only. Make a code for @${u}?`, "Make a code")) {
+          const r = await api("/api/reconnect/issue", { server: sp.server, username: u });
+          ask("Give them this code", `<p>Give @${esc(u)} this one-time code (valid 24 hours). They choose <b>Reconnect to a server</b> on their new identity and enter it.</p><p><code class="big">${esc(r.code)}</code></p>`, "Done", async () => {});
+        }
+      }
       else if (act === "trust") {
         if (await confirmBox(`Only trust ${u}'s new identity if they confirmed it to you (fingerprint ${m.identity_fingerprint || "none"}).`, "Trust it")) {
           await api("/api/identity/accept", { server: sp.server, username: u, fingerprint: m.identity_fingerprint || "none" });
@@ -2727,8 +2735,10 @@ function joinDialog() {
 // On a PC with your restored identity: get back into the account you had on a server, with no approval needed.
 function reconnectDialog() {
   ask("Reconnect to a server", `<p class="muted">If you restored your identity from its recovery phrase, this brings this PC back into your account on a server you were already on. Your username there is kept.</p>
-    <label>Server's domain<input name="server" placeholder="beacon.yourdomain.com" autocomplete="off" spellcheck="false" required></label>`, "Reconnect", async (f) => {
-      const r = await api("/api/recover", { server: String(f.get("server")) });
+    <label>Server's domain<input name="server" placeholder="beacon.yourdomain.com" autocomplete="off" spellcheck="false" required></label>
+    <label>Code from the server's admin <span class="muted">(only if you lost your old identity completely; the admin can give you one, and everyone in the community will see your identity changed)</span><input name="code" autocomplete="off" spellcheck="false"></label>`, "Reconnect", async (f) => {
+      const code = String(f.get("code") || "").trim();
+      const r = await api(code ? "/api/reconnect" : "/api/recover", code ? { server: String(f.get("server")), code } : { server: String(f.get("server")) });
       await loadState();
       toast(`Back in as @${r.username}. Your channels appear as other members' apps add this PC; older messages stay on your old PC.`);
     });

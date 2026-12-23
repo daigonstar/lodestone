@@ -469,6 +469,29 @@ impl Client {
         Ok(username)
     }
 
+    /// Server admin: make a one-time code that lets `username`'s new identity take over their account.
+    pub async fn issue_reconnect(&self, username: &str) -> Result<String> {
+        let r = self.server.post("/v1/server/reconnect", json!({ "username": username })).await?;
+        Ok(r["code"].as_str().unwrap_or_default().to_string())
+    }
+
+    /// With a code from the server's admin: make your (new) identity the owner of the account the code names, with this
+    /// device as its only device. Old devices and their sessions end. Returns the username.
+    pub async fn reconnect(&self, identity: &identity::Identity, code: &str) -> Result<String> {
+        let (url, code) = (&self.server.url, code.trim());
+        let body = json!({
+            "code": code, "identity_key": identity.public(), "device_key": self.device,
+            "identity_signature": identity.sign(&format!("lodestone-beacon/v1 reconnect {url} {} {} {code}", identity.public(), self.device)),
+            "device_signature": self.sign(&format!("lodestone-beacon/v1 reconnect-device {url} {} {code}", self.device)),
+        });
+        let r = self.server.post("/v1/reconnect", body).await?;
+        let username = r["username"].as_str().unwrap_or_default().to_string();
+        self.store.set("username", &username)?;
+        self.sign_in().await?;
+        self.top_up_key_packages().await?;
+        Ok(username)
+    }
+
     /// Sign this device in (challenge and signature).
     pub async fn sign_in(&self) -> Result<()> {
         let c = self.server.post("/v1/challenge", json!({ "device_key": self.device })).await?;
