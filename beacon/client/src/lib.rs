@@ -277,6 +277,15 @@ pub fn valid_reaction(e: &str) -> bool {
     !e.is_empty() && e.len() <= 64 && !e.chars().any(|c| c.is_control() || c.is_whitespace())
 }
 
+/// The server's answer to saving game progress.
+#[derive(Debug)]
+pub enum GamePut {
+    Saved(i64),
+    /// Changed elsewhere since you last looked: the server's version and save.
+    Stale(i64, Option<Value>),
+    Refused(String),
+}
+
 pub struct Client {
     store: Store,
     provider: Provider,
@@ -672,6 +681,32 @@ impl Client {
     pub async fn devices(&self) -> Result<Vec<(String, String, bool)>> {
         let me = self.server.get("/v1/me").await?;
         Ok(me["devices"].as_array().into_iter().flatten().map(|d| (d["key"].as_str().unwrap_or_default().to_string(), d["fingerprint"].as_str().unwrap_or_default().to_string(), d["this"].as_bool().unwrap_or(false))).collect())
+    }
+
+    // ---------- Beacon Games progress kept on the server ----------
+
+    /// Your game save on this server: `Some((version, save))` (`save` is `None` before the first one), or `None` when
+    /// the server is older than the feature (so the games keep using the local save only).
+    pub async fn games_get(&self) -> Result<Option<(i64, Option<Value>)>> {
+        match self.server.get("/v1/me/games").await {
+            Ok(v) => Ok(Some((v["version"].as_i64().unwrap_or(0), v.get("data").filter(|d| d.is_object()).cloned()))),
+            Err(e) if matches!(e.status, 404 | 405) => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Save your game progress, given the version you last saw. The server checks it against the shop prices and its
+    /// earning limits; it answers `Saved`, `Stale` (changed elsewhere: here is its copy) or `Refused` (with why).
+    pub async fn games_put(&self, base: i64, save: &Value) -> Result<GamePut> {
+        match self.server.call("PUT", &format!("/v1/me/games?base={base}"), Some(save.clone())).await {
+            Ok(v) => Ok(GamePut::Saved(v["version"].as_i64().unwrap_or(base + 1))),
+            Err(e) if e.status == 409 => {
+                let v: Value = serde_json::from_str(&e.message).unwrap_or(Value::Null);
+                Ok(GamePut::Stale(v["version"].as_i64().unwrap_or(0), v.get("data").filter(|d| d.is_object()).cloned()))
+            }
+            Err(e) if e.status == 400 => Ok(GamePut::Refused(e.message)),
+            Err(e) => Err(e.into()),
+        }
     }
 
     /// Remove one of your other devices; your apps then take it out of every channel.

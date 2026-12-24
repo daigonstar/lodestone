@@ -24,6 +24,7 @@ const EMOJI: &str = include_str!("../ui/chat/emoji.js");
 const SFX: &str = include_str!("../ui/games/sfx.js");
 const INPUT: &str = include_str!("../ui/games/input.js");
 const COSMETICS: &str = include_str!("../ui/games/cosmetics.js");
+const SERVERSAVE: &str = include_str!("../ui/games/serversave.js");
 const GAME_LOBBY: &str = include_str!("../ui/games/lobby.js");
 const LOGO_BOMBERS: &[u8] = include_bytes!("../ui/games/logos/bombers.png");
 const LOGO_BRAWL: &[u8] = include_bytes!("../ui/games/logos/brawl.png");
@@ -347,6 +348,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/status", post(set_status))
         .route("/api/pad", get(pads))
         .route("/api/store", get(store_get).post(store_set))
+        .route("/api/games/save", get(games_save_get).post(games_save_put))
         .route("/api/devices", get(devices))
         .route("/api/devices/remove", post(remove_device))
         .route("/api/pair/start", post(pair_start))
@@ -438,6 +440,7 @@ pub fn router(app: Shared) -> Router {
         .route("/sfx.js", get(|| async { page(SFX, "text/javascript; charset=utf-8") }))
         .route("/input.js", get(|| async { page(INPUT, "text/javascript; charset=utf-8") }))
         .route("/cosmetics.js", get(|| async { page(COSMETICS, "text/javascript; charset=utf-8") }))
+        .route("/serversave.js", get(|| async { page(SERVERSAVE, "text/javascript; charset=utf-8") }))
         .route("/lobby.js", get(|| async { page(GAME_LOBBY, "text/javascript; charset=utf-8") }))
         .route("/logos/bombers.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], LOGO_BOMBERS) }))
         .route("/logos/brawl.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], LOGO_BRAWL) }))
@@ -1523,6 +1526,36 @@ async fn store_set(Json(r): Json<StoreSet>) -> R {
     { use std::os::unix::fs::PermissionsExt; let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600)); }
     std::fs::rename(&tmp, &path).map_err(|e| Fail(format!("Can't save: {e}")))?;
     Ok(Json(json!({ "ok": true })))
+}
+
+/// Your Beacon Games save on one server (beacons, unlocks). `supported: false` when that server is older than the
+/// feature: the games then keep using the save on this PC alone.
+async fn games_save_get(State(app): State<Shared>, Query(q): Query<ServerQuery>) -> R {
+    let c = client(&app, &q.server)?;
+    ensure_signed_in(&c).await?;
+    Ok(Json(match c.games_get().await? {
+        None => json!({ "supported": false }),
+        Some((version, data)) => json!({ "supported": true, "version": version, "data": data }),
+    }))
+}
+
+#[derive(Deserialize)]
+struct GamesPut {
+    server: String,
+    base: i64,
+    save: Value,
+}
+
+/// Send your save to one server. `status` is `saved`, `stale` (changed elsewhere: the server's copy comes back) or
+/// `refused` (the server's reason, e.g. an item wasn't paid for).
+async fn games_save_put(State(app): State<Shared>, Json(r): Json<GamesPut>) -> R {
+    let c = client(&app, &r.server)?;
+    ensure_signed_in(&c).await?;
+    Ok(Json(match c.games_put(r.base, &r.save).await? {
+        lodestone_beacon_client::GamePut::Saved(version) => json!({ "status": "saved", "version": version }),
+        lodestone_beacon_client::GamePut::Stale(version, data) => json!({ "status": "stale", "version": version, "data": data }),
+        lodestone_beacon_client::GamePut::Refused(message) => json!({ "status": "refused", "message": message }),
+    }))
 }
 
 /// Controllers Beacon reads itself (the page uses them when its web view shows none).
