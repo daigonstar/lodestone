@@ -907,8 +907,13 @@
     }).catch(() => {});
   }
 
+  // When the server changes your progress (it turned a purchase down, or another device bought something), an open shop shows the new state.
+  let lastShopOnChange = null;
+  window.addEventListener("beacon:serversave-changed", () => { if (modalEl) renderShop(lastShopOnChange); });
+
   function renderShop(onChange) {
     if (!modalEl) return;
+    lastShopOnChange = onChange;
     const s = loadSave();
     if (!HEROES.some((h) => h.id === shopHero)) shopHero = s.selectedHero || "renji";
     const h = heroDef(shopHero);

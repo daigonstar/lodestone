@@ -305,5 +305,5 @@ To resume: create the account, add an SSH key to it, then follow step 4 of `RELE
 | Item | Status |
 | --- | --- |
 | Phase 1: server stores each account's game save per server, checks changes against shop prices, caps earning, logs changes, admin edit and undo (API only) | PR 166 (`claude/beacon-credits`), server tests pass. Admin page: Users tab, "Game progress" button per player (edit beacons and unlocks, log, undo, earning limits), checked in a browser with mocked data only. The games do not use it yet. |
-| Phase 2: shop buys through the server | Not started |
+| Phase 2: shop buys through the server | Branch `claude/beacon-credits-phase2` (on top of PR 166). Games and shop show the selected server's progress and send every change to it (purchases at once, earnings after a few seconds); the server turns down unpaid items and the app puts progress back. Older servers (no game saves) and no server keep the save on this PC, which is never overwritten. Unsent changes survive a server outage and a restart. Tested in the real app with a new and an older server (headless browser driving the real shop button); not tested on Windows or Android, and nobody has played a full match with it. Phase 3 still to do: first-import cap choice, match rewards. |
 | Phase 3: matches report rewards, first import of local saves | Not started |

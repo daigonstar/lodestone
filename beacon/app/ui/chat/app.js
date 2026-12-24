@@ -116,6 +116,14 @@ async function api(path, body) {
   return j;
 }
 
+// The server whose game progress the games and shop use: the one you have selected, if you're signed in there.
+function myServerSignedIn() {
+  const h = state.servers.find((x) => x.url === state.sel.server) || state.servers[0];
+  return h && h.username ? h.url : null;
+}
+setInterval(() => { try { if (state.servers.length) window.BeaconServerSave?.setServer(myServerSignedIn()); } catch {} }, 3000);
+window.addEventListener("beacon:serversave-notice", (e) => toast(e.detail.message, e.detail.error));
+
 function toast(text, bad) {
   const t = $("#toast");
   t.textContent = text;
@@ -145,6 +153,7 @@ async function loadState() {
     const s = await api("/api/state");
     state.servers = s.servers;
     state.identity = s.identity;
+    try { window.BeaconServerSave?.setServer(myServerSignedIn()); } catch {}
     state.mentions = await api("/api/mentions").catch(() => ({}));
     state.pairing = s.pairing || [];
     state.bridge = s.bridge;

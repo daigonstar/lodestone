@@ -379,4 +379,14 @@ Each server keeps its own Beacon Games save per account: beacons, unlocked heroe
 - `GET /v1/me/games` returns `{ version, data }` (`version` 0 and `data` null before the first save). `PUT /v1/me/games?base=<version>` replaces it; a `base` that isn't the stored version gets 409 with `{ version, data }` in the error, to merge.
 - The server checks each change against the previous save. Owned items (`unlocked`, `ownedCostumes` as `<hero>_<tier>`, `ownedBombs`, `ownedTables`, `ownedBacks`, `ownedVfx`, `ownedTitles`, `ownedFrames`, `ownedMusic`) can't be removed and can only be added if the shop sells them (prices come from `game_catalog.json`, made from the shop's own file by `scripts/gen-game-catalog.py`). Beacons *earned* (new balance minus old balance plus the price of what was added) are capped per update (default 3000) and per day (default 20000); a first save can arrive with at most 50000 (existing local progress). The games run on players' PCs, so the server can't see a match and can't stop a determined cheat; the caps keep it small.
 - Every change that moves beacons or items is logged. Admins: `GET /v1/server/games/{username}` (save and log), `POST /v1/server/games/{username}` (`{ beacons?, add: {field: [ids]}, remove: {...}, note }`, logged with the old save), `POST /v1/server/games/{username}/undo` (`{ log_id }`, only the newest change, only an admin edit), `GET/PUT /v1/server/game-limits`.
-- Not wired into the games yet: they still keep their save locally. Phase 2 (shop through the server) and phase 3 (earning and the first import) follow.
+- Phase 2 wires the games and shop to it (see below). Phase 3 (match rewards and the first import) follows.
+
+## Game progress in the app (phase 2)
+
+The games and the shop still read and write one local save (`beacon_bomber_save_v1`). `ui/games/serversave.js` decides whose save that is:
+
+- Selecting a server that has game saves shows that server's progress. The app's plug-in proxies `GET/POST /api/games/save` (signed to the selected server). A server without `/v1/me/games` (404/405) counts as "no game saves": the save on this PC is used, as before.
+- Every change is sent to the server (`base` = the version last seen): at once if beacons dropped or an owned list grew (a purchase), otherwise a few seconds later. If the server refuses it (an unpaid item, over a limit) or the save changed elsewhere, the app puts progress back to the server's copy, tells the person, and keeps the refused copy in a "rejected" slot (last three kept).
+- The first time a server has no save for you, your save on this PC is what it starts from (capped by the server's first-save limit; if refused, nothing is lost and the PC save stays in use).
+- The save on this PC is kept as `beacon_gs_local_v1` while a server's save is shown, and comes back for servers without game saves. Changes that couldn't be sent (server down) are kept and sent when it is reachable, also after a restart.
+- Nightly builds (everything unlocked for testing) don't sync.
