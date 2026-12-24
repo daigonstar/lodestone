@@ -372,6 +372,8 @@ without decoding it. Clients encrypt every audio frame before sending, so the re
 
 ## Game progress on the server (phase 1)
 
+The server's admin page (Users tab, "Game progress") offers the same edit, undo and limits as the admin routes below, through `/api/users/{id}/games`, `/api/users/{id}/games/undo`, `/api/game-catalog` and `/api/game-limits` on the admin port. Edits made there are logged as "admin page".
+
 Each server keeps its own Beacon Games save per account: beacons, unlocked heroes, costumes and shop items, and the rest of the save as JSON (up to 256 KiB). Only that account (signed in) and the server's admins can read or change it.
 
 - `GET /v1/me/games` returns `{ version, data }` (`version` 0 and `data` null before the first save). `PUT /v1/me/games?base=<version>` replaces it; a `base` that isn't the stored version gets 409 with `{ version, data }` in the error, to merge.
