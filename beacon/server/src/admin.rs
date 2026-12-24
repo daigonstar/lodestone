@@ -86,6 +86,10 @@ pub fn router(app: Shared) -> Router {
         .route("/api/users", get(list_users))
         .route("/api/users/{id}", get(get_user).patch(patch_user).delete(delete_user))
         .route("/api/users/{id}/revoke-sessions", post(revoke_user_sessions))
+        .route("/api/users/{id}/games", get(games_get).post(games_edit))
+        .route("/api/users/{id}/games/undo", post(games_undo))
+        .route("/api/game-catalog", get(games_catalog))
+        .route("/api/game-limits", get(games_limits_get).put(games_limits_put))
         .route("/api/communities", get(list_communities))
         .route("/api/communities/{id}", get(get_community).patch(patch_community).delete(delete_community))
         .route("/api/communities/{id}/transfer", post(transfer_community))
@@ -1134,4 +1138,49 @@ pub fn verify_password(password: &str, stored: &str) -> bool {
     let Some(expected) = b64_decode(parts[3]) else { return false };
     let actual = pbkdf2_sha256(password.as_bytes(), &salt, iters);
     constant_time_eq(&actual, &expected)
+}
+
+// ---- Beacon Games progress: view and edit a player's beacons and unlocks, undo, and the earning limits ----
+
+fn username_of(app: &Shared, id: i64) -> ApiResult<String> {
+    app.db
+        .with(|c| c.query_row("SELECT username FROM accounts WHERE id = ?1", [id], |r| r.get::<_, String>(0)).optional())?
+        .ok_or_else(|| ApiError::not_found("No such user"))
+}
+
+async fn games_get(State(app): State<Shared>, _auth: AdminAuth, Path(id): Path<i64>) -> ApiResult<Json<Value>> {
+    let user = username_of(&app, id)?;
+    let mut v = crate::gamesave::view(&app, &user)?;
+    v["username"] = json!(user);
+    Ok(Json(v))
+}
+
+async fn games_edit(State(app): State<Shared>, _auth: AdminAuth, Path(id): Path<i64>, Json(r): Json<crate::gamesave::AdminEdit>) -> ApiResult<Json<Value>> {
+    let user = username_of(&app, id)?;
+    // Actor 0 = the admin page (it has no player account).
+    Ok(Json(crate::gamesave::apply_edit(&app, 0, &user, r)?))
+}
+
+#[derive(Deserialize)]
+struct GamesUndo {
+    log_id: i64,
+}
+
+async fn games_undo(State(app): State<Shared>, _auth: AdminAuth, Path(id): Path<i64>, Json(r): Json<GamesUndo>) -> ApiResult<Json<Value>> {
+    let user = username_of(&app, id)?;
+    crate::gamesave::apply_undo(&app, 0, &user, r.log_id)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn games_limits_get(State(app): State<Shared>, _auth: AdminAuth) -> ApiResult<Json<Value>> {
+    Ok(Json(crate::gamesave::limits_view(&app)?))
+}
+
+async fn games_limits_put(State(app): State<Shared>, _auth: AdminAuth, Json(r): Json<crate::gamesave::LimitsPut>) -> ApiResult<Json<Value>> {
+    crate::gamesave::set_limits(&app, r)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn games_catalog(_auth: AdminAuth) -> Json<Value> {
+    Json(crate::gamesave::catalog_view())
 }

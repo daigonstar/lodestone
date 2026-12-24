@@ -304,6 +304,6 @@ To resume: create the account, add an SSH key to it, then follow step 4 of `RELE
 
 | Item | Status |
 | --- | --- |
-| Phase 1: server stores each account's game save per server, checks changes against shop prices, caps earning, logs changes, admin edit and undo (API only) | Branch `claude/beacon-credits`, server tests pass. No admin page buttons yet. The games do not use it yet. |
+| Phase 1: server stores each account's game save per server, checks changes against shop prices, caps earning, logs changes, admin edit and undo (API only) | PR 166 (`claude/beacon-credits`), server tests pass. Admin page: Users tab, "Game progress" button per player (edit beacons and unlocks, log, undo, earning limits), checked in a browser with mocked data only. The games do not use it yet. |
 | Phase 2: shop buys through the server | Not started |
 | Phase 3: matches report rewards, first import of local saves | Not started |

@@ -35,6 +35,11 @@ const SETS: &[(&str, &str)] = &[
     ("ownedMusic", "music"),
 ];
 
+/// The shop's item list (ids and prices) for the admin page's pickers.
+pub fn catalog_view() -> Value {
+    catalog()
+}
+
 fn catalog() -> Value {
     serde_json::from_str(CATALOG).unwrap_or(Value::Null)
 }
@@ -226,8 +231,13 @@ fn account_of(c: &rusqlite::Connection, username: &str) -> rusqlite::Result<Opti
 /// `GET /v1/server/games/{username}` (admin): that player's save, its version and their recent log.
 pub async fn admin_get(State(app): State<Shared>, me: Auth, Path(user): Path<String>) -> ApiResult<Json<Value>> {
     admin_only(&me)?;
+    Ok(Json(view(&app, &user)?))
+}
+
+/// The save, version and log of a player (shared by the signed-in admin API and the admin page).
+pub fn view(app: &Shared, user: &str) -> ApiResult<Value> {
     let v = app.db.with(|c| {
-        let Some(account) = account_of(c, &user)? else { return Ok(Err(ApiError::not_found("No such user"))) };
+        let Some(account) = account_of(c, user)? else { return Ok(Err(ApiError::not_found("No such user"))) };
         let save = stored(c, account)?;
         let mut stmt = c.prepare("SELECT l.id, l.at, l.kind, l.note, l.undone, a.username, l.old, l.new FROM game_log l LEFT JOIN accounts a ON a.id = l.actor WHERE l.account = ?1 ORDER BY l.id DESC LIMIT 50")?;
         let log: Vec<Value> = stmt
@@ -237,26 +247,31 @@ pub async fn admin_get(State(app): State<Shared>, me: Auth, Path(user): Path<Str
             .collect::<Result<_, _>>()?;
         Ok(Ok(json!({ "version": save.as_ref().map(|s| s.1).unwrap_or(0), "data": save.map(|s| s.0), "log": log })))
     })??;
-    Ok(Json(v))
+    Ok(v)
 }
 
 #[derive(Deserialize)]
 pub struct AdminEdit {
     /// New balance (leave out to keep it).
-    beacons: Option<i64>,
+    pub beacons: Option<i64>,
     /// Items to give, per save field, e.g. `{ "unlocked": ["volt"] }`.
     #[serde(default)]
-    add: Map<String, Value>,
+    pub add: Map<String, Value>,
     /// Items to take away.
     #[serde(default)]
-    remove: Map<String, Value>,
+    pub remove: Map<String, Value>,
     #[serde(default)]
-    note: String,
+    pub note: String,
 }
 
 /// `POST /v1/server/games/{username}` (admin): edit a player's beacons and items. Logged with the old save; undoable.
 pub async fn admin_edit(State(app): State<Shared>, me: Auth, Path(user): Path<String>, Json(r): Json<AdminEdit>) -> ApiResult<Json<Value>> {
     admin_only(&me)?;
+    Ok(Json(apply_edit(&app, me.account, &user, r)?))
+}
+
+/// Edit a player's save as `actor` (an account id, or 0 for the admin page).
+pub fn apply_edit(app: &Shared, actor: i64, user: &str, r: AdminEdit) -> ApiResult<Value> {
     if r.note.len() > 300 {
         return Err(ApiError::bad("The note can be at most 300 characters"));
     }
@@ -266,7 +281,7 @@ pub async fn admin_edit(State(app): State<Shared>, me: Auth, Path(user): Path<St
     let cat = catalog();
     let id = app.db.with(|c| {
         let tx = c.transaction()?;
-        let Some(account) = account_of(&tx, &user)? else { return Ok(Err(ApiError::not_found("No such user"))) };
+        let Some(account) = account_of(&tx, user)? else { return Ok(Err(ApiError::not_found("No such user"))) };
         let (mut data, version) = stored(&tx, account)?.unwrap_or_else(|| (json!({ "beacons": 0 }), 0));
         let old = data.clone();
         if let Some(b) = r.beacons {
@@ -295,7 +310,7 @@ pub async fn admin_edit(State(app): State<Shared>, me: Auth, Path(user): Path<St
                 return Ok(Err(ApiError::bad(format!("{key} isn't a list of items"))));
             }
         }
-        log(&tx, account, me.account, "admin edit", &old, &describe(&old, &data), &r.note)?;
+        log(&tx, account, actor, "admin edit", &old, &describe(&old, &data), &r.note)?;
         // The log keeps the full old save in `old` so the edit can be undone.
         tx.execute(
             "INSERT INTO game_saves (account, data, version, updated) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(account) DO UPDATE SET data = excluded.data, version = excluded.version, updated = excluded.updated",
@@ -305,7 +320,7 @@ pub async fn admin_edit(State(app): State<Shared>, me: Auth, Path(user): Path<St
         tx.commit()?;
         Ok(Ok(id))
     })??;
-    Ok(Json(json!({ "ok": true, "log_id": id })))
+    Ok(json!({ "ok": true, "log_id": id }))
 }
 
 #[derive(Deserialize)]
@@ -317,53 +332,68 @@ pub struct Undo {
 /// Only the newest change to the save can be undone, so later play isn't thrown away by accident.
 pub async fn admin_undo(State(app): State<Shared>, me: Auth, Path(user): Path<String>, Json(r): Json<Undo>) -> ApiResult<Json<Value>> {
     admin_only(&me)?;
+    apply_undo(&app, me.account, &user, r.log_id)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// Undo the newest admin edit of a player's save, as `actor` (0 for the admin page).
+pub fn apply_undo(app: &Shared, actor: i64, user: &str, log_id: i64) -> ApiResult<()> {
     app.db.with(|c| {
         let tx = c.transaction()?;
-        let Some(account) = account_of(&tx, &user)? else { return Ok(Err(ApiError::not_found("No such user"))) };
-        let row: Option<(String, String, i64)> = tx.query_row("SELECT kind, old, undone FROM game_log WHERE id = ?1 AND account = ?2", params![r.log_id, account], |x| Ok((x.get(0)?, x.get(1)?, x.get(2)?))).optional()?;
+        let Some(account) = account_of(&tx, user)? else { return Ok(Err(ApiError::not_found("No such user"))) };
+        let row: Option<(String, String, i64)> = tx.query_row("SELECT kind, old, undone FROM game_log WHERE id = ?1 AND account = ?2", params![log_id, account], |x| Ok((x.get(0)?, x.get(1)?, x.get(2)?))).optional()?;
         let Some((kind, old, undone)) = row else { return Ok(Err(ApiError::not_found("No such log entry"))) };
         if kind != "admin edit" || undone != 0 {
             return Ok(Err(ApiError::bad("Only an admin edit that hasn't been undone can be undone")));
         }
         let newest: i64 = tx.query_row("SELECT MAX(id) FROM game_log WHERE account = ?1", [account], |x| x.get(0))?;
-        if newest != r.log_id {
+        if newest != log_id {
             return Ok(Err(ApiError::conflict("The player's save has changed since that edit; undo only works on the latest change")));
         }
         let version = stored(&tx, account)?.map(|s| s.1).unwrap_or(0);
         let (cur, _) = stored(&tx, account)?.unwrap_or((Value::Null, 0));
         let restored: Value = serde_json::from_str(&old).unwrap_or(Value::Null);
         tx.execute("UPDATE game_saves SET data = ?1, version = ?2, updated = ?3 WHERE account = ?4", params![restored.to_string(), version + 1, now(), account])?;
-        tx.execute("UPDATE game_log SET undone = 1 WHERE id = ?1", [r.log_id])?;
-        log(&tx, account, me.account, "undo", &cur, &describe(&cur, &restored), &format!("undid edit {}", r.log_id))?;
+        tx.execute("UPDATE game_log SET undone = 1 WHERE id = ?1", [log_id])?;
+        log(&tx, account, actor, "undo", &cur, &describe(&cur, &restored), &format!("undid edit {}", log_id))?;
         tx.commit()?;
         Ok(Ok(()))
     })??;
-    Ok(Json(json!({ "ok": true })))
+    Ok(())
 }
 
 /// `GET /v1/server/game-limits` (admin).
 pub async fn limits_get(State(app): State<Shared>, me: Auth) -> ApiResult<Json<Value>> {
     admin_only(&me)?;
+    Ok(Json(limits_view(&app)?))
+}
+
+pub fn limits_view(app: &Shared) -> ApiResult<Value> {
     let l = app.db.with(|c| limits(c))?;
-    Ok(Json(json!({ "per_update": l.per_update, "per_day": l.per_day, "first_save": l.first_save })))
+    Ok(json!({ "per_update": l.per_update, "per_day": l.per_day, "first_save": l.first_save }))
 }
 
 #[derive(Deserialize)]
 pub struct LimitsPut {
-    per_update: i64,
-    per_day: i64,
-    first_save: i64,
+    pub per_update: i64,
+    pub per_day: i64,
+    pub first_save: i64,
 }
 
 /// `PUT /v1/server/game-limits` (admin): how many beacons a player can earn per update and per day, and how many a
 /// first save (existing local progress) can arrive with.
 pub async fn limits_put(State(app): State<Shared>, me: Auth, Json(r): Json<LimitsPut>) -> ApiResult<Json<Value>> {
     admin_only(&me)?;
+    set_limits(&app, r)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+pub fn set_limits(app: &Shared, r: LimitsPut) -> ApiResult<()> {
     for v in [r.per_update, r.per_day, r.first_save] {
         if !(0..=1_000_000_000).contains(&v) {
             return Err(ApiError::bad("Limits must be between 0 and 1,000,000,000"));
         }
     }
     app.db.with(|c| c.execute("INSERT INTO game_limits (id, per_update, per_day, first_save) VALUES (1, ?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET per_update = excluded.per_update, per_day = excluded.per_day, first_save = excluded.first_save", params![r.per_update, r.per_day, r.first_save]))?;
-    Ok(Json(json!({ "ok": true })))
+    Ok(())
 }
