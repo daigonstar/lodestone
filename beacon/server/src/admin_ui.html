@@ -607,12 +607,14 @@ async function renderUsers() {
           <td>${u.device_count}</td>
           <td class="flex">
             <button class="sec sm" onclick="toggleAdmin(${u.id},${!u.server_admin})">${u.server_admin?'Remove Admin':'Make Admin'}</button>
+            <button class="sec sm" onclick="openGames(${u.id})">Game progress</button>
             <button class="sec sm" onclick="revokeUserSess(${u.id})">Sign Out</button>
             <button class="danger sm" onclick="delUser(${u.id},'${esc(u.username)}')">Delete</button>
           </td>
         </tr>`).join('')}
       </tbody></table>
     </div>
+    <div id="gamesPanel"></div>
   `;
   $('#userSearch').oninput = e => { userFilter = e.target.value; renderUsers(); };
 }
@@ -621,6 +623,86 @@ window.revokeUserSess = async id => { try { await api('POST', '/api/users/' + id
 window.delUser = async (id, name) => {
   if (!await confirmBox('Delete account @' + name + '?')) return;
   try { await api('DELETE', '/api/users/' + id); toast('Account deleted'); renderUsers(); } catch (e) { toast(e.message); }
+};
+
+// ---- Beacon Games progress: a player's beacons and unlocks on this server ----
+const GAME_FIELDS = [
+  ['unlocked', 'Heroes', 'heroes'], ['ownedCostumes', 'Costumes', 'costumes'], ['ownedBombs', 'Bombs', 'bombs'],
+  ['ownedTables', 'Card tables', 'tables'], ['ownedBacks', 'Card backs', 'backs'], ['ownedVfx', 'Effects', 'vfx'],
+  ['ownedTitles', 'Titles', 'titles'], ['ownedFrames', 'Frames', 'frames'], ['ownedMusic', 'Music', 'music'],
+];
+let gamesFor = null;
+function gameItemIds(cat, section) {
+  if (section !== 'costumes') return Object.keys(cat[section] || {});
+  const out = [];
+  for (const h of Object.keys(cat.heroes || {})) for (const [t, v] of Object.entries(cat.costume_tiers || {})) {
+    if (v.only ? v.only === h : h !== 'takeda') out.push(h + '_' + t);
+  }
+  return out;
+}
+window.openGames = async id => {
+  gamesFor = id;
+  try {
+    const [g, cat, lim] = await Promise.all([api('GET', '/api/users/' + id + '/games'), api('GET', '/api/game-catalog'), api('GET', '/api/game-limits')]);
+    const d = g.data || { beacons: 0 };
+    const own = f => Array.isArray(d[f]) ? d[f] : [];
+    $('#gamesPanel').innerHTML = `
+      <div class="card">
+        <div class="between"><h2>Game progress of @${esc(g.username)}</h2><button class="sec sm" onclick="$('#gamesPanel').innerHTML=''">Close</button></div>
+        <p class="muted" style="font-size:12px">${g.data ? 'Saved on this server.' : 'No save on this server yet.'} Every edit is logged and the latest one can be undone.</p>
+        <label>Beacons</label><input id="gmBeacons" type="number" min="0" value="${Math.round(Number(d.beacons) || 0)}">
+        ${GAME_FIELDS.map(([f, label, section]) => {
+          const have = own(f), ids = gameItemIds(cat, section).filter(i => !have.includes(i));
+          return `<div style="margin-top:10px"><b>${label}</b> <span class="muted">(${have.length})</span>
+            <div class="flex" style="flex-wrap:wrap;gap:6px;margin:4px 0">${have.map(i => `<span class="badge">${esc(i)} <a href="#" data-gm-rm="${esc(f)}" data-id="${esc(i)}" title="Take away">&times;</a></span>`).join('') || '<span class="muted">none</span>'}</div>
+            ${ids.length ? `<select data-gm-add="${esc(f)}"><option value="">Give&hellip;</option>${ids.map(i => `<option>${esc(i)}</option>`).join('')}</select>` : ''}</div>`;
+        }).join('')}
+        <label style="margin-top:12px">Note (kept in the log)</label><input id="gmNote" maxlength="300" placeholder="e.g. settled the argument about the shop">
+        <div class="flex" style="margin-top:10px"><button id="gmSave">Save changes</button></div>
+        <h3 style="margin-top:16px">Log</h3>
+        <table><thead><tr><th>When</th><th>What</th><th>By</th><th>Note</th><th></th></tr></thead><tbody>
+        ${g.log.map((l, i) => `<tr><td>${fmtDate(l.at)}</td><td>${esc(l.kind)}${l.undone ? ' (undone)' : ''}<div class="muted mono" style="font-size:11px">${esc(JSON.stringify(l.change))}</div></td><td>${l.by ? '@' + esc(l.by) : (l.kind === 'admin edit' || l.kind === 'undo' ? 'admin page' : 'player')}</td><td>${esc(l.note)}</td>
+          <td>${i === 0 && l.kind === 'admin edit' && !l.undone ? `<button class="sec sm" onclick="undoGames(${l.id})">Undo</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing yet.</td></tr>'}
+        </tbody></table>
+        <h3 style="margin-top:16px">Earning limits</h3>
+        <p class="muted" style="font-size:12px">Matches happen on players' PCs, so the server caps what a save can gain. Raise these if players hit them honestly.</p>
+        <div class="flex" style="gap:10px;flex-wrap:wrap">
+          <span>Per update <input id="lmUpd" type="number" min="0" value="${lim.per_update}" style="width:110px"></span>
+          <span>Per day <input id="lmDay" type="number" min="0" value="${lim.per_day}" style="width:110px"></span>
+          <span>First save (imported progress) <input id="lmFirst" type="number" min="0" value="${lim.first_save}" style="width:130px"></span>
+          <button class="sec sm" id="lmSave">Save limits</button>
+        </div>
+      </div>`;
+    const add = {}, take = {};
+    $$('#gamesPanel [data-gm-add]').forEach(s => s.onchange = () => {
+      if (!s.value) return;
+      const f = s.dataset.gmAdd;
+      (add[f] = add[f] || []).push(s.value);
+      toast('Will give ' + s.value + ' when you save');
+      s.selectedOptions[0].disabled = true;
+      s.value = '';
+    });
+    $$('#gamesPanel [data-gm-rm]').forEach(a => a.onclick = e => {
+      e.preventDefault();
+      const f = a.dataset.gmRm;
+      (take[f] = take[f] || []).push(a.dataset.id);
+      a.parentElement.style.opacity = '.4';
+      a.style.display = 'none';
+    });
+    $('#gmSave').onclick = async () => {
+      const body = { add, remove: take, note: $('#gmNote').value };
+      const b = Number($('#gmBeacons').value);
+      if (b !== Math.round(Number(d.beacons) || 0)) body.beacons = b;
+      try { await api('POST', '/api/users/' + id + '/games', body); toast('Saved'); openGames(id); } catch (e) { toast(e.message); }
+    };
+    $('#lmSave').onclick = async () => {
+      try { await api('PUT', '/api/game-limits', { per_update: +$('#lmUpd').value, per_day: +$('#lmDay').value, first_save: +$('#lmFirst').value }); toast('Limits saved'); } catch (e) { toast(e.message); }
+    };
+  } catch (e) { toast(e.message); }
+};
+window.undoGames = async logId => {
+  if (!await confirmBox('Undo the latest edit?')) return;
+  try { await api('POST', '/api/users/' + gamesFor + '/games/undo', { log_id: logId }); toast('Undone'); openGames(gamesFor); } catch (e) { toast(e.message); }
 };
 
 async function renderBrn() {

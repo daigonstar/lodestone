@@ -854,3 +854,41 @@ async fn live_bot_runner_replies_to_mention_and_tldr_in_allowed_channel_only() {
     let _ = std::fs::remove_dir_all(&alice_dir);
 }
 
+
+#[tokio::test]
+async fn admin_page_can_edit_a_players_game_progress_and_undo_it() {
+    let (app, setup, _claim, boot_token) = test_server("https://beacon.test");
+    let (_, sc, _) = admin_call(&app, "POST", "/api/login", None, true, json!({ "secret": boot_token })).await;
+    let cookie = cookie_pair(&sc.unwrap());
+    let dana = Dev::new();
+    assert_eq!(dana.register(&app, "dana", &setup).await.0, StatusCode::OK);
+    let (_, _, users) = admin_call(&app, "GET", "/api/users", Some(&cookie), true, Value::Null).await;
+    let id = users["users"][0]["id"].as_i64().unwrap();
+    let path = format!("/api/users/{id}/games");
+
+    // Needs the admin session.
+    let (s, _, _) = admin_call(&app, "GET", &path, None, true, Value::Null).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+
+    let (s, _, v) = admin_call(&app, "POST", &path, Some(&cookie), true, json!({ "beacons": 500, "add": { "unlocked": ["volt"] }, "note": "settled it" })).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let (_, _, v) = admin_call(&app, "GET", &path, Some(&cookie), true, Value::Null).await;
+    assert_eq!(v["data"]["beacons"], 500);
+    assert_eq!(v["data"]["unlocked"], json!(["volt"]));
+    assert_eq!(v["log"][0]["note"], "settled it");
+    // An item the shop doesn't sell is refused.
+    let (s, _, _) = admin_call(&app, "POST", &path, Some(&cookie), true, json!({ "add": { "unlocked": ["nobody"] } })).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let log_id = v["log"][0]["id"].as_i64().unwrap();
+    let (s, _, _) = admin_call(&app, "POST", &format!("{path}/undo"), Some(&cookie), true, json!({ "log_id": log_id })).await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, _, v) = admin_call(&app, "GET", &path, Some(&cookie), true, Value::Null).await;
+    assert_eq!(v["data"]["beacons"], 0);
+
+    let (s, _, _) = admin_call(&app, "PUT", "/api/game-limits", Some(&cookie), true, json!({ "per_update": 10, "per_day": 20, "first_save": 30 })).await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, _, v) = admin_call(&app, "GET", "/api/game-limits", Some(&cookie), true, Value::Null).await;
+    assert_eq!(v["per_day"], 20);
+    let (_, _, c) = admin_call(&app, "GET", "/api/game-catalog", Some(&cookie), true, Value::Null).await;
+    assert!(c["heroes"]["volt"].is_number());
+}

@@ -19,6 +19,8 @@ jobs:
       - uses: actions/checkout@v5
       - name: Every web address is listed in network-hosts.txt
         run: python3 scripts/check-network.py
+      - name: The server's game price list matches the shop
+        run: python3 scripts/gen-game-catalog.py --check
 
   audit:
     runs-on: ubuntu-latest

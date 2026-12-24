@@ -298,3 +298,12 @@ To resume: create the account, add an SSH key to it, then follow step 4 of `RELE
 | Takeda as a challenge hero (2026-12-17, PR 149 branch) | Added to the shared roster (`cosmetics.js` HEROES, `secret` + `challenge` + `noLoyalty`), Streets, Brawl, Bomber (Echo Guard: spirit shield + short overcharge) and Fighter (Spirit Palm / Hollow Echo names; dash special like Renji/Ignis). Hidden until he is beaten once by Renji AND once by Ignis in the Streets Takeda boss fight (`recordTakedaBeat`, save field `takedaBeat`; the unlock is free and shows a toast; co-op clients record when they see his defeat animation). Costume: only `Hollowed` (2500 beacons, no loyalty level needed, `tiersFor()` limits Takeda to default + hollow and hides the Hollowed tier from every other hero; uses `takeda_hollow.png` with its own frame table `EXTRA_COSTUME_FRAMES`). No loyalty for Takeda (addLoyalty skips him, shop shows 'No loyalty'). Hero sprite = the first (fire) sheets `takeda.png`. Not played; JS syntax check only; Brawl/Fighter use the same frame table as the Streets sheet, special moves are the generic ones; Takeda's Hollow Echo special (the Streets one) is a rush slash. **Open:** real per-game special moves for Takeda, a Fighter victory-pose check, costume previews in the shop. |
 
 | Beacon games: powerup prompts, YOU highlight, bigger screen (2026-12-05) | Bomber: picking up a powerup now shows what it does and its key to the local player; HUD shows [E]/[Q]/[F] for glove/remote/line and Pierce now appears in the HUD (emoji if no art). White ring + "YOU" marker under your own fighter in Bomber, Brawl and Streets. Game canvas now scales to fill the Beacon stage (object-fit contain) instead of staying at native size. Not play-tested. Known gap: on non-host clients glove and line-bomb flags are not copied from host snapshots (lp.lineBomb vs p.line), so their HUD may miss those two; not fixed yet. |
+
+
+## Beacon Games progress on the server (started 2026-12-24)
+
+| Item | Status |
+| --- | --- |
+| Phase 1: server stores each account's game save per server, checks changes against shop prices, caps earning, logs changes, admin edit and undo (API only) | PR 166 (`claude/beacon-credits`), server tests pass. Admin page: Users tab, "Game progress" button per player (edit beacons and unlocks, log, undo, earning limits), checked in a browser with mocked data only. The games do not use it yet. |
+| Phase 2: shop buys through the server | Not started |
+| Phase 3: matches report rewards, first import of local saves | Not started |
