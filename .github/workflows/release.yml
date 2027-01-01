@@ -36,7 +36,7 @@ jobs:
       flatpak_branch: ${{ steps.meta.outputs.flatpak_branch }}
       build: ${{ steps.changed.outputs.build }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.inputs.tag || github.sha }}
 
@@ -101,7 +101,7 @@ jobs:
       IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.REF }}
           # Older tags may not have lodestone/packaging/linux/lodestone.desktop yet: it's taken from main then.
@@ -185,7 +185,7 @@ jobs:
       IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.REF }}
 
@@ -270,7 +270,7 @@ jobs:
       FLATPAK_GPG_KEY: ${{ secrets.FLATPAK_GPG_KEY }}
       FLATPAK_GPG_PASSPHRASE: ${{ secrets.FLATPAK_GPG_PASSPHRASE }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.REF }}
 
